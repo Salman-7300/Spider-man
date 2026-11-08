@@ -1,0 +1,26 @@
+{
+ "quelle": "WebHero2_Body (eigenes Netz), Skelett WebHero2_Rig",
+ "dreieckeVorher": 14958,
+ "dreiecke": 4999,
+ "ratio": 0.3343,
+ "materialien": [
+  "WH2_Suit_Ersatz",
+  "WH2_Lens_Ersatz",
+  "WH2_LensFrame_Ersatz"
+ ],
+ "texturen": {
+  "WH2_suit_basecolor": [
+   512,
+   512
+  ],
+  "WH2_suit_orm": [
+   512,
+   512
+  ],
+  "WH2_suit_normal": [
+   512,
+   512
+  ]
+ },
+ "bytes": 356236
+}
