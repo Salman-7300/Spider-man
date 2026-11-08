@@ -1,0 +1,81 @@
+{
+ "basis": "hero@knie",
+ "basisFrac": 0.7,
+ "keys": [
+  0,
+  7,
+  14,
+  26,
+  44,
+  62
+ ],
+ "messung": {
+  "fall": {
+   "frame": 0,
+   "faustHoehe": 0.482,
+   "hueftHoehe": 0.583,
+   "netzTiefstes": -0.048,
+   "tiefsterTeil": "LeftToeBase",
+   "faustNetz": 0.388
+  },
+  "aufprall": {
+   "frame": 7,
+   "faustHoehe": 0.049,
+   "hueftHoehe": 0.443,
+   "netzTiefstes": -0.015,
+   "tiefsterTeil": "RightHandRing3",
+   "faustNetz": -0.015
+  },
+  "halten": {
+   "frame": 14,
+   "faustHoehe": 0.062,
+   "hueftHoehe": 0.443,
+   "netzTiefstes": -0.001,
+   "tiefsterTeil": "LeftToeBase",
+   "faustNetz": 0.004
+  },
+  "loesen": {
+   "frame": 26,
+   "faustHoehe": 0.062,
+   "hueftHoehe": 0.443,
+   "netzTiefstes": -0.001,
+   "tiefsterTeil": "LeftToeBase",
+   "faustNetz": 0.005
+  },
+  "aufrichten": {
+   "frame": 44,
+   "faustHoehe": 0.087,
+   "hueftHoehe": 0.443,
+   "netzTiefstes": -0.001,
+   "tiefsterTeil": "LeftToeBase",
+   "faustNetz": 0.035
+  },
+  "idle": {
+   "frame": 62,
+   "faustHoehe": 0.911,
+   "hueftHoehe": 0.963,
+   "netzTiefstes": -0.005,
+   "tiefsterTeil": "RightFoot",
+   "faustNetz": 0.802
+  }
+ },
+ "bytes": 86628,
+ "guard": [
+  0.012,
+  0.038,
+  0.069,
+  0.012,
+  0.038,
+  0.069,
+  -0.009,
+  0.011,
+  0.035,
+  0.064,
+  -0.01,
+  -0.005,
+  0.004,
+  0.018,
+  0.037,
+  0.06
+ ]
+}

@@ -44,8 +44,8 @@ const ASSETS = {
     oldUrl: NG + 'exports/webhero-nextgen-v1.glb', newUrl: NG + 'exports/webhero-nextgen-v2.glb',
     clips: ['bind', 'idle', 'walk', 'run', 'sprint', 'jump', 'land', 'roll', 'fall', 'swing', 'schwungpose', 'zip_zug',
       'gleiten', 'sturzflug', 'sturzflug2', 'klettern', 'klettern_seit', 'wandlauf', 'kante', 'punch', 'kick', 'uppercut',
-      'hit', 'luftangriff', 'block', 'ausweichenL', 'proto:landing_pose'],
-    protos: { landing_pose: NG + 'animations/webhero-landing-pose-v1.glb' },
+      'hit', 'luftangriff', 'block', 'ausweichenL', 'proto:landing_pose', 'proto:landing_v2'],
+    protos: { landing_pose: NG + 'animations/webhero-landing-pose-v1.glb', landing_v2: NG + 'animations/webhero-landing-pose-v2.glb' },
   },
   hero: {
     label: 'Web Hero Next-Gen', kind: 'char', slot: 'hero',
