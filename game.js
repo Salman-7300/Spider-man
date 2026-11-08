@@ -7753,7 +7753,10 @@ const GLB_SLOTS = {
    Weitergabe der Bewegungen. */
 /* Ersatzdatei je Slot: schlaegt das Laden fehl oder ist das Modell unbrauchbar, wird diese Datei
    geladen. glbModels[slot].__datei sagt, welche Datei wirklich im Spiel ist. */
-const GLB_ERSATZ = { hero: 'assets/hero.glb' };
+/* Held: eigener, vereinfachter Ersatz (webhero-ersatz.glb, gleiche Herkunft wie webhero-nextgen). Das fruehere
+   assets/hero.glb wird hier bewusst nicht mehr geladen - Lizenzlage siehe docs/LIZENZ-VISUAL-1.1.md. Faellt auch
+   der Ersatz aus, bleibt es bei der prozeduralen Figur. */
+const GLB_ERSATZ = { hero: 'assets/webhero-ersatz.glb' };
 const ZIVI_SLOTS = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5'];
 /* Nur diese Slots haben eigene <slot>@<teil>.glb-Dateien. */
 const GLB_ANIM_SLOTS = ['hero', 'civilian', 'civilian2', 'thug'];
