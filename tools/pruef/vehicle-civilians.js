@@ -100,7 +100,12 @@ const SEED = sArg === undefined ? 4711 : +sArg.slice(5);
       }
       /* Kopf unter dem Dach, Fuesse ueber dem Wagenboden. */
       const kopf = fbox.isEmpty() ? null : fbox.max.y;
-      const fuss = fbox.isEmpty() ? null : fbox.min.y;
+      /* Visual-Update 1.1: die Huellkiste eines Skinned Mesh ist die der Bindehaltung - bei einer
+         sitzenden Figur reicht sie bis dorthin, wo die Fuesse STEHEND waeren (gemessen: 0,52 m unter
+         dem Becken, auch wenn die Fuesse im Fussraum liegen). Wo die Figur ihre Knochen meldet
+         (sitzMasse), zaehlt der echte tiefste Fussknochen. */
+      const sm = f.visual.sitzMasse ? f.visual.sitzMasse() : null;
+      const fuss = sm ? sm.fuss : (fbox.isEmpty() ? null : fbox.min.y);
       if (kopf !== null && kopf > box.max.y + 0.05) {
         ergebnis.headAboveRoof++;
         if (bsp.length < 8) bsp.push({ was: 'Kopf ueber Dach', art: f.auto.typ && f.auto.typ.art,

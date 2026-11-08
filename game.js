@@ -8123,6 +8123,7 @@ function loadGlbAssets(done) {
         ladeStadtteile(loader);
         ladeStadtmoebel(loader);
         ladeHaeuser(loader);
+        ladePremiumWagen(loader);
         done();
       }
     };
@@ -25568,11 +25569,146 @@ function updateAutoFahrer(dt) {
     f.visual.root.scale.setScalar(sitz.scale || 1);
     f.visual.play(f.visual.hatClip && f.visual.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
     if (f.visual.poseSitzen) {
-      f.visual.poseSitzen(1, undefined, true);
+      /* Visual-Update 1.1: ein Sitz kann seinen Fussraum mitbringen (sitz.fuss, Wagenkoordinaten) -
+         die Premium-Limousine sitzt tiefer, ohne Ziel standen die Fuesse unter dem Wagenboden. */
+      const fz = sitz.fuss ? new THREE.Vector3(ziel.mesh.position.x + sitz.fuss.x * co + sitz.fuss.z * si,
+        ziel.mesh.position.y + sitz.fuss.y, ziel.mesh.position.z - sitz.fuss.x * si + sitz.fuss.z * co) : undefined;
+      if (fz) { /* erst Becken auf den Sitz, dann die Beine zum Fussraum */
+        f.visual.poseSitzen(1, undefined, true);
+        const m0 = f.visual.sitzMasse ? f.visual.sitzMasse() : null;
+        if (m0) f.visual.root.position.y += (ziel.mesh.position.y + sitz.y) - m0.huefte;
+      }
+      f.visual.poseSitzen(1, undefined, true, fz);
       const m = f.visual.sitzMasse ? f.visual.sitzMasse() : null;
       /* Becken auf die Sitzflaeche des Wagens. */
       if (m) f.visual.root.position.y += (ziel.mesh.position.y + sitz.y) - m.huefte;
     }
+  }
+}
+
+
+/* ======================= Premium-Limousine (Visual-Update 1.1) =======================
+   Ein kleiner Pool hochwertiger Karosserien (art/blender-nextgen, vehicle-urban-sedan-v2) fuer die
+   naechsten fahrenden Personenwagen - wie die Fahrer-Regel oben. Verkehr, Physik, Kollision, KI und
+   Zufall bleiben unberuehrt: der Wagen behaelt alles, nur seine sichtbare Karosserie wird fuer die
+   Dauer der Zuordnung ausgeblendet und durch das Premium-Modell ersetzt. Raeder, Lenkung und
+   Bremslicht laufen weiter ueber CITY_LOOK.updateCar - es bekommt dafuer die Premium-Raeder.
+   Nah (bis PREMIUM_NAH) LOD0 mit Innenraum und drehenden Raedern, bis PREMIUM_WEIT LOD1 (ohne
+   Innenraum, Raeder fest). Gemessen: LOD0 9, LOD1 5 Zeichenaufrufe je Wagen (Spielauto: ~10).
+   Fehlt eine Datei, bleibt alles wie bisher; PREMIUM.status sagt, was geladen ist. */
+const PREMIUM = { lod0: null, lod1: null, status: 'nicht geladen', pool: [] };
+const PREMIUM_MAX = 6, PREMIUM_NAH = 30, PREMIUM_WEIT = 70;
+/* Hysterese gegen Flackern: ein zugeordneter Wagen behaelt sein Modell bis PREMIUM_WEIT + PREMIUM_HYST,
+   LOD0/LOD1 wechselt erst PREMIUM_HYST/2 hinter bzw. vor PREMIUM_NAH. Getauscht wird nur, wenn ein
+   freier Wagen deutlich (PREMIUM_HYST) naeher ist als der fernste belegte. */
+const PREMIUM_HYST = 8;
+const PREMIUM_SITZ = { x: -0.44, y: 0.45, z: -0.06,     // Huefte, gemessen: 5 cm Kopffreiheit
+                       fuss: { x: -0.44, y: 0.22, z: 0.62 } };   // Fussraum vor den Pedalen
+function ladePremiumWagen(loader) {
+  const fertig = (welche, g) => {
+    if (g) {
+      g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      PREMIUM[welche] = g.scene;
+    }
+    PREMIUM.status = PREMIUM.lod0 ? (PREMIUM.lod1 ? 'LOD0+LOD1' : 'nur LOD0') : 'fehlt';
+  };
+  loader.load('assets/premium-sedan.glb', (g) => fertig('lod0', g), undefined, () => fertig('lod0', null));
+  loader.load('assets/premium-sedan-lod1.glb', (g) => fertig('lod1', g), undefined, () => fertig('lod1', null));
+}
+function premiumSlot() {
+  const root = new THREE.Group(); root.name = 'PremiumSedan';
+  const g0 = PREMIUM.lod0.clone(true), g1 = PREMIUM.lod1 ? PREMIUM.lod1.clone(true) : null;
+  root.add(g0); if (g1) root.add(g1);
+  /* Lack und Bremslicht je Platz eigene Kopie - geklonte Szenen teilen sonst ihre Materialien. */
+  const kopien = new Map();
+  const eigen = (o) => {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    o.material = mats.map((m) => {
+      if (!/Paint|LampRear/.test(m.name)) return m;
+      if (!kopien.has(m)) kopien.set(m, m.clone());
+      return kopien.get(m);
+    });
+    if (o.material.length === 1) o.material = o.material[0];
+  };
+  root.traverse((o) => { if (o.isMesh) eigen(o); });
+  const lack = [...kopien.values()].filter((m) => /Paint/.test(m.name));
+  const bremse = [...kopien.values()].find((m) => /LampRear/.test(m.name) && g0.getObjectByProperty('material', m)) ||
+                 [...kopien.values()].find((m) => /LampRear/.test(m.name));
+  const raeder = ['FL', 'FR', 'RL', 'RR'].map((t) => ({ steer: g0.getObjectByName('Steer_' + t),
+    roll: g0.getObjectByName('Wheel_' + t), front: t[0] === 'F' }));
+  root.visible = false;
+  return { root, g0, g1, lack, bremse, raeder, auto: null, alt: null };
+}
+function premiumAn(slot, car) {
+  const m = car.mesh, cm = m.userData.cityMotion;
+  slot.alt = { kinder: m.children.map((k) => [k, k.visible]), sitz: m.userData.fahrerSitz,
+               raeder: cm.wheels, bremse: cm.brake, radius: cm.radius };
+  for (const k of m.children) k.visible = false;
+  m.add(slot.root); slot.root.visible = true;
+  const farbe = m.userData.lack !== undefined ? m.userData.lack : 0x9fa8b5;
+  for (const l of slot.lack) l.color.setHex(farbe);
+  m.userData.fahrerSitz = PREMIUM_SITZ;
+  cm.wheels = slot.raeder; cm.radius = 0.335;
+  if (slot.bremse) cm.brake = slot.bremse;
+  const p = car.mesh.position;
+  slot.fern = !!slot.g1 && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > PREMIUM_NAH;
+  PREMIUM.wechsel = (PREMIUM.wechsel || 0) + 1;
+  slot.auto = car;
+}
+function premiumAb(slot) {
+  const car = slot.auto; if (!car) return;
+  const m = car.mesh, cm = m.userData.cityMotion, a = slot.alt;
+  m.remove(slot.root); slot.root.visible = false;
+  for (const [k, v] of a.kinder) k.visible = v;
+  m.userData.fahrerSitz = a.sitz;
+  cm.wheels = a.raeder; cm.brake = a.bremse; cm.radius = a.radius;
+  slot.auto = null; slot.alt = null;
+}
+function updatePremiumWagen() {
+  if (!PREMIUM.lod0 || PREMIUM.aus) return;
+  if (!PREMIUM.pool.length) {
+    /* Klonen vergibt UUIDs ueber Math.random - den Zufallsstrom des Spiels dabei nicht verbrauchen,
+       sonst laeuft der Verkehr danach anders als ohne Premium-Modell (gemessen: 396 m Abweichung). */
+    const merk = ZUFALL_SEED;
+    try { for (let i = 0; i < PREMIUM_MAX; i++) PREMIUM.pool.push(premiumSlot()); } finally { ZUFALL_SEED = merk; }
+  }
+  const cp = camera.position;
+  const abst = (c) => Math.hypot(c.mesh.position.x - cp.x, c.mesh.position.z - cp.z);
+  const tauglich = (c) => !c.aus && c.mesh && c.mesh.visible && c.typ && c.typ.art === 'pkw' &&
+    c.mesh.userData.cityMotion && c.mesh.userData.cityMotion.wheels;
+  /* 1. Belegte Plaetze halten, solange der Wagen taugt und innerhalb der weiten Grenze bleibt. */
+  for (const s of PREMIUM.pool) {
+    if (!s.auto) continue;
+    if (!tauglich(s.auto) || abst(s.auto) > PREMIUM_WEIT + PREMIUM_HYST) premiumAb(s);
+  }
+  /* 2. Freie Kandidaten (innerhalb PREMIUM_WEIT), naechste zuerst. */
+  const belegt = new Set(PREMIUM.pool.map((s) => s.auto).filter(Boolean));
+  const frei = [];
+  for (const c of cars) {
+    if (belegt.has(c) || !tauglich(c)) continue;
+    const d = abst(c);
+    if (d <= PREMIUM_WEIT) frei.push({ c, d });
+  }
+  frei.sort((a, b) => a.d - b.d);
+  for (const k of frei) {
+    let slot = PREMIUM.pool.find((s) => !s.auto);
+    if (!slot) {
+      /* Voll: nur tauschen, wenn der Neue deutlich naeher ist als der fernste belegte. */
+      let fern = null, fd = -1;
+      for (const s of PREMIUM.pool) { const d = abst(s.auto); if (d > fd) { fd = d; fern = s; } }
+      if (!fern || k.d + PREMIUM_HYST >= fd) break;
+      premiumAb(fern); slot = fern;
+    }
+    premiumAn(slot, k.c);
+  }
+  /* 3. LOD mit Hysterese. */
+  for (const s of PREMIUM.pool) {
+    if (!s.auto) continue;
+    const d = abst(s.auto);
+    if (!s.g1) { s.fern = false; }
+    else if (s.fern && d < PREMIUM_NAH - PREMIUM_HYST / 2) s.fern = false;
+    else if (!s.fern && d > PREMIUM_NAH + PREMIUM_HYST / 2) s.fern = true;
+    s.g0.visible = !s.fern; if (s.g1) s.g1.visible = !!s.fern;
   }
 }
 
@@ -49347,6 +49483,7 @@ function simuliere(dt) {
     updateZug(dt);
     updateAufzuege(dt);
     updateAnkerZeichen(dt);
+    updatePremiumWagen(dt);
     updateAutoFahrer(dt);
     updateZugGaeste(dt);
     updateBusGaeste(dt);
@@ -49631,6 +49768,15 @@ if (window.__WEBHERO_TEST__ === true) {
       return { bekannt, still };
     },
     evStarte,
+    premiumPool() { return PREMIUM.pool; },
+    /* Zufallsstrom zuruecksetzen (z. B. nach dem asynchronen Laden), siehe ZUFALL_SEED - verkehr-dichte.js fragt danach. */
+    zufallKeim(n) { zufallKeimSetzen(n); },
+    /* Pruefstand: Premium-Tausch abschalten (Dateien bleiben geladen) - zeigt, dass der Tausch selbst den Verkehr nicht aendert. */
+    premiumAus(an) { PREMIUM.aus = !!an; for (const s of PREMIUM.pool) if (s.auto) premiumAb(s); },
+    premiumGrenzen: { max: PREMIUM_MAX, nah: PREMIUM_NAH, weit: PREMIUM_WEIT, hyst: PREMIUM_HYST },
+    premium() { return { status: PREMIUM.status, belegt: PREMIUM.pool.filter((s) => s.auto).length,
+      nah: PREMIUM.pool.filter((s) => s.auto && s.g0.visible).length, max: PREMIUM_MAX,
+      zuordnungen: PREMIUM.wechsel || 0, autos: PREMIUM.pool.filter((s) => s.auto).map((s) => cars.indexOf(s.auto)) }; },
     /* ---- Mega-Update 1.0 (nur Pruefstaende) ---- */
     neben: NEBEN_DBG,             // M5: Nebenreihe (nur Pruefstand)
     mega: {
