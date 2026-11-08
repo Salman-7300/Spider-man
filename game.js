@@ -49772,8 +49772,6 @@ if (window.__WEBHERO_TEST__ === true) {
     },
     evStarte,
     premiumPool() { return PREMIUM.pool; },
-    /* Zufallsstrom zuruecksetzen (z. B. nach dem asynchronen Laden), siehe ZUFALL_SEED - verkehr-dichte.js fragt danach. */
-    zufallKeim(n) { zufallKeimSetzen(n); },
     /* Pruefstand: Premium-Tausch abschalten (Dateien bleiben geladen) - zeigt, dass der Tausch selbst den Verkehr nicht aendert. */
     premiumAus(an) { PREMIUM.aus = !!an; for (const s of PREMIUM.pool) if (s.auto) premiumAb(s); },
     premiumGrenzen: { max: PREMIUM_MAX, nah: PREMIUM_NAH, weit: PREMIUM_WEIT, hyst: PREMIUM_HYST },
