@@ -1,0 +1,589 @@
+{
+ "seed": 4711,
+ "mit": {
+  "status": "LOD0+LOD1",
+  "endZustand": {
+   "status": "LOD0+LOD1",
+   "belegt": 6,
+   "nah": 3,
+   "max": 6,
+   "zuordnungen": 11,
+   "autos": [
+    44,
+    59,
+    32,
+    27,
+    12,
+    36
+   ]
+  },
+  "schritte": 1200,
+  "belegtMax": 6,
+  "nahMax": 3,
+  "fernMax": 4,
+  "wechselGesamt": 19,
+  "autosVerfolgt": 10,
+  "fehler": {
+   "zuViele": 0,
+   "falscheArt": 0,
+   "zuWeit": 0,
+   "flackerZuordnung": 0,
+   "flackerLod": 0,
+   "lodFalsch": 0
+  },
+  "bsp": [],
+  "radOk": 10,
+  "radStill": 0,
+  "radFehlt": 0,
+  "lenkOk": 8,
+  "sitze": [
+   {
+    "fern": false,
+    "fussKnochenUeberStrasse": 0.22,
+    "hueftKnochenUeberStrasse": 0.45,
+    "kopfUnterDach": 0.264,
+    "fussUeberBoden": -0.407,
+    "kopfAnteil": 0.84
+   },
+   {
+    "fern": false,
+    "fussKnochenUeberStrasse": 0.22,
+    "hueftKnochenUeberStrasse": 0.45,
+    "kopfUnterDach": 0.272,
+    "fussUeberBoden": -0.496,
+    "kopfAnteil": 0.82
+   },
+   {
+    "fern": false,
+    "fussKnochenUeberStrasse": 0.22,
+    "hueftKnochenUeberStrasse": 0.45,
+    "kopfUnterDach": 0.265,
+    "fussUeberBoden": -0.387,
+    "kopfAnteil": 0.84
+   }
+  ],
+  "lackKopien": 12,
+  "lampen": [
+   {
+    "name": "Sedan2_LampFront",
+    "typ": "MeshPhysicalMaterial",
+    "emissive": "fff7ea",
+    "ei": 1
+   },
+   {
+    "name": "Sedan2_LampRear",
+    "typ": "MeshPhysicalMaterial",
+    "emissive": "ff0f0a",
+    "ei": 1
+   },
+   {
+    "name": "Sedan2_LampFront",
+    "typ": "MeshPhysicalMaterial",
+    "emissive": "fff7ea",
+    "ei": 1
+   },
+   {
+    "name": "Sedan2_LampRear",
+    "typ": "MeshPhysicalMaterial",
+    "emissive": "ff0f0a",
+    "ei": 1
+   }
+  ],
+  "materialien": [
+   "Sedan2_Dark:MeshStandardMaterial:met0.15",
+   "Sedan2_Paint:MeshPhysicalMaterial:met0.12",
+   "Sedan2_Glass:MeshPhysicalMaterial:met0.00",
+   "Sedan2_LampFront:MeshPhysicalMaterial:met0.00",
+   "Sedan2_LampRear:MeshPhysicalMaterial:met0.00"
+  ],
+  "brems": [
+   {
+    "v": 8.27,
+    "farbe": "8d292b",
+    "istPremium": true
+   },
+   {
+    "v": 0,
+    "farbe": "ff4038",
+    "istPremium": true
+   },
+   {
+    "v": 9.42,
+    "farbe": "8d292b",
+    "istPremium": true
+   },
+   {
+    "v": 0,
+    "farbe": "ff4038",
+    "istPremium": true
+   },
+   {
+    "v": 0,
+    "farbe": "ff4038",
+    "istPremium": true
+   },
+   {
+    "v": 8.78,
+    "farbe": "8d292b",
+    "istPremium": true
+   }
+  ],
+  "verkehr": {
+   "autos": 95,
+   "aktiv": 74,
+   "lage": [
+    [
+     16.2,
+     179.4
+    ],
+    [
+     -115.98,
+     122.2
+    ],
+    [
+     185.75,
+     -27.8
+    ],
+    [
+     164.4,
+     179.4
+    ],
+    [
+     66.2,
+     -172.2
+    ],
+    [
+     -322.6,
+     23.3
+    ],
+    [
+     -276.6,
+     -270.75
+    ],
+    [
+     16.2,
+     277.4
+    ],
+    [
+     -177.8,
+     130.75
+    ],
+    [
+     33.8,
+     272.6
+    ],
+    [
+     -263.65,
+     -227.8
+    ],
+    [
+     -120.4,
+     -85.91
+    ],
+    [
+     16.2,
+     29.6
+    ],
+    [
+     20.6,
+     -110.58
+    ],
+    [
+     -83.85,
+     179.4
+    ],
+    [
+     -123.1,
+     173
+    ],
+    [
+     26.6,
+     5.59
+    ],
+    [
+     85.4,
+     122.2
+    ],
+    [
+     15.51,
+     -172.2
+    ],
+    [
+     -36.05,
+     77.8
+    ],
+    [
+     29.4,
+     50.21
+    ],
+    [
+     115.18,
+     26.9
+    ],
+    [
+     -114.4,
+     -227.8
+    ],
+    [
+     -87.49,
+     277.4
+    ],
+    [
+     334.49,
+     -27.8
+    ],
+    [
+     64.4,
+     277.4
+    ],
+    [
+     21.26,
+     26.9
+    ],
+    [
+     26.6,
+     12.09
+    ],
+    [
+     -166.2,
+     222.2
+    ],
+    [
+     -33.8,
+     179.4
+    ],
+    [
+     -157.28,
+     -27.8
+    ],
+    [
+     116.15,
+     227.8
+    ],
+    [
+     -17.77,
+     77.8
+    ],
+    [
+     -63.65,
+     272.6
+    ],
+    [
+     -33.85,
+     227.8
+    ],
+    [
+     -276.6,
+     -95.77
+    ],
+    [
+     58.68,
+     77.8
+    ],
+    [
+     -136.5,
+     227.8
+    ],
+    [
+     2.99,
+     179.4
+    ],
+    [
+     -83.85,
+     -222.2
+    ]
+   ],
+   "huelle": [
+    2.32,
+    2.32,
+    4.1,
+    4.1,
+    2.32,
+    2.32,
+    4.1,
+    2.32,
+    4.85,
+    2.32,
+    4.85,
+    4.1,
+    2.32,
+    4.1,
+    2.32,
+    2.32,
+    2.32,
+    2.32,
+    2.32,
+    4.1,
+    4.85,
+    2.32,
+    4.1,
+    4.85,
+    2.32,
+    4.1,
+    2.32,
+    2.32,
+    2.32,
+    2.32,
+    4.1,
+    2.32,
+    2.32,
+    4.85,
+    2.32,
+    2.32,
+    2.32,
+    4.85,
+    4.85,
+    2.32
+   ]
+  }
+ },
+ "verkehrGleich": {
+  "maxLageabweichungM": 0,
+  "aktivMit": 74,
+  "aktivOhneTausch": 74,
+  "huelleGleich": true
+ },
+ "ohne": {
+  "status": "fehlt",
+  "endZustand": {
+   "status": "fehlt",
+   "belegt": 0,
+   "nah": 0,
+   "max": 6,
+   "zuordnungen": 0,
+   "autos": []
+  },
+  "schritte": 1200,
+  "belegtMax": 0,
+  "nahMax": 0,
+  "fernMax": 0,
+  "wechselGesamt": 0,
+  "autosVerfolgt": 0,
+  "fehler": {
+   "zuViele": 0,
+   "falscheArt": 0,
+   "zuWeit": 0,
+   "flackerZuordnung": 0,
+   "flackerLod": 0,
+   "lodFalsch": 0
+  },
+  "bsp": [],
+  "radOk": 0,
+  "radStill": 0,
+  "radFehlt": 0,
+  "lenkOk": 0,
+  "sitze": [],
+  "lackKopien": 0,
+  "lampen": [],
+  "materialien": [],
+  "brems": [],
+  "verkehr": {
+   "autos": 95,
+   "aktiv": 74,
+   "lage": [
+    [
+     16.2,
+     179.4
+    ],
+    [
+     -16.1,
+     23.1
+    ],
+    [
+     40.46,
+     23.1
+    ],
+    [
+     164.4,
+     179.4
+    ],
+    [
+     15.46,
+     -277.4
+    ],
+    [
+     -322.6,
+     23.3
+    ],
+    [
+     -214.4,
+     -126.6
+    ],
+    [
+     16.2,
+     277.4
+    ],
+    [
+     -273.4,
+     202.3
+    ],
+    [
+     33.8,
+     272.6
+    ],
+    [
+     -146.34,
+     -172.2
+    ],
+    [
+     -35.6,
+     26.9
+    ],
+    [
+     -127.44,
+     -123.4
+    ],
+    [
+     -114.4,
+     20.4
+    ],
+    [
+     -183.85,
+     179.4
+    ],
+    [
+     -160.35,
+     127.8
+    ],
+    [
+     336.09,
+     -27.7
+    ],
+    [
+     -99.15,
+     20.4
+    ],
+    [
+     -133.85,
+     -172.2
+    ],
+    [
+     -164.4,
+     23.1
+    ],
+    [
+     173.98,
+     23.1
+    ],
+    [
+     77.8,
+     134.91
+    ],
+    [
+     36.96,
+     -177.8
+    ],
+    [
+     -213.65,
+     222.2
+    ],
+    [
+     334.91,
+     -27.8
+    ],
+    [
+     64.4,
+     227.8
+    ],
+    [
+     21.26,
+     26.9
+    ],
+    [
+     164.79,
+     -22.2
+    ],
+    [
+     -48.36,
+     272.6
+    ],
+    [
+     -84.03,
+     127.8
+    ],
+    [
+     -123.1,
+     11.92
+    ],
+    [
+     116.15,
+     227.8
+    ],
+    [
+     15.2,
+     26.9
+    ],
+    [
+     -63.65,
+     272.6
+    ],
+    [
+     -33.85,
+     227.8
+    ],
+    [
+     -66.1,
+     23.1
+    ],
+    [
+     98,
+     29.6
+    ],
+    [
+     -236.59,
+     277.4
+    ],
+    [
+     -163.14,
+     72.2
+    ],
+    [
+     -116.15,
+     -277.4
+    ]
+   ],
+   "huelle": [
+    2.32,
+    2.32,
+    4.1,
+    4.1,
+    2.32,
+    2.32,
+    4.1,
+    2.32,
+    4.85,
+    2.32,
+    4.85,
+    4.1,
+    2.32,
+    4.1,
+    2.32,
+    2.32,
+    2.32,
+    2.32,
+    2.32,
+    4.1,
+    4.85,
+    2.32,
+    4.1,
+    4.85,
+    2.32,
+    4.1,
+    2.32,
+    2.32,
+    2.32,
+    2.32,
+    4.1,
+    2.32,
+    2.32,
+    4.85,
+    2.32,
+    2.32,
+    2.32,
+    4.85,
+    4.85,
+    2.32
+   ]
+  }
+ }
+}

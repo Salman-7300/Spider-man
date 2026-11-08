@@ -1,0 +1,60 @@
+{
+ "ok": true,
+ "faelle": [
+  {
+   "fall": "normal",
+   "gesperrt": [],
+   "datei": "assets/webhero-nextgen.glb",
+   "ersatz": false,
+   "prozedural": false,
+   "clips": 96,
+   "sichtbareNetze": 3,
+   "lebt": true,
+   "hoeheDelta": 0,
+   "anfragen": [
+    "webhero-nextgen.glb"
+   ],
+   "seitenfehler": [],
+   "heroGlbAngefragt": false
+  },
+  {
+   "fall": "ohneHaupt",
+   "gesperrt": [
+    "webhero-nextgen.glb"
+   ],
+   "datei": "assets/webhero-ersatz.glb",
+   "ersatz": true,
+   "prozedural": false,
+   "clips": 96,
+   "sichtbareNetze": 3,
+   "lebt": true,
+   "hoeheDelta": 0,
+   "anfragen": [
+    "webhero-nextgen.glb",
+    "webhero-ersatz.glb"
+   ],
+   "seitenfehler": [],
+   "heroGlbAngefragt": false
+  },
+  {
+   "fall": "ohneBeide",
+   "gesperrt": [
+    "webhero-nextgen.glb",
+    "webhero-ersatz.glb"
+   ],
+   "datei": null,
+   "ersatz": null,
+   "prozedural": true,
+   "clips": 0,
+   "sichtbareNetze": 17,
+   "lebt": true,
+   "hoeheDelta": 0.25,
+   "anfragen": [
+    "webhero-nextgen.glb",
+    "webhero-ersatz.glb"
+   ],
+   "seitenfehler": [],
+   "heroGlbAngefragt": false
+  }
+ ]
+}

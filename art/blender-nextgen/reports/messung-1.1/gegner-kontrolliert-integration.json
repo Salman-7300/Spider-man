@@ -1,0 +1,23 @@
+{
+ "modelle": {
+  "brecher:enforcer": 4,
+  "schlaeger:thug": 4
+ },
+ "gegner": 8,
+ "sichtbareNetze": 34,
+ "mit": {
+  "calls": 861,
+  "dreiecke": 3852740
+ },
+ "ohne": {
+  "calls": 827,
+  "dreiecke": 3692212
+ },
+ "gegnerCalls": 34,
+ "gegnerDreiecke": 160528,
+ "zeichneMsMit": 11.1,
+ "zeichneMsOhne": 11.6,
+ "schrittMs": 8.37,
+ "heapMB": 278.3,
+ "enforcerDatei": "assets/enforcer.glb"
+}

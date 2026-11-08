@@ -1,0 +1,274 @@
+{
+ "A": {
+  "modelle": {
+   "brecher:thug": 4,
+   "schlaeger:thug": 4
+  },
+  "gegnerCalls": {
+   "median": 34,
+   "werte": [
+    34,
+    34,
+    34
+   ]
+  },
+  "gegnerDreiecke": {
+   "median": 121728,
+   "werte": [
+    121728,
+    121728,
+    121728
+   ]
+  },
+  "callsMit": {
+   "median": 875,
+   "werte": [
+    875,
+    875,
+    875
+   ]
+  },
+  "callsOhne": [
+   841,
+   841,
+   841
+  ],
+  "zeichneMit": {
+   "median": 8.7,
+   "werte": [
+    8.7,
+    7.5,
+    8.7
+   ]
+  },
+  "zeichneOhne": {
+   "median": 10.2,
+   "werte": [
+    10.2,
+    9.7,
+    10.3
+   ]
+  },
+  "schritt": {
+   "median": 7.74,
+   "werte": [
+    7.63,
+    8.27,
+    7.74
+   ]
+  },
+  "heap": {
+   "median": 262.8,
+   "werte": [
+    262.9,
+    255.7,
+    262.8
+   ]
+  },
+  "netze": 34
+ },
+ "B": {
+  "modelle": {
+   "brecher:enforcer": 4,
+   "schlaeger:thug": 4
+  },
+  "gegnerCalls": {
+   "median": 41,
+   "werte": [
+    41,
+    41,
+    41
+   ]
+  },
+  "gegnerDreiecke": {
+   "median": 160520,
+   "werte": [
+    160520,
+    160520,
+    160520
+   ]
+  },
+  "callsMit": {
+   "median": 897,
+   "werte": [
+    897,
+    897,
+    897
+   ]
+  },
+  "callsOhne": [
+   856,
+   856,
+   856
+  ],
+  "zeichneMit": {
+   "median": 8.3,
+   "werte": [
+    10.1,
+    8.1,
+    8.3
+   ]
+  },
+  "zeichneOhne": {
+   "median": 10.6,
+   "werte": [
+    11.7,
+    10.6,
+    10.3
+   ]
+  },
+  "schritt": {
+   "median": 8.33,
+   "werte": [
+    8.9,
+    8.33,
+    8.06
+   ]
+  },
+  "heap": {
+   "median": 265.3,
+   "werte": [
+    255.4,
+    265.3,
+    265.6
+   ]
+  },
+  "netze": 41
+ },
+ "C": {
+  "modelle": {
+   "brecher:enforcer": 4,
+   "schlaeger:thug": 4
+  },
+  "gegnerCalls": {
+   "median": 34,
+   "werte": [
+    34,
+    34,
+    34
+   ]
+  },
+  "gegnerDreiecke": {
+   "median": 160528,
+   "werte": [
+    160528,
+    160528,
+    160528
+   ]
+  },
+  "callsMit": {
+   "median": 882,
+   "werte": [
+    882,
+    882,
+    882
+   ]
+  },
+  "callsOhne": [
+   848,
+   848,
+   848
+  ],
+  "zeichneMit": {
+   "median": 8.7,
+   "werte": [
+    9.6,
+    8.7,
+    7.9
+   ]
+  },
+  "zeichneOhne": {
+   "median": 10.2,
+   "werte": [
+    10.2,
+    10.9,
+    8.9
+   ]
+  },
+  "schritt": {
+   "median": 7.84,
+   "werte": [
+    7.84,
+    8.02,
+    7.84
+   ]
+  },
+  "heap": {
+   "median": 275.3,
+   "werte": [
+    275.3,
+    275.2,
+    289.1
+   ]
+  },
+  "netze": 34
+ },
+ "D": {
+  "modelle": {
+   "brecher:enforcer": 4,
+   "schlaeger:thug": 4
+  },
+  "gegnerCalls": {
+   "median": 34,
+   "werte": [
+    34,
+    34,
+    34
+   ]
+  },
+  "gegnerDreiecke": {
+   "median": 160528,
+   "werte": [
+    160528,
+    160528,
+    160528
+   ]
+  },
+  "callsMit": {
+   "median": 871,
+   "werte": [
+    871,
+    871,
+    871
+   ]
+  },
+  "callsOhne": [
+   837,
+   837,
+   837
+  ],
+  "zeichneMit": {
+   "median": 9.2,
+   "werte": [
+    8.8,
+    10,
+    9.2
+   ]
+  },
+  "zeichneOhne": {
+   "median": 9.7,
+   "werte": [
+    9.4,
+    10.4,
+    9.7
+   ]
+  },
+  "schritt": {
+   "median": 7.68,
+   "werte": [
+    7.68,
+    7.71,
+    7.51
+   ]
+  },
+  "heap": {
+   "median": 263.7,
+   "werte": [
+    263.7,
+    274.3,
+    262.1
+   ]
+  },
+  "netze": 34
+ }
+}
