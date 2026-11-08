@@ -13,7 +13,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const quelle = fs.readFileSync(path.resolve(__dirname, '..', 'game.js'), 'utf8');
+const quelle = fs.readFileSync(path.resolve(__dirname, '..', 'game.js'), 'utf8')
+  /* Zeilenenden vereinheitlichen: unter Windows (core.autocrlf) steht CRLF im Arbeitsbaum, im Repo LF. */
+  .replace(/\r\n/g, '\n');
 const t = quelle.match(/function querverkehrWarten\(car, dKreuz, liste\) \{[\s\S]*?\n\}/);
 assert.ok(t, 'querverkehrWarten nicht in game.js gefunden');
 

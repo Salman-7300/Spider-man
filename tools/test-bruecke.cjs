@@ -15,7 +15,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const wurzel = path.resolve(__dirname, '..');
-const quelle = fs.readFileSync(path.join(wurzel, 'game.js'), 'utf8');
+const quelle = fs.readFileSync(path.join(wurzel, 'game.js'), 'utf8')
+  /* Zeilenenden vereinheitlichen: unter Windows (core.autocrlf) steht CRLF im Arbeitsbaum, im Repo LF. */
+  .replace(/\r\n/g, '\n');
 
 function schnipsel(regex, was) {
   const t = quelle.match(regex);
