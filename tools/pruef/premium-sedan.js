@@ -13,7 +13,8 @@
      - Wagenzahl, Positionen und Kollisionshuelle bleiben unveraendert
        gegen einen Lauf ohne Premium-Modell (gleicher Keim)
    Aufruf:  node tools/pruef/premium-sedan.js [seed=4711] [ohne]
-   "ohne" blockiert die beiden Dateien (Rueckfall-Test).
+   "ohne" blockiert die beiden Dateien (Rueckfall-Test) und vergleicht den Verkehr mit/ohne Dateien.
+   Ausgabe: JSON mit "pruefung" (Urteil je Punkt); Exit 1 bei verfehlter Bedingung.
    ========================================================================= */
 const { starte } = require('./basis');
 const sArg = process.argv.find((v) => v.indexOf('seed=') === 0);
@@ -21,7 +22,10 @@ const SEED = sArg === undefined ? 4711 : +sArg.slice(5);
 const OHNE = process.argv.includes('ohne');
 
 async function lauf(blockiere, tauschAus) {
-  const { b, page } = await starte(900, 540, SEED, { autos: 60 });
+  /* frierSofort: das Spiel haelt im ersten Bild nach dem Laden an. Ohne das laeuft es bis zum frier(true)
+     dieses Skripts in Echtzeit weiter - mit Dateien ein paar Bilder laenger als ohne (sie laden noch),
+     und der Vergleich "mit/ohne Dateien" misst dann diese Bilder statt des Modells (gemessen: 346 m). */
+  const { b, page } = await starte(900, 540, SEED, { autos: 60, frierSofort: true });
   /* Jeder Lauf nimmt denselben Weg (Neuladen), damit "mit" und "ohne" vergleichbar sind.
      blockiere: echter Fehlerweg, beide Dateien schlagen im Netz fehl. */
   if (blockiere) await page.route(/premium-sedan(-lod1)?\.glb$/, (r) => r.abort('failed'));
@@ -143,12 +147,38 @@ async function lauf(blockiere, tauschAus) {
 (async () => {
   const mit = await lauf(false);
   const ergebnis = { seed: SEED, mit };
-  /* Verkehrsgleichheit: dieselben geladenen Dateien, Tausch an gegen Tausch aus. (Gegen "Dateien fehlen"
-     laesst sich nicht vergleichen: das asynchrone Laden verbraucht Zufallszahlen - Three.js-UUIDs.) */
+  /* Verkehrsgleichheit: dieselben geladenen Dateien, Tausch an gegen Tausch aus - und zusaetzlich gegen
+     "Dateien fehlen". Letzteres war zuerst nicht vergleichbar (das Parsen zog Three.js-UUIDs aus dem
+     Zufallsstrom der Welt); seit ladePremiumWagen den Strom zuruecksetzt, muss auch das gleich sein. */
   const ohneTausch = await lauf(false, true);
   let abw = 0; mit.verkehr.lage.forEach((p, i) => { abw = Math.max(abw, Math.hypot(p[0] - ohneTausch.verkehr.lage[i][0], p[1] - ohneTausch.verkehr.lage[i][1])); });
   ergebnis.verkehrGleich = { maxLageabweichungM: +abw.toFixed(4), aktivMit: mit.verkehr.aktiv, aktivOhneTausch: ohneTausch.verkehr.aktiv,
     huelleGleich: JSON.stringify(mit.verkehr.huelle) === JSON.stringify(ohneTausch.verkehr.huelle) };
-  if (OHNE) ergebnis.ohne = await lauf(true);
+  if (OHNE) {
+    ergebnis.ohne = await lauf(true);
+    let abw2 = 0; mit.verkehr.lage.forEach((p, i) => { abw2 = Math.max(abw2, Math.hypot(p[0] - ergebnis.ohne.verkehr.lage[i][0], p[1] - ergebnis.ohne.verkehr.lage[i][1])); });
+    ergebnis.verkehrGleichOhneDateien = { maxLageabweichungM: +abw2.toFixed(4), aktivMit: mit.verkehr.aktiv, aktivOhne: ergebnis.ohne.verkehr.aktiv };
+  }
+  /* ---- Urteil ----  Exit 1, sobald eine Bedingung verfehlt ist. */
+  const P = [];
+  const pr = (name, bed, wert) => P.push({ name, ok: !!bed, wert });
+  const f = mit.fehler;
+  pr('beide Dateien geladen', mit.status === 'LOD0+LOD1', mit.status);
+  pr('nie mehr als PREMIUM_MAX Wagen, nur pkw, keiner zu weit', f.zuViele === 0 && f.falscheArt === 0 && f.zuWeit === 0, f);
+  pr('kein Flackern (Zuordnung, LOD), LOD passt zur Entfernung', f.flackerZuordnung === 0 && f.flackerLod === 0 && f.lodFalsch === 0, f);
+  pr('Premium-Wagen wurden wirklich zugeordnet', mit.belegtMax > 0 && mit.autosVerfolgt > 0, { belegtMax: mit.belegtMax, autos: mit.autosVerfolgt });
+  pr('vier Raeder je Wagen, alle drehen bei Fahrt', mit.radFehlt === 0 && mit.radStill === 0 && mit.radOk > 0, { ok: mit.radOk, still: mit.radStill, fehlt: mit.radFehlt });
+  pr('Vorderraeder lenken', mit.lenkOk > 0, mit.lenkOk);
+  pr('Fahrer sitzt im Wagen (Fuesse im Fussraum, Kopf unter dem Dach)',
+     mit.sitze.every((x) => x.fussKnochenUeberStrasse >= 0.1 && x.kopfUnterDach >= 0.05), mit.sitze.map((x) => [x.fussKnochenUeberStrasse, x.kopfUnterDach]));
+  pr('Bremslicht haengt am Premium-Material', mit.brems.every((x) => x.istPremium), mit.brems.length);
+  pr('Verkehr gleich: Tausch an gegen Tausch aus (0 m, gleiche Huelle)',
+     ergebnis.verkehrGleich.maxLageabweichungM === 0 && ergebnis.verkehrGleich.huelleGleich, ergebnis.verkehrGleich);
+  if (OHNE) {
+    pr('Rueckfall: ohne Dateien kein Premium-Wagen, Spiel laeuft', ergebnis.ohne.status === 'fehlt' && ergebnis.ohne.belegtMax === 0, ergebnis.ohne.status);
+    pr('Verkehr gleich: mit Dateien gegen ohne Dateien (0 m)', ergebnis.verkehrGleichOhneDateien.maxLageabweichungM === 0, ergebnis.verkehrGleichOhneDateien);
+  }
+  ergebnis.pruefung = { ok: P.every((x) => x.ok), punkte: P };
   console.log(JSON.stringify(ergebnis, null, 1));
+  process.exit(ergebnis.pruefung.ok ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

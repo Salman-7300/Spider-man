@@ -25615,8 +25615,24 @@ function ladePremiumWagen(loader) {
     }
     PREMIUM.status = PREMIUM.lod0 ? (PREMIUM.lod1 ? 'LOD0+LOD1' : 'nur LOD0') : 'fehlt';
   };
-  loader.load('assets/premium-sedan.glb', (g) => fertig('lod0', g), undefined, () => fertig('lod0', null));
-  loader.load('assets/premium-sedan-lod1.glb', (g) => fertig('lod1', g), undefined, () => fertig('lod1', null));
+  /* ---- Den Zufallsstrom der Welt nicht anfassen ----
+     Die beiden Dateien kommen nach dem Start an. Beim Parsen legt der glTF-Lader Three.js-Objekte an, und
+     jede Kennung (UUID) zieht Math.random - also den Zufallsstrom der Welt, zu einem Zeitpunkt, der vom
+     Laden abhaengt. Gemessen (Bisect, mega-innen): ohne die beiden Dateien gruen, mit ihnen rot - auch bei
+     abgeschaltetem Tausch; mega-ereignisse, mega-neben und mega-fortschritt kippten aus demselben Grund.
+     Deshalb wie bei den Teilstroemen der Stadt: Datei holen (zieht nichts), synchron parsen (nur Microtasks,
+     kein Bild dazwischen) und den Strom auf den Stand davor zuruecksetzen. */
+  const hole = (datei, welche) => {
+    fetch(datei).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+      .then((puffer) => {
+        const merk = ZUFALL_SEED;
+        loader.parse(puffer, '', (g) => { zufallKeimSetzen(merk); fertig(welche, g); },
+                                 () => { zufallKeimSetzen(merk); fertig(welche, null); });
+      })
+      .catch(() => fertig(welche, null));
+  };
+  hole('assets/premium-sedan.glb', 'lod0');
+  hole('assets/premium-sedan-lod1.glb', 'lod1');
 }
 function premiumSlot() {
   const root = new THREE.Group(); root.name = 'PremiumSedan';
