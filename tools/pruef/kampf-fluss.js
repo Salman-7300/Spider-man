@@ -188,6 +188,9 @@ const seitenCode = () => {
         d.tryAttack('punch'); }], [95, () => d.tryAttack('punch')],
       [110, () => d.tryAttack('punch')], [125, () => d.tryAttack('kick')]], 220,
       (x, z) => { P.pos.y += 14; P.pos.z -= 14; P.state = 'air'; P.onGround = false; P.vel.set(0, 0, 8); P.facing = 0; return [K.gegner(x, z + 4)]; }),
+    netz_ruck: () => K.lauf('Netz-Ruck: Tritt auf Gegner in 6 m, dann Schlaege', [
+      [5, () => d.tryAttack('kick')], [45, () => d.tryAttack('punch')], [60, () => d.tryAttack('punch')], [75, () => d.tryAttack('kick')]], 160,
+      (x, z) => { P.pos.x = x - 6; P.facing = Math.PI / 2; return [K.gegner(x, z)]; }),
     katapult: () => K.lauf('Netzkatapult: spannen 1 s, los, Flug, Landung', [
       [5, () => { d.katapultStart(); window.__katStart = !!d.katapult.aktiv; }], [8, () => d.taste('KeyS', true)], [65, () => { d.taste('KeyS', false); window.__katLadung = d.katapult.ladung; d.katapultLos(); }]], 260, () => []),
     wurf: () => K.lauf('Packen und werfen', [[5, () => d.packenUndWerfen()], [60, () => d.tryAttack('punch')]], 140),

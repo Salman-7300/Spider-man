@@ -20114,6 +20114,16 @@ function tryAttack(type) {
      direkt neben ihm war (gemessen: 0 Treffer). Liegt ein Gegner unter oder vor ihm (bis 18 m), schiesst
      er jetzt ein Netz auf ihn, zieht sich heran und landet den Kniestoss - derselbe Weg wie der
      Netz-Zug zum Gegner (zipZuPunkt / zipAngriff). */
+  /* ---- Netz-Ruck (City Swing 2.0) ----
+     Tritt auf einen Gegner, der 3 bis 9 m entfernt steht: Netz an ihn, heranreissen, und der Tritt
+     trifft ihn im Anflug. Macht den Kampf beweglicher - Arme, Beine UND Netz in einer Kette. */
+  if (!inLuft && type === 'kick' && !player.haeltGegner && player.state !== 'swing') {
+    const nahR = nearestEnemy(2.6, -1, true);
+    if (!nahR) {
+      const rz = ruckZiel();
+      if (rz) { netzRuck(rz); return; }
+    }
+  }
   if ((inLuft || player.state === 'swing') && type !== 'kick' && !player.haeltGegner) {
     const nah = nearestEnemy(2.6, -1, true);
     if (!nah) {
@@ -20231,6 +20241,43 @@ function updateAnlauf(dt) {
     player.vel.x *= b; player.vel.z *= b;
     player.anlaufT = 0; player.anlaufSatz = false;
   }
+}
+
+function ruckZiel() {
+  let best = null, bestD = 9.5;
+  const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
+  for (const e of enemies) {
+    if (e.dead || e.policeCustody || e.boss || e.webT > 0 || e.geworfen > 0) continue;
+    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz);
+    if (d < 2.6 || d > bestD || Math.abs(e.pos.y - player.pos.y) > 1.6) continue;
+    if ((dx * fx + dz * fz) / d < 0.25) continue;
+    if (!nahkampfZielFrei(e)) continue;
+    best = e; bestD = d;
+  }
+  return best;
+}
+function netzRuck(e) {
+  const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz) || 1;
+  player.facing = Math.atan2(dx, dz);
+  const hand = wechsleNetzHand();
+  const ziel = V3(e.pos.x, e.pos.y + 1.1, e.pos.z);
+  player.schussZiel.copy(ziel);
+  player.schussT = SCHUSS_DAUER;
+  flashWebShot(heroHandPos(_v1, hand).clone(), ziel);
+  SFX.web(); if (SFX.thwip) SFX.thwip();
+  /* Der Gegner fliegt heran und kommt ungefaehr eine Armlaenge vor dem Helden an. */
+  const weg = Math.max(0, d - 1.3), t = 0.38;
+  e.onGround = false;
+  e.vel.set(-dx / d * weg / t, 3.2, -dz / d * weg / t);
+  e.geworfen = 0.55;
+  e.staggerT = Math.max(e.staggerT || 0, 1.1);
+  e.attack = null; e.warnT = 0;
+  player.ziel = e;
+  player.attack = { type: 'web', t: 0, hitDone: true };
+  player.attackCd = 0.24;
+  player.attackBuffer = { type: 'kick', t: 0.9 };
+  player.comboTimer = Math.max(player.comboTimer, 1.6);
+  if (MEGA && MEGA.kampf) MEGA.kampf.netzRuck = (MEGA.kampf.netzRuck || 0) + 1;
 }
 
 /* Ziel fuer den Sturzangriff: lebender Gegner bis 18 m, nicht ueber dem Helden, in Flug- bzw.
