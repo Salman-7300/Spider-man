@@ -9683,6 +9683,8 @@ const HART_UEBERGANG = new Set();
    Ruhelage (freie, zufaellige Rollung um die Knochenachse). */
 let ZIELE_ALT = false;
 let BLEND_ROLLE = 0.012;   // praktisch harter Schnitt, siehe rolleOneShot
+let TRAEG_AN = true;
+let SPIN_ERLAUBT = false;       // City Swing 2.0: Traegheitsueberblendung bei harten Schnitten (Messschalter)
 /* Nur fuer Messreihen: erzwingt eine bestimmte Rollbewegung. */
 let ROLL_ZWANG = null;
 /* Kunststuecke in der Luft (Doppelsprung, Ueberschlag zwischen zwei
@@ -11011,6 +11013,17 @@ function makeGlbVisual(m) {
     actions[key] = clip ? mixer.clipAction(clip) : null;
     return actions[key];
   }
+  /* Zweite Abspielspur derselben Bewegung (City Swing 2.0). Kommt dieselbe Bewegung zweimal
+     hintereinander (Tritt, Tritt / Luftangriff, Luftangriff), musste die einzige Spur hart auf
+     Bild 0 zurueckspringen - gemessen bis 179 Grad in einem Bild. Mit einer zweiten Spur wird
+     von der laufenden in die neue weich uebergeblendet. */
+  function zweitActionFor(key) {
+    const k2 = key + '#2';
+    if (k2 in actions) return actions[k2];
+    const a = actionFor(key);
+    actions[k2] = a ? mixer.clipAction(a.getClip().clone()) : null;
+    return actions[k2];
+  }
   /* Knochen für die Pose-Korrekturen merken */
   const knochen = {};
   inner.traverse((o) => {
@@ -11018,6 +11031,52 @@ function makeGlbVisual(m) {
     const n = o.name.replace(/mixamorig:?/i, '').replace(/\s+/g, '').toLowerCase();
     if (!knochen[n]) knochen[n] = o;
   });
+  /* ---- Traegheitsueberblendung (City Swing 2.0) ----
+     Harte Schnitte (Ausweichrolle, Netz-Zug) sprangen sichtbar: gemessen bis 177 Grad in EINEM Bild.
+     Weiches Ueberblenden zweier laufender Bewegungen fuehrte dagegen den Arm ueber den Kopf (siehe
+     rolleOneShot). Hier wird anders gemischt: die zuletzt GEZEIGTE Haltung wird eingefroren, die
+     neue Bewegung startet hart, und nur der Unterschied zwischen beiden klingt je Knochen ueber
+     wenige Bilder weich aus (Trägheits-Blending wie in aktuellen Action-Spielen). */
+  const _traegKn = []; inner.traverse((o) => { if (o.isBone) _traegKn.push(o); });
+  const TRAEG = { an: false, wartet: false, t: 0, dauer: 0.16, alt: _traegKn.map(() => new THREE.Quaternion()),
+                  letzte: _traegKn.map(() => new THREE.Quaternion()), letzteHuefte: new THREE.Vector3(), hatLetzte: false,
+                  off: _traegKn.map(() => new THREE.Quaternion()), hueftAlt: new THREE.Vector3(), hueftOff: new THREE.Vector3() };
+  const _tq = new THREE.Quaternion(), _tI = new THREE.Quaternion();
+  const _traegHuefte = _traegKn.find((b) => /hips$/i.test(b.name));
+  function traegStart(dauer) {
+    /* Die zuletzt gemischte Haltung (vor den Haltungskorrekturen, die jedes Bild neu draufkommen). */
+    const q = TRAEG.hatLetzte ? TRAEG.letzte : _traegKn.map((b) => b.quaternion);
+    for (let i = 0; i < _traegKn.length; i++) TRAEG.alt[i].copy(q[i]);
+    if (_traegHuefte) TRAEG.hueftAlt.copy(TRAEG.hatLetzte ? TRAEG.letzteHuefte : _traegHuefte.position);
+    TRAEG.dauer = dauer || 0.16; TRAEG.wartet = true; TRAEG.an = false;
+  }
+  function traegNachMischer(dt) {
+    if (TRAEG.wartet) {
+      TRAEG.wartet = false; TRAEG.an = true; TRAEG.t = 0;
+      for (let i = 0; i < _traegKn.length; i++) {
+        const o = TRAEG.off[i].copy(_traegKn[i].quaternion).invert().multiply(TRAEG.alt[i]);
+        if (o.w < 0) o.set(-o.x, -o.y, -o.z, -o.w);
+      }
+      if (_traegHuefte) TRAEG.hueftOff.copy(TRAEG.hueftAlt).sub(_traegHuefte.position);
+      dt = 0;
+    }
+    if (!TRAEG.an) { traegMerke(); return; }
+    TRAEG.t += dt;
+    const x = Math.min(1, TRAEG.t / TRAEG.dauer);
+    const rest = 1 - x * x * x * (x * (x * 6 - 15) + 10);      // weich auslaufend (Quintik)
+    if (rest <= 0.0005) { TRAEG.an = false; traegMerke(); return; }
+    for (let i = 0; i < _traegKn.length; i++) {
+      _tq.copy(_tI).slerp(TRAEG.off[i], rest);
+      _traegKn[i].quaternion.multiply(_tq);
+    }
+    if (_traegHuefte) _traegHuefte.position.addScaledVector(TRAEG.hueftOff, rest);
+    traegMerke();
+  }
+  function traegMerke() {
+    for (let i = 0; i < _traegKn.length; i++) TRAEG.letzte[i].copy(_traegKn[i].quaternion);
+    if (_traegHuefte) TRAEG.letzteHuefte.copy(_traegHuefte.position);
+    TRAEG.hatLetzte = true;
+  }
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
   const _va = new THREE.Vector3(), _vb = new THREE.Vector3();
   const _zeA = new THREE.Vector3(), _zeB = new THREE.Vector3();
@@ -13794,7 +13853,7 @@ function makeGlbVisual(m) {
       let hartRein = false;
       if (angriff) {
         angriffT -= dt;
-        if (angriffT > 0) { mixer.update(dt); return; }
+        if (angriffT > 0) { mixer.update(dt); traegNachMischer(dt); return; }
         /* Gleiche Blenddauer wie beim Einblenden der Grundanimation – sonst
            sinkt die Gesamtgewichtung kurz unter 1 und das Modell rutscht
            sichtbar in die T-Pose zurück. */
@@ -13809,7 +13868,7 @@ function makeGlbVisual(m) {
            Uebergaenge wird deshalb hart geschnitten - dieselbe Loesung wie
            bei der Ausweichrolle. */
         hartRein = HART_UEBERGANG.has(key);
-        if (hartRein) { angriff.stop(); angriff.setEffectiveWeight(0); }
+        if (hartRein) { if (TRAEG_AN) traegStart(0.15); angriff.stop(); angriff.setEffectiveWeight(0); }
         else blendeAus(angriff, 0.22);
         angriff = null; angriffArt = null; current = null;
       }
@@ -14006,6 +14065,7 @@ function makeGlbVisual(m) {
            (87 gegen 91 Meldungen je 12 000 Bilder); der Uebergang laeuft
            also nicht ueber diese Blende. Der Punkt steht offen im
            Bericht. */
+        if (hartRein && TRAEG_AN) traegStart(0.15);   // City Swing 2.0: harter Schnitt klingt per Traegheit aus
         blendeAus(current, hartRein ? 0.012 : 0.22);
         /* Umfallen und Liegenbleiben laufen genau einmal und bleiben im
            letzten Bild stehen – sonst fällt die Figur endlos immer wieder. */
@@ -14129,6 +14189,7 @@ function makeGlbVisual(m) {
       }
       letzterKey = want;
       mixer.update(dt);
+      traegNachMischer(dt);
       /* Nach dem Mischer, vor allen Haltungen: so hat jede Figur eine
          natuerliche Hand, solange nichts anderes damit vorhat. */
       ruheHand('left', 1);
@@ -14143,8 +14204,9 @@ function makeGlbVisual(m) {
        eine Kombo war nicht mehr möglich. Die Bewegung wird deshalb
        beschleunigt und der ausklingende Rest weggeblendet. */
     attackOneShot(tempo, art, zielDauer, verkette) {
-      const a = actionFor(art || 'attack') || actionFor('attack');
+      let a = actionFor(art || 'attack') || actionFor('attack');
       if (!a) return 0;
+      if (angriff && angriff === a) a = zweitActionFor(art || 'attack') || a;
       const d = a.getClip().duration;
       /* Die Untergrenze lag bei 1,3 und die Obergrenze bei 3,4. Der
          Tritt-Clip ist 2,5 s lang und hatte 0,55 s als Ziel - er lief also
@@ -14185,6 +14247,9 @@ function makeGlbVisual(m) {
       const blende = verkette === 1 ? 0.05 : verkette === 2 ? 0.012
                    : verkette === 3 ? 0.22 : 0.09;
       const wAlt = gewichtVon(a);
+      /* City Swing 2.0: jeder Wechsel in einen Angriff klingt zusaetzlich per Traegheit aus der
+         gezeigten Haltung aus - die kurzen Blenden (0,05 / 0,012 s) allein sprangen sichtbar. */
+      if (TRAEG_AN && (angriff || current)) traegStart(verkette === 2 ? 0.14 : verkette === 1 ? 0.11 : 0.12);
       if (angriff && !gleiche) blendeAus(angriff, blende);
       else if (current && !angriff) blendeAus(current, blende);
       if (gleiche) a.reset();
@@ -14216,6 +14281,7 @@ function makeGlbVisual(m) {
       return true;
     },
     get einmalLaeuft() { return !!angriff; },
+    traegheit(d) { if (TRAEG_AN) traegStart(d); },
     get einmalArt() { return angriffArt; },
     /* Welche Bewegungsdatei laeuft gerade wirklich? Nur zur Kontrolle -
        der Wunschname und der gefundene Clip koennen auseinandergehen. */
@@ -14315,6 +14381,7 @@ function makeGlbVisual(m) {
          der Cliplaenge). Das macht den Sprung durchweg schlechter
          (0,68 bis 1,31 m), weil die Ausgangshaltung dann mitten in der
          Rolle liegt. Es bleibt beim harten Schnitt ab Bild null. */
+      if (TRAEG_AN) traegStart(blende === undefined ? 0.17 : 0.14);
       a.reset(); blendeEin(a, bl, wAlt); a.timeScale = v; a.play();
       angriff = a; angriffArt = welche || 'rolle';
       angriffT = Math.min(zielDauer, d / v);
@@ -18873,6 +18940,7 @@ function startSwing() {
   player.swing = { anchor, hand, len: Math.max(abstand, zielLen), zielLen, t: 0,
     heli: anchor.heli || null, heliLocal: anchor.heliLocal || null, anchorVelocity: new THREE.Vector3() };
   if (anchor.heli) popupScreen('Netz an der Kufe – loslassen zum Abspringen');
+  if (heroVisual && heroVisual.traegheit) heroVisual.traegheit(0.15);   // City Swing 2.0: weicher Schwungansatz
   player.state = 'swing';
   /* Der Wurf selbst ist eine eigene kurze Bewegung: der Arm holt aus und
      schiesst den Faden. Vorher hing die Figur im ersten Bild einfach schon
@@ -18965,6 +19033,7 @@ function stopSwing(boost) {
   player.swing = null;
   player.fadenZiel = null;
   gripStrand.visible = false;
+  if (heroVisual && heroVisual.traegheit) heroVisual.traegheit(0.15);   // City Swing 2.0: weiches Loslassen
   player.state = 'air';
   if (boost) {
     /* Am tiefsten Punkt loslassen gibt den größten Schub – wie beim
@@ -19628,7 +19697,9 @@ function dodge() {
              : (zurSeite && heroVisual.hatClip && heroVisual.hatClip(seit > 0 ? 'ausweichenR' : 'ausweichenL')
                  ? (seit > 0 ? 'ausweichenR' : 'ausweichenL') : 'roll');
   /* Beim reinen Schritt zur Seite hin und wieder der Drehausweicher. */
-  if ((welche === 'ausw_l' || welche === 'ausw_r') && Math.random() < 0.3) {
+  /* City Swing 2.0: der Drehausweicher (spin_l/r) springt in seiner Datei selbst um 122 Grad in einem
+     Bild (kampf-fluss.js) - er bleibt aus der Zufallswahl, bis er sauber nachgebaut ist. */
+  if (SPIN_ERLAUBT && (welche === 'ausw_l' || welche === 'ausw_r') && Math.random() < 0.3) {
     const dreh = welche === 'ausw_l' ? 'spin_l' : 'spin_r';
     if (heroVisual.hatClip && heroVisual.hatClip(dreh)) welche = dreh;
   }
@@ -19648,12 +19719,18 @@ function dodge() {
   const tempo = konter ? 4.2 : (zurSeite ? 8.5 : (player.onGround ? 10.5 : 9));
   player.vel.x = dir.x * tempo;
   player.vel.z = dir.z * tempo;
-  if (!zurSeite) player.facing = Math.atan2(dir.x, dir.z);
+  /* City Swing 2.0: Rueckwaerts (Rolle h/hl/hr) behaelt den Blick - die Bewegung rollt selbst nach
+     hinten. Vorher wurde der Blick zusaetzlich in EINEM Bild in die Rollrichtung gedreht (gemessen
+     150 Grad Drehsprung, 37 cm Ortssprung, 154 Grad Knochensprung). Vorwaerts dreht er sich weich
+     ueber die ersten Bilder der Rolle ein (dodgeBlick, siehe Bodenbewegung). */
+  const rueckwaerts = !zurSeite && vor < 0;
+  if (!zurSeite && !rueckwaerts) player.dodgeBlick = Math.atan2(dir.x, dir.z);
+  else player.dodgeBlick = null;
   /* Beim Konter bleibt der Blick auf dem Gegner. Ohne das drehte sich die
      Figur beim Ausweichen weg und der Gegenschlag fand kein Ziel mehr. */
   if (konter && player.konterZiel) {
-    player.facing = Math.atan2(player.konterZiel.pos.x - player.pos.x,
-                               player.konterZiel.pos.z - player.pos.z);
+    player.dodgeBlick = Math.atan2(player.konterZiel.pos.x - player.pos.x,
+                                   player.konterZiel.pos.z - player.pos.z);
   }
   player.dodgeT = dauer;
   player.rollT = player.onGround ? dauer : 0;
@@ -19970,7 +20047,7 @@ function tryAttack(type) {
   const stufe = player.stufe || 0;
   /* M2: in der Luft, Luftkombo laeuft, Gegner daneben in der Luft - der
      Tritt wird zum Luft-Finisher. */
-  if (type === 'kick' && !player.onGround && megaLuftFinisher()) return;
+  if (type === 'kick' && !player.onGround && !player.anlaufSatz && megaLuftFinisher()) return;   // (Luft-Finisher prueft selbst die Hoehe)
   /* In der Luft gibt es einen eigenen Sprungangriff – am Boden die Kombo. */
   /* Im Symbiontenanzug ersetzt der fliegende Kniestoss aus animation-1
      den Tritt. Er dauert laenger und trifft haerter - das ist der
@@ -19982,7 +20059,13 @@ function tryAttack(type) {
   const symArt = heroVisual.hatClip && heroVisual.hatClip('stampfen') ? 'stampfen'
                : (heroVisual.hatClip && heroVisual.hatClip('symkombo') ? 'symkombo' : null);
   const symTritt = player.symAn && type === 'kick' && player.onGround && symArt;
-  const k = !player.onGround
+  /* City Swing 2.0: der kurze Satz zum naechsten Gegner (anlaufSatz) ist kein Luftkampf. Vorher wurde
+     ein Klick waehrend des Satzes zum Luftangriff - mitten in der Bodenkombo, mit 38 cm Ortssprung. */
+  /* Knapp ueber dem Boden (Satz gerade vorbei, 8 cm Resthoehe gemessen) gilt ebenfalls als Boden. */
+  const bodenNah = !player.onGround && player.state === 'air' &&
+    player.pos.y - groundY(player.pos.x, player.pos.z, player.pos.y + 0.5) < 0.6;
+  const inLuft = !player.onGround && !player.anlaufSatz && !bodenNah;
+  const k = inLuft
     ? { art: 'luftangriff', ziel: 0.5, arm: 'R' }
     : symTritt
       ? { art: symArt, ziel: symArt === 'stampfen' ? 1.25 : 1.70, arm: 'R', wucht: true }
@@ -19995,7 +20078,7 @@ function tryAttack(type) {
      verdrahtet und viel kürzer als der Clip – deshalb startete die
      Animation bei schnellem Klicken immer wieder von vorn. */
   /* Zweiter Schlag und weiter: verkettet abspielen (ohne Ausholphase). */
-  const verkette = player.onGround && stufe > 0 && player.comboTimer > 0;
+  const verkette = !inLuft && stufe > 0 && player.comboTimer > 0;
   const dauer = heroVisual.attackOneShot(0, k.art, k.ziel, verkette) || k.ziel || 0.42;
   /* Flinke Gegner reagieren auf das Ausholen, nicht erst auf den Treffer. */
   versucheAusweichen();
@@ -20006,13 +20089,21 @@ function tryAttack(type) {
   player.attack = { type: wieTritt ? 'kick' : 'punch', t: 0, arm, art: k.art,
                     hitDone: false, finisher, stufe, dauer, wucht: !!k.wucht,
                     amBoden: player.onGround };
-  if (player.onGround && type !== 'kick') {
+  if (!inLuft && type !== 'kick') {
     player.stufe = (stufe + 1) % KOMBO.length;
     player.comboTimer = Math.max(player.comboTimer, 1.6);
   }
   /* Der nächste Schlag darf schon starten, während der aktuelle noch
      ausklingt – so entsteht überhaupt erst eine flüssige Kette. */
-  player.attackCd = dauer * 0.72;
+  /* City Swing 2.0: Der naechste Schlag darf direkt nach dem Treffermoment starten (plus kurze
+     Nachhaltezeit), nicht erst nach 72 % der Bewegung. Gemessen vorher: schnelles Tippen fuehrte nur
+     5 von 12 Eingaben aus, im Mittel 31 Bilder (0,5 s) vom Druck bis zum Schlag. Der Treffer selbst
+     faellt weiter auf sein Bild - verkuerzt wird nur das Ausklingen, das der naechste Schlag ohnehin
+     ueberblendet. */
+  const fenK = ANGRIFF_FENSTER[k.art];
+  const treffK = fenK && fenK.treff !== undefined ? fenK.treff
+               : k.art === 'luftangriff' ? 0.3 : (wieTritt ? 0.3 : 0.33);
+  player.attackCd = Math.min(dauer * 0.72, dauer * treffK + 0.06);
 
   /* Zielbindung: Solange die Kombo läuft, bleibt derselbe Gegner das Ziel.
      Vorher wurde bei JEDEM Schlag neu der nächstgelegene gesucht – mitten
@@ -22571,6 +22662,8 @@ function updatePlayer(dt) {
     const speed = gangTempo();
     if (player.dodgeT > 0) {
       player.dodgeT -= dt;
+      if (player.dodgeBlick !== null && player.dodgeBlick !== undefined)
+        player.facing = dampAngle(player.facing, player.dodgeBlick, Math.min(1, dt * 16));
       /* Die Rolle läuft aus, statt mit vollem Tempo abzubrechen. */
       const b = Math.max(0, 1 - dt * 2.6);
       player.vel.x *= b; player.vel.z *= b;
@@ -22992,6 +23085,10 @@ function updatePlayer(dt) {
       motLanden(player.landArt);
     }
     if (player.state === 'swing') stopSwing(false);
+    /* City Swing 2.0: jede Landung klingt per Traegheit aus der Flughaltung aus - gemessen sprangen
+       die Beine beim Aufkommen bis 75 Grad in einem Bild (Bein-Ausgleich und Landebewegung setzen
+       sonst schlagartig ein). */
+    if (!wasOnGround && heroVisual && heroVisual.traegheit) heroVisual.traegheit(0.13);
     if (!wasOnGround && player.vel.length() < 4) SFX.swoosh();
     /* Aufkommen war lautlos. Die Wucht richtet sich nach der Fallhoehe. */
     if (!wasOnGround && SFX.landung) SFX.landung(clamp(fallTempo / 22, 0.15, 1));
@@ -24137,7 +24234,9 @@ function updateHeroVisual(dt) {
        Figur noch bei fast einem Radiant Vorlage, und die ersten 0,4 s des
        Ueberschlags drehten sich schief mit. Deshalb wird die Neigung hier
        deutlich schneller auf null gezogen. */
-    const wieSchnell = player.luftSalto > 0 ? 26 : 8;
+    /* City Swing 2.0: 26 riss die Vorlage im ersten Bild um rund 33 Grad weg (ganzer Koerper, gemessen);
+       12 zieht sie in gut 0,15 s auf null - schnell genug fuer den Salto, ohne Ruck. */
+    const wieSchnell = player.luftSalto > 0 ? 12 : 8;
     r.rotation.x = lerp(r.rotation.x, tilt, Math.min(1, dt * wieSchnell));
     if (player.luftSalto > 0 && r.rotation.z !== 0) {
       r.rotation.z = lerp(r.rotation.z, 0, Math.min(1, dt * wieSchnell));
@@ -24438,7 +24537,8 @@ function updateHeroVisual(dt) {
          war der groesste Knochensprung im ganzen Spiel. Jetzt faehrt sie
          ueber die letzten anderthalb Zehntel wieder heraus, und die
          Bewegungsdatei uebernimmt fliessend. */
-      const ein = clamp((SCHUSS_DAUER - player.schussT) / 0.05, 0, 1);
+      /* City Swing 2.0: Einblenden ueber 0,09 s mit weicher Kurve statt 0,05 s linear. */
+      const einR = clamp((SCHUSS_DAUER - player.schussT) / 0.09, 0, 1), ein = einR * einR * (3 - 2 * einR);
       const aus = clamp(player.schussT / 0.15, 0, 1);
       heroVisual.poseSchuss(player.schussZiel, netzHand, Math.min(ein, aus));
     } else if (player.dead) {
@@ -24515,7 +24615,9 @@ function updateHeroVisual(dt) {
      springt - dieselbe Loesung wie beim gewoehnlichen Netzschuss. */
   if (player.wurfT > 0 && player.state === 'swing' && player.swing &&
       heroVisual.poseSchuss && !heroVisual.procedural) {
-    const ein = clamp((WURF_ZEIT - player.wurfT) / 0.05, 0, 1);
+    /* City Swing 2.0: gemessen sprang die Hand beim Netzwurf um 177 Grad in einem Bild - das Einblenden
+       ueber 0,05 s linear war zu hart. Jetzt 0,1 s mit weicher Kurve. */
+    const einR = clamp((WURF_ZEIT - player.wurfT) / 0.1, 0, 1), ein = einR * einR * (3 - 2 * einR);
     const aus = clamp(player.wurfT / 0.12, 0, 1);
     heroVisual.poseSchuss(player.swing.anchor, player.swing.hand,
                           Math.min(ein, aus));
@@ -25163,7 +25265,7 @@ function katapultStart() {
   if (!player.onGround) { popupScreen('Katapult geht nur vom Boden'); return; }
   const anker = katapultAnker();
   if (!anker[0] || !anker[1]) { popupScreen('Keine zwei Ankerpunkte in Reichweite'); return; }
-  KAT.aktiv = true; KAT.ladung = 0;
+  KAT.aktiv = true; KAT.ladung = 0; KAT.einT = 0;
   KAT.anker[0] = anker[0]; KAT.anker[1] = anker[1];
   KAT.start = { x: player.pos.x, z: player.pos.z };
   /* Flugrichtung: zur Mitte der beiden Anker. Sie steht beim Anschiessen
@@ -25196,9 +25298,11 @@ function katapultStart() {
 
 function katapultLos() {
   if (!KAT.aktiv) return;
+  KAT.lehneLos = KAT.lehne || 0;      // klingt in updateKatapult aus (City Swing 2.0)
   KAT.lehne = 0;
-  if (heroVisual.root) heroVisual.root.rotation.x = 0;
+  if (heroVisual.root) heroVisual.root.rotation.x = -KAT.lehneLos;
   const t = clamp(KAT.ladung / KAT_ZUG, 0, 1);
+  KAT.ausT = 0.15;
   KAT.aktiv = false;
   KAT.strang[0].visible = false;
   KAT.strang[1].visible = false;
@@ -25226,6 +25330,17 @@ function katapultLos() {
 
 function updateKatapult(dt) {
   if (player.katFlug > 0) player.katFlug = player.onGround ? 0 : player.katFlug - dt;
+  KAT._dt = dt;
+  /* City Swing 2.0: nach dem Loslassen fahren die Arme ueber 0,15 s aus der Zughaltung heraus,
+     statt in einem Bild zu fallen (gemessen 80 Grad Sprung im rechten Arm). */
+  if (!KAT.aktiv && KAT.ausT > 0 && heroVisual && heroVisual.poseSchuss && KAT.anker[0] && KAT.anker[1]) {
+    KAT.ausT -= dt;
+    const ax = Math.max(0, KAT.ausT / 0.15), aw = 0.85 * ax * ax * (3 - 2 * ax);
+    const seite = KAT.seite || ['R', 'L'];
+    heroVisual.poseSchuss(KAT.anker[0], seite[0], aw);
+    heroVisual.poseSchuss(KAT.anker[1], seite[1], aw);
+    if (heroVisual.root) heroVisual.root.rotation.x = -(KAT.lehneLos || 0) * aw / 0.85;
+  }
   if (!KAT.aktiv) return;
   /* Loslassen oder Zustandswechsel beendet die Spannung. */
   if (player.dead || !player.onGround || player.state === 'swing') { katapultLos(); return; }
@@ -25259,8 +25374,12 @@ function updateKatapult(dt) {
   if (heroVisual.poseSchuss) {
     /* Die Seiten stehen seit dem Anschiessen fest, siehe katapultStart. */
     const seite = KAT.seite || ['R', 'L'];
-    heroVisual.poseSchuss(KAT.anker[0], seite[0], 0.85);
-    heroVisual.poseSchuss(KAT.anker[1], seite[1], 0.85);
+    /* City Swing 2.0: die Arme gehen ueber 0,15 s zu den Ankern statt in einem Bild (gemessen 88 Grad
+       Sprung im rechten Arm beim Anschiessen). */
+    KAT.einT = (KAT.einT || 0) + (KAT._dt || 1 / 60);
+    const kx = Math.min(1, KAT.einT / 0.15), kw = 0.85 * kx * kx * (3 - 2 * kx);
+    heroVisual.poseSchuss(KAT.anker[0], seite[0], kw);
+    heroVisual.poseSchuss(KAT.anker[1], seite[1], kw);
     /* Wer zwei Netze haelt, macht dabei die Faust zu. Mit flacher Hand sah
        es aus, als winke die Figur mit den Faeden. */
     if (heroVisual.faust) { heroVisual.faust('L', 1); heroVisual.faust('R', 1); }
@@ -50284,6 +50403,7 @@ if (window.__WEBHERO_TEST__ === true) {
     animAus() { if (heroVisual && heroVisual.laborAus) heroVisual.laborAus(); },
     setzeRollBlende(v) { BLEND_ROLLE = v; },
     setzeRollClip(v) { ROLL_ZWANG = v || null; },
+    setzeTraeg(v) { TRAEG_AN = !!v; },
     setzeZieleAlt(v) { ZIELE_ALT = !!v; },
     rollBlende() { return BLEND_ROLLE; },
     animKnochen(liste) { return heroVisual && heroVisual.laborKnochen ? heroVisual.laborKnochen(liste) : {}; },
@@ -50313,6 +50433,7 @@ if (window.__WEBHERO_TEST__ === true) {
        Testbrowser ohne Fokus nicht zuverlaessig an, das Halten von Leertaste
        ist fuer den Netzschwung aber Pflicht. */
     taste(code, an) { keys[code] = !!an; },
+    katapultStart, katapultLos, get katapult() { return KAT; },
     setzeKriechTiefe(v) { KRIECH_TIEFE = v; },
     setzeWandlaufBein(r, h) { WANDLAUF_REICH = r; if (h !== undefined) WANDLAUF_HUB = h; },
     setzeSchwungKopf(a) { SCHWUNG_KOPF = a; },
