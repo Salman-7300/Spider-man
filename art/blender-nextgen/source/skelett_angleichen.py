@@ -120,6 +120,12 @@ def main(inp, altp, outp):
             P2 = np.einsum('vab,vb->va', M[:, :3, :3], P) + M[:, :3, 3]
             N2 = np.einsum('vab,vb->va', M[:, :3, :3], N); N2 /= np.maximum(np.linalg.norm(N2, axis=1, keepdims=True), 1e-9)
             acc_schreiben(j, bin_, at['POSITION'], P2); acc_schreiben(j, bin_, at['NORMAL'], N2)
+            # Formvarianten (Morph-Ziele) sind Verschiebungen im Bindungsraum: mitdrehen
+            for tg in pr.get('targets', []):
+                for k_ in ('POSITION', 'NORMAL', 'TANGENT'):
+                    if k_ in tg:
+                        Dl = acc_lesen(j, bin_, tg[k_])[:, :3]
+                        acc_schreiben(j, bin_, tg[k_], np.einsum('vab,vb->va', M[:, :3, :3], Dl))
             print('  Netz', m['name'], len(P), 'Punkte, max. Verschiebung', round(float(np.linalg.norm(P2 - P, axis=1).max()), 3), 'm')
     ibm_neu = np.linalg.inv(W_neu).transpose(0, 2, 1).reshape(-1, 16)
     acc_schreiben(j, bin_, skin['inverseBindMatrices'], ibm_neu)
