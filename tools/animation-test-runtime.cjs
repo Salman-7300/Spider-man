@@ -37,7 +37,8 @@ function loadClip(name, slot = 'hero') {
 }
 
 function model(clips, slot = 'hero') {
-  const { json } = readGLB(path.join(root, 'assets/' + slot + '.glb'));
+  /* Held: VEKTOR (das fruehere hero.glb ist entfernt - Lizenz). */
+  const { json } = readGLB(path.join(root, 'assets/' + (slot === 'hero' ? 'vektor' : slot) + '.glb'));
   const joints = new Set(json.skins.flatMap(s => s.joints));
   const nodes = json.nodes.map((n, i) => {
     const o = joints.has(i) ? new THREE.Bone() : new THREE.Group();

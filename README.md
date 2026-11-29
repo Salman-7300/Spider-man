@@ -1,7 +1,6 @@
 # 🕸️ CITY SWING – Die Stadt braucht dich!
 
-Ein Open-World-Action-Spiel im Browser, inspiriert von den großen
-Netzschwinger-Spielen: Schwinge dich durch die Straßenschluchten einer
+Ein Open-World-Action-Spiel im Browser mit dem eigenen Helden **VEKTOR**: Schwinge dich durch die Straßenschluchten einer
 Großstadt, klettere an Wolkenkratzern hoch, stoppe Gangs und rette Zivilisten.
 
 Komplett in **JavaScript + Three.js** – keine Installation nötig.
@@ -122,6 +121,17 @@ nach oben.
 
 ## ⚖️ Hinweis
 
-Dies ist ein nicht-kommerzielles Fan-Projekt mit einem **eigenen Netz-Helden**
-im klassischen Rot-Blau-Look. Es werden keine offiziellen Namen, Logos oder
-Assets von Marvel/Sony verwendet.
+City Swing ist ein nicht-kommerzielles Projekt mit einem **eigenen Helden (VEKTOR)**:
+eigener Name, eigenes Modell aus Blender (`art/blender-nextgen/source/build_hero_v3_suit.py`),
+Graphit-Anzug mit türkisen Leuchtbahnen, Visier und Vektor-Emblem. Der Schattenanzug ist eine
+eigene, dunkel-violette Variante. Es werden keine Namen, Logos, Figuren oder Modelle von
+Marvel/Sony verwendet.
+
+## 🆕 City Swing 2.0
+
+- Neuer Held **VEKTOR** und **Schattenanzug** (statt der früheren Fan-Figur)
+- **Akt 2 „Nordlicht"**: 7 neue Missionen (9–15) mit Boss „Die Architektin"
+- **Handy**: Startbildschirm mit Touch-Erklärung, Hochformat ohne Überlappungen, Drehhinweis,
+  Knopfgröße und -sichtbarkeit in den Einstellungen, rund 26 % weniger Download
+- **Neue Blender-Modelle**: Taxischild und Polizei-Lichtbalken – Taxis und Streifenwagen fahren
+  jetzt mit der Premium-Limousine

@@ -45699,6 +45699,103 @@ function stPoi(arten, minAbstand) {
   return kand[randi(0, kand.length - 1)];
 }
 
+/* ======================= Akt 2: Phasen-Bausteine =======================
+   Kleine Fabriken, damit die Missionen von Akt 2 dieselben Systeme benutzen
+   wie Akt 1 (Ereignisregisseur, Fluchtwagen, Gangs), ohne den Code dafuer
+   jedes Mal zu kopieren. Funktionsdeklarationen - sie stehen beim Aufbau
+   von STORY_DEF schon bereit. */
+function a2Ereignis(art, ziel) {
+  return {
+    ziel,
+    auf: (m) => {
+      EV.ruheCd = 0; EV.taktAnteil = 0;
+      m.ev1 = evStarte(art);
+      if (m.ev1) m.ev1.storyMissionId = STORY.aktiv && STORY.aktiv.id;
+      m.evErg = null;
+      m.zielPos = m.ev1 ? { x: m.ev1.ort.x, y: 1, z: m.ev1.ort.z } : null;
+    },
+    pruef: (m) => {
+      if (!m.ev1) return 'weiter';          // kein Platz fuer das Ereignis: Geschichte laeuft weiter
+      const z = m.ev1.zustand;
+      if (z === 'GELOEST') m.evErg = 'geloest';
+      else if (z === 'GESCHEITERT') m.evErg = 'gescheitert';
+      if (m.evErg) return m.evErg === 'gescheitert' ? 'weich' : 'weiter';
+      if (z === 'FERTIG') return 'weich';
+      return null;
+    },
+    ende: (m) => { if (m.ev1) m.ev1.storyMissionId = null; m.ev1 = null; },
+  };
+}
+function a2Jagd(ziel, noetig, zeit) {
+  return {
+    ziel: ziel + ' (0/' + noetig + ')',
+    auf: (m) => {
+      const kand = cars.filter((c) => !c.flucht && !c.notfallEinsatz && c.mesh && !c.aus &&
+        Math.hypot(c.mesh.position.x - player.pos.x, c.mesh.position.z - player.pos.z) > 25);
+      m.car = kand.length ? kand[randi(0, kand.length - 1)] : null;
+      if (m.car) { m.car.altSpeed = m.car.speed; m.car.flucht = true; m.car.speed = Math.max(m.car.speed, 16); }
+      m.treffer = 0; m.noetig = noetig; m.cd = 0; m.jagdT = zeit;
+      stFunk('Der Wagen gibt Gas. ' + noetig + ' Treffer, dann steht er.');
+    },
+    pruef: (m, dt) => {
+      m.jagdT -= dt;
+      if (!m.car || !m.car.mesh) return 'weich';
+      const p = m.car.mesh.position;
+      m.zielPos = { x: p.x, y: p.y, z: p.z };
+      if (m.cd > 0) m.cd -= dt;
+      const dist = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+      const trifft = dist < 3.4 && Math.abs(player.pos.y - p.y) < 3.2 &&
+                     ((player.attack && !player.attack.hitDone) || player.platform === m.car);
+      if (trifft && m.cd <= 0) {
+        m.treffer++; m.cd = 1.0;
+        treffEffekt(_v1.set(p.x, p.y + 1.2, p.z), 1.6, 0xffd23c);
+        hitstop(0.07); camShake = Math.max(camShake, 0.14);
+        m.car.speed = Math.max(6, m.car.speed - 5);
+        popupWorld('Treffer ' + m.treffer + '/' + noetig, p, '#ffd23c');
+      }
+      STORY.zielText = ziel + ' (' + m.treffer + '/' + noetig + ') · ' + Math.max(0, Math.ceil(m.jagdT)) + ' s';
+      if (m.treffer >= noetig) return 'weiter';
+      if (m.jagdT <= 0) return 'weich';
+      return null;
+    },
+    ende: (m) => {
+      if (m.car) { m.car.flucht = false; if (m.car.altSpeed !== undefined) m.car.speed = m.car.altSpeed; }
+      m.car = null;
+    },
+  };
+}
+function a2Welle(nr, n, funk) {
+  return {
+    ziel: 'Welle ' + nr + '/3 abwehren',
+    auf: (m) => {
+      const o = m.ort || player.pos;
+      stGang(o.x + rand(-9, 9), o.z + rand(-9, 9), n, 'story');
+      m.zielPos = { x: o.x, y: 1, z: o.z };
+      if (nr === 1 && player.symEnergie !== undefined) player.symEnergie = 1;
+      stFunk(funk);
+    },
+    pruef: () => stAlleGangsTot() ? 'weiter' : null,
+  };
+}
+/* Dachpunkte: zuerst die Dach- und Aussichts-POIs, sonst die Oberkante der
+   Gebaeude (colliders: x0,x1,z0,z1,h). Verteilt, nicht zu nah am Spieler. */
+function a2Daecher(n) {
+  const kand = [];
+  for (const p of POI.liste) if ((p.art === 'ROOFTOP' || p.art === 'VIEWPOINT') && p.y > 8) kand.push({ x: p.x, y: p.y, z: p.z });
+  for (const c of colliders) {
+    if (!(c.h > 14 && c.h < 75) || (c.x1 - c.x0) < 10 || (c.z1 - c.z0) < 10) continue;
+    kand.push({ x: (c.x0 + c.x1) / 2, y: c.h, z: (c.z0 + c.z1) / 2 });
+  }
+  const gut = kand.filter((k) => { const d = Math.hypot(k.x - player.pos.x, k.z - player.pos.z); return d > 35 && d < 170; });
+  const wahl = [];
+  for (let v = 0; v < 200 && wahl.length < n && gut.length; v++) {
+    const k = gut[randi(0, gut.length - 1)];
+    if (wahl.every((w) => Math.hypot(w.x - k.x, w.z - k.z) > 30)) wahl.push(k);
+  }
+  while (wahl.length < n) { const o = stOrt(40); wahl.push({ x: o.x, y: groundY(o.x, o.z, 2), z: o.z }); }
+  return wahl.map((w) => ({ x: w.x, y: w.y, z: w.z, aus: false }));
+}
+
 /* ======================= Akt 1 =======================
    Die Gangs der Stadt werden organisierter. Der Spieler merkt das
    Stueck fuer Stueck - erst an einer Kleinigkeit, dann an einem Muster,
@@ -46540,6 +46637,208 @@ const STORY_DEF = [
     erfolgText: 'Die Stadt ist ruhig. Die Organisation ist es nicht.',
     weichText: 'Die Stadt ist ruhig. Die Organisation ist es nicht.',
     belohnung: { punkte: 250, ruf: 5 } },
+
+  /* ======================= Akt 2: NORDLICHT =======================
+     Der Name auf dem Lieferschein war "Nordlicht Logistik". Hinter den
+     Gangs steht eine Organisation, und an ihrer Spitze jemand, den die
+     Funker nur "die Architektin" nennen. Wie in Akt 1 benutzt jede Mission
+     vorhandene Systeme (Weltereignisse, Fluchtwagen, Daecher, Gangs, Boss)
+     - die Bausteine stehen unten als kleine Phasen-Fabriken. */
+  /* ---------------------------------------------------------------- */
+  { id: 'm9', nr: 9, akt: 2, titel: 'Nordlicht',
+    kurz: 'Ein Überfall mit Firmenlogo.',
+    system: 'Ladenüberfall · Kampf',
+    frei: () => STORY.fertig.indexOf('m8') >= 0,
+    start: 'Leitstelle: Überfall auf einen Laden. Zeugen sagen, die Täter trugen Firmenjacken.',
+    phasen: [
+      a2Ereignis('laden', 'Den Ladenüberfall stoppen'),
+      { ziel: 'Die Verstärkung abfangen',
+        auf: (m) => {
+          const o = stOrt(30);
+          stGang(o.x, o.z, 4, 'story');
+          m.zielPos = { x: o.x, y: 1, z: o.z };
+          stFunk('Ein Transporter hält an der Ecke. Noch vier.');
+        },
+        pruef: () => stAlleGangsTot() ? 'weiter' : null },
+    ],
+    erfolgText: 'Auf allen Jacken dasselbe Logo: ein grünes Nordlicht.',
+    weichText: 'Sie sind weg. Aber das Logo auf den Jacken hat jeder gesehen.',
+    belohnung: { punkte: 600, ruf: 8 },
+    weichBelohnung: { punkte: 250, ruf: 3 } },
+
+  /* ---------------------------------------------------------------- */
+  { id: 'm10', nr: 10, akt: 2, titel: 'Funkstille',
+    kurz: 'Drei Sender auf den Dächern.',
+    system: 'Traversal · Dächer · Zeitdruck',
+    frei: () => STORY.fertig.indexOf('m9') >= 0,
+    start: 'Leitstelle: Nordlicht funkt über eigene Sender auf den Dächern. Schalte sie ab.',
+    phasen: [
+      { ziel: 'Sender abschalten (0/3)',
+        auf: (m) => {
+          m.sender = a2Daecher(3);
+          m.t = 200;
+          stFunk('Drei Sender. Wenn du zu lange brauchst, ziehen sie um.');
+        },
+        pruef: (m, dt) => {
+          m.t -= dt;
+          let n = 0, next = null, nd = 1e9;
+          for (const s of m.sender) {
+            if (!s.aus && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < 6 &&
+                Math.abs(player.pos.y - s.y) < 4) {
+              s.aus = true;
+              addScore(120, 'Sender aus', player.pos);
+              popupWorld('Sender abgeschaltet', player.pos, '#7ff0d8');
+              treffEffekt({ x: s.x, y: s.y + 1, z: s.z }, 1.4, 0x6fe8d0);
+            }
+            if (s.aus) { n++; continue; }
+            const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
+            if (d < nd) { nd = d; next = s; }
+          }
+          m.zielPos = next ? { x: next.x, y: next.y + 1, z: next.z } : null;
+          STORY.zielText = 'Sender abschalten (' + n + '/' + m.sender.length + ') · ' + Math.max(0, Math.ceil(m.t)) + ' s';
+          if (n >= m.sender.length) return 'weiter';
+          if (m.t <= 0) return 'weich';
+          return null;
+        } },
+      { ziel: 'Die Techniker stellen',
+        auf: (m) => {
+          const o = stOrt(25);
+          stGang(o.x, o.z, 3, 'story');
+          m.zielPos = { x: o.x, y: 1, z: o.z };
+          stFunk('Unten auf der Straße packen drei Techniker hastig ein.');
+        },
+        pruef: () => stAlleGangsTot() ? 'weiter' : null },
+    ],
+    erfolgText: 'Im Gerät steckt ein Zeitplan. Morgen früh: ein Konvoi aus dem Hafenviertel.',
+    weichText: 'Ein Sender lief noch – aber den Zeitplan haben die Techniker liegen lassen.',
+    belohnung: { punkte: 650, ruf: 9 },
+    weichBelohnung: { punkte: 300, ruf: 4 } },
+
+  /* ---------------------------------------------------------------- */
+  { id: 'm11', nr: 11, akt: 2, titel: 'Die Lieferkette',
+    kurz: 'Zwei Wagen, eine Ladung.',
+    system: 'Doppelte Fahrzeugjagd · Kampf',
+    frei: () => STORY.fertig.indexOf('m10') >= 0 && stufe >= 2,
+    start: 'Leitstelle: Der Konvoi fährt. Zwei Wagen, verschiedene Richtungen.',
+    phasen: [
+      a2Jagd('Den ersten Wagen stoppen', 3, 100),
+      a2Jagd('Den zweiten Wagen stoppen', 4, 110),
+      { ziel: 'Die Fahrer ausschalten',
+        auf: (m) => {
+          const p = player.pos;
+          stGang(p.x + rand(-9, 9), p.z + rand(-9, 9), 4, 'story');
+          stFunk('Die Fahrer wollen die Ladung nicht hergeben.');
+        },
+        pruef: () => stAlleGangsTot() ? 'weiter' : null },
+    ],
+    erfolgText: 'Keine Waffen in den Kisten. Baupläne – vom Funkturm der Stadt.',
+    weichText: 'Ein Wagen ist durch. Im anderen: Baupläne vom Funkturm der Stadt.',
+    belohnung: { punkte: 750, ruf: 9 },
+    weichBelohnung: { punkte: 300, ruf: 4 } },
+
+  /* ---------------------------------------------------------------- */
+  { id: 'm12', nr: 12, akt: 2, titel: 'Ablenkung',
+    kurz: 'Zwei Notfälle – und keiner davon ist echt.',
+    system: 'Dachrettung · Autodiebstahl',
+    frei: () => STORY.fertig.indexOf('m11') >= 0,
+    start: 'Leitstelle: Jemand hängt an einer Dachkante. Und gleichzeitig ein Autodiebstahl. Beeil dich.',
+    phasen: [
+      a2Ereignis('dachrettung', 'Die Person vom Dach retten'),
+      a2Ereignis('autodieb', 'Den Autodieb stoppen'),
+      { ziel: 'Den Beobachter fassen',
+        auf: (m) => {
+          const g = stGang(player.pos.x + rand(-16, 16), player.pos.z + rand(-16, 16), 1, 'story');
+          m.laeufer = g.enemies[0];
+          if (m.laeufer) { m.laeufer.flieht = true; m.laeufer.state = 'flee'; m.laeufer.eventFlucht = true; }
+          m.fluchtT = 45;
+          stFunk('Da – einer filmt alles und läuft los. Er hat das alles beobachtet.');
+        },
+        pruef: (m, dt) => {
+          m.fluchtT -= dt;
+          if (m.laeufer && m.laeufer.pos) m.zielPos = { x: m.laeufer.pos.x, y: m.laeufer.pos.y + 1, z: m.laeufer.pos.z };
+          if (!m.laeufer || m.laeufer.dead || (m.laeufer.webT || 0) > 0 || m.laeufer.policeCustody) return 'weiter';
+          if (m.fluchtT <= 0) return 'weich';
+          return null;
+        } },
+    ],
+    erfolgText: 'Auf seinem Handy: dein Weg durch die Stadt, Minute für Minute. Sie haben dich getestet.',
+    weichText: 'Er ist entkommen. Sie wissen jetzt, wie schnell du bist.',
+    belohnung: { punkte: 800, ruf: 10 },
+    weichBelohnung: { punkte: 350, ruf: 4 } },
+
+  /* ---------------------------------------------------------------- */
+  { id: 'm13', nr: 13, akt: 2, titel: 'Schattenwelle',
+    kurz: 'Sie kommen in Wellen.',
+    system: 'Überleben · Schattenanzug',
+    frei: () => STORY.fertig.indexOf('m12') >= 0,
+    start: 'Leitstelle: Nordlicht stürmt den Platz vor dem Funkturm. Halte ihn, bis die Streifen da sind.',
+    phasen: [
+      { ziel: 'Zum Platz vor dem Funkturm',
+        auf: (m) => {
+          const o = stOrt(50);
+          m.ort = o; m.zielPos = { x: o.x, y: 1, z: o.z };
+        },
+        pruef: (m) => stNah(m.zielPos, 20) ? 'weiter' : null },
+      a2Welle(1, 3, 'Erste Welle. Dein Schattenanzug ist geladen – Taste T oder ◆.'),
+      a2Welle(2, 4, 'Zweite Welle. Sie werden besser.'),
+      a2Welle(3, 5, 'Letzte Welle. Halte durch!'),
+    ],
+    erfolgText: 'Der Platz hält. Über Funk eine ruhige Stimme: „Gut. Dann eben selbst."',
+    belohnung: { punkte: 900, ruf: 11 } },
+
+  /* ---------------------------------------------------------------- */
+  { id: 'm14', nr: 14, akt: 2, titel: 'Die Architektin',
+    kurz: 'Sie hat alles geplant. Fast alles.',
+    system: 'Boss · Verstärkung',
+    frei: () => STORY.fertig.indexOf('m13') >= 0,
+    start: 'Leitstelle: Eine einzelne Person auf dem Platz. Alle anderen sind weg. Das ist sie.',
+    phasen: [
+      { ziel: 'Zum Treffpunkt',
+        auf: (m) => {
+          const o = stOrt(55);
+          m.ort = o; m.zielPos = { x: o.x, y: 1, z: o.z };
+          stFunk('„Du bist pünktlich. Das gefällt mir."');
+        },
+        pruef: (m) => stNah(m.zielPos, 22) ? 'weiter' : null },
+      { ziel: 'DIE ARCHITEKTIN besiegen',
+        auf: (m) => {
+          const g = stGang(m.ort.x, m.ort.z, 3, 'story');
+          const chef = g.enemies[0];
+          if (chef) { machBoss(chef, 'DIE ARCHITEKTIN'); m.boss = chef; chef.state = 'chase'; chef.target = 'player'; }
+          m.verstaerkt = false;
+          if (player.symEnergie !== undefined) player.symEnergie = Math.max(player.symEnergie, 1);
+        },
+        pruef: (m) => {
+          if (!m.boss || m.boss.dead || enemies.indexOf(m.boss) < 0) return 'weiter';
+          /* Bei halber Kraft ruft sie Verstaerkung - das ist ihr Plan B. */
+          if (!m.verstaerkt && m.boss.hp < m.boss.hpMax * 0.5) {
+            m.verstaerkt = true;
+            stGang(m.boss.pos.x + rand(-10, 10), m.boss.pos.z + rand(-10, 10), 4, 'story');
+            stFunk('„Plan B." Vier weitere kommen aus den Seitenstraßen.');
+          }
+          return null;
+        } },
+    ],
+    erfolgText: 'Nordlicht ist zerschlagen. Die Architektin schweigt – aber in ihrer Tasche liegt ein Schlüssel ohne Schloss.',
+    belohnung: { punkte: 1600, ruf: 14 },
+    aktEnde: true },
+
+  /* ---------------------------------------------------------------- */
+  { id: 'm15', nr: 15, akt: 2, titel: 'Morgengrauen',
+    kurz: 'Ein Blick über die Stadt.',
+    system: 'Ausblick',
+    frei: () => STORY.fertig.indexOf('m14') >= 0,
+    start: 'Leitstelle: Danke. Ehrlich. Gönn dir einen Moment da oben.',
+    phasen: [
+      { ziel: 'Einen Aussichtspunkt erreichen',
+        auf: (m) => {
+          const p = stPoi(['VIEWPOINT', 'ROOFTOP'], 40) || { x: stOrt(60).x, y: 1, z: stOrt(60).z };
+          m.zielPos = { x: p.x, y: (p.y || 1) + 1, z: p.z }; m.p = p;
+        },
+        pruef: (m) => (stNah(m.zielPos, 8) && Math.abs(player.pos.y - (m.p.y || 1)) < 5) ? 'weiter' : null },
+    ],
+    erfolgText: 'Die Sonne geht auf. Irgendwo da unten passt ein Schlüssel in ein Schloss. Fortsetzung folgt.',
+    belohnung: { punkte: 300, ruf: 5 } },
 ];
 
 /* ---- Zustand der Geschichte ---- */
@@ -46767,7 +47066,7 @@ function storyEnde(art) {
     const t = weich ? (d.weichText || d.erfolgText) : d.erfolgText;
     storyAufraeumen();
     if (t) stFunk(t);
-    if (d.aktEnde) popupScreen('★ Akt 1 abgeschlossen');
+    if (d.aktEnde) popupScreen('★ Akt ' + (d.akt || 1) + ' abgeschlossen');
   } else {
     stat.abgebrochen++;
     ptMissionZu('abbruch');
@@ -48253,7 +48552,7 @@ function baueFortschrittAnsicht() {
            '<span class="klein">' + fsEntkomme(offen.kurz) + '</span></span>' +
            '<span class="klein">' + (STORY.aktiv ? 'nach dem Nebenauftrag' : 'J zum Annehmen') + '</span></div>';
     } else {
-      h += '<div class="klein">Akt 1 ist abgeschlossen. Die Organisation steht noch.</div>';
+      h += '<div class="klein">' + (STORY.fertig.indexOf('m15') >= 0 ? 'Akt 2 ist abgeschlossen. Fortsetzung folgt.' : 'Akt 1 ist abgeschlossen. Die Organisation steht noch.') + '</div>';
     }
   }
   for (const dd of STORY_DEF) {
@@ -50527,6 +50826,8 @@ if (window.__WEBHERO_TEST__ === true) {
       if (m.zielPos) { player.pos.x = m.zielPos.x; player.pos.z = m.zielPos.z;
                        player.pos.y = groundY(m.zielPos.x, m.zielPos.z, 2) + 0.5; }
       if (m.punkte) for (const q of m.punkte) q.gesehen = true;
+      if (m.sender) for (const q of m.sender) q.aus = true;                 // Akt 2, Funkstille
+      if (m.p && m.p.y && m.zielPos) player.pos.y = m.p.y + 0.5;           // Akt 2, Aussichtspunkt
       if (m.start !== undefined) PROG.statistik.gerettet = m.start + 1;
       if (m.hilfeStart !== undefined) PROG.statistik.gerettet = m.hilfeStart + 1;
       if (m.ev1 && m.ev1.zustand !== 'FERTIG') {
