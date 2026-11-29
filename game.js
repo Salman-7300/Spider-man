@@ -1,6 +1,6 @@
 /* =========================================================================
    CITY SWING – Open-World-Netzschwung-Spiel im Browser (Three.js)
-   Ein Fan-Projekt: eigener Netz-Held im klassischen Rot-Blau-Look.
+   Eigener Held VEKTOR (Graphit, tuerkise Leuchtbahnen, Visier) – eigene Figur, kein Lizenzcharakter.
    ========================================================================= */
 (function () {
 'use strict';
@@ -7732,7 +7732,7 @@ buildCity();
 const GLB_SLOTS = {
   /* Visual-Update 1.1: eigener Held (art/blender-nextgen, webhero-nextgen-v2: eigenes Koerpermesh auf
      dem Mixamo-Skelett, eigener Anzug). Laedt er nicht, springt GLB_ERSATZ ein. */
-  hero: 'assets/webhero-nextgen.glb',
+  hero: 'assets/vektor.glb',
   civilian: 'assets/civilian.glb',
   civilian2: 'assets/civilian2.glb',
   /* civilian3..5 sind reine T-Pose-Modelle ohne eigene Bewegungsdateien.
@@ -7753,10 +7753,10 @@ const GLB_SLOTS = {
    Weitergabe der Bewegungen. */
 /* Ersatzdatei je Slot: schlaegt das Laden fehl oder ist das Modell unbrauchbar, wird diese Datei
    geladen. glbModels[slot].__datei sagt, welche Datei wirklich im Spiel ist. */
-/* Held: eigener, vereinfachter Ersatz (webhero-ersatz.glb, gleiche Herkunft wie webhero-nextgen). Das fruehere
+/* Held: VEKTOR (assets/vektor.glb, art/blender-nextgen/source/build_hero_v3_suit.py). Das fruehere
    assets/hero.glb wird hier bewusst nicht mehr geladen - Lizenzlage siehe docs/LIZENZ-VISUAL-1.1.md. Faellt auch
    der Ersatz aus, bleibt es bei der prozeduralen Figur. */
-const GLB_ERSATZ = { hero: 'assets/webhero-ersatz.glb' };
+const GLB_ERSATZ = {};   // VEKTOR: kein roter Rueckfall mehr; faellt vektor.glb aus, kommt die eingebaute Figur
 const ZIVI_SLOTS = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5'];
 /* Nur diese Slots haben eigene <slot>@<teil>.glb-Dateien. */
 const GLB_ANIM_SLOTS = ['hero', 'civilian', 'civilian2', 'thug'];
@@ -10036,12 +10036,12 @@ function welle(v) {
   return Math.abs(f - 0.5) * 2;
 }
 
-const SUIT_ROT = new THREE.Color(0xc8102e);
-const SUIT_BLAU = new THREE.Color(0x1b3fa0);
-const SUIT_NETZ = new THREE.Color(0x2a0409);
+const SUIT_ROT = new THREE.Color(0x2b3038);   // VEKTOR: Graphit (Name historisch)
+const SUIT_BLAU = new THREE.Color(0x1c1f25);  // VEKTOR: dunkles Graphit
+const SUIT_NETZ = new THREE.Color(0x18cdbc);  // VEKTOR: tuerkise Leuchtbahn
 /* Symbiontenanzug: fast schwarz mit hellem Netz. */
-const SYM_SCHWARZ = new THREE.Color(0x0c0c11);
-const SYM_NETZ = new THREE.Color(0xd8dae4);
+const SYM_SCHWARZ = new THREE.Color(0x0b0a10);
+const SYM_NETZ = new THREE.Color(0x8a4dff);    // Schattenanzug: violette Adern
 
 /* Welche Körperpartie gehört zu welchem Knochen?
    So sitzen die Farbgrenzen exakt an Schulter, Hüfte und Handgelenk –
@@ -10203,25 +10203,22 @@ function symbiontTextur(tex) {
     const weich = g.getImageData(0, 0, w, h).data;
     const out = g.createImageData(w, h);
     const o = out.data;
-    const hell = [232, 235, 242], dunkel = [12, 12, 16];
-    for (let i = 0; i < o.length; i += 4) {
-      const L  = 0.299 * scharf[i] + 0.587 * scharf[i + 1] + 0.114 * scharf[i + 2];
-      const Lb = 0.299 * weich[i]  + 0.587 * weich[i + 1]  + 0.114 * weich[i + 2];
-      /* Wie viel dunkler als die Umgebung? Die Netzlinien dieses Anzugs
-         sind nur wenig dunkler als das Rot - mit der ersten Schwelle (4
-         bis 24) blieb fast alles schwarz und man sah kein Netz mehr.
-         Gemessen am Bild: ab 1 faengt es an, ab 9 ist es eine volle
-         Linie. */
-      let t = (Lb - L - 1) / 8;
-      /* Auch deutlich HELLERE Stellen bleiben hell: die Augenlinsen der
-         Maske und die weissen Kanten. */
-      const heller = (L - Lb - 10) / 20;
-      t = Math.max(t, heller);
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      t = t * t * (3 - 2 * t);                    // weiche Kante
-      o[i]     = dunkel[0] + (hell[0] - dunkel[0]) * t;
-      o[i + 1] = dunkel[1] + (hell[1] - dunkel[1]) * t;
-      o[i + 2] = dunkel[2] + (hell[2] - dunkel[2]) * t;
+    /* VEKTOR-Schattenanzug: Grundfarbe fast schwarz mit violettem Stich, die
+       tuerkisen und bernsteinfarbenen Leuchtbahnen werden violett, dazu
+       organische Adern (Inspiration: dunkler Parasitenanzug, eigener Look). */
+    for (let i = 0, px = 0; i < o.length; i += 4, px++) {
+      const r = scharf[i], gg = scharf[i + 1], bb = scharf[i + 2];
+      const L = 0.299 * r + 0.587 * gg + 0.114 * bb;
+      const tuerkis = Math.max(0, Math.min(1, ((gg + bb) / 2 - r - 60) / 80));
+      const bernstein = Math.max(0, Math.min(1, (r - bb - 70) / 80));
+      const x = px % w, y = (px / w) | 0;
+      const ader = Math.abs(Math.sin(x * 0.045 + Math.sin(y * 0.021) * 2.6) * Math.sin(y * 0.037 + Math.sin(x * 0.017) * 2.1));
+      let t = Math.max(tuerkis, bernstein * 0.8, ader < 0.035 ? 0.45 : 0);
+      t = t * t * (3 - 2 * t);
+      const basis = 8 + L * 0.12;
+      o[i]     = basis + (150 - basis) * t;
+      o[i + 1] = basis * 0.85 + (82 - basis * 0.85) * t;
+      o[i + 2] = basis * 1.35 + (255 - basis * 1.35) * t;
       o[i + 3] = scharf[i + 3];
     }
     g.putImageData(out, 0, 0);
@@ -10279,7 +10276,7 @@ function baueSymbiontFuerModell(o) {
       const sm = mat0.clone();
       sm.map = symTex;
       sm.color = new THREE.Color(0xffffff);
-      if (sm.emissive) sm.emissive.setHex(0x101014);
+      if (sm.emissive) { sm.emissive.setHex(0xffffff); sm.emissiveMap = symTex; sm.emissiveIntensity = 0.55; }
       if (sm.roughness !== undefined) sm.roughness = 0.35;
       if (sm.metalness !== undefined) sm.metalness = 0.15;
       if (sm.shininess !== undefined) sm.shininess = 80;
@@ -10287,6 +10284,14 @@ function baueSymbiontFuerModell(o) {
       o.userData.symMat = sm;
       return;
     }
+  }
+  /* VEKTOR-Visier und -Rahmen: eigene Materialien ohne Bild */
+  if (mat0 && /Visor/i.test(mat0.name || '')) {
+    o.userData.normalMat = o.material;
+    const sm = mat0.clone();
+    if (!/Frame/i.test(mat0.name)) { sm.color = new THREE.Color(0x3a1670); if (sm.emissive) { sm.emissive.setHex(0x9a5cff); sm.emissiveIntensity = 1.4; } }
+    o.userData.symMat = sm;
+    return;
   }
   /* Weg 2: kein Bild da - dann bleibt nur das gerechnete Netz. */
   const h = symHuelleVon(o);
@@ -10301,15 +10306,13 @@ function baueSymbiontFuerModell(o) {
        Ringen und Schwelle 0,90 lagen gemessen 59 % aller Punkte auf einer
        Linie - der Anzug waere hell statt schwarz gewesen. Weniger Ringe,
        engere Schwelle: rund ein Sechstel der Flaeche. */
-    const ring = welle(t * 15);
-    const speiche = welle((winkel / Math.PI) * 7);
+    /* Schattenanzug: organische violette Adern statt Netz */
+    const ader = Math.abs(Math.sin(t * 41 + Math.sin(winkel * 3) * 1.7) * Math.sin(winkel * 5 + t * 9));
     c.copy(SYM_SCHWARZ);
-    if (ring > 0.955 || speiche > 0.955) c.lerp(SYM_NETZ, 0.85);
-    /* Die grosse helle Spinne vorn auf der Brust. */
+    if (ader < 0.05) c.lerp(SYM_NETZ, 0.8);
     if (z > h.mitteZ) {
       const dy = t - 0.74, dx = (x - h.mitteX) / h.hoehe;
-      if ((Math.abs(dx) < 0.030 && dy > -0.090 && dy < 0.032) ||
-          (Math.abs(dy + 0.032) < 0.014 && Math.abs(dx) < 0.090)) c.setHex(0xe8eaf2);
+      if (Math.abs(dy + Math.abs(dx) * 0.9) < 0.014 && Math.abs(dx) < 0.08) c.setHex(0xa070ff);
     }
     farben[i * 3] = c.r; farben[i * 3 + 1] = c.g; farben[i * 3 + 2] = c.b;
   }
@@ -10351,9 +10354,8 @@ function faerbeAlsKostuem(mesh, bbox) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const t = (y - bbox.min.y) / hoehe;
     const winkel = Math.atan2(x - mitteX, z - mitteZ);
-    const ring = welle(t * 20);
-    const speiche = welle((winkel / Math.PI) * 7);
-    const imNetz = ring > 0.92 || speiche > 0.94;
+    const ring = welle(t * 7);
+    const imNetz = ring > 0.985 && winkel === winkel;   // VEKTOR: schmale Leuchtbahnen statt Netz
 
     c.copy(rot ? SUIT_ROT : SUIT_BLAU);
     /* Feines Netzmuster nur auf Rot – Ringe und Speichen um die Körperachse */
@@ -10373,11 +10375,9 @@ function faerbeAlsKostuem(mesh, bbox) {
     /* Spinne: senkrechter Leib plus ausgestellte Beine, vorn auf der
        Brust. Die Masse sind Bruchteile der Koerperhoehe, damit sie zu
        jedem Modell passen. */
-    if (z > mitteZ) {
+    if (z > mitteZ) {   // Vektor-Winkel auf der Brust (Schattenanzug: violett)
       const dy = t - 0.74, dx = (x - mitteX) / hoehe;
-      const leib = Math.abs(dx) < 0.028 && dy > -0.085 && dy < 0.030;
-      const beine = Math.abs(dy + 0.030) < 0.013 && Math.abs(dx) < 0.085;
-      if (leib || beine) cs.setHex(0xe8eaf2);
+      if (Math.abs(dy + Math.abs(dx) * 0.9) < 0.012 && Math.abs(dx) < 0.07) { cs.setHex(0xa070ff); c.setHex(0xec9234); farben[i * 3] = c.r; farben[i * 3 + 1] = c.g; farben[i * 3 + 2] = c.b; }
     }
     symFarben[i * 3] = cs.r; symFarben[i * 3 + 1] = cs.g; symFarben[i * 3 + 2] = cs.b;
   }
@@ -10465,18 +10465,17 @@ function baueAnzugKoerper(quelle, einheit) {
     if (sym || partie !== 'blau') {
       const t = (punkt.y - minY) / hoehe;
       const winkel = Math.atan2(punkt.x, punkt.z);
-      const ring = welle(t * 30);
-      const speiche = welle((winkel / Math.PI) * 9);
-      if (ring > 0.9 || speiche > 0.92) c.lerp(sym ? SYM_NETZ : SUIT_NETZ, sym ? 0.85 : 0.65);
+      const ring = welle(t * 9);
+      const ader = Math.abs(Math.sin(t * 41 + Math.sin(winkel * 3) * 1.7) * Math.sin(winkel * 5 + t * 9));
+      if (sym ? ader < 0.05 : ring > 0.985) c.lerp(sym ? SYM_NETZ : SUIT_NETZ, sym ? 0.8 : 0.7);
     }
     if (brust && punkt.z > brust.z) {   // Spinnenzeichen auf der Brust
       const dy = (punkt.y - brust.y) / einheit, dx = (punkt.x - brust.x) / einheit;
       /* Die Spinne des Symbionten ist deutlich groesser und hell - beim
          Vorbild zieht sie sich ueber die ganze Brust. */
-      const gr = sym ? 2.6 : 1;
-      if ((Math.abs(dx) < 0.026 * gr && dy > -0.10 * gr && dy < 0.015 * gr) ||
-          (Math.abs(dy + 0.042 * gr) < 0.011 * gr && Math.abs(dx) < 0.07 * gr)) {
-        c.setHex(sym ? 0xe6e8f0 : 0x140609);
+      const gr = sym ? 1.8 : 1;   // Vektor-Winkel (Schattenanzug groesser, violett)
+      if (Math.abs(dy + 0.03 * gr + Math.abs(dx) * 0.9) < 0.012 * gr && Math.abs(dx) < 0.07 * gr) {
+        c.setHex(sym ? 0xa070ff : 0xec9234);
       }
     }
     return c;
@@ -15912,7 +15911,7 @@ function baueTouch() {
       kann: () => !player.onGround,
       tun: () => { touchKleben = true; }, los: () => { touchKleben = false; } },
 
-    { id: 'tNetz', sym: '🕸', bez: 'Netz', reihe: 2, art: 'tipp',
+    { id: 'tNetz', sym: '⌁', bez: 'Netz', reihe: 2, art: 'tipp',
       hilfe: 'Netzschuss – wickelt einen Gegner ein', tun: () => webShot() },
     { id: 'tZip', sym: '➤', bez: 'Zip', reihe: 2, art: 'tipp',
       hilfe: 'Netz-Zip nach vorn oder zu einem Gegner', tun: () => webZip() },
@@ -15929,8 +15928,8 @@ function baueTouch() {
     { id: 'tHilfeC', sym: '✚', bez: 'Handeln', reihe: 2, art: 'tipp',
       hilfe: 'Verletzten helfen, Tür mit Lampe betreten, Person ansprechen',
       tun: () => { if (!interagieren()) popupScreen('Hier gibt es gerade nichts zu tun'); } },
-    { id: 'tSymbiont', sym: '🕷', bez: 'Symbiont', reihe: 2, art: 'tipp',
-      hilfe: 'Schwarzer Anzug: 22 Sekunden lang deutlich mehr Wucht. ' +
+    { id: 'tSymbiont', sym: '◆', bez: 'Schatten', reihe: 2, art: 'tipp',
+      hilfe: 'Schattenanzug: 22 Sekunden lang deutlich mehr Wucht. ' +
              'Der Balken fuellt sich beim Kaempfen; erst wenn er voll ist, geht es.',
       zeig: () => player.symEnergie > 0.001 || player.symAn,
       tun: () => symbiontStart() },
@@ -15942,7 +15941,7 @@ function baueTouch() {
     { id: 'tSprung', sym: '⤒', bez: 'Sprung', reihe: 3, gross: true, art: 'tipp',
       hilfe: 'Springen, in der Luft noch einmal für den Doppelsprung',
       tun: () => tryJump() },
-    { id: 'tSchwung', sym: '🕷', bez: 'Schwung', reihe: 3, gross: true, art: 'halten',
+    { id: 'tSchwung', sym: '➰', bez: 'Schwung', reihe: 3, gross: true, art: 'halten',
       hilfe: 'In der Luft halten: Netzschwung. Kurz tippen bleibt ein Sprung.',
       tun: () => { swingHeld = true; }, los: () => { swingHeld = false; } },
     { id: 'tNeu', sym: '↺', bez: 'Weiter', reihe: 3, gross: true, art: 'tipp',
@@ -19548,7 +19547,7 @@ function konterVersuch() {
   player.konterT = 2.2;
   player.iFrames = Math.max(player.iFrames, 0.7);
   camShake = Math.max(camShake, 0.08);
-  popupScreen('⚡ Spinnensinn – Konter frei!');
+  popupScreen('⚡ Gefahrensinn – Konter frei!');
   addScore(30, '', player.pos);
   SFX.swoosh();
   return true;
@@ -20608,7 +20607,7 @@ function resolveAttackHit() {
     e.vel.y += 5.5;
     staubWolke(e.pos, 1.8);
     treffEffekt(_v1.set(e.pos.x, e.pos.y + 0.4, e.pos.z), 3.0, 0xb08cff);
-    popupWorld('Symbiont!', e.pos, '#c8b0ff');
+    popupWorld('Schattenanzug!', e.pos, '#c8b0ff');
   }
   damageEnemy(e, dmg, a.type);
   player.combo++;
@@ -29364,7 +29363,7 @@ function samNimm(s) {
   progSofort();
   treffEffekt({ x: s.x, y: s.y, z: s.z }, 1.6, 0xff4d5a);
   if (SFX && SFX.score) SFX.score();
-  popupScreen('🕷️ Marke ' + SAM.gefunden + '/' + SAM.liste.length);
+  popupScreen('◆ Marke ' + SAM.gefunden + '/' + SAM.liste.length);
   addScore(80, '', { x: s.x, y: s.y, z: s.z });
 }
 
@@ -34858,7 +34857,7 @@ function biLichtSetzen(nacht) {
   BI.licht = nacht;
 }
 
-const RUFE = ['Spider-Man!', 'Da ist er!', 'Danke!', 'Wahnsinn!', '📸'];
+const RUFE = ['Vektor!', 'Da ist er!', 'Danke!', 'Wahnsinn!', '📸'];
 
 /* ======================= Vögel =======================
    Ein Schwarm zieht seine Runden über der Stadt. Alle Vögel stecken in
@@ -37032,14 +37031,14 @@ function symbiontStart() {
   if (player.dead) return false;
   if (player.symAn) { symbiontEnde(); return true; }
   if (player.symEnergie < 0.999) {
-    popupScreen(`Symbiont noch nicht bereit (${Math.round(player.symEnergie * 100)} %)`);
+    popupScreen(`Schattenanzug noch nicht bereit (${Math.round(player.symEnergie * 100)} %)`);
     return false;
   }
   player.symAn = true;
   player.symZeit = SYM_DAUER;
   player.symBlitz = 0.6;
   if (heroVisual.setzeSymbiont) heroVisual.setzeSymbiont(true);
-  popupScreen('🕷 Symbiont aktiv');
+  popupScreen('◆ Schattenanzug aktiv');
   SFX.ko();
   return true;
 }
@@ -37051,7 +37050,7 @@ function symbiontEnde() {
   player.symEnergie = 0;
   player.symBlitz = 0.4;
   if (heroVisual.setzeSymbiont) heroVisual.setzeSymbiont(false);
-  popupScreen('Symbiont abgestossen');
+  popupScreen('Schattenanzug abgelegt');
 }
 
 let symHudT = 0;
@@ -40976,10 +40975,10 @@ function megaDachGreifen(e) {
   if (imFall) {
     MEGA.statistik.dachrettung.gefangen++;
     addScore(120, 'Im Fall gefangen!', c.pos);
-    popupScreen('🕸️ Gefangen! Bring ihn auf die Straße');
+    popupScreen('⌁ Gefangen! Bring ihn auf die Straße');
   } else {
     MEGA.statistik.dachrettung.gegriffen++;
-    popupScreen('🕸️ Gesichert – bring ihn auf die Straße');
+    popupScreen('⌁ Gesichert – bring ihn auf die Straße');
   }
   SFX.web();
   if (e.phase !== 'intervention' && e.phase !== 'hauptziel') evPhase(e, 'intervention');
@@ -48677,8 +48676,8 @@ function updateHUD() {
       symbEl.className = voll ? 'bereit' : '';
       const farbe = player.symAn ? '#c9ccd8' : (voll ? '#e8e8f2' : '#8b7bd8');
       symbEl.innerHTML = (player.symAn
-          ? `<b style="color:${farbe}">Symbiont ${Math.ceil(player.symZeit)} s</b>`
-          : `Symbiont <b style="color:${farbe}">${Math.round(e * 100)}%</b>` +
+          ? `<b style="color:${farbe}">Schatten ${Math.ceil(player.symZeit)} s</b>`
+          : `Schatten <b style="color:${farbe}">${Math.round(e * 100)}%</b>` +
             (voll ? ' <small style="opacity:.8">(T)</small>' : '')) +
         `<span class="sbalken"><i style="width:${e * 100}%;background:${farbe}"></i></span>`;
     }
