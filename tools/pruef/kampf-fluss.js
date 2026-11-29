@@ -112,6 +112,11 @@ const seitenCode = () => {
       }
       alt = jetztQ;
       R.maxHoehe = Math.max(R.maxHoehe || 0, P.pos.y - d.groundYAt(P.pos.x, P.pos.z, 2));
+      /* Unter dem Boden? Knoechel/Handgelenk/Huefte/Kopf gegen den Boden an der Stelle */
+      { const gy = d.groundYAt(P.pos.x, P.pos.z, P.pos.y + 0.5);
+        for (const [nm, rand] of [['leftfoot', 0.05], ['rightfoot', 0.05], ['lefthand', 0.03], ['righthand', 0.03], ['hips', 0.1], ['head', 0.1]]) {
+          if (!kn[nm]) continue; const y = kn[nm].getWorldPosition(p).y - gy - rand;
+          if (y < (R.unterBoden || 0)) { R.unterBoden = y; R.unterWo = nm + '@' + f + ' ' + (art || '-'); } } }
       /* Hand ueber dem Kopf? (Fehlbild beim Ueberblenden: Arm schiesst hoch) */
       { const hy = Math.max(kn.lefthand.getWorldPosition(p).y, kn.righthand.getWorldPosition(new THREE.Vector3()).y);
         const ky = kn.head.getWorldPosition(new THREE.Vector3()).y; R.handUeberKopf = Math.max(R.handUeberKopf || -9, hy - ky); }
@@ -223,7 +228,7 @@ const seitenCode = () => {
     if (r.sz) console.log('    Sturzziel-Pruefung:', JSON.stringify(r.sz));
     if (r.luftInfo) console.log('    Luftangriff bei', JSON.stringify(r.luftInfo));
     if (r.fehler.length) console.log('    Fehler:', r.fehler.join(' | '));
-    console.log('    Folge:', r.clips.join(' > '), '| Hand ueber Kopf max', r.handUeberKopf, 'cm | Ortssprung bei', r.ortWo, '| hoechster Punkt', (r.maxHoehe||0).toFixed(1), 'm');
+    console.log('    Folge:', r.clips.join(' > '), '| Hand ueber Kopf max', r.handUeberKopf, 'cm | Ortssprung bei', r.ortWo, '| hoechster Punkt', (r.maxHoehe||0).toFixed(1), 'm | unter Boden', Math.round((r.unterBoden||0)*100), 'cm', r.unterWo || '');
   }
   console.log('Seitenfehler:', fehler.length ? fehler : 0);
   if (AUS) fs.writeFileSync(AUS, JSON.stringify({ erg, fehler }, null, 1));

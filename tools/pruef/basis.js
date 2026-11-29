@@ -66,7 +66,7 @@ async function starte(breite, hoehe, seed, opt) {
   await page.route('http://webhero.test/**', (route) => {
     const p = new URL(route.request().url()).pathname;
     /* Vergleichslaeufe: HELD_DATEI ersetzt das Heldenmodell (z. B. alter Stand gegen VEKTOR). */
-    if (process.env.HELD_DATEI && p === '/assets/vektor.glb')
+    if (process.env.HELD_DATEI && p === '/assets/held.glb')
       return route.fulfill({ path: process.env.HELD_DATEI, contentType: 'application/octet-stream' });
     const f = path.join(WURZEL, p === '/' ? '/index.html' : p);
     if (!f.startsWith(WURZEL) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'nf' });
@@ -77,6 +77,7 @@ async function starte(breite, hoehe, seed, opt) {
   });
   await page.addInitScript((ein) => {
     window.__WEBHERO_TEST__ = true;
+    if (ein.extra) { try { (0, eval)(ein.extra); } catch (e) {} }
     if (ein.seed !== null) window.__WEBHERO_SEED = ein.seed;
     if (ein.autos) window.__WEBHERO_AUTOS = ein.autos;
     if (ein.park !== null) window.__WEBHERO_PARKAUTOS = ein.park;
@@ -213,7 +214,7 @@ async function starte(breite, hoehe, seed, opt) {
         cb(t);
       });
     }
-  }, { seed: seed === undefined ? null : seed, autos: (opt && opt.autos) || 0,
+  }, { extra: process.env.TEST_INIT || null, seed: seed === undefined ? null : seed, autos: (opt && opt.autos) || 0,
        frierSofort: !!(opt && opt.frierSofort),
        zivis: (opt && typeof opt.zivis === 'number') ? opt.zivis : null,
        ziviCullAlt: !!(opt && opt.ziviCullAlt),

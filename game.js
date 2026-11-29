@@ -7732,7 +7732,7 @@ buildCity();
 const GLB_SLOTS = {
   /* Visual-Update 1.1: eigener Held (art/blender-nextgen, webhero-nextgen-v2: eigenes Koerpermesh auf
      dem Mixamo-Skelett, eigener Anzug). Laedt er nicht, springt GLB_ERSATZ ein. */
-  hero: 'assets/vektor.glb',
+  hero: 'assets/held.glb',
   civilian: 'assets/civilian.glb',
   civilian2: 'assets/civilian2.glb',
   /* civilian3..5 sind reine T-Pose-Modelle ohne eigene Bewegungsdateien.
@@ -8049,7 +8049,7 @@ function ladeFertigMelden() {
 /* Handy-Update: viele Bewegungsdateien sind fuer alle Figuren byte-gleich (gleiches Mixamo-Skelett).
    Gleiche Datei = gleiche Adresse, dann laedt der Browser sie nur einmal (spart rund 12.4 MB).
    Erzeugt aus den MD5-Summen von assets/*@*.glb. */
-const ANIM_GLEICH = {"civilian@ausweichenL":"hero@ausweichenL","civilian@ausweichenR":"hero@ausweichenR","civilian@backflip":"hero@backflip","civilian@block":"hero@block","civilian@climb":"hero@climb","civilian@ducken":"hero@ducken","civilian@fall":"hero@fall","civilian@fallrolle":"hero@fallrolle","civilian@frontflip":"hero@frontflip","civilian@haengen":"hero@haengen","civilian@haengen_frei":"hero@haengen_frei","civilian@hit":"hero@hit","civilian@hook":"hero@hook","civilian@idle":"hero@idle","civilian@jubel":"hero@jubel","civilian@jump":"hero@jump","civilian@kante":"hero@kante","civilian@kick":"hero@kick","civilian@klettern":"hero@klettern","civilian@klettern_frei":"hero@klettern_frei","civilian@klettern_seit":"hero@klettern_seit","civilian@knie":"hero@knie","civilian@land":"hero@land","civilian@luftangriff":"hero@luftangriff","civilian@punch":"hero@punch","civilian@punch3":"hero@punch3","civilian@roll":"hero@roll","civilian@run":"hero@run","civilian@schleichen":"hero@schleichen","civilian@schwungpose":"hero@schwungpose","civilian@sit":"hero@sit","civilian@sprint":"hero@sprint","civilian@sturzland":"hero@sturzland","civilian@swing":"hero@swing","civilian@taunt":"hero@taunt","civilian@telefon":"hero@telefon","civilian@umschauen":"hero@umschauen","civilian@uppercut":"hero@uppercut","civilian@walk":"hero@walk","civilian@wandlauf":"hero@wandlauf","civilian@warten":"hero@warten","civilian@wurf":"hero@wurf","civilian2@ausweichenL":"hero@ausweichenL","civilian2@ausweichenR":"hero@ausweichenR","civilian2@backflip":"hero@backflip","civilian2@block":"hero@block","civilian2@climb":"hero@climb","civilian2@ducken":"hero@ducken","civilian2@fall":"hero@fall","civilian2@fallrolle":"hero@fallrolle","civilian2@frontflip":"hero@frontflip","civilian2@haengen":"hero@haengen","civilian2@haengen_frei":"hero@haengen_frei","civilian2@hit":"hero@hit","civilian2@hook":"hero@hook","civilian2@idle":"hero@idle","civilian2@jubel":"hero@jubel","civilian2@jump":"hero@jump","civilian2@kante":"hero@kante","civilian2@kick":"hero@kick","civilian2@klettern":"hero@klettern","civilian2@klettern_frei":"hero@klettern_frei","civilian2@klettern_seit":"hero@klettern_seit","civilian2@knie":"hero@knie","civilian2@land":"hero@land","civilian2@luftangriff":"hero@luftangriff","civilian2@punch":"hero@punch","civilian2@punch3":"hero@punch3","civilian2@roll":"hero@roll","civilian2@run":"hero@run","civilian2@schleichen":"hero@schleichen","civilian2@schwungpose":"hero@schwungpose","civilian2@sit":"hero@sit","civilian2@sprint":"hero@sprint","civilian2@sturzland":"hero@sturzland","civilian2@swing":"hero@swing","civilian2@taunt":"hero@taunt","civilian2@telefon":"hero@telefon","civilian2@umschauen":"hero@umschauen","civilian2@uppercut":"hero@uppercut","civilian2@walk":"hero@walk","civilian2@wandlauf":"hero@wandlauf","civilian2@warten":"hero@warten","civilian2@wurf":"hero@wurf","thug@ausweichenL":"hero@ausweichenL","thug@ausweichenR":"hero@ausweichenR","thug@backflip":"hero@backflip","thug@block":"hero@block","thug@climb":"hero@climb","thug@ducken":"hero@ducken","thug@fall":"hero@fall","thug@fallrolle":"hero@fallrolle","thug@frontflip":"hero@frontflip","thug@haengen":"hero@haengen","thug@haengen_frei":"hero@haengen_frei","thug@hit":"hero@hit","thug@hook":"hero@hook","thug@idle":"hero@idle","thug@jubel":"hero@jubel","thug@jump":"hero@jump","thug@kante":"hero@kante","thug@kick":"hero@kick","thug@klettern":"hero@klettern","thug@klettern_frei":"hero@klettern_frei","thug@klettern_seit":"hero@klettern_seit","thug@knie":"hero@knie","thug@land":"hero@land","thug@luftangriff":"hero@luftangriff","thug@punch":"hero@punch","thug@punch3":"hero@punch3","thug@roll":"hero@roll","thug@run":"hero@run","thug@schleichen":"hero@schleichen","thug@schwungpose":"hero@schwungpose","thug@sit":"hero@sit","thug@sprint":"hero@sprint","thug@sturzland":"hero@sturzland","thug@swing":"hero@swing","thug@taunt":"hero@taunt","thug@telefon":"hero@telefon","thug@umschauen":"hero@umschauen","thug@uppercut":"hero@uppercut","thug@walk":"hero@walk","thug@wandlauf":"hero@wandlauf","thug@warten":"hero@warten","thug@wurf":"hero@wurf"};
+const ANIM_GLEICH = {"civilian@ausweichenL":"hero@ausweichenL","civilian@ausweichenR":"hero@ausweichenR","civilian@backflip":"hero@backflip","civilian@block":"hero@block","civilian@climb":"hero@climb","civilian@ducken":"hero@ducken","civilian@fallrolle":"hero@fallrolle","civilian@frontflip":"hero@frontflip","civilian@haengen":"hero@haengen","civilian@haengen_frei":"hero@haengen_frei","civilian@hit":"hero@hit","civilian@hook":"hero@hook","civilian@jubel":"hero@jubel","civilian@kante":"hero@kante","civilian@kick":"hero@kick","civilian@klettern":"hero@klettern","civilian@klettern_frei":"hero@klettern_frei","civilian@klettern_seit":"hero@klettern_seit","civilian@knie":"hero@knie","civilian@luftangriff":"hero@luftangriff","civilian@punch":"hero@punch","civilian@punch3":"hero@punch3","civilian@schleichen":"hero@schleichen","civilian@schwungpose":"hero@schwungpose","civilian@sit":"hero@sit","civilian@sturzland":"hero@sturzland","civilian@swing":"hero@swing","civilian@taunt":"hero@taunt","civilian@telefon":"hero@telefon","civilian@umschauen":"hero@umschauen","civilian@uppercut":"hero@uppercut","civilian@wandlauf":"hero@wandlauf","civilian@warten":"hero@warten","civilian@wurf":"hero@wurf","civilian2@ausweichenL":"hero@ausweichenL","civilian2@ausweichenR":"hero@ausweichenR","civilian2@backflip":"hero@backflip","civilian2@block":"hero@block","civilian2@climb":"hero@climb","civilian2@ducken":"hero@ducken","civilian2@fall":"civilian@fall","civilian2@fallrolle":"hero@fallrolle","civilian2@frontflip":"hero@frontflip","civilian2@haengen":"hero@haengen","civilian2@haengen_frei":"hero@haengen_frei","civilian2@hit":"hero@hit","civilian2@hook":"hero@hook","civilian2@idle":"civilian@idle","civilian2@jubel":"hero@jubel","civilian2@jump":"civilian@jump","civilian2@kante":"hero@kante","civilian2@kick":"hero@kick","civilian2@klettern":"hero@klettern","civilian2@klettern_frei":"hero@klettern_frei","civilian2@klettern_seit":"hero@klettern_seit","civilian2@knie":"hero@knie","civilian2@land":"civilian@land","civilian2@luftangriff":"hero@luftangriff","civilian2@punch":"hero@punch","civilian2@punch3":"hero@punch3","civilian2@roll":"civilian@roll","civilian2@run":"civilian@run","civilian2@schleichen":"hero@schleichen","civilian2@schwungpose":"hero@schwungpose","civilian2@sit":"hero@sit","civilian2@sprint":"civilian@sprint","civilian2@sturzland":"hero@sturzland","civilian2@swing":"hero@swing","civilian2@taunt":"hero@taunt","civilian2@telefon":"hero@telefon","civilian2@umschauen":"hero@umschauen","civilian2@uppercut":"hero@uppercut","civilian2@walk":"civilian@walk","civilian2@wandlauf":"hero@wandlauf","civilian2@warten":"hero@warten","civilian2@wurf":"hero@wurf","thug@ausweichenL":"hero@ausweichenL","thug@ausweichenR":"hero@ausweichenR","thug@backflip":"hero@backflip","thug@block":"hero@block","thug@climb":"hero@climb","thug@ducken":"hero@ducken","thug@fall":"civilian@fall","thug@fallrolle":"hero@fallrolle","thug@frontflip":"hero@frontflip","thug@haengen":"hero@haengen","thug@haengen_frei":"hero@haengen_frei","thug@hit":"hero@hit","thug@hook":"hero@hook","thug@idle":"civilian@idle","thug@jubel":"hero@jubel","thug@jump":"civilian@jump","thug@kante":"hero@kante","thug@kick":"hero@kick","thug@klettern":"hero@klettern","thug@klettern_frei":"hero@klettern_frei","thug@klettern_seit":"hero@klettern_seit","thug@knie":"hero@knie","thug@land":"civilian@land","thug@luftangriff":"hero@luftangriff","thug@punch":"hero@punch","thug@punch3":"hero@punch3","thug@roll":"civilian@roll","thug@run":"civilian@run","thug@schleichen":"hero@schleichen","thug@schwungpose":"hero@schwungpose","thug@sit":"hero@sit","thug@sprint":"civilian@sprint","thug@sturzland":"hero@sturzland","thug@swing":"hero@swing","thug@taunt":"hero@taunt","thug@telefon":"hero@telefon","thug@umschauen":"hero@umschauen","thug@uppercut":"hero@uppercut","thug@walk":"civilian@walk","thug@wandlauf":"hero@wandlauf","thug@warten":"hero@warten","thug@wurf":"hero@wurf"};
 function loadGlbAssets(done) {
   if (typeof THREE.GLTFLoader !== 'function' || location.protocol === 'file:') { ladeFertigMelden(); done(); return; }
   const loader = new THREE.GLTFLoader();
@@ -11039,6 +11039,39 @@ function makeGlbVisual(m) {
      neue Bewegung startet hart, und nur der Unterschied zwischen beiden klingt je Knochen ueber
      wenige Bilder weich aus (Trägheits-Blending wie in aktuellen Action-Spielen). */
   const _traegKn = []; inner.traverse((o) => { if (o.isBone) _traegKn.push(o); });
+  /* ---- Verwandlung (City Swing 2.0, neuer Held aus Blender/MPFB) ----
+     Das Modell bringt die Verwandlung selbst mit: Formvariante "Verwandlung" am Koerper (massiger),
+     Formvariante "Wachsen" an den Ranken, zwei Augensaetze (Augen_Normal / Augen_Wild). Hier wird
+     nur noch stufenlos ueberblendet - kein Materialtausch mehr. */
+  const VERW = { hat: false, w: 0, ziel: 0, koerper: [], ranken: [], augenN: [], augenW: [], anzug: [] };
+  inner.traverse((o) => {
+    const n = (o.name || '');
+    if (/^Augen_Normal/i.test(n)) VERW.augenN.push(o);
+    if (/^Augen_Wild/i.test(n)) VERW.augenW.push(o);
+    if (!o.isMesh || !o.morphTargetDictionary) return;
+    if (o.morphTargetDictionary.Verwandlung !== undefined) {
+      VERW.koerper.push([o, o.morphTargetDictionary.Verwandlung]); VERW.hat = true;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m_ of ms) if (m_ && m_.emissive) { m_.userData.emisGrund = m_.emissiveIntensity === undefined ? 1 : m_.emissiveIntensity; VERW.anzug.push(m_); }
+    }
+    if (o.morphTargetDictionary.Wachsen !== undefined) VERW.ranken.push([o, o.morphTargetDictionary.Wachsen]);
+  });
+  function verwTakt(dt) {
+    if (!VERW.hat) return;
+    const vor = VERW.w;
+    if (VERW.w !== VERW.ziel) VERW.w = VERW.ziel > VERW.w ? Math.min(VERW.ziel, VERW.w + dt / 0.7) : Math.max(VERW.ziel, VERW.w - dt / 0.5);
+    if (vor === VERW.w && VERW._gesetzt) return;
+    VERW._gesetzt = true;
+    const x = VERW.w, k = x * x * (3 - 2 * x);
+    for (const [o, i] of VERW.koerper) o.morphTargetInfluences[i] = k;
+    /* Ranken wachsen etwas spaeter und schneller heraus */
+    const kr = Math.max(0, Math.min(1, (x - 0.25) / 0.75)); const krs = kr * kr * (3 - 2 * kr);
+    for (const [o, i] of VERW.ranken) { o.morphTargetInfluences[i] = krs; o.visible = krs > 0.01; }
+    for (const o of VERW.augenN) o.visible = x < 0.5;
+    for (const o of VERW.augenW) o.visible = x >= 0.5;
+    for (const m_ of VERW.anzug) m_.emissiveIntensity = (m_.userData.emisGrund || 1) * (1.0 + 2.2 * k);
+  }
+  verwTakt(0);
   const TRAEG = { an: false, wartet: false, t: 0, dauer: 0.16, alt: _traegKn.map(() => new THREE.Quaternion()),
                   letzte: _traegKn.map(() => new THREE.Quaternion()), letzteHuefte: new THREE.Vector3(), hatLetzte: false,
                   off: _traegKn.map(() => new THREE.Quaternion()), hueftAlt: new THREE.Vector3(), hueftOff: new THREE.Vector3() };
@@ -11052,6 +11085,7 @@ function makeGlbVisual(m) {
     TRAEG.dauer = dauer || 0.16; TRAEG.wartet = true; TRAEG.an = false;
   }
   function traegNachMischer(dt) {
+    verwTakt(dt);
     if (TRAEG.wartet) {
       TRAEG.wartet = false; TRAEG.an = true; TRAEG.t = 0;
       for (let i = 0; i < _traegKn.length; i++) {
@@ -11675,7 +11709,10 @@ function makeGlbVisual(m) {
          selbstgesetzten Winkel legen sich dann nur noch leicht darueber
          und bringen die Last im Bogen hinein. Kleine Folgebewegungen
          begleiten den Schwung, ohne die Beine staendig zappeln zu lassen. */
-      const k = (findClip(m.clips, 'schwungbogen') ? 0.58
+      /* City Swing 2.0: die Beine kommen jetzt aus dem Schwungbogen mit echten Gelenkwinkeln
+         (tools/schwungbeine.py). Die selbstgesetzten Pendelwinkel liegen nur noch leicht darueber -
+         mit 0,58 Gewicht machten sie die Beine weich wie Stoff ("knochenlos"). */
+      const k = (findClip(m.clips, 'schwungbogen') ? 0.14
               : findClip(m.clips, 'schwung2') ? 0.58
               : findClip(m.clips, 'schwung') ? 0.42
               : findClip(m.clips, 'schwungpose') ? 0.35 : 0.9) * _sk;
@@ -14416,6 +14453,7 @@ function makeGlbVisual(m) {
     /* Anzug wechseln: nur die Eckpunktfarben werden ausgetauscht, die
        Geometrie bleibt. Kostet einen Kopiervorgang, kein Neuaufbau. */
     setzeSymbiont(an) {
+      if (VERW.hat) { VERW.ziel = an ? 1 : 0; return; }
       root.traverse((o) => {
         if (!o.isMesh && !o.isSkinnedMesh) return;
         /* Weg 1: selbstgebauter Anzug mit Eckpunktfarben. Dann liegen
@@ -24049,7 +24087,7 @@ let KRIECH_TIEFE = 0.30;
      0,48        10,9     14,3     10,5     10,8     15,1     17,4
 
    Der gemessene Wert ist also auch der beste. */
-let WAND_HUEFT_KRIECH = 0.368;
+let WAND_HUEFT_KRIECH = (typeof window !== 'undefined' && window.__WAND_HUEFT) || 0.368;
 /* ---- Und wie eng der Griff dabei zufassen darf ----
    Mit dem Standardband von 0,60 m greift die Korrektur nach JEDEM Glied,
    auch nach der Hand, die gerade nach vorn ausholt - die Kriechbewegung
@@ -24069,7 +24107,7 @@ let WAND_HUEFT_KRIECH = 0.368;
    Fassade. Nur fuer den Kletterclip - Wandlauf und gerechnete Haltung
    behalten die 0,60, dort schwingt das Bein weit und muss gehalten
    werden. */
-const WAND_GRIFF_KLETTER = 0.12;
+let WAND_GRIFF_KLETTER = (typeof window !== 'undefined' && window.__WAND_GRIFF) || 0.12;
 /* ---- Seitliches Mass der Kletterhaltung im Stand ----
    Vorher standen die Knie 0,42 m und die Fuesse 0,30 m seitlich neben der
    Huefte - gemessen 0,94 m Knieabstand und 0,68 m Fussabstand. Das ist
@@ -50171,8 +50209,35 @@ function simuliere(dt) {
     windCd -= dt;
     if (windCd <= 0) { SFX.swoosh(); windCd = rand(0.5, 0.9); }
   }
+  bodenSperre(dt);
   if (heroVisual && heroVisual.ruckBremse) heroVisual.ruckBremse();
   updateHUD();
+}
+
+/* ---- Bodensperre (City Swing 2.0) ----
+   Rollen und Ausweichen drehen den Koerper um die Huefte, die Huefte bleibt aber auf Standhoehe -
+   gemessen gingen die Haende dabei bis 58 cm unter den Gehweg. Waehrend einer Bodenbewegung wird
+   deshalb geprueft, ob Fuss, Hand, Huefte oder Kopf unter den Boden geraten; wenn ja, hebt sich die
+   ganze Figur genau so weit (sofort), und senkt sich danach weich zurueck. */
+const BODEN_RAND = { leftfoot: 0.05, rightfoot: 0.05, lefthand: 0.03, righthand: 0.03, hips: 0.1, head: 0.1,
+                     lefttoebase: 0.015, righttoebase: 0.015 };
+let bodenHub = 0;
+function bodenSperre(dt) {
+  if (!heroVisual || !heroVisual.knochen || !heroVisual.root) return;
+  const aktiv = player.onGround && (player.rollT > 0 || player.landT > 0 || player.attack || heroVisual.einmalLaeuft || player.hartLandung > 0);
+  let noetig = 0;
+  if (aktiv) {
+    const r = heroVisual.root; r.updateMatrixWorld(true);
+    const gy = player.pos.y;
+    for (const n in BODEN_RAND) {
+      const b = heroVisual.knochen[n]; if (!b) continue;
+      const y = b.getWorldPosition(_v4).y - gy - BODEN_RAND[n];
+      if (-y > noetig) noetig = -y;
+    }
+    noetig = Math.min(noetig, 0.9);
+  }
+  bodenHub = noetig > bodenHub ? noetig : Math.max(noetig, bodenHub - dt * 2.5);
+  if (bodenHub > 0.001) { heroVisual.root.position.y += bodenHub; heroVisual.root.updateMatrixWorld(true); }
 }
 let windCd = 0;
 
