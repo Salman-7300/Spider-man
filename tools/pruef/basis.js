@@ -65,6 +65,9 @@ async function starte(breite, hoehe, seed, opt) {
     (r) => r.fulfill({ path: THREE_DATEI, contentType: 'application/javascript' }));
   await page.route('http://webhero.test/**', (route) => {
     const p = new URL(route.request().url()).pathname;
+    /* Vergleichslaeufe: HELD_DATEI ersetzt das Heldenmodell (z. B. alter Stand gegen VEKTOR). */
+    if (process.env.HELD_DATEI && p === '/assets/vektor.glb')
+      return route.fulfill({ path: process.env.HELD_DATEI, contentType: 'application/octet-stream' });
     const f = path.join(WURZEL, p === '/' ? '/index.html' : p);
     if (!f.startsWith(WURZEL) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'nf' });
     const t = f.endsWith('.html') ? 'text/html; charset=utf-8'

@@ -13267,8 +13267,21 @@ function makeGlbVisual(m) {
     poseKauern(k, eng) {
       const w = clamp(k === undefined ? 1 : k, 0, 1), narrow = clamp(eng || 0, 0, 1);
       if (w <= 0 || !knochen.hips) return;
-      drehZuRuhe(knochen.spine, 0.64, 0.06 * (1 - narrow), 0, w);
-      drehZuRuhe(knochen.spine1, 0.64, 0.12 * (1 - narrow), 0, w);
+      /* Stuetzhand und Koerperbau: abgestimmt am bisherigen Helden (Arm 0,494 m). Ein kuerzerer Arm
+         bei laengerem Rumpf (VEKTOR: 0,47 m) blieb gestreckt 4 cm ueber dem Dach haengen - das Ziel lag
+         ausser Reichweite. Dann neigt sich der Rumpf etwas weiter vor und das Ziel rueckt naeher;
+         beim bisherigen Koerperbau (reich = 1) bleibt alles exakt wie vorher. */
+      let reich = 1;
+      { const A = knochen.leftarm, B = knochen.leftforearm, C = knochen.lefthand;
+        if (A && B && C) {
+          if (!this._armLang) { const p1 = A.getWorldPosition(new THREE.Vector3()), p2 = B.getWorldPosition(new THREE.Vector3()), p3 = C.getWorldPosition(new THREE.Vector3());
+            const sk = root.getWorldScale(new THREE.Vector3()).y || 1;
+            this._armLang = (p1.distanceTo(p2) + p2.distanceTo(p3)) / sk; }
+          reich = clamp(this._armLang / 0.494, 0.8, 1);
+        } }
+      const vor = (1 - reich) * 4.5;
+      drehZuRuhe(knochen.spine, 0.64 + vor * 0.5, 0.06 * (1 - narrow), 0, w);
+      drehZuRuhe(knochen.spine1, 0.64 + vor * 0.5, 0.12 * (1 - narrow), 0, w);
       drehZuRuhe(knochen.spine2, 0.28, 0, 0, w);
       root.updateMatrixWorld(true);
       const right = new THREE.Vector3().setFromMatrixColumn(root.matrixWorld, 0).setY(0).normalize();
@@ -13286,7 +13299,7 @@ function makeGlbVisual(m) {
           point(sign * lerp(0.43, 0.12, narrow), sign > 0 ? 0.65 : 0.50, sign > 0 ? 0.63 : 0.90), w);
         setzeFuss(side, forward.clone().addScaledVector(right, sign * 0.25), new THREE.Vector3(0, -1, 0), w);
         const support = sign < 0 || narrow > 0.5;
-        const hand = support ? point(sign * lerp(0.12, 0.12, narrow), floor - hip.y + 0.08, 0.42)
+        const hand = support ? point(sign * lerp(0.12, 0.12, narrow), floor - hip.y + 0.08, 0.42 * reich - (1 - reich) * 0.6)
           : knochen[side + 'leg'].getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.06, 0)).addScaledVector(right, -sign * 0.09);
         gliedZiel(knochen[side + 'arm'], knochen[side + 'forearm'], knochen[side + 'hand'],
           hand, point(sign * 0.44, 0.28, 0.30), w);
