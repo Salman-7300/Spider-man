@@ -19267,6 +19267,10 @@ function webZip() {
    Absprung im richtigen Moment. */
 function zipZuPunkt(target, hand, enemy, fest) {
   stopSwing(false);
+  /* City Swing 2.0: laufendes Kunststueck beenden und weich in den Zug uebergehen (gemessen 89 Grad
+     Handsprung, wenn der Zug mitten im Salto startete). */
+  if (heroVisual && heroVisual.traegheit) heroVisual.traegheit(0.15);
+  if (player.luftSalto > 0 && heroVisual && heroVisual.brichOneShot) { heroVisual.brichOneShot(0.1); player.luftSalto = 0; }
   player.state = 'zip';
   /* Kein harter Geschwindigkeitsstoss mehr. Vorher wurde die
      Geschwindigkeit in EINEM Bild auf 27 m/s in Zielrichtung gesetzt -
@@ -20105,6 +20109,23 @@ function tryAttack(type) {
   const bodenNah = !player.onGround && player.state === 'air' &&
     player.pos.y - groundY(player.pos.x, player.pos.z, player.pos.y + 0.5) < 0.6;
   const inLuft = !player.onGround && !player.anlaufSatz && !bodenNah;
+  /* ---- Sturzangriff (City Swing 2.0) ----
+     In der Luft oder aus dem Schwung heraus schlug der Held bisher ins Leere, wenn der Gegner nicht
+     direkt neben ihm war (gemessen: 0 Treffer). Liegt ein Gegner unter oder vor ihm (bis 18 m), schiesst
+     er jetzt ein Netz auf ihn, zieht sich heran und landet den Kniestoss - derselbe Weg wie der
+     Netz-Zug zum Gegner (zipZuPunkt / zipAngriff). */
+  if ((inLuft || player.state === 'swing') && type !== 'kick' && !player.haeltGegner) {
+    const nah = nearestEnemy(2.6, -1, true);
+    if (!nah) {
+      const sz = sturzZiel();
+      if (sz) {
+        player.attackBuffer = null;
+        zipZuPunkt(V3(sz.pos.x, sz.pos.y + 1.1, sz.pos.z), wechsleNetzHand(), sz);
+        player.attackCd = 0.25;
+        return;
+      }
+    }
+  }
   const k = inLuft
     ? { art: 'luftangriff', ziel: 0.5, arm: 'R' }
     : symTritt
@@ -20210,6 +20231,27 @@ function updateAnlauf(dt) {
     player.vel.x *= b; player.vel.z *= b;
     player.anlaufT = 0; player.anlaufSatz = false;
   }
+}
+
+/* Ziel fuer den Sturzangriff: lebender Gegner bis 18 m, nicht ueber dem Helden, in Flug- bzw.
+   Blickrichtung (vorderer Halbraum, steiler darunter zaehlt immer). */
+function sturzZiel() {
+  let best = null, bestW = Infinity;
+  const vh = Math.hypot(player.vel.x, player.vel.z);
+  const rx = vh > 2 ? player.vel.x / vh : Math.sin(player.facing), rz = vh > 2 ? player.vel.z / vh : Math.cos(player.facing);
+  for (const e of enemies) {
+    if (e.dead || e.policeCustody) continue;
+    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, dy = e.pos.y - player.pos.y;
+    const dh = Math.hypot(dx, dz), d3 = Math.hypot(dh, dy);
+    if (d3 > 18 || dy > 2) continue;
+    const vorn = dh > 0.01 ? (dx * rx + dz * rz) / dh : 1;
+    const steil = -dy > dh * 1.2;
+    if (vorn < 0.15 && !steil) continue;
+    if (!nahkampfZielFrei(e)) continue;
+    const w = d3 * (1.4 - Math.max(0, vorn) * 0.4);
+    if (w < bestW) { bestW = w; best = e; }
+  }
+  return best;
 }
 
 function nearestEnemy(maxDist, minDot, nurFreieSicht) {
@@ -50481,6 +50523,7 @@ if (window.__WEBHERO_TEST__ === true) {
        ist fuer den Netzschwung aber Pflicht. */
     taste(code, an) { keys[code] = !!an; },
     katapultStart, katapultLos, get katapult() { return KAT; },
+    sturzZiel,
     setzeKriechTiefe(v) { KRIECH_TIEFE = v; },
     setzeWandlaufBein(r, h) { WANDLAUF_REICH = r; if (h !== undefined) WANDLAUF_HUB = h; },
     setzeSchwungKopf(a) { SCHWUNG_KOPF = a; },

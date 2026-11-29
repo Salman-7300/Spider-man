@@ -123,8 +123,10 @@ const seitenCode = () => {
         if ((ist - soll) * 100 > R.maxOrt) { R.maxOrt = (ist - soll) * 100; R.ortWo = f + ' ' + (art || '-') + ' ' + P.state; }
       }
       altRoot = p.clone(); altPos = P.pos.clone();
-      let dr = Math.abs(P.facing - altFacing) % (Math.PI * 2); if (dr > Math.PI) dr = Math.PI * 2 - dr;
-      R.maxDreh = Math.max(R.maxDreh, dr * 180 / Math.PI); altFacing = P.facing;
+      /* sichtbare Drehung der Figur (nicht der Rechenwert player.facing, der wird nachgezogen) */
+      const gier = v.root.rotation.y;
+      let dr = Math.abs(gier - altFacing) % (Math.PI * 2); if (dr > Math.PI) dr = Math.PI * 2 - dr;
+      if (f > 3) R.maxDreh = Math.max(R.maxDreh, dr * 180 / Math.PI); altFacing = gier;
     }
     /* Spitzen: ein Bild springt viel staerker als seine Nachbarn (Schnitt statt Bewegung) */
     R.spitzen = 0; R.spitzeMax = 0; R.spitzenWo = {};
@@ -142,6 +144,7 @@ const seitenCode = () => {
     const mot = d.motStand ? d.motStand() : null;
     R.verloren = mot ? mot.verloren.angriff : null; R.gepuffert = mot ? mot.gepuffert.angriff : null;
     R.offenAmEnde = offen.length;
+    if (window.__sz) { R.sz = window.__sz; window.__sz = null; }
     for (const g of gs) { g.dead = true; g.deadT = 0.01; }
     const m = (a) => a.length ? +(a.reduce((s, x) => s + x, 0) / a.length).toFixed(1) : null;
     R.reaktionMittel = m(R.reaktion); R.reaktionMax = R.reaktion.length ? Math.max(...R.reaktion) : null;
@@ -180,7 +183,9 @@ const seitenCode = () => {
       [5, () => d.taste('Space', true)], [95, () => d.taste('Space', false)], [125, () => d.taste('Space', true)], [215, () => d.taste('Space', false)]], 300,
       (x, z) => { P.pos.y += 24; P.state = 'air'; P.onGround = false; P.vel.set(0, 0, 9); P.facing = 0; return []; }),
     schwung_angriff: () => K.lauf('Aus dem Schwung auf Gegner: loslassen, Sturz-Schlag, Kombo', [
-      [5, () => d.taste('Space', true)], [60, () => d.taste('Space', false)], [75, () => d.tryAttack('punch')], [95, () => d.tryAttack('punch')],
+      [5, () => d.taste('Space', true)], [60, () => d.taste('Space', false)], [75, () => { const z = d.sturzZiel(); const g = d.enemies.find((e) => !e.dead);
+        window.__sz = { ziel: !!z, cd: +P.attackCd.toFixed(2), state: P.state, salto: +(P.luftSalto || 0).toFixed(2), roll: P.rollT, g: g ? [+(g.pos.x - P.pos.x).toFixed(1), +(g.pos.y - P.pos.y).toFixed(1), +(g.pos.z - P.pos.z).toFixed(1)] : null, vel: [P.vel.x, P.vel.z].map((x) => +x.toFixed(1)) };
+        d.tryAttack('punch'); }], [95, () => d.tryAttack('punch')],
       [110, () => d.tryAttack('punch')], [125, () => d.tryAttack('kick')]], 220,
       (x, z) => { P.pos.y += 14; P.pos.z -= 14; P.state = 'air'; P.onGround = false; P.vel.set(0, 0, 8); P.facing = 0; return [K.gegner(x, z + 4)]; }),
     katapult: () => K.lauf('Netzkatapult: spannen 1 s, los, Flug, Landung', [
@@ -212,6 +217,7 @@ const seitenCode = () => {
     if (r.spitzen) console.log('    Spitzen je Bewegung', JSON.stringify(r.spitzenWo), 'groesste:', r.spitzeMax + '° ' + r.spitzeWo);
     if (process.argv.includes('detail=1') && r.spitzenListe) console.log('    Liste:', JSON.stringify(r.spitzenListe.sort((a, b) => a[1] - b[1]).slice(0, 40)));
     if (r.spur) for (const z of r.spur) console.log('    ' + z.join(' '));
+    if (r.sz) console.log('    Sturzziel-Pruefung:', JSON.stringify(r.sz));
     if (r.luftInfo) console.log('    Luftangriff bei', JSON.stringify(r.luftInfo));
     if (r.fehler.length) console.log('    Fehler:', r.fehler.join(' | '));
     console.log('    Folge:', r.clips.join(' > '), '| Hand ueber Kopf max', r.handUeberKopf, 'cm | Ortssprung bei', r.ortWo, '| hoechster Punkt', (r.maxHoehe||0).toFixed(1), 'm');
