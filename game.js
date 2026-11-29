@@ -25611,7 +25611,7 @@ function updateAutoFahrer(dt) {
    Nah (bis PREMIUM_NAH) LOD0 mit Innenraum und drehenden Raedern, bis PREMIUM_WEIT LOD1 (ohne
    Innenraum, Raeder fest). Gemessen: LOD0 9, LOD1 5 Zeichenaufrufe je Wagen (Spielauto: ~10).
    Fehlt eine Datei, bleibt alles wie bisher; PREMIUM.status sagt, was geladen ist. */
-const PREMIUM = { lod0: null, lod1: null, status: 'nicht geladen', pool: [] };
+const PREMIUM = { lod0: null, lod1: null, aufsatz: null, offen: 3, status: 'nicht geladen', pool: [] };
 const PREMIUM_MAX = 6, PREMIUM_NAH = 30, PREMIUM_WEIT = 70;
 /* Hysterese gegen Flackern: ein zugeordneter Wagen behaelt sein Modell bis PREMIUM_WEIT + PREMIUM_HYST,
    LOD0/LOD1 wechselt erst PREMIUM_HYST/2 hinter bzw. vor PREMIUM_NAH. Getauscht wird nur, wenn ein
@@ -25625,6 +25625,7 @@ function ladePremiumWagen(loader) {
       g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       PREMIUM[welche] = g.scene;
     }
+    PREMIUM.offen--;
     PREMIUM.status = PREMIUM.lod0 ? (PREMIUM.lod1 ? 'LOD0+LOD1' : 'nur LOD0') : 'fehlt';
   };
   /* ---- Den Zufallsstrom der Welt nicht anfassen ----
@@ -25645,6 +25646,9 @@ function ladePremiumWagen(loader) {
   };
   hole('assets/premium-sedan.glb', 'lod0');
   hole('assets/premium-sedan-lod1.glb', 'lod1');
+  /* City Swing 2.0: Dachaufsaetze aus Blender (Taxischild, Polizei-Lichtbalken) - damit tragen auch
+     Taxis und Streifenwagen die Premium-Karosserie. */
+  hole('assets/premium-aufsaetze.glb', 'aufsatz');
 }
 function premiumSlot() {
   const root = new THREE.Group(); root.name = 'PremiumSedan';
@@ -25662,13 +25666,23 @@ function premiumSlot() {
     if (o.material.length === 1) o.material = o.material[0];
   };
   root.traverse((o) => { if (o.isMesh) eigen(o); });
+  let taxi = null, balken = null, licht = [];
+  if (PREMIUM.aufsatz) {
+    const a = PREMIUM.aufsatz.clone(true);
+    taxi = a.getObjectByName('TaxiSign'); balken = a.getObjectByName('Lightbar');
+    for (const t of [taxi, balken]) if (t) { t.visible = false; root.add(t); }
+    if (balken) for (const n of ['LightL', 'LightR']) {
+      const o = balken.getObjectByName(n);
+      if (o && o.material) { o.material = o.material.clone(); licht.push(o.material); }
+    }
+  }
   const lack = [...kopien.values()].filter((m) => /Paint/.test(m.name));
   const bremse = [...kopien.values()].find((m) => /LampRear/.test(m.name) && g0.getObjectByProperty('material', m)) ||
                  [...kopien.values()].find((m) => /LampRear/.test(m.name));
   const raeder = ['FL', 'FR', 'RL', 'RR'].map((t) => ({ steer: g0.getObjectByName('Steer_' + t),
     roll: g0.getObjectByName('Wheel_' + t), front: t[0] === 'F' }));
   root.visible = false;
-  return { root, g0, g1, lack, bremse, raeder, auto: null, alt: null };
+  return { root, g0, g1, lack, bremse, raeder, taxi, balken, licht, auto: null, alt: null };
 }
 function premiumAn(slot, car) {
   const m = car.mesh, cm = m.userData.cityMotion;
@@ -25676,7 +25690,10 @@ function premiumAn(slot, car) {
                raeder: cm.wheels, bremse: cm.brake, radius: cm.radius };
   for (const k of m.children) k.visible = false;
   m.add(slot.root); slot.root.visible = true;
-  const farbe = m.userData.lack !== undefined ? m.userData.lack : 0x9fa8b5;
+  const art = car.typ && car.typ.art;
+  if (slot.taxi) slot.taxi.visible = art === 'taxi';
+  if (slot.balken) slot.balken.visible = art === 'polizei';
+  const farbe = art === 'polizei' ? 0xf0f0f2 : (m.userData.lack !== undefined ? m.userData.lack : 0x9fa8b5);
   for (const l of slot.lack) l.color.setHex(farbe);
   m.userData.fahrerSitz = PREMIUM_SITZ;
   cm.wheels = slot.raeder; cm.radius = 0.335;
@@ -25696,7 +25713,7 @@ function premiumAb(slot) {
   slot.auto = null; slot.alt = null;
 }
 function updatePremiumWagen() {
-  if (!PREMIUM.lod0 || PREMIUM.aus) return;
+  if (!PREMIUM.lod0 || PREMIUM.aus || PREMIUM.offen > 0) return;   // erst wenn alle drei Dateien da (oder gescheitert) sind
   if (!PREMIUM.pool.length) {
     /* Klonen vergibt UUIDs ueber Math.random - den Zufallsstrom des Spiels dabei nicht verbrauchen,
        sonst laeuft der Verkehr danach anders als ohne Premium-Modell (gemessen: 396 m Abweichung). */
@@ -25705,7 +25722,8 @@ function updatePremiumWagen() {
   }
   const cp = camera.position;
   const abst = (c) => Math.hypot(c.mesh.position.x - cp.x, c.mesh.position.z - cp.z);
-  const tauglich = (c) => !c.aus && c.mesh && c.mesh.visible && c.typ && c.typ.art === 'pkw' &&
+  const tauglich = (c) => !c.aus && c.mesh && c.mesh.visible && c.typ &&
+    (c.typ.art === 'pkw' || (PREMIUM.aufsatz && (c.typ.art === 'taxi' || c.typ.art === 'polizei'))) &&
     c.mesh.userData.cityMotion && c.mesh.userData.cityMotion.wheels;
   /* 1. Belegte Plaetze halten, solange der Wagen taugt und innerhalb der weiten Grenze bleibt. */
   for (const s of PREMIUM.pool) {
@@ -25740,6 +25758,12 @@ function updatePremiumWagen() {
     else if (s.fern && d < PREMIUM_NAH - PREMIUM_HYST / 2) s.fern = false;
     else if (!s.fern && d > PREMIUM_NAH + PREMIUM_HYST / 2) s.fern = true;
     s.g0.visible = !s.fern; if (s.g1) s.g1.visible = !!s.fern;
+    /* Blaulicht wie beim Spielauto: nur im Einsatz, abwechselnd links/rechts */
+    if (s.licht.length && s.balken && s.balken.visible) {
+      const an = !!(s.auto.notfall || s.auto.blaulichtAn), takt = (elapsed * 6) % 2 < 1;
+      s.licht[0].emissiveIntensity = an && takt ? 4 : 0.15;
+      if (s.licht[1]) s.licht[1].emissiveIntensity = an && !takt ? 4 : 0.15;
+    }
   }
 }
 
