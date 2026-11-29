@@ -1,0 +1,74 @@
+{
+ "build": {
+  "tris": 14634,
+  "verts": 7384,
+  "mats": [
+   "VK_Suit",
+   "VK_Visor",
+   "VK_VisorFrame"
+  ],
+  "painted": 1165570
+ },
+ "body": null,
+ "gates": {
+  "WebHero2_Body": {
+   "type": "MESH",
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "negativeScale": false,
+   "verts": 7384,
+   "tris": 14634,
+   "nanVerts": 0,
+   "nonManifoldEdges": 108,
+   "boundaryEdges": 108,
+   "zeroAreaFaces": 0,
+   "materials": [
+    "VK_Suit",
+    "VK_Visor",
+    "VK_VisorFrame"
+   ],
+   "valid": true,
+   "unweightedVerts": 0
+  }
+ },
+ "size": {
+  "bind_height": 1.7925
+ },
+ "glbBytes": 1017820,
+ "blendBytes": 1982478,
+ "reimport": {
+  "objects": 3,
+  "missing": [],
+  "posDelta": {},
+  "materials": [
+   "VK_Suit",
+   "VK_Visor",
+   "VK_VisorFrame"
+  ],
+  "meshTrisAfterImport": 14714
+ },
+ "renders": [
+  "01_front.jpg",
+  "02_back.jpg",
+  "03_side.jpg",
+  "04_threequarter.jpg",
+  "05_detail_mask.jpg",
+  "06_detail_material_chest.jpg",
+  "07_idle.jpg",
+  "08_run.jpg",
+  "09_combat_punch.jpg",
+  "10_combat_kick.jpg",
+  "11_strong_bend_roll.jpg",
+  "12_swing.jpg",
+  "13_climb.jpg",
+  "14_glide.jpg",
+  "15_dive_w.jpg",
+  "16_zip.jpg",
+  "17_landing.jpg",
+  "18_uppercut.jpg",
+  "19_wallrun.jpg"
+ ]
+}
