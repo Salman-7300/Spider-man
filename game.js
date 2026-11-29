@@ -8046,6 +8046,10 @@ function ladeFertigMelden() {
   if (c) c.style.display = 'block';
 }
 
+/* Handy-Update: viele Bewegungsdateien sind fuer alle Figuren byte-gleich (gleiches Mixamo-Skelett).
+   Gleiche Datei = gleiche Adresse, dann laedt der Browser sie nur einmal (spart rund 12.4 MB).
+   Erzeugt aus den MD5-Summen von assets/*@*.glb. */
+const ANIM_GLEICH = {"civilian@ausweichenL":"hero@ausweichenL","civilian@ausweichenR":"hero@ausweichenR","civilian@backflip":"hero@backflip","civilian@block":"hero@block","civilian@climb":"hero@climb","civilian@ducken":"hero@ducken","civilian@fall":"hero@fall","civilian@fallrolle":"hero@fallrolle","civilian@frontflip":"hero@frontflip","civilian@haengen":"hero@haengen","civilian@haengen_frei":"hero@haengen_frei","civilian@hit":"hero@hit","civilian@hook":"hero@hook","civilian@idle":"hero@idle","civilian@jubel":"hero@jubel","civilian@jump":"hero@jump","civilian@kante":"hero@kante","civilian@kick":"hero@kick","civilian@klettern":"hero@klettern","civilian@klettern_frei":"hero@klettern_frei","civilian@klettern_seit":"hero@klettern_seit","civilian@knie":"hero@knie","civilian@land":"hero@land","civilian@luftangriff":"hero@luftangriff","civilian@punch":"hero@punch","civilian@punch3":"hero@punch3","civilian@roll":"hero@roll","civilian@run":"hero@run","civilian@schleichen":"hero@schleichen","civilian@schwungpose":"hero@schwungpose","civilian@sit":"hero@sit","civilian@sprint":"hero@sprint","civilian@sturzland":"hero@sturzland","civilian@swing":"hero@swing","civilian@taunt":"hero@taunt","civilian@telefon":"hero@telefon","civilian@umschauen":"hero@umschauen","civilian@uppercut":"hero@uppercut","civilian@walk":"hero@walk","civilian@wandlauf":"hero@wandlauf","civilian@warten":"hero@warten","civilian@wurf":"hero@wurf","civilian2@ausweichenL":"hero@ausweichenL","civilian2@ausweichenR":"hero@ausweichenR","civilian2@backflip":"hero@backflip","civilian2@block":"hero@block","civilian2@climb":"hero@climb","civilian2@ducken":"hero@ducken","civilian2@fall":"hero@fall","civilian2@fallrolle":"hero@fallrolle","civilian2@frontflip":"hero@frontflip","civilian2@haengen":"hero@haengen","civilian2@haengen_frei":"hero@haengen_frei","civilian2@hit":"hero@hit","civilian2@hook":"hero@hook","civilian2@idle":"hero@idle","civilian2@jubel":"hero@jubel","civilian2@jump":"hero@jump","civilian2@kante":"hero@kante","civilian2@kick":"hero@kick","civilian2@klettern":"hero@klettern","civilian2@klettern_frei":"hero@klettern_frei","civilian2@klettern_seit":"hero@klettern_seit","civilian2@knie":"hero@knie","civilian2@land":"hero@land","civilian2@luftangriff":"hero@luftangriff","civilian2@punch":"hero@punch","civilian2@punch3":"hero@punch3","civilian2@roll":"hero@roll","civilian2@run":"hero@run","civilian2@schleichen":"hero@schleichen","civilian2@schwungpose":"hero@schwungpose","civilian2@sit":"hero@sit","civilian2@sprint":"hero@sprint","civilian2@sturzland":"hero@sturzland","civilian2@swing":"hero@swing","civilian2@taunt":"hero@taunt","civilian2@telefon":"hero@telefon","civilian2@umschauen":"hero@umschauen","civilian2@uppercut":"hero@uppercut","civilian2@walk":"hero@walk","civilian2@wandlauf":"hero@wandlauf","civilian2@warten":"hero@warten","civilian2@wurf":"hero@wurf","thug@ausweichenL":"hero@ausweichenL","thug@ausweichenR":"hero@ausweichenR","thug@backflip":"hero@backflip","thug@block":"hero@block","thug@climb":"hero@climb","thug@ducken":"hero@ducken","thug@fall":"hero@fall","thug@fallrolle":"hero@fallrolle","thug@frontflip":"hero@frontflip","thug@haengen":"hero@haengen","thug@haengen_frei":"hero@haengen_frei","thug@hit":"hero@hit","thug@hook":"hero@hook","thug@idle":"hero@idle","thug@jubel":"hero@jubel","thug@jump":"hero@jump","thug@kante":"hero@kante","thug@kick":"hero@kick","thug@klettern":"hero@klettern","thug@klettern_frei":"hero@klettern_frei","thug@klettern_seit":"hero@klettern_seit","thug@knie":"hero@knie","thug@land":"hero@land","thug@luftangriff":"hero@luftangriff","thug@punch":"hero@punch","thug@punch3":"hero@punch3","thug@roll":"hero@roll","thug@run":"hero@run","thug@schleichen":"hero@schleichen","thug@schwungpose":"hero@schwungpose","thug@sit":"hero@sit","thug@sprint":"hero@sprint","thug@sturzland":"hero@sturzland","thug@swing":"hero@swing","thug@taunt":"hero@taunt","thug@telefon":"hero@telefon","thug@umschauen":"hero@umschauen","thug@uppercut":"hero@uppercut","thug@walk":"hero@walk","thug@wandlauf":"hero@wandlauf","thug@warten":"hero@warten","thug@wurf":"hero@wurf"};
 function loadGlbAssets(done) {
   if (typeof THREE.GLTFLoader !== 'function' || location.protocol === 'file:') { ladeFertigMelden(); done(); return; }
   const loader = new THREE.GLTFLoader();
@@ -8131,7 +8135,7 @@ function loadGlbAssets(done) {
       }
     };
     for (const [slot, part] of jobs) {
-      loader.load(`assets/${slot}@${part}.glb`, (gltf) => {
+      loader.load(`assets/${ANIM_GLEICH[slot + '@' + part] || slot + '@' + part}.glb`, (gltf) => {
         try {
           const clip = (gltf.animations || [])[0];
           if (clip) {
@@ -15602,7 +15606,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2026-09-05 / Kletterkontakte, Rettungswagen, Bus und Park';
+const BAU_STAND = '2026-11-29 / City Swing 2.0: Held VEKTOR, Handy-Update';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -15622,6 +15626,15 @@ document.getElementById('clickmsg').addEventListener('click', () => {
     overlay.style.display = 'none';
     hud.style.display = 'block';
     baueTouch();
+    wendeTouchAn();
+    /* Hochformat: einmal zum Drehen raten (wegtippbar, wird gemerkt) */
+    document.body.classList.add('spielt');
+    try { if (localStorage.getItem('cityswing_dreh_ok')) document.body.classList.add('dreh-ok'); } catch (e) {}
+    const drehOk = document.getElementById('drehOk');
+    if (drehOk && !drehOk.dataset.an) {
+      drehOk.dataset.an = '1';
+      drehOk.addEventListener('click', () => { document.body.classList.add('dreh-ok'); try { localStorage.setItem('cityswing_dreh_ok', '1'); } catch (e) {} });
+    }
     /* Beim ersten Mal einmal zeigen, wo was liegt – vorher musste man die
        Knöpfe raten, weil die Tastaturhilfe auf dem Handy ausgeblendet ist. */
     try {
@@ -15675,7 +15688,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'F5' || (e.ctrlKey && e.code === 'KeyR')) return;
   if (e.code === 'Escape') {
     if (document.pointerLockElement) document.exitPointerLock();
-    touchAktiv = false; clearMovementKeys();
+    touchAktiv = false; clearMovementKeys(); document.body.classList.remove('spielt');
     overlay.style.display = 'flex'; hud.style.display = 'none';
     e.preventDefault(); return;
   }
@@ -48054,7 +48067,7 @@ const NEBEN_DBG = {
 /* ======================= Einstellungen =======================
    Mausempfindlichkeit, Lautstärke und Grafikstufe waren fest verdrahtet.
    Alles ist jetzt über Esc erreichbar und wird im Browser gespeichert. */
-const EINST = { maus: 100, ton: 70, grafik: 'hoch', musik: 'an', karte: 'an', autokam: 'gleiten' };
+const EINST = { maus: 100, ton: 70, grafik: 'hoch', musik: 'an', karte: 'an', autokam: 'gleiten', tGroesse: 100, tDeck: 100 };
 try {
   const g = JSON.parse(localStorage.getItem('webhero_einst') || 'null');
   if (g) Object.assign(EINST, g);
@@ -48072,6 +48085,13 @@ try {
 const settingsEl = document.getElementById('settings');
 function einstSpeichern() {
   try { localStorage.setItem('webhero_einst', JSON.stringify(EINST)); } catch (e) {}
+}
+/* Handy: Knopfgroesse und Deckkraft (CSS-Variablen am Touch-Bereich) */
+function wendeTouchAn() {
+  const t = document.getElementById('touch');
+  if (!t) return;
+  t.style.setProperty('--tscale', String((EINST.tGroesse || 100) / 100));
+  t.style.setProperty('--topac', String((EINST.tDeck || 100) / 100));
 }
 function wendeKarteAn() {
   karteAn = EINST.karte === 'an';
@@ -48360,6 +48380,13 @@ window.WEB_HERO_MENU.setHooks({
   if (mus) mus.addEventListener('change', () => { EINST.musik = mus.value; wendeTonAn(); einstSpeichern(); });
   if (kar) kar.addEventListener('change', () => { EINST.karte = kar.value; wendeKarteAn(); einstSpeichern(); });
   if (akam) akam.addEventListener('change', () => { EINST.autokam = akam.value; einstSpeichern(); });
+  const tg = document.getElementById('setTGroesse'), td = document.getElementById('setTDeck');
+  if (tg && td) {
+    const zt = () => { document.getElementById('wTGroesse').textContent = EINST.tGroesse + '%'; document.getElementById('wTDeck').textContent = EINST.tDeck + '%'; };
+    tg.value = EINST.tGroesse; td.value = EINST.tDeck; zt(); wendeTouchAn();
+    tg.addEventListener('input', () => { EINST.tGroesse = +tg.value; zt(); wendeTouchAn(); einstSpeichern(); });
+    td.addEventListener('input', () => { EINST.tDeck = +td.value; zt(); wendeTouchAn(); einstSpeichern(); });
+  }
   document.getElementById('setZu').addEventListener('click', () => zeigeEinstellungen(false));
   document.getElementById('setReset').addEventListener('click', () => {
     /* Kein versehentlicher Reset: einmal fragen, und der Knopf sagt

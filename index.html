@@ -75,6 +75,40 @@
   #tstick { left:calc(14px + env(safe-area-inset-left, 0px)); }
   body.touch #hint, body.touch #help { display:none; }
 
+  /* ---- Handy-Update (City Swing 2.0) ---- */
+  #ctrlTouch { display:none; }
+  .zeile.zTouch { display:none; } body.touch .zeile.zTouch { display:flex; }
+  #ctrlTouch { margin:28px 0; line-height:1.3; }
+  #ctrlTouch > div { display:flex; flex-direction:column; align-items:flex-start; gap:9px; margin:19px 0; }
+  #ctrlTouch span { font-size:13px; color:#aab9c6; }
+  @media (pointer: coarse) {
+    #ctrlTouch { display:block; }
+    #ctrl { display:none; }
+  }
+  /* Knopfgroesse und Deckkraft aus den Einstellungen (Variablen setzt game.js) */
+  #touch { --tscale: 1; --topac: 1; }
+  #touch #tknoepfe, #touch #toben { opacity: var(--topac); }
+  #touch #tknoepfe { transform: scale(var(--tscale)); transform-origin: right bottom; }
+  #tstick { transform: scale(var(--tscale)); transform-origin: left bottom; opacity: var(--topac); }
+  /* Hochformat: Knueppel ueber die Knopfreihen, Menue/Hilfe unter die Karte,
+     kleinere Knoepfe - nichts liegt mehr uebereinander. */
+  @media (orientation: portrait) {
+    body.touch #tstick { bottom:calc(196px + env(safe-area-inset-bottom, 0px)); width:108px; height:108px; }
+    body.touch #toben { top:calc(118px + env(safe-area-inset-top, 0px)); right:calc(8px + env(safe-area-inset-right, 0px)); flex-direction:column; }
+    body.touch #touch button { width:44px; height:44px; font-size:15px; }
+    body.touch #touch .r2 button { width:42px; height:42px; font-size:14px; }
+    body.touch #touch button.tgross { width:58px; height:58px; font-size:19px; }
+    body.touch #touch button .tbez { font-size:7px; }
+  }
+  /* Drehhinweis: im Hochformat einmal anzeigen, kann weggetippt werden */
+  #drehHinweis { position:fixed; inset:0; z-index:15; display:none; align-items:center; justify-content:center;
+    background:rgba(6,8,14,.86); color:#fff; text-align:center; padding:24px; font-size:17px; line-height:1.45; }
+  #drehHinweis .dreh { font-size:54px; display:block; margin-bottom:10px; animation:drehen 2.2s ease-in-out infinite; }
+  #drehHinweis button { margin-top:18px; font:inherit; font-size:15px; color:#fff; background:rgba(255,255,255,.12);
+    border:1px solid rgba(255,255,255,.4); border-radius:999px; padding:10px 20px; }
+  @keyframes drehen { 0%,30% { transform:rotate(0) } 60%,100% { transform:rotate(-90deg) } }
+  @media (orientation: portrait) { body.touch.spielt:not(.dreh-ok) #drehHinweis { display:flex; } }
+
   /* Kurze Steuerungsuebersicht fuer Touch (Knopf "?") */
   #thilfe { position:fixed; inset:0; z-index:14; display:none; align-items:center;
     justify-content:center; background:rgba(6,8,14,.82); padding:18px; }
@@ -361,6 +395,11 @@
     <aside class="menu-guide">
       <p class="eyebrow">BEREIT FÜR DEN NÄCHSTEN SPRUNG?</p>
       <h2>Die Stadt<br>liegt dir zu Füßen.</h2>
+      <div id="ctrlTouch">
+        <div><kbd>◉ Knüppel links</kbd><span>Laufen & klettern · ganz auslenken = sprinten</span></div>
+        <div><kbd>➰ Schwung halten</kbd><span>In der Luft schwingen</span></div>
+        <div><kbd>Rechts wischen</kbd><span>Kamera drehen · ? zeigt alle Knöpfe</span></div>
+      </div>
       <div id="ctrl">
         <div><kbd>W A S D</kbd><span>Bewegen & klettern</span></div>
         <div><kbd>Leertaste halten</kbd><span>In der Luft schwingen</span></div>
@@ -472,6 +511,7 @@
 <!-- Steuerung für Handy und Tablet – wird nur auf Touchgeräten sichtbar.
      Die Knöpfe selbst erzeugt game.js aus der Liste TOUCH_AKTIONEN. -->
 <div id="blende"></div>
+<div id="drehHinweis"><div><span class="dreh">📱</span>Dreh dein Handy quer –<br>dann hast du die ganze Stadt im Blick.<br><button id="drehOk" type="button">Im Hochformat weiterspielen</button></div></div>
 <div id="touch">
   <div id="tstick"><div id="tstickKnopf"></div></div>
   <div id="toben"></div>
@@ -515,6 +555,10 @@
         <option value="mittel">Mittel – ohne Schatten</option>
         <option value="niedrig">Niedrig – für schwache Rechner</option>
       </select></div>
+    <div class="zeile zTouch"><label for="setTGroesse">Knopfgröße <b id="wTGroesse"></b></label>
+      <input id="setTGroesse" type="range" min="70" max="130" step="5"></div>
+    <div class="zeile zTouch"><label for="setTDeck">Knöpfe sichtbar <b id="wTDeck"></b></label>
+      <input id="setTDeck" type="range" min="35" max="100" step="5"></div>
     <div class="zeile"><span>Fortschritt</span>
       <button id="setReset" style="width:auto;margin:0;padding:6px 12px;background:#3a2530">Zurücksetzen</button></div>
     <div class="hinweis">Esc schließt dieses Fenster wieder. Die Einstellungen
