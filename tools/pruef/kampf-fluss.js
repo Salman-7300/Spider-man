@@ -104,6 +104,12 @@ const seitenCode = () => {
           if (winkel > 25) { R.ruckBilder++; R.ruckWer[n] = (R.ruckWer[n] || 0) + 1; }
         }
       }
+      if (window.__spur && f >= window.__spur[0] && f <= window.__spur[1]) {
+        const ms = d.mischStand ? d.mischStand() : {};
+        const dl = (n) => alt && alt[n] && jetztQ[n] ? Math.round(2 * Math.acos(Math.min(1, Math.abs(alt[n].dot(jetztQ[n])))) * 180 / Math.PI) : 0;
+        (R.spur = R.spur || []).push([f, art, 'LA' + dl('leftarm'), 'LF' + dl('leftforearm'), 'LL' + dl('leftleg'), 'RL' + dl('rightleg'), 'RUL' + dl('rightupleg'), P.state, 'landT' + (+(P.landT || 0).toFixed(2)), 'hart' + (+(P.hartLandung || 0).toFixed(2)), 'perch' + (+(P.perchMix || 0).toFixed(2)), 'hocke' + (+(P.hockeT || 0).toFixed(2)), 'duck' + (P.duckt ? 1 : 0), v.aktuellerClip, 'wurf' + (+(P.wurfT || 0).toFixed(2)),
+          'schuss' + (+(P.schussT || 0).toFixed(2)), P.gleiten ? 'gleit' : '', 'salto' + (+(P.luftSalto || 0).toFixed(2)), JSON.stringify(ms).replace(/"/g, '')]);
+      }
       alt = jetztQ;
       R.maxHoehe = Math.max(R.maxHoehe || 0, P.pos.y - d.groundYAt(P.pos.x, P.pos.z, 2));
       /* Hand ueber dem Kopf? (Fehlbild beim Ueberblenden: Arm schiesst hoch) */
@@ -189,6 +195,7 @@ const seitenCode = () => {
   const fehler = [];
   page.on('pageerror', (e) => fehler.push(String(e.message).slice(0, 160)));
   const namen = await page.evaluate(seitenCode);
+  if (arg('spur', null)) await page.evaluate((s) => { window.__spur = s.split('-').map(Number); }, arg('spur', null));
   const erg = [];
   for (const n of namen) {
     if (NUR && NUR.split(',').indexOf(n) < 0) continue;
@@ -204,6 +211,7 @@ const seitenCode = () => {
       String(r.leerlauf).padStart(6), String(r.maxKnochen).padStart(11), String(r.spitzen).padStart(8), String(r.maxOrt).padStart(7), String(r.maxDreh).padStart(6));
     if (r.spitzen) console.log('    Spitzen je Bewegung', JSON.stringify(r.spitzenWo), 'groesste:', r.spitzeMax + '° ' + r.spitzeWo);
     if (process.argv.includes('detail=1') && r.spitzenListe) console.log('    Liste:', JSON.stringify(r.spitzenListe.sort((a, b) => a[1] - b[1]).slice(0, 40)));
+    if (r.spur) for (const z of r.spur) console.log('    ' + z.join(' '));
     if (r.luftInfo) console.log('    Luftangriff bei', JSON.stringify(r.luftInfo));
     if (r.fehler.length) console.log('    Fehler:', r.fehler.join(' | '));
     console.log('    Folge:', r.clips.join(' > '), '| Hand ueber Kopf max', r.handUeberKopf, 'cm | Ortssprung bei', r.ortWo, '| hoechster Punkt', (r.maxHoehe||0).toFixed(1), 'm');

@@ -9684,7 +9684,8 @@ const HART_UEBERGANG = new Set();
 let ZIELE_ALT = false;
 let BLEND_ROLLE = 0.012;   // praktisch harter Schnitt, siehe rolleOneShot
 let TRAEG_AN = true;
-let SPIN_ERLAUBT = false;       // City Swing 2.0: Traegheitsueberblendung bei harten Schnitten (Messschalter)
+let SPIN_ERLAUBT = false;
+let RUCK_AN = true;        // City Swing 2.0: Ruckbremse am Bildende (Messschalter)       // City Swing 2.0: Traegheitsueberblendung bei harten Schnitten (Messschalter)
 /* Nur fuer Messreihen: erzwingt eine bestimmte Rollbewegung. */
 let ROLL_ZWANG = null;
 /* Kunststuecke in der Luft (Doppelsprung, Ueberschlag zwischen zwei
@@ -11071,6 +11072,29 @@ function makeGlbVisual(m) {
     }
     if (_traegHuefte) _traegHuefte.position.addScaledVector(TRAEG.hueftOff, rest);
     traegMerke();
+  }
+  /* ---- Ruckbremse (City Swing 2.0) ----
+     Ganz am Ende des Bildes, nach Mischer, Haltungen und Fuss-Ausgleich. Springt ein Knochen in EINEM
+     Bild viel weiter als im Bild davor (gemessen: Bein 62-78 Grad fuer genau ein Bild bei der Landung,
+     danach wieder normal), wird der Sprung auf die naechsten Bilder verteilt. Echte schnelle
+     Bewegungen (Schlag, Tritt) beschleunigen ueber mehrere Bilder und werden nicht gebremst. */
+  const RB = { alt: _traegKn.map(() => new THREE.Quaternion()), w: _traegKn.map(() => 0), da: false, zaehler: 0 };
+  function ruckBremse() {
+    if (!RUCK_AN) { RB.da = false; return; }
+    for (let i = 0; i < _traegKn.length; i++) {
+      const q = _traegKn[i].quaternion;
+      if (!RB.da) { RB.alt[i].copy(q); RB.w[i] = 0; continue; }
+      const winkel = 2 * Math.acos(Math.min(1, Math.abs(RB.alt[i].dot(q)))) * 180 / Math.PI;
+      const grenze = RB.w[i] * 1.8 + 9;
+      if (winkel > 18 && winkel > grenze) {
+        _tq.copy(q);
+        q.copy(RB.alt[i]).slerp(_tq, grenze / winkel);
+        RB.zaehler++;
+        RB.w[i] = grenze;
+      } else RB.w[i] = winkel;
+      RB.alt[i].copy(q);
+    }
+    RB.da = true;
   }
   function traegMerke() {
     for (let i = 0; i < _traegKn.length; i++) TRAEG.letzte[i].copy(_traegKn[i].quaternion);
@@ -14282,6 +14306,8 @@ function makeGlbVisual(m) {
     },
     get einmalLaeuft() { return !!angriff; },
     traegheit(d) { if (TRAEG_AN) traegStart(d); },
+    ruckBremse() { ruckBremse(); },
+    get ruckZaehler() { return RB.zaehler; },
     get einmalArt() { return angriffArt; },
     /* Welche Bewegungsdatei laeuft gerade wirklich? Nur zur Kontrolle -
        der Wunschname und der gefundene Clip koennen auseinandergehen. */
@@ -18941,6 +18967,9 @@ function startSwing() {
     heli: anchor.heli || null, heliLocal: anchor.heliLocal || null, anchorVelocity: new THREE.Vector3() };
   if (anchor.heli) popupScreen('Netz an der Kufe – loslassen zum Abspringen');
   if (heroVisual && heroVisual.traegheit) heroVisual.traegheit(0.15);   // City Swing 2.0: weicher Schwungansatz
+  /* City Swing 2.0: ein noch laufendes Kunststueck endet beim neuen Schwung - vorher liefen Salto und
+     Schwunghaltung gleichzeitig weiter und mischten sich. */
+  if (player.luftSalto > 0 && heroVisual && heroVisual.brichOneShot) { heroVisual.brichOneShot(0.1); player.luftSalto = 0; }
   player.state = 'swing';
   /* Der Wurf selbst ist eine eigene kurze Bewegung: der Arm holt aus und
      schiesst den Faden. Vorher hing die Figur im ersten Bild einfach schon
@@ -18958,6 +18987,9 @@ function startSwing() {
      Anker - mit derselben Zielkinematik, die auch der gewoehnliche
      Netzschuss benutzt. Erfunden wird nichts. */
   player.wurfT = WURF_ZEIT;
+  player.wurfAusT = 0;
+  player.wurfAnker = player.swing && player.swing.anchor ? player.swing.anchor.clone() : null;
+  player.wurfHand = player.swing ? player.swing.hand : null;
   player.schussZiel.copy(anchor);
   SFX.thwip();
   return true;
@@ -19034,6 +19066,14 @@ function stopSwing(boost) {
   player.fadenZiel = null;
   gripStrand.visible = false;
   if (heroVisual && heroVisual.traegheit) heroVisual.traegheit(0.15);   // City Swing 2.0: weiches Loslassen
+  /* City Swing 2.0: lief beim Loslassen noch der Netzwurf, verschwand die Wurfhaltung in EINEM Bild
+     (gemessen 167 Grad im linken Arm). Jetzt faehrt sie ueber 0,12 s aus. */
+  if (player.wurfT > 0 && player.wurfAnker) {
+    const einR = clamp((WURF_ZEIT - player.wurfT) / 0.1, 0, 1);
+    player.wurfAusW = Math.min(einR * einR * (3 - 2 * einR), clamp(player.wurfT / 0.12, 0, 1));
+    player.wurfAusT = 0.12;
+  }
+  player.wurfT = 0;
   player.state = 'air';
   if (boost) {
     /* Am tiefsten Punkt loslassen gibt den größten Schub – wie beim
@@ -24621,6 +24661,11 @@ function updateHeroVisual(dt) {
     const aus = clamp(player.wurfT / 0.12, 0, 1);
     heroVisual.poseSchuss(player.swing.anchor, player.swing.hand,
                           Math.min(ein, aus));
+  } else if (player.wurfAusT > 0 && player.state !== 'swing' && player.wurfAnker &&
+             heroVisual.poseSchuss && !heroVisual.procedural) {
+    player.wurfAusT -= dt;
+    const x = Math.max(0, player.wurfAusT / 0.12);
+    heroVisual.poseSchuss(player.wurfAnker, player.wurfHand, (player.wurfAusW || 0) * x * x * (3 - 2 * x));
   }
 
   /* ---- Nach dem Netz-Zug den Arm nicht fallen lassen ----
@@ -50037,6 +50082,7 @@ function simuliere(dt) {
     windCd -= dt;
     if (windCd <= 0) { SFX.swoosh(); windCd = rand(0.5, 0.9); }
   }
+  if (heroVisual && heroVisual.ruckBremse) heroVisual.ruckBremse();
   updateHUD();
 }
 let windCd = 0;
@@ -50404,6 +50450,7 @@ if (window.__WEBHERO_TEST__ === true) {
     setzeRollBlende(v) { BLEND_ROLLE = v; },
     setzeRollClip(v) { ROLL_ZWANG = v || null; },
     setzeTraeg(v) { TRAEG_AN = !!v; },
+    setzeRuck(v) { RUCK_AN = !!v; },
     setzeZieleAlt(v) { ZIELE_ALT = !!v; },
     rollBlende() { return BLEND_ROLLE; },
     animKnochen(liste) { return heroVisual && heroVisual.laborKnochen ? heroVisual.laborKnochen(liste) : {}; },
