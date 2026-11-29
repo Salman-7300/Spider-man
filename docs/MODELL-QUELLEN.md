@@ -132,6 +132,15 @@ hier bewusst nicht mitgemacht.
   `assets/README.md`.
 - `hero.glb`, `civilian*.glb` und alle `*@*.glb` kommen über Mixamo bzw.
   über die in `ANIMATION-QUELLEN.md` beschriebene Prüfkette.
+
+  > **Korrektur (Visual-Update 1.1, 08.11.2026):** Für `hero.glb` stimmt
+  > „Mixamo“ nicht. Die Datei trägt in ihren glTF-Metadaten Titel, Urheber,
+  > Lizenzangabe und Quelle eines Sketchfab-Modells („The Amazing Spider-Man 2
+  > Spider-Man“, CC-BY-4.0 laut Hochladendem); nur das Skelett ist
+  > Mixamo-kompatibel. Einzelheiten und die Folgen für den Rückfall stehen in
+  > `LIZENZ-VISUAL-1.1.md`. Der Stand `integration/nextgen-visual-v2` lädt
+  > `hero.glb` nicht mehr.
+
 - Die Gegnertexturen in `assets/texturen/gegner/` sind **keine eigene
   Quelle**: `tools/gegner-skins.py` färbt die Textur des jeweiligen Modells
   um (nur der Farbton wechselt, Helligkeit und alle Kanten bleiben). Ihre

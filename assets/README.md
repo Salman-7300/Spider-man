@@ -149,3 +149,19 @@ const GLB_YAW = { thug: Math.PI, civilian: Math.PI };
   [Three.js-Beispielen](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf)
   (Mixamo-Charakter „Vanguard“) und dient als Demo. Du kannst es jederzeit
   ersetzen.
+
+## Visual-Update 1.1: eigene Modelle aus `art/blender-nextgen`
+
+| Datei | Verwendung im Spiel | Herkunft |
+|---|---|---|
+| `webhero-nextgen.glb` | Held (`GLB_SLOTS.hero`) | eigenes Netz und eigener Anzug, Mixamo-Skelett |
+| `webhero-ersatz.glb` | Rückfall des Helden (`GLB_ERSATZ.hero`) | dasselbe Netz, vereinfacht (5.000 Dreiecke) |
+| `enforcer.glb` | schwerer Gegner „Brecher“ (`GLB_SLOTS.enforcer`) | eigene Ausrüstung auf dem `thug`-Körper |
+| `premium-sedan.glb`, `premium-sedan-lod1.glb` | Karosserie für bis zu sechs nahe Personenwagen (nah / fern) | eigene Geometrie |
+
+- `hero.glb` wird in diesem Stand **nicht mehr geladen** (Lizenzlage: `docs/LIZENZ-VISUAL-1.1.md`).
+  Eine über den Release-Weg umgewandelte Heldendatei landet weiterhin in `hero.glb` und hat keine
+  Wirkung, solange `GLB_SLOTS.hero` auf `webhero-nextgen.glb` zeigt.
+- Fehlt eine der neuen Dateien, gilt die Regel von oben: Held → `webhero-ersatz.glb` → eingebaute
+  Figur; Brecher → `thug`-Körper; Wagen → das bisherige Spielauto.
+- Was eingebaut ist und wie man es zurücknimmt: `docs/VISUAL-1.1.md`.

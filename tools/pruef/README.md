@@ -94,6 +94,9 @@ Liegt Chromium schon irgendwo, hilft `PLAYWRIGHT_CHROMIUM=/pfad/zu/chromium`.
 | `mega-m6-bilder.js` | Abnahmebilder M6 (HUD-Vorrang, Belohnung, P-Ansicht, Tag/Nacht), gestellt |
 | `mega-m6-video.js` | Abnahmevideos M6 MIT Spielton (Bilder + `ton.wav`, 15 Bilder/s, Ton im Gleichschritt); `film=atmo` oder `film=lang` |
 | `daten/` | Zwei echte alte Spielstände: `spielstand-v3-vor-mega.json` (mit `e05d424` gespielt und gespeichert), `spielstand-v4-m5.json` (mit M5) |
+| `premium-sedan.js` | Visual-Update 1.1: Premium-Limousine im echten Verkehr – höchstens sechs Wagen, nur `pkw`, LOD0/LOD1 nach Kameraabstand mit Hysterese, kein Flackern (Zuordnung und LOD je Wagen gezählt), vier drehende Räder, lenkende Vorderräder, Fahrer im Fußraum, Bremslicht; Verkehr auf den Meter gleich mit Tausch an/aus und – mit `ohne` – mit/ohne die beiden Dateien (echter Netzfehler); JSON mit Urteil, Exit 1 bei Fehler |
+| `held-rueckfall.js` | Visual-Update 1.1: Rückfallkette des Helden mit echtem Netzfehler (`webhero-nextgen.glb` → `webhero-ersatz.glb` → eingebaute Figur), Laufen und Springen in jedem Fall, `hero.glb` wird nie angefragt; Bilder nach `PRUEF_BILDER`; Exit 1 bei Fehler |
+| `enforcer-rueckfall.js` | Visual-Update 1.1: der Brecher mit und ohne `enforcer.glb` (echter Netzfehler) – Enforcer-Körper ohne zweite Weste bzw. `thug`-Körper wie vorher, gleiche Spielwerte, Kampf bis K.o. ohne Seitenfehler; Exit 1 bei Fehler |
 
 Aufruf jeweils aus diesem Ordner, z. B.
 
