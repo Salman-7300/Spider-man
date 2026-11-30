@@ -18,9 +18,13 @@ RES, FINAL = 2048, 1024
 KOERPER = {
     "akrobat":  dict(macro=dict(gender=1.0, age=0.45, muscle=0.72, weight=0.35, proportions=0.95, height=0.55),
                      targets={"torso/torso-muscle-dorsi-incr": 0.4, "torso/measure-waist-circ-decr": 0.5}),
-    "schatten": dict(macro=dict(gender=1.0, age=0.5, muscle=1.0, weight=0.55, proportions=0.9, height=0.62),
-                     targets={"torso/torso-muscle-pectoral-incr": 0.6, "torso/torso-muscle-dorsi-incr": 0.8,
-                              "torso/measure-shoulder-dist-incr": 0.5, "torso/measure-waist-circ-decr": 0.3}),
+    # 2. Fassung (Salma: Schulter "nicht menschlich"): weniger Nacken-/Rueckenwulst, laengerer Hals,
+    # runde Schulterkappen, V-Form statt breitem Latissimus.
+    "schatten": dict(macro=dict(gender=1.0, age=0.5, muscle=0.85, weight=0.5, proportions=0.92, height=0.62),
+                     targets={"torso/torso-muscle-pectoral-incr": 0.5, "torso/torso-muscle-dorsi-incr": 0.25,
+                              "torso/measure-shoulder-dist-incr": 0.4, "torso/measure-waist-circ-decr": 0.3,
+                              "torso/torso-vshape-incr": 0.35, "neck/measure-neck-height-incr": 0.6,
+                              "arms/l-upperarm-shoulder-muscle-incr": 0.55, "arms/r-upperarm-shoulder-muscle-incr": 0.55}),
     "tech":     dict(macro=dict(gender=1.0, age=0.5, muscle=0.85, weight=0.45, proportions=0.92, height=0.58),
                      targets={"torso/torso-muscle-dorsi-incr": 0.5, "torso/measure-shoulder-dist-incr": 0.3}),
 }[KONZEPT]
@@ -53,7 +57,8 @@ def mix_name(n):
     if b_ in ('spine02', 'spine01', 'breast'): return 'Spine2'
     if b_.startswith('neck'): return 'Neck'
     if b_ == 'clavicle': return seite + 'Shoulder'
-    if b_.startswith(('shoulder01', 'upperarm')): return seite + 'Arm'
+    if b_.startswith('shoulder01'): return seite + 'ShoulderArm'
+    if b_.startswith('upperarm'): return seite + 'Arm'
     if b_.startswith('lowerarm'): return seite + 'ForeArm'
     if b_.startswith(('wrist', 'metacarpal')): return seite + 'Hand'
     if b_.startswith('finger'):
@@ -74,7 +79,15 @@ for v in body.data.vertices:
         n = gnamen[g.group]
         if g.weight <= 0 or n.startswith(('helper', 'joint', 'body', 'Left', 'Right', 'Mid', 'Helper', 'Joint')): continue
         if alt_rig and n not in alt_rig.data.bones: continue
-        mn = 'mixamorig:' + mix_name(n); d_[mn] = d_.get(mn, 0) + g.weight
+        mn = mix_name(n)
+        if mn.endswith('ShoulderArm'):
+            # Schulterblatt/Deltamuskel: halb Schlüsselbein, halb Oberarm - sonst zieht der gesenkte Arm
+            # den ganzen Nackenmuskel mit nach unten (Schulter sah "nicht menschlich" aus)
+            sd = mn[:-len('ShoulderArm')]
+            for z_, f_ in (('Shoulder', 0.55), ('Arm', 0.45)):
+                k_ = 'mixamorig:' + sd + z_; d_[k_] = d_.get(k_, 0) + g.weight * f_
+            continue
+        mn = 'mixamorig:' + mn; d_[mn] = d_.get(mn, 0) + g.weight
     if d_: gw[v.index] = d_
 mw_body = body.matrix_world.copy()
 body.parent = None; body.matrix_world = mw_body
@@ -312,13 +325,18 @@ if KONZEPT == "akrobat":
     LINSE = dict(farbe=(0.9, 0.93, 0.96), emis=0.15, rahmen=(0.02, 0.02, 0.025), form="tropfen")
 elif KONZEPT == "schatten":
     # Schwarz, organische violette Adern, leichte Muskelzeichnung
-    BASE, ADER = c(10, 10, 14), c(150, 70, 255)
-    paint(valid, BASE, 0.35)
+    # 2. Fassung: heller Grundanzug (Schiefer-Blaugrau) mit dunkler Maske, Handschuhen und
+    # Stiefeln - die Verwandlung faerbt im Spiel alles tiefschwarz und laesst die Adern gluehen.
+    BASE, DUNKEL, ADER = c(54, 58, 78), c(18, 18, 24), c(150, 70, 255)
+    paint(valid, BASE, 0.42)
+    paint(hand, DUNKEL, 0.35)
+    paint((shin & (H < B_KNIE - 0.12)) | foot, DUNKEL, 0.35)
+    paint(hd | neck, DUNKEL, 0.3)
     n1 = noise(1, 1, 1, 7.0); n2 = noise(1, 1, 1, 17.0); flecken = noise(1, 1, 1, 2.3)
     # wenige, feine Adern - gebuendelt an Brust, Ruecken, Armen (dort wo "flecken" hoch ist)
     zone_ = flecken > 0.05
     ader = ((np.abs(n1) < 0.010) | ((np.abs(n2) < 0.006) & zone_)) & zone_
-    paint(valid & ader, ADER * 0.45, 0.3); emis[valid & ader] = ADER * 0.55
+    paint(valid & ader, ADER * 0.55, 0.3); emis[valid & ader] = ADER * 0.45
     hgt += (0.5 * (np.abs(n1) < 0.03) * zone_ + 0.25 * (np.abs(n2) < 0.015)) * valid
     # Muskelzeichnung: dunkle Rillen entlang groesserer Strukturen
     rille = np.abs(noise(1, 1, 1, 3.6)) < 0.02
