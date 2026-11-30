@@ -20,11 +20,18 @@ KOERPER = {
                      targets={"torso/torso-muscle-dorsi-incr": 0.4, "torso/measure-waist-circ-decr": 0.5}),
     # 2. Fassung (Salma: Schulter "nicht menschlich"): weniger Nacken-/Rueckenwulst, laengerer Hals,
     # runde Schulterkappen, V-Form statt breitem Latissimus.
-    "schatten": dict(macro=dict(gender=1.0, age=0.5, muscle=0.85, weight=0.5, proportions=0.92, height=0.62),
-                     targets={"torso/torso-muscle-pectoral-incr": 0.5, "torso/torso-muscle-dorsi-incr": 0.25,
-                              "torso/measure-shoulder-dist-incr": 0.4, "torso/measure-waist-circ-decr": 0.3,
-                              "torso/torso-vshape-incr": 0.35, "neck/measure-neck-height-incr": 0.6,
-                              "arms/l-upperarm-shoulder-muscle-incr": 0.55, "arms/r-upperarm-shoulder-muscle-incr": 0.55}),
+    "schatten": dict(macro=dict(gender=1.0, age=0.45, muscle=0.75, weight=0.4, proportions=1.0, height=0.6),
+                     # 3. Fassung (Salma: "kein menschlicher Koerper", Vorbild schlanker Netzschwinger-Akrobat):
+                     # kompakt-athletisch, klare V-Form, schmale Taille, kraeftige Oberschenkel, kuerzere Arme,
+                     # Kopf etwas groesser (wirkt sonst wie ein Stecknadelkopf auf langem Hals), groessere Fuesse.
+                     targets={"torso/torso-muscle-pectoral-incr": 0.45, "torso/torso-muscle-dorsi-incr": 0.2,
+                              "torso/measure-shoulder-dist-incr": 0.35, "torso/measure-waist-circ-decr": 0.45,
+                              "torso/torso-vshape-incr": 0.45, "neck/measure-neck-height-incr": 0.3,
+                              "arms/l-upperarm-shoulder-muscle-incr": 0.5, "arms/r-upperarm-shoulder-muscle-incr": 0.5,
+                              "arms/measure-upperarm-length-decr": 0.3, "arms/measure-lowerarm-length-decr": 0.2,
+                              "legs/measure-thigh-circ-incr": 0.35, "legs/measure-calf-circ-incr": 0.2,
+                              "head/head-scale-horiz-incr": 0.15, "head/head-scale-vert-incr": 0.12, "head/head-scale-depth-incr": 0.12,
+                              "feet/l-foot-scale-incr": 0.2, "feet/r-foot-scale-incr": 0.2}),
     "tech":     dict(macro=dict(gender=1.0, age=0.5, muscle=0.85, weight=0.45, proportions=0.92, height=0.58),
                      targets={"torso/torso-muscle-dorsi-incr": 0.5, "torso/measure-shoulder-dist-incr": 0.3}),
 }[KONZEPT]
