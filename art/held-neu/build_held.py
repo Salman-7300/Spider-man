@@ -20,18 +20,19 @@ KOERPER = {
                      targets={"torso/torso-muscle-dorsi-incr": 0.4, "torso/measure-waist-circ-decr": 0.5}),
     # 2. Fassung (Salma: Schulter "nicht menschlich"): weniger Nacken-/Rueckenwulst, laengerer Hals,
     # runde Schulterkappen, V-Form statt breitem Latissimus.
-    "schatten": dict(macro=dict(gender=1.0, age=0.45, muscle=0.75, weight=0.4, proportions=1.0, height=0.6),
-                     # 3. Fassung (Salma: "kein menschlicher Koerper", Vorbild schlanker Netzschwinger-Akrobat):
-                     # kompakt-athletisch, klare V-Form, schmale Taille, kraeftige Oberschenkel, kuerzere Arme,
-                     # Kopf etwas groesser (wirkt sonst wie ein Stecknadelkopf auf langem Hals), groessere Fuesse.
-                     targets={"torso/torso-muscle-pectoral-incr": 0.45, "torso/torso-muscle-dorsi-incr": 0.2,
-                              "torso/measure-shoulder-dist-incr": 0.35, "torso/measure-waist-circ-decr": 0.45,
-                              "torso/torso-vshape-incr": 0.45, "neck/measure-neck-height-incr": 0.3,
+    "schatten": dict(macro=dict(gender=1.0, age=0.4, muscle=0.8, weight=0.35, proportions=1.0, height=0.68),
+                     # 4. Fassung: Comic-Athlet - lange Beine, schmale Huefte und Taille, breite Brust, kraeftiger Hals,
+                     # Kopf eher klein (Heldenproportion ~8 Kopflaengen)
+                     targets={"torso/torso-muscle-pectoral-incr": 0.5, "torso/torso-muscle-dorsi-incr": 0.25,
+                              "torso/measure-shoulder-dist-incr": 0.45, "torso/measure-waist-circ-decr": 0.6,
+                              "torso/torso-vshape-incr": 0.6, "neck/measure-neck-circ-incr": 0.25,
+                              "neck/measure-neck-height-incr": 0.2, "torso/measure-hips-circ-decr": 0.35,
                               "arms/l-upperarm-shoulder-muscle-incr": 0.5, "arms/r-upperarm-shoulder-muscle-incr": 0.5,
-                              "arms/measure-upperarm-length-decr": 0.3, "arms/measure-lowerarm-length-decr": 0.2,
-                              "legs/measure-thigh-circ-incr": 0.35, "legs/measure-calf-circ-incr": 0.2,
-                              "head/head-scale-horiz-incr": 0.15, "head/head-scale-vert-incr": 0.12, "head/head-scale-depth-incr": 0.12,
-                              "feet/l-foot-scale-incr": 0.2, "feet/r-foot-scale-incr": 0.2}),
+                              "arms/measure-upperarm-length-decr": 0.2, "arms/measure-lowerarm-length-decr": 0.1,
+                              "legs/upperlegs-height-incr": 0.35, "legs/lowerlegs-height-incr": 0.2,
+                              "legs/measure-thigh-circ-incr": 0.3, "legs/measure-calf-circ-incr": 0.25,
+                              "head/head-scale-horiz-decr": 0.05, "head/head-scale-vert-decr": 0.03,
+                              "feet/l-foot-scale-incr": 0.15, "feet/r-foot-scale-incr": 0.15}),
     "tech":     dict(macro=dict(gender=1.0, age=0.5, muscle=0.85, weight=0.45, proportions=0.92, height=0.58),
                      targets={"torso/torso-muscle-dorsi-incr": 0.5, "torso/measure-shoulder-dist-incr": 0.3}),
 }[KONZEPT]
@@ -248,7 +249,8 @@ def zone_of(n):
 gz = [zone_of(g.name) for g in body.vertex_groups]
 nv = len(me.vertices)
 P = np.array([(body.matrix_world @ v.co)[:] for v in me.vertices], np.float32)
-Nn = np.array([v.normal[:] for v in me.vertices], np.float32)
+_R3 = body.matrix_world.to_3x3()   # Normalen in Weltlage - vorher Objektlage, dadurch landeten Seitenmuster nur auf einer Seite
+Nn = np.array([(_R3 @ v.normal).normalized()[:] for v in me.vertices], np.float32)
 Z = np.zeros((nv, len(ZN)), np.float32)
 for v in me.vertices:
     for g in v.groups:
@@ -331,26 +333,55 @@ if KONZEPT == "akrobat":
     hgt += 0.05 * weave * valid
     LINSE = dict(farbe=(0.9, 0.93, 0.96), emis=0.15, rahmen=(0.02, 0.02, 0.025), form="tropfen")
 elif KONZEPT == "schatten":
-    # Schwarz, organische violette Adern, leichte Muskelzeichnung
-    # 2. Fassung: heller Grundanzug (Schiefer-Blaugrau) mit dunkler Maske, Handschuhen und
-    # Stiefeln - die Verwandlung faerbt im Spiel alles tiefschwarz und laesst die Adern gluehen.
-    BASE, DUNKEL, ADER = c(54, 58, 78), c(18, 18, 24), c(150, 70, 255)
-    paint(valid, BASE, 0.42)
-    paint(hand, DUNKEL, 0.35)
-    paint((shin & (H < B_KNIE - 0.12)) | foot, DUNKEL, 0.35)
-    paint(hd | neck, DUNKEL, 0.3)
+    # 3. Fassung "Schatten-Akrobat": klares, symmetrisches Grafikdesign statt Zufallsadern.
+    #  - Grundanzug graphit-blau, feines Gewebe (Normalenkarte)
+    #  - glaenzend schwarze Flanken-, Innenarm- und Innenbein-Paneele -> V-Silhouette
+    #  - silbernes Emblem: zwei Klingen vom Brustbein ueber die Schultern auf den Ruecken (eigenes Zeichen)
+    #  - feine violette Paspel an den Paneelkanten; die Adern liegen NUR in der Leuchtkarte und
+    #    erscheinen im Spiel erst bei der Verwandlung
+    BASE, PANEL, SILBER, ADER = c(46, 52, 70), c(13, 13, 17), c(214, 220, 230), c(150, 70, 255)
+    paint(valid, BASE, 0.62)
+    weave = (np.sin(X * 1500 + H * 300) * np.sin(H * 1500 - X * 300)) * 0.5 + 0.5
+    hgt += 0.06 * weave * valid
+    innen = np.sign(X) * NX              # >0 zeigt nach aussen, <0 zur Koerpermitte
+    tq = np.clip((H - H_HUEFTE) / max(H_SCHULTER - H_HUEFTE, 1e-3), 0, 1)
+    flanke = torso & (np.abs(NF) < 0.42 - 0.18 * tq) & (H > H_HUEFTE - 0.10) & (H < H_SCHULTER - 0.06)
+    innenarm = arm & (innen < -0.25)
+    innenbein = bein & (innen < -0.35) & (H > H_KNIE - 0.02)
+    stiefel = (shin & (H < H_KNIE - 0.10)) | foot
+    handF = hand & (AX > 0.24)   # an der Huefte lag ein Handschuh-Fleck (Hand-Gewichte im Rumpf)
+    for msk in (flanke, innenarm, innenbein, stiefel, handF, hd | neck):
+        paint(msk, PANEL, 0.22)
+    # Paspel an den Paneelkanten (violett, leicht leuchtend)
+    pan = flanke | innenarm | innenbein | stiefel | handF
+    kante = pan & ~(np.roll(pan, 4, 0) & np.roll(pan, -4, 0) & np.roll(pan, 4, 1) & np.roll(pan, -4, 1))
+    img[kante & valid] = ADER * 0.55; emis[kante & valid] = ADER * 0.35; hgt[kante] += 0.4
+    # Emblem: zwei Klingen (vorn: Brustbein -> Schulter, hinten: Schulter -> Rueckenmitte)
+    def seg(px, py, ax_, ay_, bx_, by_):
+        vx, vy = bx_ - ax_, by_ - ay_; t = np.clip(((px - ax_) * vx + (py - ay_) * vy) / (vx * vx + vy * vy), 0, 1)
+        return np.hypot(px - (ax_ + t * vx), py - (ay_ + t * vy)), t
+    vorn = torso & (NF > 0.15)
+    hinten = torso & (NF < -0.15)
+    dV, tV = seg(AX, H, 0.012, H_BRUST - 0.10, SCHULTER_B * 0.95, H_SCHULTER + 0.03)
+    dH, tH = seg(AX, H, SCHULTER_B * 0.95, H_SCHULTER + 0.03, 0.02, H_BRUST - 0.16)
+    breitV = 0.004 + 0.022 * np.sin(np.clip(tV, 0, 1) * np.pi) ** 0.7
+    breitH = 0.004 + 0.018 * np.sin(np.clip(tH, 0, 1) * np.pi) ** 0.7
+    klinge = (vorn & (dV < breitV)) | (hinten & (dH < breitH)) | (torso & (np.abs(NF) <= 0.15) & (H > H_SCHULTER - 0.04) & (np.minimum(dV, dH) < 0.016))
+    paint(klinge, SILBER, 0.18); hgt[klinge] += 0.6
+    rand_k = (vorn & (np.abs(dV - breitV) < 0.0025)) | (hinten & (np.abs(dH - breitH) < 0.0025))
+    img[rand_k] = PANEL; hgt[rand_k] -= 0.3
+    # Maske: silberne Linie von der Stirnmitte ueber den Kopf (Naht), dunkel glaenzend
+    seam(hd, X, 0.0022, 0.8, 1.0)
+    # Muskel-Paneelnaehte (symmetrisch, dezent): Brustunterkante, Bauchmitte
+    seam(vorn & (H < H_BRUST) & (H > H_HUEFTE + 0.02), X, 0.0018, 0.6, 0.7)
+    brustK = np.abs(H - (H_BRUST - 0.13 + 0.25 * AX * AX * 4)) 
+    seam(vorn & (AX < 0.13), brustK, 0.0018, 0.6, 0.7)
+    # Adern NUR leuchtend (Verwandlung)
     n1 = noise(1, 1, 1, 7.0); n2 = noise(1, 1, 1, 17.0); flecken = noise(1, 1, 1, 2.3)
-    # wenige, feine Adern - gebuendelt an Brust, Ruecken, Armen (dort wo "flecken" hoch ist)
-    zone_ = flecken > 0.05
-    ader = ((np.abs(n1) < 0.010) | ((np.abs(n2) < 0.006) & zone_)) & zone_
-    paint(valid & ader, ADER * 0.55, 0.3); emis[valid & ader] = ADER * 0.45
-    hgt += (0.5 * (np.abs(n1) < 0.03) * zone_ + 0.25 * (np.abs(n2) < 0.015)) * valid
-    # Muskelzeichnung: dunkle Rillen entlang groesserer Strukturen
-    rille = np.abs(noise(1, 1, 1, 3.6)) < 0.02
-    img[valid & rille] *= 0.6; hgt -= 0.3 * (valid & rille)
-    # glänzende "Haut": Rauheit wechselt organisch
-    rough[valid] = (0.25 + 0.15 * (0.5 + 0.5 * noise(1, 1, 1, 5.0)))[valid]
-    LINSE = dict(farbe=(0.95, 0.95, 1.0), emis=1.2, rahmen=(0.25, 0.1, 0.45), form="zacken")
+    zone_ = flecken > -0.1
+    ader = valid & ((np.abs(n1) < 0.012) | ((np.abs(n2) < 0.007) & zone_)) & zone_ & ~klinge
+    emis[ader] = ADER * 1.0
+    LINSE = dict(farbe=(0.95, 0.95, 1.0), emis=1.2, rahmen=(0.75, 0.78, 0.85), form="zacken")
 else:  # tech
     BASE, PLATTE, LICHT, SOLE = c(14, 15, 18), c(222, 226, 230), c(40, 220, 205), c(10, 10, 12)
     paint(valid, BASE, 0.75, 0.0)
