@@ -19,7 +19,9 @@ def neues_objekt(name, bm_, mats):
 
 # ------------------------------------------------------------------ Augen: zwei Saetze als eigene Objekte
 FORMEN = {
-    "tropfen": [(0.010, -0.010), (0.022, 0.006), (0.044, 0.020), (0.066, 0.024), (0.078, 0.014), (0.074, -0.006), (0.052, -0.020), (0.026, -0.022)],
+    # Comic-Look: Linsen 22 % groesser
+    "tropfen": [(0.010 * 1.22, -0.010 * 1.22), (0.022 * 1.22, 0.006 * 1.22), (0.044 * 1.22, 0.020 * 1.22), (0.066 * 1.22, 0.024 * 1.22),
+                (0.078 * 1.22, 0.014 * 1.22), (0.074 * 1.22, -0.006 * 1.22), (0.052 * 1.22, -0.020 * 1.22), (0.026 * 1.22, -0.022 * 1.22)],
     "zacken":  [(0.008, -0.020), (0.020, 0.010), (0.046, 0.034), (0.074, 0.034), (0.090, 0.010), (0.072, -0.004), (0.084, -0.022), (0.058, -0.018), (0.062, -0.038), (0.034, -0.026)],
 }
 bmB = bmesh.new(); bmB.from_mesh(me); bmB.transform(body.matrix_world); bvh = BVHTree.FromBMesh(bmB); bmB.free()
@@ -72,7 +74,7 @@ def mat_einfach(name, farbe, emis, rough=0.1, coat=0.8, emis_farbe=None):
     b.inputs["Emission Color"].default_value = (*(emis_farbe or farbe), 1); b.inputs["Emission Strength"].default_value = emis
     b.inputs["Coat Weight"].default_value = coat
     return m
-M_LN = mat_einfach("Linse_Normal", (0.92, 0.94, 0.97), 0.2)
+M_LN = mat_einfach("Linse_Normal", (0.95, 0.96, 0.98), 0.6)
 M_RN = mat_einfach("Rahmen_Normal", (0.02, 0.02, 0.025), 0.0, 0.35, 0.0)
 M_LW = mat_einfach("Linse_Wild", (0.96, 0.94, 1.0), 2.2, emis_farbe=(0.85, 0.7, 1.0))
 M_RW = mat_einfach("Rahmen_Wild", (0.22, 0.06, 0.4), 1.2, 0.3, 0.0, emis_farbe=(0.55, 0.2, 1.0))

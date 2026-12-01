@@ -339,7 +339,9 @@ elif KONZEPT == "schatten":
     #  - silbernes Emblem: zwei Klingen vom Brustbein ueber die Schultern auf den Ruecken (eigenes Zeichen)
     #  - feine violette Paspel an den Paneelkanten; die Adern liegen NUR in der Leuchtkarte und
     #    erscheinen im Spiel erst bei der Verwandlung
-    BASE, PANEL, SILBER, ADER = c(46, 52, 70), c(13, 13, 17), c(214, 220, 230), c(150, 70, 255)
+    # 5. Fassung = Salmas Wahl "B Kontrast": fast schwarzer Anzug, leuchtend orange Klingen (Comic-Look im Spiel)
+    BASE, PANEL, SILBER, ADER = c(24, 24, 30), c(8, 8, 10), c(255, 128, 24), c(150, 70, 255)
+    ORANGE = SILBER
     paint(valid, BASE, 0.62)
     weave = (np.sin(X * 1500 + H * 300) * np.sin(H * 1500 - X * 300)) * 0.5 + 0.5
     hgt += 0.06 * weave * valid
@@ -350,12 +352,14 @@ elif KONZEPT == "schatten":
     innenbein = bein & (innen < -0.35) & (H > H_KNIE - 0.02)
     stiefel = (shin & (H < H_KNIE - 0.10)) | foot
     handF = hand & (AX > 0.24)   # an der Huefte lag ein Handschuh-Fleck (Hand-Gewichte im Rumpf)
-    for msk in (flanke, innenarm, innenbein, stiefel, handF, hd | neck):
+    kopfmaske = (hd | neck) & (H > H_SCHULTER - 0.02)   # Kopf/Hals nur oben - das 'Band' an der Huefte war Kopffarbe
+    stiefel = stiefel & (H < H_KNIE)
+    for msk in (flanke, innenarm, innenbein, stiefel, handF, kopfmaske):
         paint(msk, PANEL, 0.22)
     # Paspel an den Paneelkanten (violett, leicht leuchtend)
     pan = flanke | innenarm | innenbein | stiefel | handF
     kante = pan & ~(np.roll(pan, 4, 0) & np.roll(pan, -4, 0) & np.roll(pan, 4, 1) & np.roll(pan, -4, 1))
-    img[kante & valid] = ADER * 0.55; emis[kante & valid] = ADER * 0.35; hgt[kante] += 0.4
+    img[kante & valid] = ORANGE * 0.55; hgt[kante] += 0.4
     # Emblem: zwei Klingen (vorn: Brustbein -> Schulter, hinten: Schulter -> Rueckenmitte)
     def seg(px, py, ax_, ay_, bx_, by_):
         vx, vy = bx_ - ax_, by_ - ay_; t = np.clip(((px - ax_) * vx + (py - ay_) * vy) / (vx * vx + vy * vy), 0, 1)
@@ -415,6 +419,8 @@ def dilate(a, mask, n=8):
         a[grow] = (acc[grow] / cnt[grow][..., None]) if a.ndim == 3 else acc[grow] / cnt[grow]
         m |= grow
     return a
+if KONZEPT == "schatten":
+    img[~valid] = BASE   # nicht gerasterte Texel waren schwarz -> das 'Band' an der Huefte
 img = dilate(img, valid); rough = dilate(rough, valid); hgt = dilate(hgt, valid); emis = dilate(emis, valid); metal = dilate(metal, valid)
 down = lambda a: a.reshape(FINAL, 2, FINAL, 2, *a.shape[2:]).mean((1, 3))
 base, rgh, hh, em, mt = down(img), down(rough), down(hgt), down(emis), down(metal)
