@@ -218,6 +218,47 @@ for seite_ in (1, -1):
 mund = [v for v in kopfv if v.is_valid and v.co.y < kz0.y - 0.06 and v.co.z < kz0.z]
 umkreis_glatt(mund, 0.02, 3)
 print("ZEHEN", len(zehen))
+# ---- Stiefel neu formen (Comic): flache Sohle, breiter Ballen, runde Spitze, sauberer Knoechel ----
+# Die geglaetteten Zehen ergaben schmale, spitze Pantoffeln mit einem Zacken am Knoechel - in jeder
+# Haltung wirkten die Fuesse dadurch schief. Hier wird jeder Fusspunkt auf eine analytische Stiefelform gelegt.
+def stiefel():
+    def kn(n):
+        b = rig.data.bones.get("mixamorig:" + n); return (rig.matrix_world @ b.head_local, rig.matrix_world @ b.tail_local) if b else (None, None)
+    for seite_, pre in ((1, "Left"), (-1, "Right")):
+        knoechel, _ = kn(pre + "Foot"); zb, zende = kn(pre + "ToeBase")
+        if knoechel is None or zb is None: continue
+        spitze = zende if (zende - zb).length > 0.02 else zb + (zb - knoechel).normalized() * 0.07
+        f = Vector((spitze.x - knoechel.x, spitze.y - knoechel.y, 0)).normalized()
+        quer = Vector((f.y, -f.x, 0))
+        ferse = Vector((knoechel.x, knoechel.y, 0)) - f * 0.075
+        L = (Vector((spitze.x, spitze.y, 0)) - ferse).dot(f) + 0.015
+        hk = knoechel.z + 0.03
+        def im_fuss(v):
+            if not v.is_valid or v.co.x * seite_ <= 0 or v.co.z > hk + 0.05: return False
+            d_ = Vector((v.co.x, v.co.y, 0)) - ferse
+            return -0.12 < d_.dot(f) < L + 0.06 and abs(d_.dot(quer)) < 0.11
+        vs = [v for v in bm.verts if im_fuss(v)]
+        for v in vs:
+            p = v.co; d = Vector((p.x, p.y, 0)) - ferse
+            sl = max(-0.1, min(1.05, d.dot(f) / L)); x = d.dot(quer)
+            s_ = min(1.0, max(0.0, sl))
+            breite = 0.040 + 0.014 * math.sin(math.pi * min(1.0, s_ * 1.25)) - 0.006 * max(0.0, s_ - 0.8) / 0.2
+            oben = hk - (hk - 0.050) * (0.5 - 0.5 * math.cos(math.pi * min(1.0, max(0.0, (s_ - 0.15) / 0.6))))
+            spitz = math.sqrt(max(0.05, 1 - max(0.0, s_ - 0.82) / 0.23)) if s_ > 0.82 else 1.0
+            ferseR = math.sqrt(max(0.3, 1 - max(0.0, -sl) / 0.1)) if sl < 0 else 1.0
+            w_ = breite * spitz * ferseR; hh = oben / 2 * (0.6 + 0.4 * spitz); zc = hh
+            if p.z > oben + 0.005 and s_ < 0.25: continue          # Schaft ueber dem Knoechel bleibt
+            a_ = math.atan2((p.z - zc) / max(hh, 1e-4), x / max(w_, 1e-4))
+            ziel = ferse + f * (sl * L) + quer * (math.cos(a_) * w_)
+            ziel.z = max(0.004, zc + math.sin(a_) * hh)
+            mischen = 1.0 if p.z < oben - 0.01 else max(0.0, 1 - (p.z - (oben - 0.01)) / 0.04)
+            v.co = v.co.lerp(ziel, mischen)
+        # doppelte Kante an der Spitze glaetten, Sohle bleibt flach
+        for _ in range(4):
+            bmesh.ops.smooth_vert(bm, verts=vs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+            for v in vs: v.co.z = max(0.004, v.co.z)
+        print("STIEFEL", pre, len(vs), "Laenge", round(L, 3))
+stiefel()
 pass  # Sohle bleibt, wo sie ist
 bm.to_mesh(me); bm.free()
 # glatt + leicht unterteilt fuer die Renderings; fuers Spiel bleibt die Basis (~13k Dreiecke)
