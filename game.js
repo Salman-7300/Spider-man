@@ -13676,7 +13676,6 @@ function makeGlbVisual(m) {
       for (const side of ['left', 'right']) {
         groundContacts[side].anchor = null; groundContacts[side].weight = 0;
         groundContacts[side].previous = null;
-        groundContacts[side].vor = undefined; groundContacts[side].schub = 0;
       }
     },
     // Keep the stance foot in world space, release before the swing, and
@@ -13694,30 +13693,12 @@ function makeGlbVisual(m) {
         if (!upper || !knee || !foot) continue;
         const state = groundContacts[side], ankle = foot.getWorldPosition(new THREE.Vector3());
         if (state.art !== art) {
-          state.art = art; state.vor = undefined; state.schub = 0; state.previous = state.anchor = null; state.weight = 0;
+          state.art = art; state.previous = state.anchor = null; state.weight = 0;
         }
         if (state.anchor && state.anchor.distanceTo(ankle) > 0.65) {
           state.anchor = null; state.weight = 0;
         }
         const hip = upper.getWorldPosition(new THREE.Vector3()), pole = knee.getWorldPosition(new THREE.Vector3());
-        if (weit && !tief) {
-          const mix = clamp((speed - 8) / 3, 0, 1);
-          const vor = forward.dot(ankle) - forward.dot(hip);
-          // Zusätzliche Reichweite nur während der Stützphase aufbauen.
-          // In der Luft keine schnelle Vorwärtsbewegung weiter beschleunigen.
-          const richtung = state.vor === undefined ? 0 : (state.vor - vor) / Math.max(dt, 0.001);
-          state.vor = vor;
-          const schritt = 0.09 * Math.tanh(vor * 3.3) * mix * clamp(richtung / 4, 0, 1);
-          state.schub = (state.schub || 0) + clamp(schritt - (state.schub || 0), -dt * 0.5, dt * 0.62);
-          const ziel = ankle.clone().addScaledVector(forward, state.schub);
-          const hoch = clamp((ankle.y - hoeheFn(ankle.x, ankle.z) - 0.17) / 0.24, 0, 1);
-          ziel.y += 0.036 * hoch * mix;
-          const orientierung = foot.getWorldQuaternion(new THREE.Quaternion());
-          gliedZiel(upper, knee, foot, ziel, pole, 1);
-          foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(orientierung));
-          foot.updateMatrixWorld(true);
-          continue;
-        }
         const ground = hoeheFn(ankle.x, ankle.z), clearance = ankle.y - ground;
         const rel = ankle.clone().sub(root.position);
         const backward = !state.previous || rel.clone().sub(state.previous).dot(forward) < 0;
@@ -13728,9 +13709,14 @@ function makeGlbVisual(m) {
         const fenster = tief ? 0.125 : 0.14;
         const stance = backward && clearance < fenster && clearance > -0.08;
         if (stance && !state.anchor) state.anchor = ankle.clone();
-        const near = state.anchor && hip.distanceTo(state.anchor) < reach * (tief ? 0.985 : 0.94);
+        const reichweite = tief ? 0.985 : weit ? 0.966 : 0.94;
+        const near = state.anchor && hip.distanceTo(state.anchor) < reach * reichweite;
         const desired = stance && near ? 1 : 0;
-        state.weight = (state.weight || 0) + (desired - (state.weight || 0)) * (1 - Math.exp(-dt * (tief ? (desired ? 76 : 56) : (desired ? 32 : 24))));
+        // Der Sprint braucht einen längeren Auslauf des Kontakts, damit
+        // das gestreckte Bein beim Abheben nicht plötzlich zurückspringt.
+        const ein = tief ? 76 : weit ? 36 : 32;
+        const aus = tief ? 56 : weit ? 18 : 24;
+        state.weight = lerp(state.weight || 0, desired, 1 - Math.exp(-dt * (desired ? ein : aus)));
         if (state.anchor && state.weight > 0.015) {
           const target = ankle.clone().lerp(state.anchor, state.weight);
           if (tief) {
