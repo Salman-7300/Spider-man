@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing – Die Stadt braucht dich!</title>
+<title>City Swing 1.5</title>
+<link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
      in die Konsole. Ein Netzmuster, mit den Farben der Oberflaeche. -->
@@ -240,24 +241,6 @@
     transform:translate(-50%,-50%); transition:opacity .9s ease, margin-top .9s ease; }
 
   /* ---------- Start / Pause Overlay ---------- */
-  #overlay { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; text-align:center; cursor:pointer;
-    background:radial-gradient(ellipse at 50% 35%, rgba(20,30,70,.88), rgba(4,6,14,.96));
-    backdrop-filter:blur(3px); }
-  #title { font-size:64px; font-weight:900; letter-spacing:3px;
-    background:linear-gradient(180deg,#ff4b55,#c8102e 55%, #1b3fa0);
-    -webkit-background-clip:text; background-clip:text; color:transparent;
-    text-shadow:0 6px 30px rgba(200,16,46,.35); }
-  #subtitle { font-size:19px; margin-top:6px; color:#cfd8ff; }
-  #clickmsg { margin-top:34px; font-size:22px; font-weight:700; color:#ffd23c;
-    animation:pulse 1.4s infinite; }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.45} }
-  #ctrl { margin-top:26px; font-size:14.5px; line-height:1.9; color:#dfe6ff;
-    background:rgba(0,0,0,.35); padding:16px 30px; border-radius:14px;
-    border:1px solid rgba(255,255,255,.15); text-align:left; }
-  #ctrl b { color:#ffd23c; display:inline-block; min-width:170px; }
-  #note { margin-top:18px; font-size:12px; opacity:.55; max-width:560px; }
-
   #msg { position:fixed; inset:0; z-index:15; display:none; flex-direction:column;
     align-items:center; justify-content:center; background:rgba(60,0,5,.55); }
   #msg h1 { font-size:56px; text-shadow:0 4px 14px #000; }
@@ -271,36 +254,9 @@
   button { cursor:pointer; }
   button:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #73dfd4; outline-offset:4px; }
   [hidden] { display:none !important; }
-  #overlay { padding:clamp(20px,5vw,76px); overflow-y:auto; cursor:default; text-align:left;
-    background:linear-gradient(105deg,rgba(6,13,23,.97),rgba(9,22,35,.84)); align-items:stretch; }
-  .menu-shell { width:min(1120px,100%); margin:auto; display:grid; grid-template-columns:1.12fr 1fr; gap:clamp(35px,8vw,140px); align-items:center; }
-  .eyebrow { font-size:11px; font-weight:700; letter-spacing:.18em; color:#7bcac5; margin-bottom:18px; }
-  #title { font:900 clamp(65px,8.4vw,116px)/.84 'Arial Black',Arial,sans-serif; letter-spacing:-.075em;
-    color:#f3f0e7; background:none; text-shadow:none; transform:skew(-5deg); margin:0 0 27px; }
-  #title span { color:#ff5257; }
-  #subtitle { color:#f3f0e7; font-size:22px; margin:0; font-weight:600; }
-  .menu-lead { color:#a4b2c1; font-size:15px; margin:9px 0 27px; }
-  #clickmsg { border:0; margin:22px 0 12px; background:#ed414d; color:#fff; width:100%; padding:17px 23px;
-    text-align:left; animation:none; font-size:18px; border-radius:5px; box-shadow:0 10px 35px #b9213022; }
-  #clickmsg span { float:right; }
-  #clickmsg:hover { background:#ff535e; }
-  .menu-nav { display:grid; }
-  .menu-nav button { display:flex; align-items:center; gap:18px; padding:15px 4px; color:#e3eaf0; background:none; border:0; border-bottom:1px solid #ffffff1c; text-align:left; font-size:16px; }
-  .menu-nav button:hover { color:#7ce0d5; }
-  .menu-nav button span { font-size:10px; color:#718498; }
-  .menu-nav button b { margin-left:auto; font-weight:400; }
-  #note { margin-top:21px; font-size:11px; opacity:1; color:#8094a7; }
-  .menu-guide { border-left:1px solid #ffffff20; padding-left:36px; }
-  .menu-guide h2 { font-size:clamp(26px,3.1vw,43px); font-weight:500; line-height:1.17; letter-spacing:-.035em; color:#e6e9e9; }
-  #ctrl { padding:0; margin:28px 0; border:0; background:none; line-height:1.3; }
-  #ctrl>div { display:flex; flex-direction:column; align-items:flex-start; gap:9px; margin:19px 0; }
-  #ctrl span { font-size:13px; color:#aab9c6; }
+  .eyebrow { font-size:11px; font-weight:700; letter-spacing:.18em; color:#ffb353; margin-bottom:12px; }
   kbd { font:600 11px/1.5 'Segoe UI',sans-serif; letter-spacing:.025em; color:#e9eff4; background:#ffffff0c; border:1px solid #ffffff2c; border-bottom-width:2px; border-radius:4px; padding:4px 7px; display:inline-block; }
-  .menu-tip, .panel-note { color:#a0b2bf; font-size:13px; line-height:1.65; max-width:380px; }
-  .text-button { border:0; color:#7dd7cf; padding:15px 0; background:none; font-size:13px; }
-  .menu-footer { display:flex; gap:20px; justify-content:space-between; margin:30px auto 0; width:min(1120px,100%); color:#647e94; font-size:10px; letter-spacing:.12em; }
-  #ladewrap { width:100%; height:4px; margin-top:20px; }
-  #ladetext { font-size:12px; }
+  .panel-note { color:#b5c5d6; font-size:13px; line-height:1.55; }
   .menu-modal { position:fixed; inset:0; z-index:24; background:#040c16dd; backdrop-filter:blur(9px); align-items:center; justify-content:center; padding:20px; }
   #controls .box, #settings .box, #fortschritt .box { background:#0f1c2a; border:1px solid #304152; border-radius:10px; padding:30px; width:min(730px,94vw); max-height:88dvh; overflow:auto; box-shadow:0 25px 90px #0008; }
   #controls h2, #settings h2, #fortschritt h2 { font-size:30px; letter-spacing:-.03em; color:#f1f0e8; margin-bottom:20px; }
@@ -318,59 +274,57 @@
   #settings .hinweis { color:#a4b5c4; opacity:1; }
   #settings, #fortschritt { backdrop-filter:blur(9px); }
   @media(max-width:700px) {
-    .menu-shell { grid-template-columns:1fr; gap:26px; max-width:420px; }
-    .menu-guide { border-left:0; padding:0; border-top:1px solid #ffffff20; padding-top:24px; }
-    .menu-guide h2, .menu-guide>.eyebrow { display:none; }
-    #ctrl { margin:0 0 16px; display:grid; grid-template-columns:1fr; }
-    #ctrl>div { margin:8px 0; flex-direction:row; align-items:center; }
-    #title { font-size:72px; }
-    .menu-footer { max-width:420px; letter-spacing:0; }
     #controls .box, #settings .box, #fortschritt .box { padding:20px; }
     .key-list>div { grid-template-columns:1fr; gap:7px; }
     #settings .zeile { flex-wrap:wrap; gap:9px; }
     #settings .zeile label { flex-basis:100%; }
     .control-tabs button { flex:1 1 40%; }
   }
-  @media(max-height:650px) and (min-width:701px) {
-    #overlay { padding:25px 6vw; justify-content:flex-start; }
-    #title { font-size:70px; }
-    .menu-lead, .menu-guide>.eyebrow, .menu-footer { display:none; }
-    .menu-nav button { padding:11px 4px; }
-  }
 </style>
+<link rel="stylesheet" href="city-ui.css">
 </head>
 <body>
 
 <div id="overlay">
   <main class="menu-shell" aria-label="Hauptmenü">
-    <section class="menu-intro">
-      <p class="eyebrow">DEINE STADT. DEIN SCHWUNG.</p>
-      <h1 id="title">CITY<br><span>SWING</span></h1>
-      <p id="subtitle">Die Stadt braucht dich.</p>
-      <p class="menu-lead">Über die Dächer. Mitten ins Geschehen.</p>
+    <h1 id="title" aria-label="City Swing">
+      <svg viewBox="0 0 427 198" aria-hidden="true">
+        <defs>
+          <linearGradient id="sunset" x2="0" y2="1">
+            <stop stop-color="#ffcb4e"/><stop offset="1" stop-color="#ff622e"/>
+          </linearGradient>
+        </defs>
+        <g transform="translate(46 5) skewX(-12)" fill="#fffae9">
+          <path d="M15 0H63L74 11V31H46V21H28V60H46V49H74V69L61 81H11L0 70V15Z M80 0H109V81H80Z M115 0H188V22H166V81H137V22H115Z M192 0H222L234 30L246 0H276L248 52V81H219V52Z"/>
+          <path d="M280 15L372 18L274 23ZM272 29L345 32L267 37ZM264 43L319 46L258 51Z"/>
+          <path fill="url(#sunset)" d="M15 87H64L76 99V115H48V108H29V118L65 125L76 136V161L62 175H12L0 163V146H28V154H47V143L11 136L0 125V102Z
+          M80 87H108L115 139L125 87H151L161 139L168 87H196L178 175H147L138 134L129 175H98Z M201 87H230V175H201Z
+          M237 87H264L288 130V87H315V175H289L264 132V175H237Z M336 87H388L399 98V116H370V108H350V154H370V144H359V125H399V162L385 175H333L322 164V101Z"/>
+          <path fill="#f25732" d="M0 181H398L0 190Z"/>
+        </g>
+      </svg>
+    </h1>
+    <div class="start-action">
       <div id="ladewrap"><div id="ladebar"></div></div>
       <div id="ladetext" role="status">Figuren werden geladen …</div>
-      <button id="clickmsg" class="menu-play" style="display:none">Spielen <span>↗</span></button>
-      <nav class="menu-nav" aria-label="Spielmenü">
-        <button data-menu="controls"><span>01</span> Steuerung <b>↗</b></button>
-        <button data-menu="settings"><span>02</span> Einstellungen <b>↗</b></button>
-        <button data-menu="fortschritt"><span>03</span> Fortschritt <b>↗</b></button>
-      </nav>
-      <p id="note">Tastatur & Maus · Gamepad · Touch</p>
-    </section>
-    <aside class="menu-guide">
-      <p class="eyebrow">BEREIT FÜR DEN NÄCHSTEN SPRUNG?</p>
-      <h2>Die Stadt<br>liegt dir zu Füßen.</h2>
-      <div id="ctrl">
-        <div><kbd>W A S D</kbd><span>Bewegen & klettern</span></div>
-        <div><kbd>Leertaste halten</kbd><span>In der Luft schwingen</span></div>
-        <div><kbd>Shift</kbd><span>Sprint · Wandlauf · Gleitflug</span></div>
-      </div>
-      <p class="menu-tip">Heli im Blick? Hoch über der Stadt kannst du dein Netz an seiner Kufe befestigen.</p>
-      <button class="text-button" data-menu="controls">Alle Tasten ansehen →</button>
-    </aside>
+      <button id="clickmsg" style="display:none">Spielen</button>
+    </div>
+    <nav class="menu-nav" aria-label="Spielmenü">
+      <button data-menu="controls">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.4m3.9 0h.4m4 0h.4m4 0h.4M5 12h.4m3.9 0h.4m4 0h.4m4 0h.4M8 15h8"/></svg>
+        Steuerung
+      </button>
+      <button data-menu="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+        Einstellungen
+      </button>
+      <button data-menu="fortschritt">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11V9c0 8.5-11 8.5-11 0ZM6 5H2.5q0 7 5 7m10-7h4q0 7-5 7M12 15v5m-4 .5h8"/></svg>
+        Fortschritt
+      </button>
+    </nav>
   </main>
-  <div class="menu-footer"><span>CITY SWING 1.4 / AKT 1</span><span>Esc · Pause & Menü</span></div>
+  <footer class="menu-footer"><span>CITY SWING <b>1.5</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -390,7 +344,7 @@
         <div><dt><kbd>Leertaste halten</kbd> / <kbd>Rechte Maus halten</kbd></dt><dd>Netzschwung in der Luft · loslassen zum Abspringen</dd></div>
         <div><dt><kbd>Shift</kbd></dt><dd>Sprinten · an der Wand mit W/A/D: Wandlauf · in der Luft: gleiten</dd></div>
         <div><dt><kbd>Alt</kbd> / <kbd>X</kbd></dt><dd>Gehen / ducken · X + Alt: schleichen · X + Shift: kriechen</dd></div>
-        <div><dt><kbd>Y</kbd> (neben X)</dt><dd>An der Wand festhalten</dd></div>
+        <div><dt><kbd>Y</kbd> (neben X)</dt><dd>An der Wand festhalten und mit W, A, S oder D klettern</dd></div>
       </dl>
     </section>
     <section id="panel-web" role="tabpanel" aria-labelledby="tab-web" hidden>
@@ -401,7 +355,7 @@
         <div><dt><kbd>E</kbd></dt><dd>Netz-Zip nach vorn oder Netzangriff auf ein Ziel</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Aufwärtshaken ab Stufe 2 · danach Leertaste: Luftkombo</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>Ab Stufe 3 packen · erneut G: werfen · Linksklick: schmettern · Strg: loslassen</dd></div>
-        <div><dt><kbd>V halten</kbd></dt><dd>Netz-Katapult spannen · loslassen zum Starten</dd></div>
+        <div><dt><kbd>V halten</kbd></dt><dd>Mit S rückwärts spannen. V loslassen, sobald die Anzeige grün ist.</dd></div>
         <div><dt><kbd>T</kbd></dt><dd>Symbiont aktivieren, wenn der Balken voll ist</dd></div>
       </dl>
       <p class="panel-note">Heli-Schwung: oberhalb der Dächer den Hubschrauber ins Fadenkreuz nehmen und die Schwungtaste halten. Reichweite: 80 m, freie Sicht erforderlich.</p>
@@ -446,8 +400,10 @@
 #bosswrap.phase3 #bossbar{background:linear-gradient(90deg,#ff3d3d,#ff9a4a)}
 </style>
 <div id="hud">
+  <div id="zugHud" hidden><span>Rückwärts spannen</span><i></i></div>
+  <div id="viertel"></div>
   <div id="topleft">
-    <div id="hpwrap"><div id="hpbar"></div></div>
+    <div class="life"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6Z"/></svg><strong id="lebenspunkte">100</strong><div id="hpwrap"><div id="hpbar"></div></div></div>
     <div id="score">Punkte: 0</div>
     <div id="best"></div>
     <div id="ruf"></div>
@@ -464,7 +420,7 @@
   <!-- Spinnensinn: Zeiger in Richtung der Gefahr, auch wenn sie im Ruecken liegt -->
   <div id="sinn"></div>
   <div id="crosshair"></div>
-  <div id="hint">H – Hilfe · J – Auftrag · P – Fortschritt · C – Handeln · Esc – Menü</div>
+  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
   <div id="help">H öffnet die Steuerung. Esc öffnet das Menü.</div>
   <div id="vignette"></div>
 </div>
@@ -569,6 +525,7 @@
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
 <script src="city-visuals.js"></script>
+<script src="midtown.js"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js"></script>
 <script src="game.js"></script>

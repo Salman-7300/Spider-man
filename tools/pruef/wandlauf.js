@@ -16,7 +16,7 @@ const { starte } = require('./basis');
     d.cars.length = 0; d.civilians.length = 0; d.enemies.length = 0;
 
     /* Fassaden sammeln, die von Sueden frei anlaufbar sind. */
-    const waende = [];
+    const waende = [], eingaenge = [];
     for (const c of d.colliders) {
       if (!c.h || c.h < 20 || c.klein || c.keinKlettern) continue;
       if ((c.x1 - c.x0) < 10 || (c.z1 - c.z0) < 10) continue;
@@ -31,7 +31,16 @@ const { starte } = require('./basis');
         }
         if (!frei) break;
       }
-      if (frei) waende.push({ x: mx, z: c.z0, h: c.h });
+      if (!frei) continue;
+      // Eine Dachplatte über einem offenen Eingang kann genauso breit
+      // sein wie das Haus. Der Sprint muss unter ihr hindurchführen.
+      if ((c.y0 || 0) > 2.1) {
+        const tuer = d.colliderNah(mx,c.z0).some(k => k.y0 > 2.1 && k.y0 < 3.5 &&
+          Math.abs(k.z0-c.z0)<.05 && mx>k.x0+.45 && mx<k.x1-.45);
+        if(tuer) eingaenge.push({x:mx,z:c.z0});
+        continue;
+      }
+      waende.push({ x: mx, z: c.z0, h: c.h });
       if (waende.length >= 14) break;
     }
 
@@ -90,9 +99,22 @@ const { starte } = require('./basis');
       if (e.klein) gruende.klein++;
     }
     d.poseLogAn(false);
+    const tueren = [];
+    for(const w of eingaenge) {
+      alleAus(); d.setzePos(w.x,0,w.z-12);
+      P.pos.y=d.groundYAt(P.pos.x,P.pos.z);
+      P.state='ground'; P.onGround=true; P.vel.set(0,0,0); P.facing=0;
+      d.setzeKamYaw(Math.PI); d.taste('KeyW',true); d.taste('ShiftLeft',true);
+      let durch=false;
+      for(let i=0;i<120 && P.state!=='climb';i++){
+        d.schritt(1/60);
+        if(P.pos.z>w.z+1 && P.pos.y<1.5) { durch=true; break; }
+      }
+      tueren.push(durch); alleAus();
+    }
     const mittel = (t) => t.n ? { n: t.n, mittel: +(t.s / t.n).toFixed(3),
       min: +t.min.toFixed(3), max: +t.max.toFixed(3) } : null;
-    return { laeufe, logZahl: log.length, gruende,
+    return { tueren, laeufe, logZahl: log.length, gruende,
              fuss: mittel(fuss), hand: mittel(hand) };
   });
 
@@ -121,5 +143,7 @@ const { starte } = require('./basis');
                 '   Mittel ' + t.mittel + '   groesster ' + t.max);
   }
   console.log('\nAnlaeufe fehlerhaft: ' + schlecht + ' von ' + aus.laeufe.length);
+  console.log('Offene Eingänge durchlaufen: ' + aus.tueren.filter(Boolean).length + '/' + aus.tueren.length);
+  if (schlecht || aus.laeufe.length !== 14 || aus.tueren.includes(false)) process.exitCode = 1;
   await b.close();
 })();

@@ -69,6 +69,8 @@ async function starte(breite, hoehe, seed, opt) {
     if (!f.startsWith(WURZEL) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'nf' });
     const t = f.endsWith('.html') ? 'text/html; charset=utf-8'
             : f.endsWith('.js') ? 'application/javascript'
+            : f.endsWith('.css') ? 'text/css'
+            : f.endsWith('.webp') ? 'image/webp'
             : 'application/octet-stream';
     route.fulfill({ path: f, contentType: t });
   });

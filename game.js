@@ -1616,7 +1616,8 @@ scene.add(untenLicht);
    Sonnenstand, Farben, Nebel und Himmel wandern mit. Nachts leuchten die
    Fenster, Ampeln und der Suchscheinwerfer erst richtig. */
 scene.add(himmel);
-const TAG = { dauer: 900, zeit: 0.42 };   // 0 = Mitternacht, 0.5 = Mittag
+let metropole = null;
+const TAG = { dauer: 900, zeit: 0.36 };   // 0 = Mitternacht, 0.5 = Mittag
 /* Grundlicht in der tiefen Nacht. Siehe updateTagNacht. */
 let NACHT_SONNE = 0.14, NACHT_HIMMEL = 0.34;
 /* Ein voller Tag dauert jetzt 15 statt 8 Minuten – vorher stand man
@@ -1709,7 +1710,7 @@ function updateTagNacht(dt) {
   const hoch = -Math.cos(w);
   const tagAnteil = clamp((hoch + 0.25) / 1.1, 0, 1);
   /* Dämmerung: kurz vor Sonnenauf- und -untergang am stärksten */
-  const daemmer = clamp(1 - Math.abs(hoch) * 3.2, 0, 1);
+  const daemmer = clamp(1 - Math.abs(hoch) * 1.72, 0, 1);
 
   /* Nur die RICHTUNG merken – die Position setzt die Kamera, damit der
      Schattenausschnitt dem Spieler folgt. */
@@ -1742,11 +1743,10 @@ function updateTagNacht(dt) {
   himmel.intensity += unten * 0.9;
   sun.intensity *= 1 - unten * 0.7;
 
-  const himmelFarbe = daemmer > 0.35
-    ? mischen(_mischFarbe, 0x121a2e, 0xe0794a, daemmer)
-    : mischen(_mischFarbe, 0x1b2740, 0x9fc4e8, tagAnteil);
+  const himmelFarbe = mischen(_mischFarbe, 0x182744, 0xc3deef, tagAnteil);
+  himmelFarbe.lerp(_tagB.setHex(0xf39a71), daemmer * .92);
   scene.background.copy(himmelFarbe);
-  scene.fog.color.copy(himmelFarbe).lerp(_tagB.setHex(0xffffff), 0.12 * tagAnteil);
+  scene.fog.color.copy(himmelFarbe);
   biLichtSetzen(1 - tagAnteil);   // Stufe 8A: Schriften und Schaufenster
   /* Stufe 8A: Raumlicht hinter dem Glas und die Himmelsfarbe fuer die
      Spiegelung (Hochhaeuser und Erdgeschosse). */
@@ -1764,6 +1764,7 @@ function updateTagNacht(dt) {
        zappenduster. */
     sun.intensity *= 1 - REGEN.staerke * 0.25;
   }
+  if (metropole) metropole.update(dt, tagAnteil, daemmer, REGEN.staerke, SONNE_RICHTUNG, FOG_FERN_MAX);
   window.__nacht = tagAnteil < 0.35;
 }
 
@@ -1803,8 +1804,8 @@ const HF_FAMILIE = {
   3: { name: 'Uferhaus', achse: 2.8, eg: 4.0, sims: 0xe6e1d7 },
 };
 const HF_PUTZ = {
-  1: [0xcfc3ae, 0xbfb29b, 0xd6cdbd, 0xb9a891, 0xc9bca5, 0xa9a69c],
-  2: [0x9d988f, 0x928d85, 0xa69f93, 0x8e8a83],
+  1: [0x995842, 0x873f32, 0xcaa783, 0xa85037, 0x764539, 0xa96a55],
+  2: [0x935746, 0xb98c6a, 0xc9b295, 0x83564a],
   3: [0xe2ddd3, 0xdad3c6, 0xe6e2da],
 };
 /* Ein eigener Hash je Haus (Weltkeim, Hausnummer) - der Stadtzufall bleibt unberuehrt. */
@@ -1849,6 +1850,15 @@ vec3 hfFassade( inout vec3 emit ) {
   /* Sockelband (sichtbar nur dort, wo kein Erdgeschoss davor steht) */
   if ( p.y < 0.55 ) return biFlaeche( p, sockelM, sockel, w );
   vec3 c = biFlaeche( p, 14.0, wand, w );
+  // Versetzte Ziegel, in der Entfernung glatt ausgeblendet.
+  if (fam < 2.5 && w < .18) {
+    vec2 grid = vec2(p.x / .36, p.y / .14);
+    grid.x += .5 * mod(floor(grid.y),2.);
+    vec2 edge = abs(fract(grid)-.5);
+    float seam = smoothstep(.405,.50,max(edge.x,edge.y));
+    float vary = fract(dot(floor(grid),vec2(.277,.827)));
+    c = mix(c, c*(.91+.18*vary)+seam*.085,1.-smoothstep(.028,.16,w));
+  }
   /* Attika: glatter Putz unter der Krone, oben ein Gesims mit Schattenfuge */
   float attika = H - 1.75;
   if ( p.y > attika ) {
@@ -6242,6 +6252,19 @@ function baueKulisse() {
   grund.frustumCulled = false;
   cityGroup.add(grund);
   KULISSE_MESHES.push(grund);
+  if (window.CITY_MANHATTAN) {
+    const keim = ZUFALL_SEED;
+    try {
+      metropole = window.CITY_MANHATTAN.bauen(THREE, {
+        scene, group: cityGroup, merge: verschmelzeBoxen, hash: hfHash,
+        houses: HAUS_KISTEN, poles: AMPEL_STELLEN, pitch: PITCH, slab: SLAB_H,
+        west: WELT_X0, north: WELT_Z0, south: WELT_Z1,
+        shore: RIVER_X0, bank: SHORE_X1, water: WATER_Y
+      });
+      KULISSE_MESHES.push(...metropole.towers);
+      return;
+    } finally { zufallKeimSetzen(keim); }
+  }
   /* Fuer jede der drei Landseiten ein eigenes Mesh. */
   const seiten = [
     { nx: -1, nz: 0, von: KUL_WEST },        // Westen
@@ -8031,9 +8054,24 @@ function ladeSchritt() {
   const txt = document.getElementById('ladetext');
   const p = Math.min(100, Math.round((ladeFertig / ladeGesamt) * 100));
   if (bar) bar.style.width = p + '%';
-  if (txt) txt.textContent = p < 100 ? `Figuren und Bewegungen … ${p}%` : 'Bereit!';
+  if (txt) txt.textContent = p < 100 ? `Figuren und Bewegungen … ${p}%` : 'Stadt wird vorbereitet …';
 }
+// Ein vollständiges Stadtbild lädt die sichtbaren Materialien, bevor
+// Zeigersperre und Audio starten. Im undurchsichtigen Menü danach pausieren.
+let startVorbereitet = false;
 function ladeFertigMelden() {
+  if (startVorbereitet) return;
+  startVorbereitet = true;
+  requestAnimationFrame(() => {
+    const start = camera.clone();
+    const p = player.pos;
+    start.position.set(p.x + 2.4, p.y + 3, p.z - 5);
+    start.lookAt(p.x, p.y + 1.15, p.z);
+    renderer.render(scene, start);
+    requestAnimationFrame(spielenFreigeben);
+  });
+}
+function spielenFreigeben() {
   const w = document.getElementById('ladewrap');
   const t = document.getElementById('ladetext');
   const c = document.getElementById('clickmsg');
@@ -8043,7 +8081,7 @@ function ladeFertigMelden() {
 }
 
 function loadGlbAssets(done) {
-  if (typeof THREE.GLTFLoader !== 'function' || location.protocol === 'file:') { ladeFertigMelden(); done(); return; }
+  if (typeof THREE.GLTFLoader !== 'function' || location.protocol === 'file:') { done(); ladeFertigMelden(); return; }
   const loader = new THREE.GLTFLoader();
   const slots = Object.keys(GLB_SLOTS);
   let pending = slots.length;
@@ -8112,12 +8150,15 @@ function loadGlbAssets(done) {
     const finish2 = () => {
       ladeSchritt();
       if (--pending2 === 0) {
-        ladeFertigMelden(); verteileZiviBewegungen();
+        verteileZiviBewegungen();
         teileBewegungen(); ergaenzeSpiegelungen();
         ladeStadtteile(loader);
         ladeStadtmoebel(loader);
         ladeHaeuser(loader);
         done();
+        // Das optionale Modellpaket darf den Spielstart bei Netzproblemen
+        // nicht blockieren. In diesem Fall stehen die Ersatzfassaden bereit.
+        setTimeout(ladeFertigMelden, 4500);
       }
     };
     for (const [slot, part] of jobs) {
@@ -8158,13 +8199,17 @@ function loadGlbAssets(done) {
    derselben Stelle immer gleich aussieht. */
 const HAUS_MODELLE = [];
 function ladeHaeuser(loader) {
-  if (!HAUS_KISTEN.length) return;
+  if (!HAUS_KISTEN.length) { ladeFertigMelden(); return; }
   /* Stufe 8A: die Bezirksdetails kommen mit den Modellen (biBauen am
      Ende von setzeHausModelle); fehlen die Modelle, auf den Kisten. */
   loader.load('assets/haeuser.glb', (gltf) => {
     try { setzeHausModelle(gltf.scene); }
     catch (e) { window.__hausFehler = String(e && e.message || e); biBauen(); }
-  }, undefined, (e) => { window.__hausFehler = 'laden: ' + String(e && e.message || e); biBauen(); });
+    ladeFertigMelden();
+  }, undefined, (e) => {
+    window.__hausFehler = 'laden: ' + String(e && e.message || e); biBauen();
+    ladeFertigMelden();
+  });
 }
 
 /* ====================== Wo steht wirklich eine Wand? ======================
@@ -11506,39 +11551,9 @@ function makeGlbVisual(m) {
     bone.quaternion.slerp(_poseQuat, clamp(k, 0, 1));
   }
 
-  const _naS = new THREE.Vector3(), _naE = new THREE.Vector3(), _naH = new THREE.Vector3();
-  const _naD = new THREE.Vector3(), _naPole = new THREE.Vector3(), _naGoal = new THREE.Vector3();
-  const _naElbow = new THREE.Vector3(), _naQ = new THREE.Quaternion();
-  function netzArm(side, anchor, weight) {
-    const upper = knochen[side + 'arm'], lower = knochen[side + 'forearm'], hand = knochen[side + 'hand'];
-    if (!upper || !lower || !hand || weight < 0.001) return;
-    root.updateMatrixWorld(true);
-    upper.getWorldPosition(_naS); lower.getWorldPosition(_naE); hand.getWorldPosition(_naH);
-    const a = _naS.distanceTo(_naE), b = _naE.distanceTo(_naH);
-    if (Math.min(a, b) < 0.01) return;
-    _naD.subVectors(anchor, _naS);
-    const distance = _naD.length();
-    if (distance < 0.001) return;
-    _naD.multiplyScalar(1 / distance);
-    const reach = clamp(distance, Math.abs(a - b) + 0.001, (a + b) * 0.94);
-    _naGoal.copy(_naS).addScaledVector(_naD, reach);
-    root.getWorldQuaternion(_naQ);
-    _naPole.set(side === 'left' ? -0.3 : 0.3, -0.15, 1).applyQuaternion(_naQ);
-    _naPole.addScaledVector(_naD, -_naPole.dot(_naD));
-    if (_naPole.lengthSq() < 0.001) {
-      _naPole.set(0, 1, 0).applyQuaternion(_naQ);
-      _naPole.addScaledVector(_naD, -_naPole.dot(_naD));
-    }
-    _naPole.normalize();
-    const along = (a * a - b * b + reach * reach) / (2 * reach);
-    const bend = Math.sqrt(Math.max(0, a * a - along * along));
-    _naElbow.copy(_naS).addScaledVector(_naD, along).addScaledVector(_naPole, bend);
-    zieleKnochen(upper, lower, _naElbow, weight);
-    zieleKnochen(lower, hand, _naGoal, weight);
-  }
   let schwungLinks = null, schwungZeit = null, schwungZweitgriff = 0;
   const netzArmVorher = new Map();
-  const NETZ_GELENKE = ['leftshoulder', 'rightshoulder', 'leftarm', 'rightarm', 'leftforearm', 'rightforearm',
+  const NETZ_GELENKE = ['hips','spine','spine1','spine2','head','neck','lefthand','righthand','leftshoulder', 'rightshoulder', 'leftarm', 'rightarm', 'leftforearm', 'rightforearm',
     'leftupleg', 'rightupleg', 'leftleg', 'rightleg', 'leftfoot', 'rightfoot', 'lefttoebase', 'righttoebase'];
 
   let current = null;
@@ -11599,7 +11614,25 @@ function makeGlbVisual(m) {
         gliedZiel(a, b, c, ziel, b.getWorldPosition(new THREE.Vector3()), g.w);
       }
     },
-    katapultStand(t) {
+    katapultArme(anker, t, k) {
+      const vor = new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
+      const rechts = new THREE.Vector3(-vor.z, 0, vor.x);
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 'right' : 'left', sign = i ? 1 : -1;
+        const ob = knochen[s + 'arm'], ell = knochen[s + 'forearm'], fa = knochen[s + 'hand'];
+        if (!ob || !ell || !fa) continue;
+        const schulter = ob.getWorldPosition(new THREE.Vector3());
+        const richtung = anker[i].clone().sub(schulter).normalize().lerp(vor, 0.28).normalize();
+        const hand = schulter.clone().addScaledVector(richtung, 0.53 - 0.135 * t);
+        hand.y += 0.025 + 0.045 * t;
+        const pol = schulter.clone().addScaledVector(rechts, sign * 0.17);
+        pol.y -= 0.45;
+        gliedZiel(ob, ell, fa, hand, pol, k);
+        drehZuRuhe(fa, 0, 0, 0, k);
+        faust(s, k);
+      }
+    },
+    katapultStand(t, halt) {
       // Die Haltung verbreitern, das hintere Bein stützen und die Zehen
       // an der Straße lassen. Die Spielfigur bewegt sich weiter rückwärts.
       const vor = new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
@@ -11611,9 +11644,16 @@ function makeGlbVisual(m) {
         const ziel = c.getWorldPosition(new THREE.Vector3());
         ziel.addScaledVector(rechts, sign * 0.075 * t);
         ziel.addScaledVector(vor, -sign * 0.12 * t);
-        ziel.y = Math.max(ziel.y, bodenHoeheFuerFuss(ziel.x, ziel.z) + 0.102);
+        if (halt > 0) {
+          const stand = root.position.clone().addScaledVector(rechts, sign * 0.19)
+            .addScaledVector(vor, -0.095 - sign * 0.265);
+          stand.y = bodenHoeheFuerFuss(stand.x, stand.z) + 0.1;
+          ziel.lerp(stand, halt);
+        }
+        ziel.y = Math.max(ziel.y, bodenHoeheFuerFuss(ziel.x, ziel.z) + 0.10);
         const pol = b.getWorldPosition(new THREE.Vector3()).addScaledVector(vor, 0.32);
         gliedZiel(a, b, c, ziel, pol, t);
+        if (halt > 0) setzeFuss(seite, vor, new THREE.Vector3(0, -1, 0), halt);
       }
     },
     halteDeckung(seite, sign, gewicht) {
@@ -11643,115 +11683,63 @@ function makeGlbVisual(m) {
         schwungZweitgriff += ((beide ? 1 : 0) - schwungZweitgriff) * (1 - Math.exp(-poseDt * 8));
       }
       schwungZeit = zeit;
-      const takt = Math.sin((t || 0) * 2.3);
-      /* Gibt es die echte Schwunghaltung, fuehrt sie die Beine. Die
-         selbstgesetzten Winkel legen sich dann nur noch leicht darueber
-         und bringen die Last im Bogen hinein. Kleine Folgebewegungen
-         begleiten den Schwung, ohne die Beine staendig zappeln zu lassen. */
-      const k = (findClip(m.clips, 'schwungbogen') ? 0.58
-              : findClip(m.clips, 'schwung2') ? 0.58
-              : findClip(m.clips, 'schwung') ? 0.42
-              : findClip(m.clips, 'schwungpose') ? 0.35 : 0.9) * _sk;
-      // Die Beine folgen dem Bogen zeitversetzt. Unten trägt der lange
-      // Körper die Last. Erst im Aufstieg kommt das führende Knie hoch.
-      const lage = clamp(bogen === undefined ? 0 : bogen, -1, 1);
-      const fallen = Math.max(0, -lage), strecken = Math.max(0, lage);
-      const anziehen = strecken * strecken;
-      const hueft = 0.04 - 0.19 * fallen + 0.48 * anziehen;
-      const knie = 0.34 + 0.67 * fallen + 0.65 * anziehen;
-      /* Die Beine wirkten wie ein Stück Stoff: beide Gelenke folgten
-         demselben Sinus, die Knöchel wurden gar nicht geführt und alles
-         bewegte sich in einer Ebene. Drei Dinge machen daraus ein Bein
-         mit Knochen:
-         1. das Knie läuft dem Oberschenkel nach (Phasenversatz),
-         2. der Knöchel folgt dem Knie noch später und streckt den Spann,
-         3. die Beine scheren leicht seitlich, statt parallel zu pendeln. */
-      const takt2 = Math.sin((t || 0) * 2.3 - 0.55);       // Knie hinkt nach
-      const takt3 = Math.sin((t || 0) * 2.3 - 1.05);       // Knöchel noch später
-      const schere = 0.10 + Math.sin((t || 0) * 1.15) * 0.055;   // Beine nie parallel
-
-      drehZuRuhe(knochen.leftupleg,  hueft + schwungLinks * anziehen * 0.32 + takt * 0.09, 0, schere, k);
-      drehZuRuhe(knochen.rightupleg, hueft + (1 - schwungLinks) * anziehen * 0.32 - takt * 0.09, 0, -schere, k);
-
-      /* Das Knie beugt nur in eine Richtung – ein negativer Wert würde das
-         Bein nach vorn überstrecken. */
-      /* Auch das Knie hat eine Grenze: rund 140° (2,4 rad) sind das
-         Äußerste, davor liegt die Ferse am Gesäß. */
-      const knieL = clamp(knie + (schwungLinks * 2 - 1) * (0.13 + anziehen * 0.25) - takt2 * 0.11, 0.12, 2.2);
-      const knieR = clamp(knie - (schwungLinks * 2 - 1) * (0.13 + anziehen * 0.25) + takt2 * 0.11, 0.12, 2.2);
-      drehZuRuhe(knochen.leftleg,  knieL, 0, 0, k);
-      drehZuRuhe(knochen.rightleg, knieR, 0, 0, k);
-
-      /* Knöchel: je stärker das Knie gebeugt ist, desto mehr zeigt der Fuß
-         nach hinten weg – aber nur so weit, wie ein Fuß das kann.
-         Vorher wurde die Kniebeugung ungebremst aufaddiert; bei stark
-         angezogenen Beinen kam der Knöchel auf über 90° und der Fuß knickte
-         Richtung Schienbein. Ein Fuß streckt sich rund 50° (Spann) und
-         beugt sich rund 20° zurück. */
-      const KNOECHEL_MAX = 0.85, KNOECHEL_MIN = -0.3;
-      if (knochen.leftfoot) {
-        drehZuRuhe(knochen.leftfoot,
-          clamp(0.2 + knieL * 0.3 + takt3 * 0.16, KNOECHEL_MIN, KNOECHEL_MAX), 0, 0, k * 0.9);
+      // Ein Koordinatensystem für Hüfte, Brust, Hände und Füße. Keine
+      // gegeneinander laufenden Schwingungen in den Knie- und Hüftgelenken.
+      const auf = clamp(bogen || 0, 0, 1), ab = clamp(-(bogen || 0), 0, 1);
+      const richtung = root.getWorldQuaternion(new THREE.Quaternion());
+      const vor = new THREE.Vector3(0, 0, 1).applyQuaternion(richtung);
+      const oben = new THREE.Vector3(0, 1, 0).applyQuaternion(richtung);
+      const rechts = new THREE.Vector3(-1, 0, 0).applyQuaternion(richtung);
+      const seitenMix = 2 * schwungLinks - 1;
+      const k = _sk;
+      drehZuRuhe(knochen.hips, 0.015 - 0.12 * auf, 0.11 * seitenMix, 0, k);
+      drehZuRuhe(knochen.spine, 0.035 + 0.12 * auf, -0.06 * seitenMix, 0, k);
+      drehZuRuhe(knochen.spine1, -0.06, -0.09 * seitenMix, 0, k);
+      drehZuRuhe(knochen.spine2, -0.045, -0.12 * seitenMix, -0.055 * seitenMix, k);
+      const ausgleich = clamp(-neigung, -0.68, 0.42);
+      drehZuRuhe(knochen.neck, ausgleich * 0.40, 0.065 * seitenMix, 0, k);
+      drehZuRuhe(knochen.head, ausgleich * 0.36, 0.055 * seitenMix, 0, k);
+      const brust = knochen.spine2.getWorldPosition(new THREE.Vector3());
+      const straff = zielWelt.clone().sub(brust).normalize();
+      const fassen = brust.clone().addScaledVector(oben, 0.095).addScaledVector(straff, 0.49);
+      for (const s of ['left', 'right']) {
+        const links = s === 'left', sign = links ? -1 : 1;
+        const griff = links ? schwungLinks : 1 - schwungLinks;
+        const ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot'];
+        if (!ob || !kn || !fuss) continue;
+        // Ein Bein streckt sich in der Zuglinie, das andere führt beim
+        // Aufstieg. Der Kniepol liegt immer vorn, auch beim Handwechsel.
+        const huefte = ob.getWorldPosition(new THREE.Vector3());
+        const beugung = (1 - griff) * (0.25 + 0.68 * auf) + 0.10 * ab;
+        const hinten = 0.13 + 0.27 * ab + beugung * 0.09 - auf * (0.26 + 0.48 * beugung);
+        const tiefe = 0.805 - 0.41 * beugung - 0.13 * ab - auf * 0.065;
+        const ziel = huefte.clone().addScaledVector(oben, -tiefe)
+          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (0.08 + beugung * 0.14));
+        const knie = huefte.clone().addScaledVector(vor, 0.65).addScaledVector(rechts, sign * 0.25);
+        gliedZiel(ob, kn, fuss, ziel, knie, k);
+        drehZuRuhe(fuss, 0.37 + 0.12 * beugung, 0, 0, k);
+        drehZuRuhe(knochen[s + 'toebase'], 0.07, 0, 0, k);
+        const arm = knochen[s+'arm'], ell = knochen[s+'forearm'], fa = knochen[s+'hand'];
+        if (!arm || !ell || !fa) continue;
+        drehZuRuhe(knochen[s+'shoulder'], 0, 0, 0, k);
+        const schulter = arm.getWorldPosition(new THREE.Vector3());
+        const hand = schulter.clone().addScaledVector(rechts, sign * (0.34 + 0.12 * auf))
+          .addScaledVector(oben, -0.29 + 0.13 * auf).addScaledVector(vor, -0.28);
+        const zug = zielWelt.clone().sub(schulter).normalize();
+        const streck = schulter.clone().addScaledVector(zug, 0.58);
+        hand.lerp(streck, griff).lerp(fassen.clone().addScaledVector(straff, griff * 0.084), schwungZweitgriff);
+        const pol = schulter.clone().addScaledVector(rechts, sign * 0.37).addScaledVector(vor, -0.20).addScaledVector(oben, -0.29);
+        gliedZiel(arm, ell, fa, hand, pol, k);
+        drehZuRuhe(fa, 0, 0, 0, k);
+        faust(s, (0.15 + 0.85 * Math.max(griff, schwungZweitgriff)) * k);
       }
-      if (knochen.rightfoot) {
-        drehZuRuhe(knochen.rightfoot,
-          clamp(0.2 + knieR * 0.3 - takt3 * 0.16, KNOECHEL_MIN, KNOECHEL_MAX), 0, 0, k * 0.9);
-      }
-      if (knochen.lefttoebase) drehZuRuhe(knochen.lefttoebase, 0.22, 0, 0, k * 0.7);
-      if (knochen.righttoebase) drehZuRuhe(knochen.righttoebase, 0.22, 0, 0, k * 0.7);
-      /* Rumpf: am Tiefpunkt eingerollt, im Aufstieg aufgerichtet, dazu
-         eine leichte Drehung zum Netzarm hin. */
-      drehe(knochen.spine1, -0.06 + anziehen * 0.16 - strecken * 0.12,
-            (schwungLinks * 2 - 1) * 0.12 + takt * 0.035, 0, 0.5 * _sk);
-      drehe(knochen.spine, -0.04 + anziehen * 0.08, (schwungLinks * 2 - 1) * 0.08, 0, 0.4 * _sk);
-      // Both arms receive continuous weights during a hand-off. A side change
-      // must not turn a fully relaxed arm into the gripping arm in one frame.
-      for (const side of ['left', 'right']) {
-        const grip = side === 'left' ? schwungLinks : 1 - schwungLinks;
-        const free = (1 - grip) * (1 - schwungZweitgriff * 0.88) * _sk;
-        drehZuRuhe(knochen[side + 'arm'], -0.17 - strecken * 0.18, 0,
-          side === 'left' ? -0.42 : 0.42, free * 0.55);
-        drehZuRuhe(knochen[side + 'forearm'], -0.22, 0, 0, free * 0.4);
-        faust(side, (0.38 + 0.62 * (grip + (1 - grip) * schwungZweitgriff)) * _sk);
-      }
-      /* Der Kopf hält gegen die Vorlage, damit der Blick nach vorn geht
-         und nicht auf den Asphalt. */
-      /* Bei 66° Vorlage muss der Blick um denselben Betrag zurückgenommen
-         werden, sonst schaut die Figur senkrecht auf die Straße. Die
-         Gegendrehung verteilt sich auf Kopf, Hals und obere Wirbelsäule –
-         auf einen Knochen allein sähe sie verrenkt aus. */
-      const gegen = -(neigung || 0);
-      drehZuRuhe(knochen.head, gegen * SCHWUNG_KOPF[0], 0, 0, 0.85 * _sk);
-      drehZuRuhe(knochen.neck, gegen * SCHWUNG_KOPF[1], 0, 0, 0.8 * _sk);
-      drehe(knochen.spine2, gegen * SCHWUNG_KOPF[2], 0, 0, 0.55 * _sk);
-      drehe(knochen.spine1, gegen * SCHWUNG_KOPF[3], 0, 0, 0.5 * _sk);
-      // Solve the arm AFTER the torso correction; otherwise the shoulder
-      // moves again after aiming and the wrist no longer follows the web.
-      netzArm('left', zielWelt, schwungLinks * _sk);
-      netzArm('right', zielWelt, (1 - schwungLinks) * _sk);
-      if (schwungZweitgriff > 0.001 && knochen.leftarm && knochen.rightarm &&
-          knochen.leftforearm && knochen.lefthand) {
-        root.updateMatrixWorld(true);
-        knochen.leftarm.getWorldPosition(_naS);
-        knochen.leftforearm.getWorldPosition(_naE);
-        knochen.lefthand.getWorldPosition(_naH);
-        const reach = (_naS.distanceTo(_naE) + _naE.distanceTo(_naH)) * 0.82;
-        knochen.rightarm.getWorldPosition(_vw1);
-        _vw3.copy(_naS).add(_vw1).multiplyScalar(0.5);
-        _vw2.subVectors(zielWelt, _vw3).normalize();
-        _vw3.addScaledVector(_vw2, reach);
-        netzArm('left', _vw3, schwungZweitgriff * 0.9 * _sk);
-        _vw3.addScaledVector(_vw2, 0.1);
-        netzArm('right', _vw3, schwungZweitgriff * 0.9 * _sk);
-      }
-      // Hand-offs and load changes share a 600 degrees/s joint limit.
-      // The stronger tuck must not make either an elbow or a knee snap.
+      // Begrenzung beim Wechsel des Griffs, zeitbasiert auch bei 30 Hz.
       for (const name of NETZ_GELENKE) {
         const bone = knochen[name];
         if (!bone) continue;
         const previous = netzArmVorher.get(name);
         if (previous && poseDt > 0) {
-          const angle = previous.angleTo(bone.quaternion), limit = poseDt * Math.PI * (10 / 3);
+          const angle = previous.angleTo(bone.quaternion), limit = poseDt * Math.PI * 2.55;
           if (angle > limit) bone.quaternion.copy(previous.clone().slerp(bone.quaternion, limit / angle));
         }
         if (previous) previous.copy(bone.quaternion);
@@ -12129,10 +12117,10 @@ function makeGlbVisual(m) {
        Beine stiegen also nach oben, waehrend die Figur zur Seite glitt.
        Gedreht wird ueber den kuerzesten Weg, sonst nimmt die Figur beim
        Wechsel von links nach rechts den ganzen Kreis. */
-    wandKriechen(k, tiefe, roll, lauf, kontakt, dt = 1 / 60) {
+    wandKriechen(k, tiefe, roll, lauf, kontakt, dt = 1 / 60, laufKontakt = false) {
       const kk = clamp(k === undefined ? 1 : k, 0, 1);
       const rate = 1 - Math.exp(-19.7 * dt);
-      innerKipp = lerp(innerKipp, (lauf ? WANDLAUF_KIPP : kontakt ? 0 : -Math.PI / 2) * kk, rate);
+      innerKipp = lerp(innerKipp, (laufKontakt ? -0.16 : lauf ? WANDLAUF_KIPP : kontakt ? 0 : -Math.PI / 2) * kk, rate);
       inner.rotation.x = innerKipp;
       /* Frueher wurde die Rollung im Kontaktmodus verworfen: die
          gerechnete Haltung (poseWandKontakt) bringt ihre Richtung selbst
@@ -12158,6 +12146,65 @@ function makeGlbVisual(m) {
       const zZiel = grundZ + (tiefe === undefined ? 0.30 : tiefe) * kk;
       inner.position.z = lerp(inner.position.z, zZiel, 0.25);
       inner.position.x = lerp(inner.position.x, grundX, 0.25);
+    },
+    // Eigener Kontaktzyklus für die Fassade. Von der Laufdatei bleiben
+    // Schulterbewegung und Gewichtswechsel, Arme und Füße folgen dem Weg.
+    wandLaufschritt(wand, v, dt, k) {
+      const { nx, nz, fl } = wand, normal = new THREE.Vector3(nx, 0, nz);
+      const ebene = ebenenK(nx, nz, fl), tempo = Math.max(0, v.y);
+      const e = this.laufWand || (this.laufWand = { phase: 0, quer: 0 });
+      const quer = WELT_HOCH.clone().cross(normal);
+      const seit = v.dot(quer);
+      e.quer = lerp(e.quer, clamp(Math.atan2(seit, Math.max(2, tempo)), -0.75, 0.75), 1 - Math.exp(-dt * 14));
+      const oben = WELT_HOCH.clone().applyAxisAngle(normal, e.quer);
+      quer.crossVectors(oben, normal);
+      const speed = Math.hypot(tempo, seit);
+      const zyklus = clamp(speed * 0.37, 1.88, 4.1);
+      const dauer = Math.min(0.36, 0.67 / zyklus);
+      e.phase = (e.phase + speed * dt / zyklus) % 1;
+      const hub = Math.sin(e.phase * Math.PI * 2);
+      const lauf = oben.clone().addScaledVector(normal, -0.19).addScaledVector(quer, 0.09 * hub).normalize();
+      drehZuRuhe(knochen.hips, 0, 0, 0, k);
+      for (const [a,b] of [['hips','spine'],['spine','spine1'],['spine1','spine2'],['spine2','neck']]) {
+        const kn = knochen[a];
+        if (kn) zieleKnochen(kn, knochen[b], kn.getWorldPosition(new THREE.Vector3()).add(lauf), k);
+      }
+      drehUmWeltachse(knochen.spine2, oben, 0.21 * hub * k);
+      drehZuRuhe(knochen.neck, -0.23, 0, 0, k);
+      drehZuRuhe(knochen.head, -0.13, 0, 0, k);
+      const hip = knochen.hips.getWorldPosition(new THREE.Vector3());
+      for (const s of ['left', 'right']) {
+        const ob = knochen[s + 'upleg'], arm = knochen[s + 'arm'];
+        if (!ob || !arm) continue;
+        const sign = ob.getWorldPosition(new THREE.Vector3()).sub(hip).dot(quer) > 0 ? 1 : -1;
+        const p = (e.phase + (s === 'right' ? 0.5 : 0)) % 1;
+        const flug = clamp((p - dauer) / (1 - dauer), 0, 1);
+        const lift = Math.sin(Math.PI * flug) ** 2;
+        const hinten = -0.06 - zyklus * dauer;
+        const weit = p < dauer ? -0.06 - p * zyklus :
+          lerp(hinten, -0.06, flug * flug * (3 - 2 * flug)) + 0.15 * lift;
+        const ziel = hip.clone().addScaledVector(quer, 0.146 * sign).addScaledVector(oben, weit);
+        ziel.addScaledVector(normal, ebene + 0.092 + lift * 0.245 - ziel.dot(normal));
+        if (p < dauer) {
+          if (!e[s] || e[s].distanceTo(ziel) > 0.35) e[s] = ziel.clone();
+          else ziel.copy(e[s]);
+        } else e[s] = null;
+        const pol = hip.clone().addScaledVector(quer, sign * (0.32 + lift * 0.17))
+          .addScaledVector(normal, -0.035).addScaledVector(oben, 0.32);
+        gliedZiel(ob, knochen[s+'leg'], knochen[s+'foot'], ziel, pol, k);
+        const sohle = normal.clone().negate().addScaledVector(oben, -0.58 * lift);
+        setzeFuss(s, oben.clone().addScaledVector(quer, sign * 0.12), sohle, k);
+        // Führung mit dem Gegenarm, die Hand bleibt über der Oberfläche.
+        const schwung = -Math.cos(2 * Math.PI * (p + 0.08));
+        const start = arm.getWorldPosition(new THREE.Vector3());
+        const hand = start.clone().addScaledVector(quer, sign * 0.18)
+          .addScaledVector(oben, 0.35 * schwung - 0.06);
+        hand.addScaledVector(normal, ebene + 0.19 + 0.13 * (1 - schwung) - hand.dot(normal));
+        const ell = start.clone().addScaledVector(quer, sign * 0.34).addScaledVector(oben, -0.26).addScaledVector(normal, 0.19);
+        gliedZiel(arm, knochen[s+'forearm'], knochen[s+'hand'], hand, ell, k);
+        drehZuRuhe(knochen[s+'hand'], 0, 0, 0, k);
+        krallen(s, 0.2 * k);
+      }
     },
     poseWandSprint(nx, nz, plane, phase, roll, k) {
       const w = clamp(k === undefined ? 1 : k, 0, 1);
@@ -12864,14 +12911,25 @@ function makeGlbVisual(m) {
          raus = von der Wand weg.                                        */
     // One contact pose owns the moving climb. It replaces the prone clip,
     // hip flattening and iterative limb pulling on this path.
+    kletternEnde() {
+      if (!climbMotion.aktiv) return;
+      climbMotion.aktiv = false;
+      climbMotion.speed = climbMotion.phase = climbMotion.winkel = 0;
+      climbMotion.ruhe = 1; climbMotion.along.set(0, 1, 0);
+    },
     poseWandKontakt(nx, nz, flaeche, velocity, dt, k = 1) {
+      climbMotion.aktiv = true;
       const w = clamp(k, 0, 1);
       if (w <= 0 || !knochen.hips) return;
       const normal = new THREE.Vector3(nx, 0, nz), right = new THREE.Vector3(-nz, 0, nx);
       const vel = velocity.clone().addScaledVector(normal, -velocity.dot(normal));
       const speed = vel.length(), step = Math.min(0.05, Math.max(0, dt));
       climbMotion.speed += (speed - climbMotion.speed) * (1 - Math.exp(-14 * step));
-      if (speed > 0.05) climbMotion.along.lerp(vel.normalize(), 1 - Math.exp(-12 * step)).normalize();
+      if (speed > 0.05) {
+        vel.normalize();
+        // Auch beim direkten Wechsel von W auf S stetig umgreifen.
+        climbMotion.along.lerp(vel, 1 - Math.exp(-18 * step));
+      }
       climbMotion.phase = (climbMotion.phase + speed * step / 1.10) % 1;
       const moving = clamp(climbMotion.speed / 0.7, 0, 1), along = climbMotion.along;
       /* ---- Die Koerperachse zeigt in die Kletterrichtung ----
@@ -12906,12 +12964,8 @@ function makeGlbVisual(m) {
          (Grenze 0,19), mit 4 liegt sie darunter - der Koerper dreht sich
          also in gut einer halben Sekunde in die neue Richtung. */
       const quer = new THREE.Vector3().crossVectors(normal, WELT_HOCH).normalize();
-      let zielWinkel = 0;
-      if (along.lengthSq() > 1e-6) {
-        zielWinkel = Math.atan2(along.dot(quer), along.dot(WELT_HOCH));
-        zielWinkel = clamp(zielWinkel, -1.047, 1.047);
-      }
-      climbMotion.winkel += (zielWinkel - climbMotion.winkel) * (1 - Math.exp(-4 * step));
+      const zielWinkel = clamp(along.dot(quer) * 0.82, -0.82, 0.82);
+      climbMotion.winkel += (zielWinkel - climbMotion.winkel) * (1 - Math.exp(-8 * step));
       const vor = WELT_HOCH.clone().multiplyScalar(Math.cos(climbMotion.winkel))
         .addScaledVector(quer, Math.sin(climbMotion.winkel)).normalize();
       const seit = new THREE.Vector3().crossVectors(normal, vor).normalize();
@@ -12924,7 +12978,7 @@ function makeGlbVisual(m) {
          13 mm. Mit 3 statt 1 waren es 0,204 m, mit 1,6 noch 0,192 -
          beides zu viel. Die Figur nimmt die Ruhehaltung damit in rund
          einer Sekunde ein, statt in zwei Bildern hineinzuspringen. */
-      climbMotion.ruhe += ((1 - moving) - climbMotion.ruhe) * (1 - Math.exp(-1.0 * step));
+      climbMotion.ruhe += ((1 - moving) - climbMotion.ruhe) * (1 - Math.exp(-5.4 * step));
       /* ---- Gewichtsverlagerung ----
          Bis hierher stieg der Rumpf schnurgerade und voellig ruhig die
          Wand hinauf, waehrend nur die vier Glieder arbeiteten - das war
@@ -12940,7 +12994,7 @@ function makeGlbVisual(m) {
          hin- und herrutschen, und der ganze Sinn der stehenden Griffe
          waere dahin. */
       const wiegen = Math.cos(2 * Math.PI * (climbMotion.phase - 0.29));
-      const seitVersatz = 0.042 * moving * w * wiegen;
+      const seitVersatz = 0.055 * moving * w * wiegen;
       const hochVersatz = 0.013 * moving * w * Math.sin(4 * Math.PI * climbMotion.phase);
       root.position.addScaledVector(seit, seitVersatz);
       root.position.addScaledVector(vor, hochVersatz);
@@ -12948,7 +13002,7 @@ function makeGlbVisual(m) {
       drehZuRuhe(knochen.hips, 0, 0, 0, w);
       /* Der Rumpf legt sich zur belasteten Seite - dieselbe Schraege, die
          auch ein Mensch beim Klettern hat. */
-      const bodyUp = vor.clone().addScaledVector(normal, -0.13)
+      const bodyUp = vor.clone().addScaledVector(normal, -0.24)
         .addScaledVector(seit, 0.085 * moving * w * wiegen).normalize();
       for (const [a, b] of [['hips', 'spine'], ['spine', 'spine1'], ['spine1', 'spine2'], ['spine2', 'neck']]) {
         if (knochen[a] && knochen[b]) zieleKnochen(knochen[a], knochen[b],
@@ -13672,6 +13726,25 @@ function makeGlbVisual(m) {
        Weltpunkt weich halten und vor der Reichweitengrenze freigeben.
        Der Clip liefert weiterhin Schwungphase und Kniebeugung. Sprung,
        Klettern, Kampf und bewegte Plattformen loesen diese Kontakte. */
+    schlagStand(a, boden) {
+      const b = a.tritt, treff = ANGRIFF_FENSTER[a.art]?.treff ?? 0.5;
+      if (b.vorlauf > 0 || a.t < treff * 0.78) return;
+      const w = clamp((1 - a.t) / 0.18, 0, 1);
+      const vor = b.vor, seite = new THREE.Vector3(-vor.z, 0, vor.x);
+      for (const s of ['left', 'right']) {
+        if (a.type === 'kick' && s === 'right') continue;
+        const ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot'];
+        if (!ob || !kn || !fuss) continue;
+        if (!b[s]) {
+          b[s] = fuss.getWorldPosition(new THREE.Vector3());
+          b[s].y = boden(b[s].x, b[s].z) + 0.10;
+        }
+        const pol = ob.getWorldPosition(new THREE.Vector3()).addScaledVector(vor, 0.55)
+          .addScaledVector(seite, s === 'left' ? -0.10 : 0.10);
+        gliedZiel(ob, kn, fuss, b[s], pol, w);
+        setzeFuss(s, vor, new THREE.Vector3(0, -1, 0), 0.85 * w);
+      }
+    },
     loeseFusskontakte() {
       for (const side of ['left', 'right']) {
         groundContacts[side].anchor = null; groundContacts[side].weight = 0;
@@ -14959,29 +15032,21 @@ function overlayAttack(h, atk, k) {
    Fäden, das an der Hand dicker ist als am Anker und unter dem eigenen
    Gewicht leicht durchhängt. Genau das hat vorher gefehlt. */
 const fadenTex = canvasTex(64, 64, (g, w, h) => {
-  g.clearRect(0, 0, w, h);
-  /* Mehrere feine Stränge längs, dazu ein paar Querverbindungen –
-     um den Zylinder gewickelt ergibt das ein gedrehtes Seil. */
-  g.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
-    const x = 5 + i * 13 + rand(-2, 2);
-    g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.95)' : 'rgba(226,234,242,0.8)';
-    g.lineWidth = i % 2 ? 2.4 : 1.5;
-    g.beginPath();
-    for (let y = 0; y <= h; y += 8) g.lineTo(x + Math.sin(y * 0.09 + i) * 2.2, y);
-    g.stroke();
-  }
-  g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1;
-  for (let i = 0; i < 7; i++) {
-    const y = rand(0, h);
-    g.beginPath(); g.moveTo(rand(0, w * 0.6), y); g.lineTo(rand(w * 0.4, w), y + rand(-6, 6)); g.stroke();
+  // Ein heller Kern bleibt auch in der Entfernung sichtbar. Die Litzen
+  // liegen in der Textur, dadurch flimmern keine Lücken zwischen Linien.
+  g.fillStyle = '#d9e8ef'; g.fillRect(0, 0, w, h);
+  for (let x = -w; x < w * 2; x += 16) {
+    g.lineWidth = 6; g.strokeStyle = '#a0b7c8';
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 32, h); g.stroke();
+    g.lineWidth = 3; g.strokeStyle = '#ffffff';
+    g.beginPath(); g.moveTo(x + 5, 0); g.lineTo(x + 37, h); g.stroke();
   }
 });
 fadenTex.wrapS = fadenTex.wrapT = THREE.RepeatWrapping;
 
 /* Grundgitter: offener Zylinder, dessen Punkte jedes Bild neu gesetzt
    werden. Ein starrer Zylinder kann sich nicht durchbiegen. */
-const FADEN_RING = 8, FADEN_LANG = 28;
+const FADEN_RING = 8, FADEN_LANG = 42;
 const fadenBasis = (() => {
   const g = new THREE.CylinderGeometry(1, 1, 1, FADEN_RING, FADEN_LANG, true);
   const p = g.attributes.position;
@@ -14993,9 +15058,15 @@ const fadenBasis = (() => {
 function makeWebStrand() {
   const geo = fadenBasis.geo.clone();
   const mat = new THREE.MeshBasicMaterial({
-    map: fadenTex.clone(), transparent: true, alphaTest: 0.12,
-    depthWrite: false, side: THREE.DoubleSide, color: 0xffffff,
+    map: fadenTex.clone(), transparent: true, vertexColors: true,
+    depthWrite: false, side: THREE.FrontSide, color: 0xffffff,
   });
+  const farben = new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3);
+  for (let i = 0; i < farben.count; i++) {
+    const licht = 0.84 + 0.16 * fadenBasis.roh[3 * i + 2];
+    farben.setXYZ(i, licht, licht + 0.035, 1);
+  }
+  geo.setAttribute('color', farben);
   mat.map.needsUpdate = true;
   mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
   const m = new THREE.Mesh(geo, mat);
@@ -15053,51 +15124,33 @@ function placeStrand(mesh, from, to, durchhang, dicke) {
   if (Math.abs(_fa.y) > 0.94) _fb.set(1, 0, 0);
   _fc.crossVectors(_fa, _fb).normalize();            // quer
   _fd.crossVectors(_fc, _fa).normalize();            // hoch
-  const sag = durchhang === undefined ? 0.030 : durchhang;
-  const tiefe = Math.min(1.6, len * sag);
-  /* ---- Seitliches Ausschwingen ----
-     Ein Faden, der nur nach unten durchhaengt, bleibt eine Linie in EINER
-     Ebene und sieht dadurch gerade aus, egal wie tief er haengt. Deshalb
-     schwingt er zusaetzlich quer aus - langsam und mit der Laenge
-     wachsend. Der Faktor ist an den Durchhang gekoppelt: ein straff
-     gezogener Netz-Zug bleibt gerade, ein tragender Schwungfaden nicht. */
-  const quer = Math.min(0.9, len * sag * 0.55) * Math.sin(elapsed * 1.7 + len * 0.6);
-
-  const p = mesh.geometry.attributes.position;
-  const roh = fadenBasis.roh;
-  const dick = dicke === undefined ? 1 : dicke;
-  for (let i = 0; i < p.count; i++) {
-    const bx = roh[i * 3], by = roh[i * 3 + 1], bz = roh[i * 3 + 2];
-    const t = by + 0.5;                              // 0 an der Hand, 1 am Anker
-    const winkel = Math.atan2(bz, bx);
-    /* Zwei Wellen unterschiedlicher Laenge statt einer: der Faden wirkt
-       damit gesponnen und nicht gedreht-glatt. Die Amplitude ist doppelt
-       so gross wie vorher - bei der alten war die Struktur bei
-       Spielentfernung nicht zu sehen. */
-    const weave = 1 + 0.26 * Math.sin(t * len * 8 + winkel * 3)
-                    + 0.12 * Math.sin(t * len * 21 + winkel * 5 + 1.7);
-    /* An beiden Enden laeuft der Faden auf einer Viertelmetern zusammen -
-       am Handgelenk und am Anker. Das sieht richtiger aus als ein stumpf
-       abgeschnittenes Rohr, und es haelt die Endringe dicht an ihren
-       Punkten: der Pruefpunkt "duenne, fest sitzende Enden" gilt weiter,
-       obwohl der Faden in der Mitte fast doppelt so dick geworden ist. */
-    const amEnde = Math.min(t, 1 - t) * len;
-    const spitze = clamp(amEnde / 0.25, 0.18, 1);
-    /* Deutlich kraeftiger als vorher (1,7 cm -> 3,0 cm an der Hand). Ein
-       Netz, das man aus zehn Metern nicht sieht, ist kein Netz. */
-    const r = (0.030 - 0.013 * t) * weave * dick * spitze;
-    const durch = tiefe * 4 * t * (1 - t);           // Parabel-Durchhang
-    const seit = quer * 4 * t * (1 - t);
-    _fe.copy(from)
-       .addScaledVector(_fa, len * t)
-       .addScaledVector(_fc, bx * r + seit)
-       .addScaledVector(_fd, bz * r);
-    p.setXYZ(i, _fe.x, _fe.y - durch, _fe.z);
+  // Die Schwerkraft krümmt ein loses Seil quer zu seiner Zugachse.
+  // Nur die Laufwelle am freien Ende schwingt. Die Anker bleiben fest.
+  const sag = Math.max(0, durchhang ?? 0.018);
+  const tiefe = Math.min(1.05, len * sag);
+  const p = mesh.geometry.attributes.position, roh = fadenBasis.roh;
+  const dick = clamp(dicke ?? 1, 0.5, 1.4);
+  const phase = elapsed * 8;
+  for (let ring = 0; ring <= FADEN_LANG; ring++) {
+    const t = 1 - ring / FADEN_LANG, glocke = 4 * t * (1 - t);
+    const fall = glocke * tiefe;
+    const wellen = glocke * Math.min(0.06, tiefe * sag * 2) * Math.sin(phase - t * 9);
+    _fe.copy(from).addScaledVector(_fa, len * t + _fa.y * fall).addScaledVector(_fc, wellen);
+    _fe.y -= fall;
+    // Dünn am Handgelenk. Über die Entfernung ein sanfter Mindestquerschnitt.
+    const r = (0.011 + Math.min(0.014, t * len * 0.0007)) * dick *
+      clamp(Math.min(t, 1 - t) * len * 6 + 0.32, 0.32, 1);
+    for (let n = 0; n <= FADEN_RING; n++) {
+      const i = ring * (FADEN_RING + 1) + n;
+      const x = roh[i * 3] * r, z = roh[i * 3 + 2] * r;
+      p.setXYZ(i, _fe.x + _fc.x * x + _fd.x * z, _fe.y + _fc.y * x + _fd.y * z,
+        _fe.z + _fc.z * x + _fd.z * z);
+    }
   }
   p.needsUpdate = true;
   mesh.geometry.computeBoundingSphere();
   // Muster mit der Länge mitwachsen lassen, sonst wird es lang gezogen
-  mesh.material.map.repeat.set(1, Math.max(1, len * 0.6));
+  mesh.material.map.repeat.set(1, Math.max(1, len * 1.6));
 }
 
 /* Kurzer Netzklatscher: ein aufblitzendes Netzmuster am Einschlagpunkt. */
@@ -15139,40 +15192,6 @@ function flashWebShot(from, to, hand = netzHand, einschlag = false) {
   mesh.material.opacity = 1;
   return s;
 }
-
-/* ---- Echte Fadentextur ----
-   Der gezeichnete 64er Canvas oben bleibt der Rueckfall: fehlt die Datei,
-   sieht das Netz aus wie bisher.
-
-   Beim ersten Anlauf waren die Netze damit UNSICHTBAR. Das Material
-   verwirft mit alphaTest 0.12 jedes Pixel unter der Schwelle, und
-   placeStrand setzt repeat.y auf Laenge * 0,6 - ein langer Faden zeigt
-   ein Dutzend Kacheln auf wenigen Bildschirmpunkten. Zu duenne Straenge
-   mitteln sich beim Verkleinern unter die Schwelle und werden dann ganz
-   verworfen. Die neue Kachel ist deshalb auf Strangbreite und Alphaboden
-   ausgelegt, nicht auf Fotoschaerfe; tools/netztextur-aufbereiten.py
-   weist die Deckung ueber alle Verkleinerungsstufen aus.
-
-   Jeder Faden bekommt eine eigene Texturinstanz: placeStrand setzt die
-   Wiederholung je Bild aus der aktuellen Fadenlaenge, eine geteilte
-   Textur wuerde alle Faeden auf die Laenge des zuletzt gezeichneten
-   ziehen.
-
-   Der Aufruf steht bewusst HIER und nicht bei makeWebStrand: die
-   Pruefskripte schneiden den Abschnitt von "const FADEN_RING =" bis zum
-   Netzklatscher heraus und fahren ihn allein hoch. */
-ladeTexturDatei('assets/texturen/netzfaden.png', (tex) => {
-  for (const f of [swingStrand, gripStrand, ...shotStrands]) {
-    const neu = tex.clone();
-    neu.needsUpdate = true;
-    neu.wrapS = neu.wrapT = THREE.RepeatWrapping;
-    const vorher = f.material.map;
-    f.material.map = neu;
-    f.material.needsUpdate = true;
-    if (vorher) vorher.dispose();
-  }
-  tex.dispose();
-});
 
 /* ======================= Treffer-Effekte ======================= */
 /* Kleine Sammlung wiederverwendbarer Effekte: ein aufblitzender Ring und
@@ -15667,7 +15686,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.4 · Bewegung und Kampf · 20.12.2026';
+const BAU_STAND = '1.5 · Stadt und Bewegung';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -15716,7 +15735,7 @@ document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
   overlay.style.display = pointerLocked ? 'none' : 'flex';
   hud.style.display = pointerLocked ? 'block' : 'none';
-  if (pointerLocked) document.getElementById('clickmsg').textContent = 'Weiterspielen ↗';
+  if (pointerLocked) document.getElementById('clickmsg').textContent = 'Weiterspielen';
 });
 document.addEventListener('mousemove', (e) => {
   if (!isActive()) return;
@@ -20033,8 +20052,22 @@ function tryAttack(type) {
      Animation bei schnellem Klicken immer wieder von vorn. */
   /* Zweiter Schlag und weiter: verkettet abspielen (ohne Ausholphase). */
   const verkette = player.onGround && stufe > 0 && player.comboTimer > 0;
-  const dauer = heroVisual.attackOneShot(0, k.art, k.ziel, verkette) || k.ziel || 0.42;
-  /* Flinke Gegner reagieren auf das Ausholen, nicht erst auf den Treffer. */
+  if (player.ziel && (player.ziel.dead || !nahkampfZielFrei(player.ziel) ||
+      Math.hypot(player.ziel.pos.x - player.pos.x, player.ziel.pos.z - player.pos.z) > 5.5 ||
+      Math.abs(player.ziel.pos.y - player.pos.y) > 2.5)) {
+    player.ziel = null;
+  }
+  if (!player.ziel || player.comboTimer <= 0) {
+    const neu = nearestEnemy(4.2, 0.2, true);
+    if (neu) player.ziel = neu;
+  }
+  const target = player.ziel;
+  // Erst mit dem Laufzyklus in Reichweite kommen. Die letzten Zentimeter
+  // gehören zum Ausfallschritt. Beim Aufsetzen bleibt das Gewicht vorn.
+  const amBoden = player.onGround && (type === 'punch' || type === 'kick') && !symTritt;
+  const abstand = target ? Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : 0;
+  const vorlauf = amBoden && target ? clamp((abstand - 1.74) / 10.8, 0, 0.23) : 0;
+  const dauer = vorlauf ? k.ziel : (heroVisual.attackOneShot(0, k.art, k.ziel, verkette) || k.ziel || 0.42);
   versucheAusweichen();
   /* Elite, Anfuehrer und Boss ueberlegen ausserdem, ob sie parieren. */
   versuchePariere();
@@ -20055,19 +20088,13 @@ function tryAttack(type) {
      Vorher wurde bei JEDEM Schlag neu der nächstgelegene gesucht – mitten
      in der Kombo sprang die Figur deshalb zu einem anderen Gegner, drehte
      sich weg und rutschte quer durch die Gruppe. */
-  if (player.ziel && (player.ziel.dead || !nahkampfZielFrei(player.ziel) ||
-      Math.hypot(player.ziel.pos.x - player.pos.x, player.ziel.pos.z - player.pos.z) > 5.5 ||
-      Math.abs(player.ziel.pos.y - player.pos.y) > 2.5)) {
-    player.ziel = null;
-  }
-  if (!player.ziel || player.comboTimer <= 0) {
-    const neu = nearestEnemy(4.2, 0.2, true);
-    if (neu) player.ziel = neu;
-  }
-  const target = player.ziel;
-  if (target) {
-    // Ein Bodenschlag muss bis zum Kontakt am Boden bleiben. Der horizontale
-    // Anlauf führt an den Gegner heran. Ein echter Absprung bricht weiter ab.
+  if (amBoden) {
+    player.attack.tritt = { vorlauf, verkette, ziel: target, start: player.pos.clone(),
+      vor: new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing)),
+      schwung: Math.min(0.52, Math.hypot(player.vel.x, player.vel.z) * 0.054) };
+    player.attackCd += vorlauf;
+    player.anlaufT = 0;
+  } else if (target) {
     player.anlaufZiel = target;
     player.anlaufT = dauer * 0.55;
     player.anlaufSatz = false;
@@ -20075,6 +20102,39 @@ function tryAttack(type) {
 }
 
 /* Anlauf zum gebundenen Gegner – weich beschleunigt statt gesetzt. */
+function schlagSchritt(a, dt) {
+  const b = a.tritt, z = b.ziel;
+  const hatZiel = z && !z.dead && nahkampfZielFrei(z);
+  if (!hatZiel && z) b.ziel = null;
+  let rest = 0;
+  if (hatZiel) {
+    const x = z.pos.x - player.pos.x, y = z.pos.z - player.pos.z;
+    const dist = Math.hypot(x, y);
+    if (dist > 0.001 && !a.hitDone) {
+      b.vor.set(x / dist, 0, y / dist);
+      player.facing = dampAngle(player.facing, Math.atan2(x, y), 1 - Math.exp(-dt * 22));
+    }
+    rest = Math.max(0, dist - (a.type === 'kick' ? 1.24 : NAHKAMPF));
+  }
+  const punkt = ANGRIFF_FENSTER[a.art]?.treff ?? 0.5;
+  let v = 0;
+  if (b.vorlauf > 0) {
+    v = Math.min(11.5, Math.max(0, rest - 0.52) / Math.max(dt, b.vorlauf));
+  } else if (!a.hitDone && a.t < punkt * 0.88) {
+    const dauer = a.dauer * punkt * 0.88;
+    const zeit = Math.max(0, dauer - a.t * a.dauer);
+    const u = Math.min(1, dt / Math.max(zeit, 0.001));
+    const weg = hatZiel ? rest : z || b.verloren ? 0 :
+      Math.max(0, b.schwung - b.start.distanceTo(player.pos));
+    v = Math.min(8.5, weg * (2 * u - u * u) / Math.max(dt, 0.001));
+  }
+  if (!hatZiel && z) b.verloren = true;
+  player.vel.x = b.vor.x * v;
+  player.vel.z = b.vor.z * v;
+  // Keine Positionskorrektur im Trefferbild. Die normalen Teilschritte
+  // prüfen den Weg, auch an Kanten, Autos und Hauswänden.
+}
+
 function updateAnlauf(dt) {
   if (!(player.anlaufT > 0)) { player.anlaufSatz = false; return; }
   const z = player.anlaufZiel;
@@ -20510,11 +20570,8 @@ function resolveAttackHit() {
     updateHUD();
     return;
   }
-  /* Zum Treffer wird der Rest der Lücke geschlossen. Der Heranzug über die
-     Geschwindigkeit allein war zu langsam: gemessen standen die Figuren im
-     Moment des Treffers noch 1,70 m auseinander, da berührt sich nichts.
-     Der Nachzug ist auf 0,8 m begrenzt und sieht wie ein Ausfallschritt aus. */
-  nahkampfNachzug(e);
+  // Sonderangriffe ohne Bodenschritt behalten ihren bisherigen Nachzug.
+  if (!a.tritt) nahkampfNachzug(e);
   /* ---- Parade ----
      Sie kommt VOR der Deckung: ein parierter Schlag richtet gar nichts
      aus. Die Druckwelle des Symbiontenanzugs laesst sich nicht
@@ -21612,6 +21669,30 @@ function zeilenNachbarWand(c, w, nx, nz, y) {
   }
   return null;
 }
+/* Im Sprint kleine Hindernisse wie Sitzbänke in einem flachen Bogen
+   überwinden. Die Kollision bleibt aktiv. Normal gehen, anschleichen
+   und ein Schlag mit gesetztem Standfuß lösen keinen Sprung aus. */
+function sprintUeberTritt() {
+  const p = player.pos, v = player.vel;
+  if (player.state !== 'ground' || !player.onGround || v.y > 0 || p.y < -0.5) return;
+  const r = player.radius, zeit = 0.21, x = p.x + v.x * zeit, z = p.z + v.z * zeit;
+  const um = collidersNear(x, z);
+  for (const c of um) {
+    const dh = c.h - p.y;
+    if (!c.klein || c.dachProp || c.parkAuto || dh < .27 || dh > .72 ||
+        x < c.x0 - r || x > c.x1 + r || z < c.z0 - r || z > c.z1 + r) continue;
+    // Keine Sprünge unter einem Vordach oder vor einer hohen Wand.
+    for (const k of um) {
+      if (k === c || k.h < p.y + .8 || k.y0 > p.y + 2.85) continue;
+      if (x > k.x0-r && x < k.x1+r && z > k.z0-r && z < k.z1+r) return;
+    }
+    const hoehe = dh + .47;
+    v.y = Math.sqrt(2 * CFG.gravity * hoehe);
+    player.onGround = false; player.state = 'air';
+    return;
+  }
+}
+
 function updatePlayer(dt) {
   if (!heroVisual) return;
   if (player.dead) {
@@ -22608,18 +22689,17 @@ function updatePlayer(dt) {
       /* Die Rolle läuft aus, statt mit vollem Tempo abzubrechen. */
       const b = Math.max(0, 1 - dt * 2.6);
       player.vel.x *= b; player.vel.z *= b;
+    } else if (KAT.aktiv) {
+      const zug = clamp(KAT.ladung / KAT_ZUG, 0, 1);
+      const input = dir ? dir.x * KAT.rx + dir.z * KAT.rz : 0;
+      const ziel = Math.sign(input) * (Math.abs(input) > 0.35 ? 1 : 0) * (3.15 - zug * 1.63);
+      let v = lerp(player.vel.x * KAT.rx + player.vel.z * KAT.rz, ziel, 1 - Math.exp(-dt * 16));
+      v = clamp(v, -(KAT_ZUG - KAT.ladung) / Math.max(dt, 0.001), KAT.ladung / Math.max(dt, 0.001));
+      player.vel.x = KAT.rx * v; player.vel.z = KAT.rz * v;
+      player.facing = dampAngle(player.facing, Math.atan2(KAT.rx, KAT.rz), 1 - Math.exp(-dt * 18));
+    } else if (player.attack?.tritt) {
+      schlagSchritt(player.attack, dt);
     } else if (player.attack && player.attack.type !== 'web') {
-      /* Gebremst wird erst NACH dem Treffer. Vorher hat die Bremse schon
-         den Ausfallschritt zum Gegner abgewürgt – die Figur kam gar nicht
-         in Reichweite und schlug ins Leere. */
-      /* ---- Wer sich bewegen will, bewegt sich auch im Schlag ----
-         Die Richtungstaste wurde waehrend eines Angriffs komplett
-         ignoriert, und nach dem Treffer bremste dt*9. Gemessen blieb von
-         6,8 m/s Anlauf noch 0,7 m/s uebrig: jeder Schlag hat den Lauf
-         abgewuergt, und danach musste man wieder von null anfahren.
-         Jetzt zieht die Eingabe weiter, nur mit gedrosseltem Ziel - vor
-         dem Treffer 70 %, danach 45 % des Gehtempos. Ohne Eingabe bleibt
-         es bei der alten Bremse, damit der Schlag Wucht behaelt. */
       if (dir) {
         const zielT = speed * (player.attack.hitDone ? 0.45 : 0.7);
         const rate = player.attack.hitDone ? 6 : 3;
@@ -22647,18 +22727,8 @@ function updatePlayer(dt) {
       /* Schnelle Figuren drehen träger – sonst wirkt jede Kurve wie ein
          Sprung auf der Stelle. */
       const drehRate = lerp(14, 6.5, clamp(hs / CFG.sprintSpeed, 0, 1));
-      /* Beim Spannen des Katapults schaut die Figur zu den Netzen, nicht
-         in die Laufrichtung - sie geht ja rueckwaerts.
-         Das MUSS hier stehen: updateHeroVisual liest player.facing noch in
-         diesem Bild aus. Wurde die Blickrichtung erst spaeter in
-         updateKatapult gesetzt, hat sie die Laufrichtung im selben Bild
-         schon wieder ueberschrieben - die Figur schaute nie zu den
-         Netzen. */
-      const zumNetz = KAT.aktiv && (KAT.rx || KAT.rz);
-      player.facing = dampAngle(player.facing,
-                                zumNetz ? Math.atan2(KAT.rx, KAT.rz)
-                                        : Math.atan2(dir.x, dir.z),
-                                Math.min(1, dt * (zumNetz ? 10 : drehRate)));
+      player.facing = dampAngle(player.facing, Math.atan2(dir.x, dir.z), Math.min(1, dt * drehRate));
+      if (sprintAn() && !player.attack && hs > 7.5) sprintUeberTritt();
     } else {
       /* ---- Auslauf ----
          Vorher stand die Figur nach 0,05 s still und der Rest wurde hart
@@ -22762,7 +22832,7 @@ function updatePlayer(dt) {
 
   /* Der Anlauf überschreibt die normale Steuerung – er ist eine geführte
      Bewegung, kein Ergebnis der Eingabe. */
-  updateAnlauf(dt);
+  if (!player.attack?.tritt) updateAnlauf(dt);
 
   // Plattform (Autodach) mitbewegen
   if (player.platform && player.onGround) {
@@ -23314,7 +23384,12 @@ function updatePlayer(dt) {
   /* ---- Angriff auswerten ---- */
   if (player.attack) {
     const a = player.attack;
-    a.t += dt / (a.dauer || 0.34);
+    if (a.tritt?.vorlauf > 0) {
+      a.tritt.vorlauf = Math.max(0, a.tritt.vorlauf - dt);
+      if (a.tritt.vorlauf === 0) {
+        a.dauer = heroVisual.attackOneShot(0, a.art, a.dauer, a.tritt.verkette) || a.dauer;
+      }
+    } else a.t += dt / (a.dauer || 0.34);
     /* Der Sprungangriff traf erst nach einem Drittel des langen Clips –
        da stand die Figur längst wieder am Boden. Er trifft jetzt sehr
        früh, die übrigen Schläge wie gehabt in der Mitte der Ausholphase. */
@@ -23848,7 +23923,7 @@ let KRIECH_TIEFE = 0.30;
      0,48        10,9     14,3     10,5     10,8     15,1     17,4
 
    Der gemessene Wert ist also auch der beste. */
-let WAND_HUEFT_KRIECH = 0.368;
+let WAND_HUEFT_KRIECH = 0.335;
 /* ---- Und wie eng der Griff dabei zufassen darf ----
    Mit dem Standardband von 0,60 m greift die Korrektur nach JEDEM Glied,
    auch nach der Hand, die gerade nach vorn ausholt - die Kriechbewegung
@@ -24023,7 +24098,7 @@ function bodenImpuls(kraft) {
 }
 function schrittKontakt(v, tempo, dt) {
   player.schrittT = Math.max(0, player.schrittT - dt);
-  if (!player.onGround || player.dead || player.anim !== 'run' || player.attack ||
+  if (!player.onGround || player.dead || player.anim !== 'run' || (player.attack && !player.attack.tritt?.vorlauf) ||
       player.rollT > 0 || player.gang === 'kriechen' || tempo < 0.35) {
     player.standFuss = null;
     return;
@@ -24195,6 +24270,7 @@ function updateHeroVisual(dt) {
     else player.bogenGlatt = lerp(player.bogenGlatt === undefined ? roh : player.bogenGlatt,
                                   roh, Math.min(1, dt * 2.6));
   }
+  if (player.state !== 'swing') player.beideAmFaden = false;
   MISCH.wunsch = null;
 
   /* Beim Klettern lehnt der Körper leicht zur Wand – das liest sich sofort
@@ -24235,16 +24311,14 @@ function updateHeroVisual(dt) {
     // Körperneigung beim Schwingen/Fallen
     let tilt = 0;
     if (player.state === 'swing' && player.swing) {
-      /* Beim Schwingen hing die Figur senkrecht unter dem Netz und lehnte
-         sich sogar leicht nach HINTEN – die Beine liefen also voraus. Im
-         Vorbild fliegt der Kopf voran und die Beine hängen hinterher, je
-         schneller desto flacher. Genau das ist der Unterschied zwischen
-         "hängt an einem Faden" und "schwingt". */
+      // Das Moment des Seils ändert am Tiefpunkt sein Vorzeichen.
+      // Der Schwerpunkt folgt dem Pendel, der Blick bleibt auf dem Weg.
       const hs = Math.hypot(player.vel.x, player.vel.z);
-      /* Deutlich flacher als vorher: im Vorbild fliegt Spider-Man am Netz
-         nahezu waagerecht, Kopf voran. Mit 0,3 als Untergrenze hing er
-         auch im schnellen Bogen noch fast senkrecht am Faden. */
-      tilt = clamp(0.62 + hs * 0.042, 0.62, 1.32);
+      const anker = player.swing.anchor;
+      const vor = (anker.x - player.pos.x) * Math.sin(player.facing) +
+                  (anker.z - player.pos.z) * Math.cos(player.facing);
+      const zugwinkel = Math.atan2(vor, Math.max(2.2, anker.y - player.pos.y));
+      tilt = clamp(zugwinkel * 0.62 + hs * 0.016 - 0.075 * player.bogenGlatt, -0.54, 0.79);
       /* Ankerwechsel: der Netzarm zielt auf den neuen Anker, und der liegt
          beim naechsten Netz ganz woanders - gemessen sprang die Hand dabei
          bis zu 1,1 m in EINEM Bild. Die Haltung auszublenden hilft nicht
@@ -24407,7 +24481,7 @@ function updateHeroVisual(dt) {
     heroVisual.versatzAus(Math.min(1, dt * 8));
   }
   const hSpeed = Math.hypot(player.vel.x, player.vel.z);
-  if ((!player.onGround || player.attack || player.platform || player.perchMix > 0.015 || player.rollT > 0) && heroVisual.loeseFusskontakte) {
+  if ((!player.onGround || (player.attack && !player.attack.tritt?.vorlauf) || player.platform || player.perchMix > 0.015 || player.rollT > 0) && heroVisual.loeseFusskontakte) {
     heroVisual.loeseFusskontakte();
   }
   heroVisual.play(player.anim, {
@@ -24416,7 +24490,7 @@ function updateHeroVisual(dt) {
     /* Geht die Figur rueckwaerts (Katapult spannen)? Dann laeuft die
        Gangart rueckwaerts ab - sonst rudern die Beine vorwaerts, waehrend
        der Koerper nach hinten faehrt. */
-    rueckwaerts: !!KAT.aktiv,
+    rueckwaerts: KAT.aktiv && player.vel.x * KAT.rx + player.vel.z * KAT.rz < 0,
     wandModus: player.wandModus,
     /* Geht es die Wand hinunter? Dafuer gibt es eine eigene Bewegung -
        kopfueber die Fassade herablaufen sieht anders aus als hinauf. */
@@ -24447,7 +24521,7 @@ function updateHeroVisual(dt) {
     overlayAttack(heroVisual.human, player.attack, dt);
   } else {
     /* Pose-Korrekturen für das Menschmodell (nach der Animation) */
-    if (player.attack && player.attack.type !== 'web') {
+    if (player.attack && !player.attack.tritt?.vorlauf && player.attack.type !== 'web') {
       /* Die geladene Schlag-Animation führt allein – eigene Knochenposen
          haben hier wiederholt für schiefe Haltungen gesorgt. */
       heroVisual.bodenAusgleich(1);
@@ -24456,7 +24530,8 @@ function updateHeroVisual(dt) {
       // Zweite Hand nur am gespannten Seil unter Last oder beim Hochziehen.
       const zug = player.pos.distanceTo(player.swing.anchor) >= player.swing.len - 0.4;
       const pumpen = keys['KeyW'] || keys['ArrowUp'] || (stick.z || 0) > 0.4;
-      const beideHaende = !!(zug && (hSpeed > 22 || (pumpen && player.vel.y > -6 && player.vel.y < 8)));
+      const schnell = hSpeed > (player.beideAmFaden ? 17 : 20);
+      const beideHaende = !!(zug && schnell && pumpen && Math.abs(player.bogenGlatt) < (player.beideAmFaden ? 0.44 : 0.24));
       player.beideAmFaden = beideHaende;
       /* ---- Der Start des Bogens ----
          In den ersten Zehnteln laeuft der Netzwurf: der Arm holt aus und
@@ -24540,53 +24615,13 @@ function updateHeroVisual(dt) {
       /* Beim Wandlauf führt die Bewegung allein – die Spinnenpose würde
          die laufenden Beine überschreiben. */
       if (w && player.wandKriechen && heroVisual.wandKriechen) {
-        /* Die Bewegungsdatei fuehrt allein - keine gesetzten Gliedmassen
-           mehr. wandFreiraum() haelt am Ende alles aus der Fassade.
-           Fuer beide Bewegungen derselbe Abstand: ein groesserer Wert fuer
-           den Lauf hat die Figur ins Haus geschoben (gemessen 95 cm hinter
-           der Fassade), und herausgedrueckt wird sie ohnehin von
-           wandFreiraum(). */
-        /* Wohin geht es an der Fassade? Die Geschwindigkeit wird in die
-           beiden Richtungen der Wandebene zerlegt:
-             hoch   = nach oben (Welt-Y),
-             quer   = an der Wand entlang (senkrecht zur Normalen).
-           Daraus ergibt sich der Winkel, um den die Figur um die
-           Wandnormale gerollt werden muss, damit ihr Kopf in die
-           Laufrichtung zeigt. Steht sie still, geht die Rolle sanft auf
-           null zurueck - dann haengt sie wieder aufrecht.
-           Hergeleitet: der Koerper zeigt nach der Kippung um -90 Grad in
-           Richtung (sin(phi)*nz, cos(phi), -sin(phi)*nx). Sein Anteil
-           laengs der Wand ist -sin(phi), der nach oben cos(phi) - also
-           phi = atan2(-quer, hoch). */
-        const vq = -player.vel.x * w.nz + player.vel.z * w.nx;
-        const vh = player.vel.y;
-        const tempo = Math.hypot(vq, vh);
-        /* Erst ab einem spuerbaren Tempo drehen. Sonst zappelt die Figur
-           im Stand um jede kleine Restbewegung. */
-        // Im Halt die zuletzt belastete Richtung behalten. Sonst dreht
-        // der Körper nach einem Abstieg mit ruhenden Händen um 180 Grad.
-        const wunsch = tempo > 0.9 ? Math.atan2(-vq, vh) : (player.wandRoll || 0);
-        player.wandRoll = wunsch;
-        /* ---- Warum die Kletterdatei GEKIPPT wird und die gerechnete
-           Haltung nicht ----
-           Die Dateien aus dem UE4-Projekt sind Kriechbewegungen: die Figur
-           liegt in der Datei flach auf dem Bauch, Kopf in Laufrichtung.
-           Genau dafuer ist die Kippung um -90 Grad gebaut (kontakt =
-           false). Die gerechnete Haltung poseWandKontakt stellt ihre
-           Glieder dagegen selbst an die Fassade und will keine Kippung.
-           Ausgemessen an der Koerperachse Huefte -> Kopf gegen die
-           Senkrechte (0 Grad = Kopf oben), Rollung und Kippung im Kreuz:
-
-                        Rollung 0    +90     -90    180
-             ungekippt      85,3    92,2    88,4   95,4   <- lag quer
-             gekippt        11,0    92,8    88,5  169,1   <- Kopf oben
-
-           Elf Grad ist die Bewegung selbst (die Brust hebt sich beim
-           Kriechen), nicht ein Rest an Schieflage. Die Rollung bleibt
-           deshalb dem Richtungswunsch vorbehalten. */
-        heroVisual.wandKriechen(1, KRIECH_TIEFE,
-                                kletternAusClip() ? wunsch : 0,
-                                player.wandlauf, !kletternAusClip(), dt);
+        // Rollen um die Fußwurzel verschob beim Absteigen die Hüfte um
+        // fast zwei Meter. Die Richtung wird nun um das Becken aufgebaut.
+        const ausClip = kletternAusClip();
+        const quer = -player.vel.x * w.nz + player.vel.z * w.nx;
+        player.wandRoll = ausClip && !player.wandlauf ? Math.atan2(-quer, player.vel.y) : 0;
+        heroVisual.wandKriechen(1, KRIECH_TIEFE, player.wandRoll,
+          player.wandlauf, !ausClip, dt, player.wandlauf && !!heroVisual.wandLaufschritt);
         // Contacts are applied once, after the final body/corner placement.
         player.wandRuhe = clamp((player.wandRuhe || 0) + dt * (player.wandStill ? 5 : -8), 0, 1);
         /* ---- Beim Wandlauf gehoeren ARME und KOPF dazu ----
@@ -24643,7 +24678,7 @@ function updateHeroVisual(dt) {
          Bordstein, Treppe, Autodach. Beim Angriff und in der Rolle nicht,
          dort führt die Bewegung. */
       if (KAT.aktiv && KAT.lehne > 0) r.position.y -= 0.17 * KAT.lehne;
-      if (heroVisual.fussIK && !player.attack && player.rollT <= 0 &&
+      if (heroVisual.fussIK && (!player.attack || player.attack.tritt?.vorlauf) && player.rollT <= 0 &&
           player.dreiPunktT <= 0 && !window.__IK_AUS) {
         heroVisual.fussIK(bodenHoeheFuerFuss, 0.85,
                           Math.sin(player.facing), Math.cos(player.facing),
@@ -24685,7 +24720,7 @@ function updateHeroVisual(dt) {
     const ein = clamp((WURF_ZEIT - player.wurfT) / 0.05, 0, 1);
     const aus = clamp(player.wurfT / 0.12, 0, 1);
     heroVisual.poseSchuss(player.swing.anchor, player.swing.hand,
-                          Math.min(ein, aus));
+                          Math.min(ein, aus) * (1 - MISCH.schwung));
   }
 
   /* ---- Nach dem Netz-Zug den Arm nicht fallen lassen ----
@@ -24714,18 +24749,17 @@ function updateHeroVisual(dt) {
   }
   if (KAT.aktiv && heroVisual.knochen) {
     const m = bewegungsPose(heroVisual);
-    heroVisual.katapultStand(clamp(KAT.lehne / 0.3, 0, 1));
+    const stand = clamp((KAT.lehne - 0.224) / 0.073, 0, 1);
+    heroVisual.katapultStand(clamp(KAT.lehne / 0.3, 0, 1), stand * stand * (3 - 2 * stand));
     heroVisual.zehenAusgleich(player.pos.y, 1);
     m.dreh(heroVisual.knochen.spine1, 0.38 * KAT.lehne, 0, 0);
     m.dreh(heroVisual.knochen.neck, 0.44 * KAT.lehne, 0, 0);
   }
   if (heroVisual.griffe && (!anWand || player.wandlauf || player.eckT > 0)) heroVisual.griffe = null;
-  if (player.wandlauf && anWand && heroVisual.knochen) {
-    const m = bewegungsPose(heroVisual), k = heroVisual.knochen;
-    const phase = Math.sin(player.phase);
-    m.dreh(k.spine1, 0.055, 0.07 * phase, 0);
-    m.dreh(k.leftarm, 0, 0, -0.16 + 0.06 * phase);
-    m.dreh(k.rightarm, 0, 0, 0.16 + 0.06 * phase);
+  if (!anWand || !player.wandlauf) heroVisual.laufWand = null;
+  if (!anWand && heroVisual.kletternEnde) heroVisual.kletternEnde();
+  if (player.onGround && player.attack?.tritt && !player.platform && heroVisual.schlagStand) {
+    heroVisual.schlagStand(player.attack, bodenHoeheFuerFuss);
   }
   bodenHaltung(heroVisual, hSpeed, dt);
   schrittKontakt(heroVisual, hSpeed, dt);
@@ -24760,9 +24794,11 @@ function updateHeroVisual(dt) {
     /* Am gehaltenen Gegenstand ein deutlich kraeftigerer Faden: aus zwei
        Metern Entfernung war der duenne kaum zu sehen, und es sah aus, als
        schwebte das Ding von allein. */
-    placeStrand(swingStrand, _v3, player.fadenZiel,
-                player.state === 'swing' && player.swing && player.pos.distanceTo(player.swing.anchor) < player.swing.len - 0.3 ? 0.034 : 0.006,
-                player.haeltObjekt ? 1.7 : 1);
+    const lose = player.state === 'swing' && player.swing
+      ? Math.max(0, player.swing.len - player.pos.distanceTo(player.swing.anchor)) : 0;
+    const zielSag = 0.002 + Math.min(0.045, lose * 0.027);
+    player.seilBogen = lerp(player.seilBogen || 0, zielSag, 1 - Math.exp(-dt * 18));
+    placeStrand(swingStrand, _v3, player.fadenZiel, player.seilBogen, player.haeltObjekt ? 1.3 : 1);
     player.fadenZiel = null;
   }
 
@@ -24955,17 +24991,9 @@ let KLETTER_CLIP = 'wandkriech_v';
    Fehlt die Datei, bleibt es bei der gerechneten Haltung
    (poseWandKontakt). Beide Wege bleiben also erhalten. */
 function kletternAusClip() {
-  return !!(heroVisual && heroVisual.hatClip && (heroVisual.hatClip(KLETTER_CLIP) || heroVisual.hatClip('kriechen')));
+  return !!(heroVisual && !heroVisual.poseWandKontakt && heroVisual.hatClip &&
+    (heroVisual.hatClip(KLETTER_CLIP) || heroVisual.hatClip('kriechen')));
 }
-/* ---- Wandlaufen kommt aus dem BODENLAUF ----
-   Genau wie beim Klettern: die Bewegungsdatei laeuft unveraendert, und
-   nur der KOERPER wird an die Wand gedreht. Vorher lief zwar auch der
-   Laufclip, aber danach haben zwei gerechnete Haltungen fast alles
-   wieder ueberschrieben - poseWandlauf() Arme und Kopf, poseWandSprint()
-   die Beine. Uebrig blieb vom Laufschritt nichts als der Takt, und genau
-   das sah nicht nach Laufen aus.
-   Die gerechneten Haltungen bleiben als Rueckfall stehen, falls die
-   Laufdatei einmal fehlt. */
 function wandlaufAusClip() {
   return !!(heroVisual && heroVisual.hatClip && heroVisual.hatClip(WANDLAUF_CLIP));
 }
@@ -25089,7 +25117,11 @@ function wandFreiraum(dt) {
   else {
     const raus = Math.max(0, WAND_LUFT - min);        // aus der Wand heraus
     const rein = Math.min(0, WAND_TIEF_MAX - min);    // so weit hoechstens hinein
-    ziel = clamp((player.wandlauf ? 0.52 : player.wandKriechen ? WAND_HUEFT_KRIECH : HUEFT_ZIEL) - huefte, rein, raus);
+    const zielHuefte = (player.wandlauf ? 0.455 : player.wandKriechen ? WAND_HUEFT_KRIECH : HUEFT_ZIEL) - huefte;
+    // Bei gelenkgeführten Schritten zählt die Lage der Hüfte. Der
+    // Laufclip hat seine Fußziele zu diesem Zeitpunkt noch am Boden.
+    ziel = (player.wandlauf && heroVisual.wandLaufschritt) || (player.wandKriechen && !kletternAusClip())
+      ? clamp(zielHuefte, -1.05, 1.05) : clamp(zielHuefte, rein, raus);
     /* Geprueft und VERWORFEN: den Koerper zusaetzlich herauszuschieben,
        sobald ein Glied tiefer als WAND_TIEF_MAX steckt. Waehrend des
        Kletterschritts taucht das Schwungbein regelmaessig kurz ein - die
@@ -25192,12 +25224,17 @@ function wandFreiraum(dt) {
   const eckHalb = (player.eckT || 0) > WAND_ECK_ZEIT * 0.5;
   if (!eckHalb) player.griffFlaeche = neueFl;
   const gf = player.griffFlaeche;
-  if (player.wandlauf && !eckHalb && heroVisual.poseWandSprint && !wandlaufAusClip()) {
+  const laufKontakt = player.wandlauf && !eckHalb && heroVisual.wandLaufschritt;
+  const kraft = clamp(1 - (player.wandAnlegen || 0) / WAND_ANLEGE_ZEIT, 0, 1);
+  if (laufKontakt) {
+    heroVisual.wandLaufschritt(gf, player.vel, dtWand, Math.min(1, 0.4 + kraft));
+    r.updateMatrixWorld(true);
+  } else if (player.wandlauf && !eckHalb && heroVisual.poseWandSprint && !wandlaufAusClip()) {
     heroVisual.poseWandSprint(gf.nx, gf.nz, gf.fl, player.phase, player.wandRoll, 0.9);
     r.updateMatrixWorld(true);
   } else if (player.wandKriechen && !player.wandlauf && !eckHalb
              && heroVisual.poseWandKontakt && !kletternAusClip()) {
-    heroVisual.poseWandKontakt(gf.nx, gf.nz, gf.fl, player.vel, dtWand, 1);
+    heroVisual.poseWandKontakt(gf.nx, gf.nz, gf.fl, player.vel, dtWand, Math.min(1, 0.45 + kraft));
     r.updateMatrixWorld(true);
   } else if (heroVisual.wandGriff) {
     if (!player.wandlauf && !eckHalb && heroVisual.griffHalten) {
@@ -25218,7 +25255,7 @@ function wandFreiraum(dt) {
      darauf. poseWandlaufFuesse dreht jeden Fuss, der nah genug ist: Zehen
      die Wand hinauf, Sohle an die Wand. Weiter draussen (Schwungbein)
      blendet es aus, sonst stuende der Fuss in der Luft quer. */
-  if (player.wandlauf && !eckHalb && heroVisual.poseWandlaufFuesse) {
+  if (!laufKontakt && player.wandlauf && !eckHalb && heroVisual.poseWandlaufFuesse) {
     if (heroVisual.wandlaufBlick) heroVisual.wandlaufBlick(WANDLAUF_KIPP, 1);
     heroVisual.poseWandlaufFuesse(gf.nx, gf.nz, gf.fl, 0.95);
     r.updateMatrixWorld(true);
@@ -25293,7 +25330,7 @@ function katapultStrang(i) {
    das Netz haengt, und das Katapult wirkt wie Zauberei. */
 function katapultZeichen(i) {
   if (!KAT.zeichen[i]) {
-    const g = new THREE.SphereGeometry(0.34, 10, 8);
+    const g = new THREE.IcosahedronGeometry(0.085, 1);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
       color: 0xdfefff, transparent: true, opacity: 0.85, depthWrite: false }));
     m.renderOrder = 4;
@@ -25308,81 +25345,56 @@ function katapultZeichen(i) {
    Flug. Frueher klebten die Netze hinter dem Ruecken; man wurde dann in
    die Gegenrichtung geschleudert und sah beim Spannen nichts davon. */
 function katapultAnker() {
-  /* Gesucht wird in BLICKRICHTUNG, nicht in Laufrichtung: wohin man
-     schaut, dorthin fliegt man auch. Beim Zurueckgehen dreht sich die
-     Figur naemlich um - mit player.facing haetten die Netze mitten im
-     Spannen die Seite gewechselt. */
-  const f = camForward();
-  const hinten = _v1.set(f.x, 0, f.z);
-  const rechts = _v2.set(hinten.z, 0, -hinten.x);
-  const gefunden = [null, null];
-  /* Das Netz soll wirklich an ZWEI Dingen haengen. Ohne diese Sperre
-     konnten beide Faeden am selben Haus kleben - dann zog nichts
-     gegeneinander und es sah aus wie ein einzelner Faden. */
-  let schonBenutzt = null;
-  for (let seite = 0; seite < 2; seite++) {
-    const vz = seite === 0 ? -1 : 1;
-    let best = null, bestWert = -1e9, bestCol = null;
+  const pos = player.pos, vor = camForward();
+  const brust = pos.clone(); brust.y += 1.38;
+  const links = [], rechts = [];
+  // Beide Seiten gemeinsam bewerten. Der erste Schnitt eines Strahls
+  // mit der Fassade liegt auf der sichtbaren Seite eines Gebäudes.
+  for (const sign of [-1, 1]) for (const grad of [19, 27, 35, 44, 54, 65, 77]) {
+    const phi = sign * grad * Math.PI / 180;
+    const dx = vor.x * Math.cos(phi) - vor.z * Math.sin(phi);
+    const dz = vor.z * Math.cos(phi) + vor.x * Math.sin(phi);
+    const ende = brust.clone().add(new THREE.Vector3(dx * 60, 12, dz * 60));
+    let min = 1, haus = null;
     for (const c of colliders) {
-      /* Der Anker darf auch tiefer liegen als die Figur – vom Hochhausdach
-         aus gibt es sonst fast nie zwei Häuser, die noch höher sind. */
-      if (c.klein || c.h < player.pos.y - 8) continue;
-      if (c === schonBenutzt) continue;
-      const cx = clamp(player.pos.x, c.x0, c.x1);
-      const cz = clamp(player.pos.z, c.z0, c.z1);
-      const dx = cx - player.pos.x, dz = cz - player.pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 4 || d > 60) continue;
-      const nachHinten = (dx * hinten.x + dz * hinten.z) / d;
-      const nachSeite = (dx * rechts.x + dz * rechts.z) / d * vz;
-      if (nachHinten < 0.05 || nachSeite < 0.1) continue;
-      /* Möglichst hoch und möglichst weit vorn. */
-      const wert = nachHinten * 2 + nachSeite - d * 0.02 + Math.min(c.h, 90) * 0.02;
-      if (wert > bestWert) {
-        bestWert = wert;
-        bestCol = c;
-        best = V3(cx, Math.min(c.h - 0.4, player.pos.y + rand(4, 12)), cz);
-      }
+      if (c.klein || c.h < brust.y + 0.55 || c.x1 < pos.x - 60 || c.x0 > pos.x + 60 ||
+          c.z1 < pos.z - 60 || c.z0 > pos.z + 60) continue;
+      const t = kameraKastenTreffer(brust, ende, c, 0);
+      if (t > 0.065 && t < min) { min = t; haus = c; }
     }
-    gefunden[seite] = best;
-    schonBenutzt = bestCol;
+    if (!haus) continue;
+    const punkt = brust.clone().lerp(ende, min - 0.0004);
+    if (!netzWegFrei(brust, punkt, 0)) continue;
+    (sign < 0 ? links : rechts).push({ haus, punkt, grad, d: min * 60 });
   }
-  return gefunden;
+  let best = Infinity, paar = [null, null];
+  for (const l of links) for (const r of rechts) {
+    if (l.haus === r.haus) continue;
+    const diff = Math.abs(l.grad - r.grad) * 1.9 + Math.abs(l.d - r.d) * 1.2;
+    const wert = diff + Math.abs(l.grad + r.grad - 66) * 0.55 + (l.d + r.d) * 0.16;
+    if (wert < best) { paar = [l.punkt, r.punkt]; best = wert; }
+  }
+  return paar;
 }
 
 function katapultStart() {
-  if (player.dead || player.state === 'swing' || player.state === 'climb') return;
+  if (KAT.aktiv || player.dead || player.state === 'swing' || player.state === 'climb') return;
   if (!player.onGround) { popupScreen('Katapult geht nur vom Boden'); return; }
   const anker = katapultAnker();
   if (!anker[0] || !anker[1]) { popupScreen('Keine zwei Ankerpunkte in Reichweite'); return; }
-  KAT.aktiv = true; KAT.ladung = 0; KAT.stufe = 0; KAT.nachzug = 0;
+  KAT.zeit = 0; KAT.aktiv = true; KAT.ladung = 0; KAT.stufe = 0; KAT.nachzug = 0;
   KAT.anker[0] = anker[0]; KAT.anker[1] = anker[1];
   KAT.start = { x: player.pos.x, z: player.pos.z };
   /* Flugrichtung: zur Mitte der beiden Anker. Sie steht beim Anschiessen
      fest und dreht sich nicht mehr mit, auch wenn man sich beim
      Zurueckgehen umschaut. */
-  const mx = (anker[0].x + anker[1].x) / 2 - player.pos.x;
-  const mz = (anker[0].z + anker[1].z) / 2 - player.pos.z;
-  const L = Math.hypot(mx, mz) || 1;
-  KAT.rx = mx / L; KAT.rz = mz / L;
-  /* ---- Welcher Faden gehoert in welche Faust? ----
-     Das Skelett ist gespiegelt benannt: der Knochen "leftarm" sitzt auf
-     der RECHTEN Koerperseite. Die Zuordnung war deshalb schon zweimal
-     vertauscht, einmal in jede Richtung. Sie wird jetzt nicht mehr
-     geraten, sondern EINMAL BEIM ANSCHIESSEN GEMESSEN: der Anker, der
-     weiter rechts liegt, gehoert an die Hand, die weiter rechts liegt.
-     Gemessen wird vor dem ersten Stellen der Arme - danach zeigen die
-     Haende ohnehin schon zu ihren Ankern und die Messung waere
-     selbstbestaetigend. */
-  const qrx = KAT.rz, qrz = -KAT.rx;                 // rechts zur Flugrichtung
-  const quer = (p) => (p.x - player.pos.x) * qrx + (p.z - player.pos.z) * qrz;
-  const hL = heroHandPos(_v1, 'L'), qL = hL ? quer(hL) : -1;
-  const hR = heroHandPos(_v2, 'R'), qR = hR ? quer(hR) : 1;
-  const rechteHand = qR >= qL ? 'R' : 'L';
-  const linkeHand = rechteHand === 'R' ? 'L' : 'R';
-  KAT.seite = quer(anker[0]) >= quer(anker[1]) ? [rechteHand, linkeHand]
-                                               : [linkeHand, rechteHand];
-  popupScreen('Rueckwaerts gehen zum Spannen');
+  // Die normierten Zugrichtungen verhindern, dass der längere Faden den
+  // Absprung schräg versetzt. Die Handzuordnung bleibt bis zum Lösen fest.
+  const zug = anker.map(a => a.clone().sub(player.pos).setY(0).normalize());
+  const achse = zug[0].add(zug[1]).normalize();
+  KAT.rx = achse.x; KAT.rz = achse.z;
+  KAT.seite = ['L', 'R'];
+  for (let i = 0; i < 2; i++) katapultStrang(i).visible = false;
   SFX.thwip(); SFX.web();
 }
 
@@ -25391,12 +25403,15 @@ function katapultLos() {
   // Die Neigung baut sich über die normale Flugpose ab, ohne Sprung auf null.
   const t = clamp(KAT.ladung / KAT_ZUG, 0, 1);
   KAT.aktiv = false;
+  const anzeige = document.getElementById('zugHud');
+  if (anzeige) anzeige.hidden = true;
   KAT.strang[0].visible = false;
   KAT.strang[1].visible = false;
   if (KAT.zeichen[0]) KAT.zeichen[0].visible = false;
   if (KAT.zeichen[1]) KAT.zeichen[1].visible = false;
   /* Unter einem Drittel Spannung passiert nichts – so kann man abbrechen. */
-  if (t < 0.3) { popupScreen('Zu wenig Spannung - weiter zurueck'); return; }
+  if (player.dead || !player.onGround || player.state === 'swing') return;
+  if (t < 0.3) { popupScreen('Zum Spannen weiter zurückgehen'); return; }
   KAT.nachzug = 0.32;
   megaKamImpuls(0.72 * t);
   const tempo = lerp(16, 34, t);
@@ -25432,16 +25447,15 @@ function updateKatapult(dt) {
   const t = clamp(KAT.ladung / KAT_ZUG, 0, 1);
   const stufe = t >= 0.99 ? 3 : t >= 0.65 ? 2 : t >= 0.3 ? 1 : 0;
   if (stufe > KAT.stufe) { KAT.stufe = stufe; SFX.zug(stufe); }
-  /* Je straffer, desto schwerer kommt man weiter zurueck - das Netz zieht
-     zurueck.
-     WICHTIG: die Bremse muss auf die Zeit gerechnet werden, nicht auf das
-     BILD. Vorher stand hier ein fester Faktor je Bild. Auf einem Geraet
-     mit 120 Bildern je Sekunde wirkte er doppelt so oft wie auf einem mit
-     60 - die Figur kam dort ueberhaupt nicht mehr von der Stelle, das
-     Katapult liess sich nicht spannen und alles fuehlte sich an, als
-     haenge das Spiel. Genau das war der Fehler auf dem iPad. */
-  const halt = Math.pow(1 - 0.40 * t, clamp(dt, 0, 0.1) * 60);
-  player.vel.x *= halt; player.vel.z *= halt;
+  KAT.zeit += dt;
+  const anzeige = document.getElementById('zugHud');
+  if (anzeige) {
+    anzeige.hidden = false;
+    anzeige.style.setProperty('--zug', Math.round(t * 100) + '%');
+    anzeige.dataset.bereit = t >= 0.3 ? 'ja' : 'nein';
+    const label = t < 0.30 ? 'Rückwärts spannen' : t > 0.985 ? 'Voll gespannt · Loslassen' : 'Loslassen zum Start';
+    if (anzeige.firstElementChild.textContent !== label) anzeige.firstElementChild.textContent = label;
+  }
   /* Sich in die Spannung legen: je straffer, desto weiter nach hinten. */
   KAT.lehne = lerp(KAT.lehne || 0, t * 0.30, Math.min(1, dt * 8));
   // Die Pose wird vor den Fußkontakten in updateHeroVisual gesetzt.
@@ -25453,7 +25467,9 @@ function updateKatapult(dt) {
      Faden setzte deshalb sichtbar neben der Faust an, und zwar umso
      weiter, je schneller man ging. Jetzt steht die Haltung fest, bevor
      der Faden gemessen wird. */
-  if (heroVisual.poseSchuss) {
+  if (heroVisual.katapultArme) {
+    heroVisual.katapultArme(KAT.anker, t, Math.min(1, KAT.zeit / 0.13));
+  } else if (heroVisual.poseSchuss) {
     /* Die Seiten stehen seit dem Anschiessen fest, siehe katapultStart. */
     const seite = KAT.seite || ['R', 'L'];
     heroVisual.poseSchuss(KAT.anker[0], seite[0], 0.85);
@@ -25470,30 +25486,12 @@ function updateKatapult(dt) {
     const m = katapultStrang(i);
     /* Dieselbe Zuordnung wie beim Stellen der Arme. */
     const hand = heroHandPos(_v3, (KAT.seite || ['R', 'L'])[i]);
-    /* Ohne Hand keine Linie - dann lieber die Schulter nehmen als gar
-       nichts zu zeigen. */
-    /* ---- Wo genau faengt der Faden an? ----
-       Am HANDGELENK, und von dort laeuft er ueber den Handruecken nach
-       aussen - so, wie Spider-Man ihn aus dem Werfer am Unterarm schiesst
-       und mit der Faust festhaelt. Der Mixamo-Handknochen SITZT im
-       Handgelenk; die 11 cm nach aussen legen den Ansatzpunkt genau auf
-       die geschlossene Faust. */
-    let von = hand || _v3.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
-    if (hand) {
-      _v4.copy(KAT.anker[i]).sub(von);
-      if (_v4.lengthSq() > 1e-6) von.addScaledVector(_v4.normalize(), 0.11);
-    }
-    /* Beim Spannen wird der Faden straffer, dicker und heller - man soll
-       sehen, wie die Spannung steigt. Die Dicke geht in placeStrand hinein;
-       ein mesh.scale haette die Weltpunkte des Fadens verschoben. */
-    placeStrand(m, von, KAT.anker[i], 0.05 * (1 - t) + 0.006 + 0.004 * t * Math.sin(elapsed * 32 + i), 1 + t * 1.6);
-    if (m.material && m.material.color) {
-      const hell = 0.75 + t * 0.25;
-      m.material.color.setRGB(hell, hell, 1);
-    }
-    m.visible = true;
-    /* Punkt an der Fassade, wo das Netz klebt. */
+    const von = hand || _v3.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
+    const flug = clamp(KAT.zeit * 165 / Math.max(1, von.distanceTo(KAT.anker[i])), 0, 1);
+    const ende = _v4.copy(von).lerp(KAT.anker[i], flug);
+    placeStrand(m, von, ende, 0.002 + 0.033 * (1 - t) ** 2, 1.12 - 0.17 * t);
     const z = katapultZeichen(i);
+    if (flug < 1) { z.visible = false; continue; }
     z.position.copy(KAT.anker[i]);
     z.scale.setScalar(0.5 + t * 0.5);
     z.visible = true;
@@ -26199,8 +26197,8 @@ const CAR_COLORS = [0xc23b30, 0x3059b5, 0xd8d8d8, 0x2c2c30, 0xd5a021, 0x3b7a3f, 
 /* Fahrzeugtypen. Vorher gab es nur acht Farben derselben Karosserie –
    eine Straße wirkt erst lebendig, wenn Größe und Form sich unterscheiden. */
 const FAHRZEUGE = [
-  { art: 'pkw',    laenge: 4.4, breite: 1.9, hoehe: 0.6, gewicht: 46 },
-  { art: 'taxi',   laenge: 4.5, breite: 1.9, hoehe: 0.6, gewicht: 16 },
+  { art: 'pkw',    laenge: 4.4, breite: 1.9, hoehe: 0.6, gewicht: 36 },
+  { art: 'taxi',   laenge: 4.5, breite: 1.9, hoehe: 0.6, gewicht: 26 },
   { art: 'bus',    laenge: 9.5, breite: 2.4, hoehe: 2.4, gewicht: 10 },
   { art: 'lkw',    laenge: 8.0, breite: 2.3, hoehe: 2.0, gewicht: 14 },
   { art: 'polizei',laenge: 4.6, breite: 2.0, hoehe: 0.65, gewicht: 6 },
@@ -28298,7 +28296,7 @@ function baueAuto(axis, line, laneSign, lane, typ, sFest) {
    Parkautos und Passanten, wie sie sind. Ein Pruefstand setzt die Zahl
    ueber window.__WEBHERO_ZUSATZVERKEHR (0 = wie vorher). */
 const VERKEHR_ZUSATZ = (typeof window !== 'undefined' && window.__WEBHERO_ZUSATZVERKEHR >= 0)
-  ? (window.__WEBHERO_ZUSATZVERKEHR | 0) : 35;
+  ? (window.__WEBHERO_ZUSATZVERKEHR | 0) : 42;
 const VERKEHR_BEZIRK = { ZENTRUM: 1.0, GESCHAEFT: 1.0, MISCHUNG: 0.55, UFER: 0.5, PARK: 0.45, WOHN: 0.25 };
 const VERKEHR_ABSTAND = 15;
 const VERKEHR_RAND = 0.4;          // Stueck, das in die Randstrasse muendet (kreuzungsWahl)
@@ -31767,7 +31765,7 @@ function spawnBahnsteigZivi(sx, seite, dz) {
    Wagen ueber __WEBHERO_AUTOS - so lassen sich Kandidaten vergleichen,
    ohne game.js zwischen den Laeufen zu aendern. */
 const SL_EXTRA = (typeof window !== 'undefined' && window.__WEBHERO_ZIVIS >= 0)
-  ? (window.__WEBHERO_ZIVIS | 0) : 38;
+  ? (window.__WEBHERO_ZIVIS | 0) : 56;
 /* Dichte je Stadtteil im Verhaeltnis, Zentrum = 1. Mal begehbare
    Gehweglaenge ergibt den Anteil der neuen Passanten. Der Park ist ein
    Ziel, kein Durchgang - wenige Meter Weg (530 m mit dem Gehwegring um
@@ -33613,7 +33611,7 @@ const BI_STIL = {
 /* Ladenrahmen: Graphit, Tannengruen, Ochsenblut, Marine, Bronze, Elfenbein */
 const BI_LADENFARBEN = [0x23272b, 0x2c3e36, 0x4a2b2b, 0x25334a, 0x5b4733, 0xcfc9bc];
 const BI_TUERFARBEN = [0x2f4a3a, 0x5b2530, 0x26364f, 0x6a4a30, 0x2b2b2b];
-const BI_PUTZ_WOHN = [0xcfc3ae, 0xbfb29b, 0xd6cdbd, 0xb9a891, 0xc9bca5, 0xa9a69c];
+const BI_PUTZ_WOHN = [0x995842, 0x873f32, 0xcaa783, 0xa85037, 0x764539, 0xa96a55];
 const BI_WAHRZEICHEN = ['Stadtkrone', 'Nordturm', 'Bankhaus'];
 const BI_MASS = {
   nummer: [0.26, 0.19], nummerY: 1.78, lampe: [0.12, 0.2], lampeY: 2.22,
@@ -42046,7 +42044,8 @@ function megaZipWandlauf(w) {
   if (!w.col || (w.col.h - player.pos.y) <= 2.5) { MEGA.fluss.statistik.zipWandOben++; return; }
   const rein = ze.tempo * Math.max(0, ze.dx * -w.nx + ze.dz * -w.nz);
   if (rein > 3.8) {
-    player.wandSchwung = clamp(rein * 1.15, 8, 14);
+    // Den senkrechten Anteil des Netzzugs beim Aufsetzen weitertragen.
+    player.wandSchwung = clamp(rein * 1.22, 8, 15.6);
     player.wandlauf = true;
     MEGA.fluss.statistik.zipWandlauf++;
     megaFluss('wandlauf');
@@ -48148,6 +48147,8 @@ function einstSpeichern() {
 function wendeKarteAn() {
   karteAn = EINST.karte === 'an';
   const el = document.getElementById('minimap');
+  const label = document.getElementById('viertel');
+  if (label) label.hidden = !karteAn;
   if (el) el.style.display = karteAn ? 'block' : 'none';
 }
 function wendeGrafikAn() {
@@ -48600,10 +48601,10 @@ function baueKarte() {
   const g = karteBasis.getContext('2d');
   const m = KARTE_M;
 
-  g.fillStyle = '#1c2129'; g.fillRect(0, 0, KARTE_PX_X, KARTE_PX_Z);   // Asphalt
+  g.fillStyle = '#354869'; g.fillRect(0, 0, KARTE_PX_X, KARTE_PX_Z);   // Asphalt
 
   /* Häuserblöcke der Stadtseite. */
-  g.fillStyle = '#39414d';
+  g.fillStyle = '#13243e';
   const bs = (PITCH - ROAD_HALF * 2) * m;
   for (let bi = 0; bi < BLOCKS_X; bi++) {
     for (let bj = 0; bj < BLOCKS_Z; bj++) {
@@ -48612,15 +48613,15 @@ function baueKarte() {
     }
   }
   /* Parks grün einfärben. */
-  g.fillStyle = '#2f5a34';
+  g.fillStyle = '#208265';
   for (const p of parks) g.fillRect(w2kx(p.x) - p.s * m / 2, w2kz(p.z) - p.s * m / 2, p.s * m, p.s * m);
 
   /* Fluss und gegenüberliegendes Ufer. */
-  g.fillStyle = '#14324d';
+  g.fillStyle = '#16689a';
   g.fillRect(w2kx(RIVER_X0), 0, (SHORE_X0 - RIVER_X0) * m, KARTE_PX_Z);
-  g.fillStyle = '#1c2129';
+  g.fillStyle = '#354869';
   g.fillRect(w2kx(SHORE_X0), 0, KARTE_PX_X - w2kx(SHORE_X0), KARTE_PX_Z);
-  g.fillStyle = '#39414d';
+  g.fillStyle = '#13243e';
   const ss = (SHORE_PITCH - SHORE_ROAD * 2) * m;
   for (let bi = 0; bi < SHORE_NX; bi++) {
     for (let bj = 0; bj < SHORE_NZ; bj++) {
@@ -48630,9 +48631,25 @@ function baueKarte() {
     }
   }
   /* Brücke. */
-  g.fillStyle = '#4a5361';
+  g.fillStyle = '#8193ae';
   g.fillRect(w2kx(RIVER_X0), w2kz(BRIDGE_Z - BRIDGE_HW),
              (SHORE_X0 - RIVER_X0) * m, BRIDGE_HW * 2 * m);
+  // Gebäude und Hauptachsen einmalig in die Grundkarte zeichnen.
+  for (const h of HAUS_KISTEN) {
+    g.fillStyle = h.h >= 38 ? '#53688a' : '#304565';
+    g.fillRect(w2kx(h.x - h.w / 2) + 1, w2kz(h.z - h.d / 2) + 1, h.w * m - 2, h.d * m - 2);
+  }
+  for (const achse of ['x','z']) {
+    const quer = achse === 'z';
+    const start = quer ? RASTER_Z0 : RASTER_X0;
+    const end = quer ? RASTER_Z1 : RASTER_X1;
+    for (let l = start; l <= end; l += PITCH) {
+      const typ = strasseKlasse(achse, l);
+      g.fillStyle = typ === 'BOULEVARD' ? '#c29c64' : typ === 'AVENUE' ? '#889bb9' : '#536b87';
+      if (quer) g.fillRect(w2kx(RASTER_X0), w2kz(l - 2), m * (RASTER_X1 - RASTER_X0), 4*m);
+      else g.fillRect(w2kx(l - 2), w2kz(RASTER_Z0), 4*m, m * (RASTER_Z1 - RASTER_Z0));
+    }
+  }
 }
 
 function zeichnePunkt(g, cx, cy, wx, wz, mp, farbe, r) {
@@ -48647,6 +48664,10 @@ function updateKarte() {
   if (!karteEl) return;
   if (!karteAn) return;
   if (!karteBasis) baueKarte();
+  if (window.CITY_MANHATTAN && viertelEl) {
+    const name = window.CITY_MANHATTAN.viertel(player.pos.x, player.pos.z, RIVER_X0, SHORE_X0);
+    if (viertelEl.textContent !== name) viertelEl.textContent = name;
+  }
   const g = karteCtx;
   const W = karteEl.width, cx = W / 2, cy = W / 2;
   g.clearRect(0, 0, W, W);
@@ -48685,14 +48706,16 @@ function updateKarte() {
   /* Der Held: Pfeil in Blickrichtung. Auf der Karte ist +z nach unten. */
   g.translate(cx, cy);
   g.rotate(Math.PI - player.facing);
-  g.fillStyle = '#4fd2ff';
+  g.fillStyle = '#faffff'; g.lineWidth = 5; g.strokeStyle = '#0a243f';
   g.beginPath();
-  g.moveTo(0, -8); g.lineTo(6, 7); g.lineTo(0, 3.5); g.lineTo(-6, 7);
-  g.closePath(); g.fill();
+  g.moveTo(0, -15); g.lineTo(11, 12); g.lineTo(0, 7); g.lineTo(-11, 12);
+  g.closePath(); g.stroke(); g.fill();
   g.restore();
 }
 
 /* ======================= HUD & Popups ======================= */
+const viertelEl = document.getElementById('viertel');
+const lebenEl = document.getElementById('lebenspunkte');
 const hpbarEl = document.getElementById('hpbar');
 const scoreEl = document.getElementById('score');
 const bestEl = document.getElementById('best');
@@ -48727,10 +48750,13 @@ if (PROG_INFO.neu || PROG_INFO.ausAltenSchluesseln || PROG_INFO.migriertVon >= 0
 }
 
 function updateHUD() {
+  if (lebenEl) lebenEl.textContent = Math.ceil(Math.max(0, player.hp));
   hpbarEl.style.width = `${clamp(player.hp / CFG.playerHP * 100, 0, 100)}%`;
   const s = STUFEN[stufe];
   const naechste = STUFEN[stufe + 1];
-  scoreEl.textContent = `Punkte: ${player.score}`;
+  scoreEl.innerHTML = `<strong>${player.score}</strong> Punkte`;
+  bestEl.style.setProperty('--rang', naechste ?
+    (100 * clamp((PROG.bestPunkte - s.punkte) / Math.max(1, naechste.punkte - s.punkte), 0, 1)) + '%' : '100%');
   /* Die Anzeige zaehlt bis zur naechsten Stufe vom BESTWERT aus - sonst
      stuende dort eine Zahl, die beim naechsten Abzug wieder waechst. */
   bestEl.innerHTML = `Stufe ${stufe + 1} · ${s.text}` +
@@ -48919,7 +48945,7 @@ function animate() {
   requestAnimationFrame(animate);
   if (gefroren) return;
   let dt = Math.min(clock.getDelta(), 0.05);
-  if (!isActive() || !actorsReady) { renderer.render(scene, camera); return; }
+  if (!isActive() || !actorsReady) return;
   simuliere(dt);
   if (sun && sun.shadow && !sun.shadow.autoUpdate) {
     sun.shadow.needsUpdate = (++schattenBild & 1) === 0;
@@ -49832,6 +49858,7 @@ animate();
 if (window.__WEBHERO_TEST__ === true) {
   let _kollNachId = null;          // nur fuer Pruefstands-Abfragen
   window.__dbg = {
+    aktualisiereKarte: updateKarte,
     player, enemies, civilians, cars, glbModels, camera, gangs, szene: scene,
     get actorsReady() { return actorsReady; },
     get heroVisual() { return heroVisual; },
