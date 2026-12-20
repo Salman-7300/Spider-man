@@ -45,12 +45,19 @@ function laufe(teil) {
   const d = __dbg, P = d.player;
   d.frier(true);
   if (typeof teil === 'object') { if (teil.armEin && d.setzeZipArmEin) d.setzeZipArmEin(teil.armEin); teil = teil.teil; }
+  // Ein später zufällig erzeugter Einsatz lenkt E auf einen Gegner um.
+  // Die isolierte Bewegungsprobe hat keine Kampfziele.
+  d.evAlleBeenden();
+  d.mega.blockiere(true);
   for (const arr of [d.cars, d.civilians, d.enemies]) if (arr) arr.length = 0;
   const DT = 1 / 60;
   const TASTEN = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'KeyE', 'KeyZ'];
   const frei = () => { for (const t of TASTEN) d.taste(t, false); };
   const reset = () => {
     frei();
+    d.evAlleBeenden();
+    d.mega.blockiere(true);
+    d.enemies.length = 0;
     P.zip = null; P.swing = null; P.wallInfo = null; P.wall = null; P.kante = null;
     P.wandlauf = false; P.wandSchwung = 0; P.wandSperre = 0; P.luftSalto = 0; P.saltoCd = 0;
     P.attack = null; P.jumps = 0; P.swingLock = false; P.landT = 0; P.hartLandung = 0;

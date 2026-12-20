@@ -273,7 +273,7 @@ async function starte(breite, hoehe, seed, opt) {
       (r) => r.fulfill({ status: 404, body: 'nicht da' }));
   }
   await page.goto('http://webhero.test/');
-  await page.waitForFunction(() => window.__dbg && window.__dbg.actorsReady, { timeout: 150000 });
+  await page.waitForFunction(() => window.__dbg && window.__dbg.actorsReady, undefined, { timeout: 150000 });
   /* ---- Warten, bis die STADT wirklich steht ----
      actorsReady meldet nur die Figuren. assets/haeuser.glb (2,8 MB) wird
      als LETZTE aller rund 300 GLB-Dateien angefordert; erst danach
@@ -292,7 +292,7 @@ async function starte(breite, hoehe, seed, opt) {
         if (o.userData && o.userData.visualKind === 'tower') n++;
       });
       return n > 0;
-    }, { timeout: 60000 }).catch(() => {
+    }, undefined, { timeout: 60000 }).catch(() => {
       console.log('WARNUNG: die Hausmodelle sind nicht erschienen - '
                 + 'die Messung laeuft auf den einfachen Fassadenkisten.');
     });
@@ -326,7 +326,7 @@ async function starte(breite, hoehe, seed, opt) {
     const w = window.__pruefStand || (window.__pruefStand = { n: -1, gleich: 0 });
     if (n === w.n) w.gleich++; else { w.n = n; w.gleich = 0; }
     return w.gleich >= 4;
-  }, { timeout: 60000, polling: 400 }).catch(() => {
+  }, undefined, { timeout: 60000, polling: 400 }).catch(() => {
     console.log('WARNUNG: die Szene kam nicht zur Ruhe - die Messung '
               + 'kann eine halb geladene Stadt zeigen.');
   });

@@ -189,12 +189,12 @@
   #settings { position:fixed; inset:0; z-index:22; display:none;
     align-items:center; justify-content:center; background:rgba(6,10,20,.82); }
   #settings .box { background:#10151f; border:1px solid #2a3446; border-radius:14px;
-    padding:26px 30px; width:420px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+    padding:clamp(14px,4vw,26px); width:min(460px,94vw); max-height:90vh; overflow-y:auto; box-shadow:0 20px 60px rgba(0,0,0,.6); }
   #settings h2 { font-size:24px; margin-bottom:6px; color:#ffd23c; }
   #settings .zeile { display:flex; align-items:center; justify-content:space-between;
     margin-top:16px; font-size:15px; gap:14px; }
   #settings input[type=range] { flex:1; accent-color:#e3212d; }
-  #settings select { background:#1a2130; color:#e8eef7; border:1px solid #2a3446;
+  #settings select { min-width:0; max-width:63%; background:#1a2130; color:#e8eef7; border:1px solid #2a3446;
     border-radius:7px; padding:5px 9px; font:inherit; }
   #settings .wert { width:46px; text-align:right; opacity:.8; font-variant-numeric:tabular-nums; }
   #settings .hinweis { margin-top:20px; font-size:13px; opacity:.6; line-height:1.5; }
@@ -370,7 +370,7 @@
       <button class="text-button" data-menu="controls">Alle Tasten ansehen →</button>
     </aside>
   </main>
-  <div class="menu-footer"><span>CITY SWING / AKT 1</span><span>Esc · Pause & Menü</span></div>
+  <div class="menu-footer"><span>CITY SWING 1.4 / AKT 1</span><span>Esc · Pause & Menü</span></div>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -507,6 +507,12 @@
     <div class="zeile"><label for="setKarte">Minikarte</label>
       <select id="setKarte">
         <option value="an">An</option>
+        <option value="aus">Aus</option>
+      </select></div>
+    <div class="zeile"><label for="setEffekte">Kamera &amp; Tempoeffekte</label>
+      <select id="setEffekte">
+        <option value="dynamisch">Dynamisch</option>
+        <option value="reduziert">Reduziert</option>
         <option value="aus">Aus</option>
       </select></div>
     <div class="zeile"><label for="setGrafik">Grafik</label>
