@@ -20,6 +20,56 @@ function figur() {
   return { v, p, e: r.env, toene };
 }
 
+test('Auf dem Dach entsteht der Landestaub auf Höhe des Dachs und bei Regen ein Wasserring', () => {
+  const { p, e } = figur();
+  const staub = [];
+  const ring = () => ({ t: 0.1, mesh: { visible: false, position: new THREE.Vector3() } });
+  Object.assign(e, {
+    EINST: { effekte: 'dynamisch' }, MISSION_INTERIOR: { active: false },
+    imKitHaus: () => false, spritzer: [ring(), ring()],
+    staubWolke: (_, kraft, y) => staub.push([kraft, y])
+  });
+  p.pos.set(12, 31, 9);
+  e.bodenImpuls(1.7);
+  assert.deepEqual(staub, [[1.7, 31]]);
+  e.REGEN.erlaubt = true;
+  e.REGEN.staerke = 1;
+  e.spritzer[1].t = 0.95;
+  e.bodenImpuls(1.7);
+  assert.equal(staub.length, 1);
+  assert.equal(e.spritzer[0].mesh.visible, false);
+  const s = e.spritzer[1];
+  assert.equal(s.mesh.visible, true);
+  assert.deepEqual(s.mesh.position.toArray(), [12, 31.02, 9]);
+  assert.equal(s.radius, 2.7);
+  e.EINST.effekte = 'reduziert';
+  e.bodenImpuls(1.7);
+  assert.equal(e.spritzer[0].radius, 1);
+});
+
+test('Keine Kontaktpartikel im Innenraum, auf Fahrzeugen oder bei ausgeschalteten Effekten', () => {
+  const { p, e } = figur();
+  const innen = { active: false };
+  Object.assign(e, {
+    EINST: { effekte: 'aus' }, MISSION_INTERIOR: innen,
+    imKitHaus: () => false, spritzer: [],
+    staubWolke: () => assert.fail('Unerwarteter Staub')
+  });
+  e.REGEN.erlaubt = true;
+  for (const staerke of [0, 1]) {
+    e.REGEN.staerke = staerke;
+    e.EINST.effekte = 'aus';
+    e.bodenImpuls(1.4);
+    e.EINST.effekte = 'dynamisch';
+    innen.active = true;
+    e.bodenImpuls(1.4);
+    innen.active = false;
+    p.platform = {};
+    e.bodenImpuls(1.4);
+    p.platform = null;
+  }
+});
+
 for (const hz of [30, 60, 120]) {
   const dt = 1 / hz;
   test('Schritte wechseln die Seite und verstummen in der Luft bei ' + hz + ' Hz', () => {

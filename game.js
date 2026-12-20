@@ -15230,11 +15230,11 @@ for (let i = 0; i < 4; i++) {
   m.visible = false; scene.add(m);
   staubRinge.push({ mesh: m, t: 0, dauer: 0.5 });
 }
-function staubWolke(pos, groesse) {
+function staubWolke(pos, groesse, y = groundY(pos.x, pos.z)) {
   const r = staubRinge.find((x) => x.t <= 0) || staubRinge[0];
   r.t = r.dauer;
   r.mesh.visible = true;
-  r.mesh.position.set(pos.x, groundY(pos.x, pos.z) + 0.06, pos.z);
+  r.mesh.position.set(pos.x, y + 0.06, pos.z);
   r.groesse = Math.sqrt(groesse || 1);
   r.mesh.scale.setScalar(0.4 * r.groesse);
   r.mesh.material.opacity = 0.55;
@@ -15243,7 +15243,7 @@ function staubWolke(pos, groesse) {
     if (f.t > 0) continue;
     f.t = rand(0.3, 0.55);
     f.mesh.visible = true;
-    f.mesh.position.set(pos.x, groundY(pos.x, pos.z) + 0.12, pos.z);
+    f.mesh.position.set(pos.x, y + 0.12, pos.z);
     f.mesh.material.color.setHex(0xc9ced4);
     f.vel.set(rand(-1, 1), rand(0.1, 0.5), rand(-1, 1)).normalize().multiplyScalar(rand(2.5, 5) * (groesse || 1));
     if (++n >= 8) break;
@@ -23029,9 +23029,8 @@ function updatePlayer(dt) {
     if (!wasOnGround && player.vel.length() < 4) SFX.swoosh();
     /* Aufkommen war lautlos. Die Wucht richtet sich nach der Fallhoehe. */
     if (!wasOnGround && SFX.landung) SFX.landung(clamp(fallTempo / 22, 0.15, 1));
-    if (!wasOnGround && fallTempo > 7 && fallTempo <= 17 && !kamVomSchwung &&
-        !player.platform && REGEN.staerke < 0.36 && EINST.effekte === 'dynamisch') {
-      staubWolke(player.pos, clamp(fallTempo / 23, 0.34, 0.68));
+    if (!wasOnGround && fallTempo > 7 && fallTempo <= 17 && !kamVomSchwung) {
+      bodenImpuls(clamp(fallTempo / 23, 0.34, 0.68));
     }
     /* ---- Ankommen aus Schwung oder Gleitflug ----
        Vorher endete beides einfach im Stand: man kam mit 20 m/s an und
@@ -23077,7 +23076,7 @@ function updatePlayer(dt) {
          Ankunft mit 30 m/s genauso aus wie eine mit 12. */
       const ep = player.landArt === 'episch';
       camShake = Math.max(camShake, ep ? 0.38 : 0.2);
-      staubWolke(player.pos, ep ? 2.6 : 1.7);
+      bodenImpuls(ep ? 2.6 : 1.7);
       SFX.kick();
     } else if (!wasOnGround && fallTempo > 6) {
       player.landT = clamp(fallTempo / 26, 0.18, 0.42);
@@ -23109,7 +23108,7 @@ function updatePlayer(dt) {
         }
         const ep2 = player.landArt === 'episch';
         camShake = Math.max(camShake, ep2 ? 0.34 : 0.16);
-        staubWolke(player.pos, ep2 ? 2.4 : 1.4);
+        bodenImpuls(ep2 ? 2.4 : 1.4);
         SFX.swoosh();
       }
     }
@@ -24000,6 +23999,28 @@ function mischeHaltungen(dt) {
 // Ein Fußwechsel allein reicht nicht. Erst das Absenken in Bodennähe
 // zählt. Die Sperre überlebt Clipwechsel und verhindert doppelte Töne.
 const schrittLinks = new THREE.Vector3(), schrittRechts = new THREE.Vector3();
+function freierBoden() {
+  return !player.platform && player.pos.y >= -0.1 && !MISSION_INTERIOR.active && !imKitHaus(player.pos);
+}
+function kontaktSpritzer(x, y, z, radius) {
+  if (!spritzer) baueSpritzer();
+  // Auch bei Starkregen einen auslaufenden Ring für den Kontakt nutzen.
+  const ring = spritzer.reduce((a, b) => a.t >= b.t ? a : b);
+  ring.t = 0;
+  ring.radius = radius;
+  ring.mesh.position.set(x, y + 0.02, z);
+  ring.mesh.visible = true;
+}
+function bodenImpuls(kraft) {
+  if (EINST.effekte === 'aus' || !freierBoden()) return;
+  const p = player.pos;
+  // Die Kontaktfläche kann ein Dach sein. groundY allein liefert die Straße darunter.
+  if (REGEN.erlaubt && REGEN.staerke > 0.36) {
+    kontaktSpritzer(p.x, p.y, p.z, EINST.effekte === 'reduziert' ? 1 : 1 + kraft);
+  } else if (EINST.effekte === 'dynamisch') {
+    staubWolke(p, kraft, p.y);
+  }
+}
 function schrittKontakt(v, tempo, dt) {
   player.schrittT = Math.max(0, player.schrittT - dt);
   if (!player.onGround || player.dead || player.anim !== 'run' || player.attack ||
@@ -24024,16 +24045,11 @@ function schrittKontakt(v, tempo, dt) {
     player.schrittT = 1 / clamp(tempo * 0.75, 2, 6);
   }
   const leise = player.duckt || player.gang === 'schleichen';
-  const nass = REGEN.erlaubt && REGEN.staerke > 0.36 && !MISSION_INTERIOR.active;
+  const nass = REGEN.erlaubt && REGEN.staerke > 0.36 && freierBoden();
   player.schrittNr++;
   SFX.schritt(leise ? 0.18 : clamp(tempo / CFG.sprintSpeed, 0.3, 1), leise, nass);
-  if (fuss && nass && !player.platform && spritzer && EINST.effekte !== 'aus') {
-    const ring = spritzer.find(s => s.t >= 1);
-    if (ring) {
-      ring.t = 0;
-      ring.mesh.position.set(fuss.x, bodenHoeheFuerFuss(fuss.x, fuss.z) + 0.02, fuss.z);
-      ring.mesh.visible = true;
-    }
+  if (fuss && nass && EINST.effekte !== 'aus') {
+    kontaktSpritzer(fuss.x, bodenHoeheFuerFuss(fuss.x, fuss.z), fuss.z, 1);
   }
 }
 
@@ -25395,7 +25411,7 @@ function katapultLos() {
      die Flugrichtung ziehen, ohne dass man wischen muss. */
   player.katFlug = 2.2;
   camShake = Math.max(camShake, 0.22 * t);
-  staubWolke(player.pos, 1.2 + t);
+  bodenImpuls(1.2 + t);
   SFX.zip(); SFX.swoosh();
   popupWorld('Katapult!', player.pos, '#bfe8ff');
   addScore(Math.round(20 * t * skillWert('schwungkunst')), '', player.pos);
@@ -48520,7 +48536,7 @@ function baueSpritzer() {
     const m = new THREE.Mesh(geo, mat.clone());
     m.visible = false; m.renderOrder = 6;
     scene.add(m);
-    spritzer.push({ mesh: m, t: 1 });
+    spritzer.push({ mesh: m, t: 1, radius: 1 });
   }
 }
 function updateSpritzer(dt) {
@@ -48530,7 +48546,10 @@ function updateSpritzer(dt) {
     strassenMat.color.setRGB(1 - n * 0.45, 1 - n * 0.44, 1 - n * 0.36);
   }
   if (!spritzer) { if (REGEN.staerke > 0.1) baueSpritzer(); return; }
-  if (!REGEN.erlaubt) return;
+  if (!REGEN.erlaubt) {
+    for (const s of spritzer) { s.t = 1; s.mesh.visible = false; }
+    return;
+  }
   const stark = REGEN.staerke;
   for (const s of spritzer) {
     if (s.t >= 1) {
@@ -48540,11 +48559,12 @@ function updateSpritzer(dt) {
       const y = groundY(x, z);
       if (player.pos.y - y > 14) { s.mesh.visible = false; continue; }
       s.mesh.position.set(x, y + 0.02, z);
+      s.radius = 1;
       s.t = 0; s.mesh.visible = true;
     }
     s.t += dt * 3.4;
     const w = clamp(s.t, 0, 1);
-    s.mesh.scale.setScalar(0.4 + w * 2.6);
+    s.mesh.scale.setScalar((0.4 + w * 2.6) * s.radius);
     s.mesh.material.opacity = (1 - w) * 0.45;
     if (s.t >= 1) s.mesh.visible = false;
   }
