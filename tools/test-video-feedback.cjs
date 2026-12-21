@@ -106,7 +106,7 @@ for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       v.root.position.addScaledVector(velocity, 1 / 60);
       r.env.player.pos.copy(v.root.position);
       v.play('climb', { wandModus: 'kriechen', wandKriechen: true, wandKontakt: true, tempo: velocity.length(), speed: 0 }, 1 / 60);
-      assert.equal(v.aktuellerClip, 'idle', 'prone clip must not fight the contact pose');
+      assert.equal(v.aktuellerClip, 'wandzug', 'use the upright copy and keep the original floor clip out of the contact pose');
       v.wandKriechen(1, 0.3, 0, false, true, 1 / 60);
       v.root.position.addScaledVector(normal, plane * (nx || nz) + 0.26 - pos(v, 'hips').dot(normal));
       v.poseWandKontakt(nx, nz, plane, velocity, 1 / 60, 1);
