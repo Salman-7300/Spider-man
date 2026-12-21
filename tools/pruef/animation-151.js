@@ -71,10 +71,12 @@ async function pruefen() {
         check(info.seitlich[0] > 2.3 && info.seitlich[1] < 2.9 && info.drift < 0.02,
           'Stocken, Temposprung oder Höhenverlust ' + JSON.stringify(info));
         check(info.fussabstand < 1.05, 'Beine beim Queren zu weit auseinander');
+        check(pos('head').x-pos('hips').x>.42,'Kopf beim Queren nach links');
         const vorher = p.pos.x;
         touch('tstick','move',1,0.06);
         t(hz);
         check(p.pos.x < vorher - 2 && !p.wandlauf, 'Richtungswechsel nach rechts');
+        check(pos('hips').x-pos('head').x>.42,'Kopf beim Queren nach rechts');
         touch('tSprint','start');
         t(Math.round(hz * 0.4));
         check(p.wandlauf && p.vel.x < -8, 'Bewusster Wandlauf nach rechts');
@@ -85,6 +87,18 @@ async function pruefen() {
         for (let i=0;i<hz*3;i++) {
           t();
           check(p.state === 'climb','Wand an der Ecke verloren');
+          // An der Ecke liegen Hände und Füße an verschiedenen Seiten.
+          // Den Abstand zum Gebäude statt zur verlängerten Wand messen.
+          for(const name of ['lefthand','righthand','leftfoot','rightfoot']){
+            const ort=pos(name);
+            const dx=Math.max(0,haus.x0-ort.x,ort.x-haus.x1);
+            const dz=Math.max(0,haus.z0-ort.z,ort.z-haus.z1);
+            const tiefe=Math.hypot(dx,dz);
+            const aufFuss=p.wandlauf || v.wandWechsel?.von;
+            const minimum=name.endsWith('hand') ? .048 : (aufFuss ? .085 : .14);
+            check(tiefe>minimum,
+              name+' zu dicht am Gebäude bei '+hz+' Hz, Schritt '+i+', Abstand '+tiefe);
+          }
           if (p.wallInfo.nz !== alt) { ecken++; alt = p.wallInfo.nz; }
         }
         check(ecken === 1 && p.wallInfo.nx !== 0,'Ecke ' + ecken + ' mal gewechselt');

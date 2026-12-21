@@ -95,3 +95,31 @@ for (const hz of [24,30,60,120]) {
     }
   });
 }
+
+test('Kopf und Griffe führen seitlich und schräg an allen vier Häuserseiten',()=>{
+  for(const n of [V(1,0,0),V(-1,0,0),V(0,0,1),V(0,0,-1)]){
+    const {frame,ort,tiefe}=fassade(60,n);
+    const rechts=V(0,1,0).cross(n);
+    for(let i=0;i<45;i++)frame('griff',2.6);
+    for(const [hoch,quer] of [[0,2.6],[0,-2.6],[1.84,1.84],[1.84,-1.84]]){
+      const vor=V(0,hoch,0).addScaledVector(rechts,quer).normalize();
+      for(let i=0;i<67;i++){
+        frame('griff',hoch,quer);
+        if(i<39)continue;
+        const abstand=k=>ort(k).sub(ort('hips')).dot(vor);
+        assert.ok(abstand('head')>.42,'Kopf in Bewegungsrichtung');
+        for(const s of seiten){
+          // Beim Aufstieg zieht der Kletterer die Knie näher an die Brust.
+          assert.ok(abstand(s+'hand')>(hoch ? .29 : .49),'Hand nicht vor der Hüfte');
+          assert.ok(abstand(s+'foot')<(hoch ? -.18 : -.36),'Fuß nicht hinter der Hüfte');
+        }
+      }
+    }
+    for(const dir of [-1,1]){
+      for(let i=0;i<39;i++)frame('lauf',0,10.4*dir);
+      const rumpf=ort('head').sub(ort('hips'));
+      assert.ok(dir*rumpf.dot(rechts)>.34 && rumpf.dot(n)>.27,'Sprint in Laufrichtung');
+      assert.ok(seiten.every(s=>tiefe(s+'hand')>.35),'Freie Hände im Sprint');
+    }
+  }
+});

@@ -46,17 +46,20 @@ for(const hz of [30,60,120]){
       }
     }
   });
-  test('Beim Stopp stehen die Hände auf verschiedenen Seiten und ein Fuß höher, '+hz+' Hz',()=>{
+  test('Beim seitlichen Stopp bleiben die Kontakte in Körperrichtung versetzt, '+hz+' Hz',()=>{
     const {step,pos}=wall(hz);
     for(let i=0;i<8;i++){
       for(let n=0;n<hz*(.6+.05*i);n++)step(i%2?-2.6:2.6,0);
       for(let n=0;n<hz*.95;n++)step(0,0);
       const hip=pos('hips'),lh=pos('lefthand'),rh=pos('righthand');
       const lf=pos('leftfoot'),rf=pos('rightfoot');
-      assert.ok((lh.x-hip.x)*(rh.x-hip.x)<0);
-      assert.ok(Math.abs(lh.y-rh.y)>.21);
-      assert.ok(Math.abs(lf.x-rf.x)>.3 && Math.abs(lf.x-rf.x)<.61);
-      assert.ok(Math.abs(lf.y-rf.y)>.19);
+      // Die Längsachse verläuft jetzt parallel zur gewählten Laufrichtung.
+      const dir=i%2 ? -1 : 1;
+      assert.ok((pos('head').x-hip.x)*dir>.38);
+      assert.ok((lh.y-hip.y)*(rh.y-hip.y)<0);
+      assert.ok(Math.abs(lh.x-rh.x)>.21);
+      assert.ok(Math.abs(lf.y-rf.y)>.3 && Math.abs(lf.y-rf.y)<.61);
+      assert.ok(Math.abs(lf.x-rf.x)>.19);
       step(0,0);assert.ok(lh.distanceTo(pos('lefthand'))<.009);
     }
   });

@@ -34,6 +34,7 @@ const assert=require('node:assert/strict');
       tasten('KeyW','KeyZ');
       d.schritt(1/60,180);
       const pos=k=>v.knochen[k].getWorldPosition(new THREE.Vector3());
+      const voraus=()=>pos('head').sub(pos('hips')).dot(p.vel.clone().normalize());
       const messung=[];
       for(const hz of [30,60,120]){
         const test=(name,dauer,...keys)=>{
@@ -90,10 +91,12 @@ const assert=require('node:assert/strict');
         pruefeStand();
         halte(.60,'KeyZ','KeyD');
         if(p.wandBoden||p.wandlauf||p.vel.x> -2)throw Error('Seitlicher Klettergriff');
+        if(voraus()<.41 || Math.abs(pos('head').y-pos('hips').y)>.14)throw Error('Kletterrichtung D');
         halte(.05,'KeyZ');
         if(p.wandBoden)throw Error('Ungewollter Stand beim Richtungswechsel');
         halte(.60,'KeyZ','KeyA');
         if(p.wandBoden||p.wandlauf||p.vel.x<2)throw Error('Rückweg im Klettergriff');
+        if(voraus()<.41 || Math.abs(pos('head').y-pos('hips').y)>.14)throw Error('Kletterrichtung A');
       }
       tasten('KeyZ');
       d.schritt(1/60,48);
@@ -101,6 +104,13 @@ const assert=require('node:assert/strict');
       tasten('KeyD','ShiftLeft');
       d.schritt(1/60,29);
       if(p.wandBoden!=='lauf'||p.vel.x> -8)throw Error('Seitlicher Sprint ohne Y');
+      if(voraus()<.34)throw Error('Körper zeigt beim Sprint nicht nach rechts');
+      tasten('KeyA','ShiftLeft');
+      for(let i=0;i<32;i++){
+        d.schritt(1/60,1);
+        if(p.wandBoden!=='lauf')throw Error('Griffwechsel mitten in der Sprintwende');
+      }
+      if(p.vel.x<8 || voraus()<.34)throw Error('Wende beim seitlichen Sprint');
       tasten('KeyZ');
       d.schritt(1/60,42);
       pruefeStand();
@@ -122,6 +132,6 @@ const assert=require('node:assert/strict');
       assert.ok(m.fehler<=.02 && m.drift<=.02,'mehr als 2 cm Abweichung '+hinweis);
     }
     assert.deepEqual(errors,[]);
-    console.log('City Swing 1.8.4 – Klettergriff, Wandstand, Sprint, Richtungswechsel und Absprung bestanden.');
+    console.log('City Swing 1.8.5 – Klettergriff, Wandstand, Sprint, Richtungswechsel und Absprung bestanden.');
   }finally{await b.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

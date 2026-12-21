@@ -137,13 +137,16 @@ for (const hz of [24,30,60,120]) {
         step(dir*2.6,0);
         if (i<.45*hz) continue;
         const kopf = at('head'), becken = at('hips');
-        const breite = at('rightfoot').x-at('leftfoot').x;
+        // A und D drehen die Körperachse um 90°. Rechts vom Körper
+        // liegt jetzt bei D unterhalb, bei A oberhalb der Hüfte.
+        const breite = -dir*(at('rightfoot').y-at('leftfoot').y);
+        assert.ok(dir*(kopf.x-becken.x)>.41,'Kopf muss vorausgehen');
         assert.ok(breite>.16 && breite<.94,'Knöchel kreuzen oder spreizen sich zu weit');
         for (const seite of sides) {
           const s = seite==='left' ? -1 : 1;
           const hand = at(seite+'hand'), fuss = at(seite+'foot');
-          assert.ok(s*(hand.x-kopf.x)>.14,'Hand vor dem Gesicht');
-          assert.ok(s*(fuss.x-becken.x)>.045,'Fuß unter die andere Hüfte gezogen');
+          assert.ok(-dir*s*(hand.y-kopf.y)>.14,'Hand vor dem Gesicht');
+          assert.ok(-dir*s*(fuss.y-becken.y)>.045,'Fuß unter die andere Hüfte gezogen');
           assert.ok(winkel(at(seite+'arm'),at(seite+'forearm'),hand)>49,'Ellbogen eingeklappt');
           assert.ok(winkel(at(seite+'upleg'),at(seite+'leg'),fuss)>60,'Knie eingeklappt');
           for (const art of ['hand','foot']) {
