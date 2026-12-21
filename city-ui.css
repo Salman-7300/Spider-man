@@ -112,3 +112,36 @@
 body.touch #hud { --map:104px; }
 body.touch #viertel { display:none; }
 body.touch #zugHud { bottom:28%; max-width:50vw; }
+
+/* Die Kombo sitzt unter dem Viertelnamen. Der Zeitbalken läuft ohne
+   eigenes CSS-Timing mit der Spielzeit, auch während eines Konters. */
+#combo { top:calc(var(--map) + 46px); right:18px; transform:none; display:flex;
+  align-items:center; gap:9px; color:var(--gold); background:linear-gradient(100deg,#071329e0,#071329fa);
+  padding:4px 12px 6px; border-radius:3px; border-right:3px solid var(--gold);
+  font-variant-numeric:tabular-nums; font-style:italic; font-size:29px; line-height:1.04; }
+#combo small { font-size:11px; font-style:normal; letter-spacing:.13em; }
+#combo i, #kampfHinweis i { position:absolute; inset:auto 0 0; height:3px; transform-origin:left; background:currentColor; }
+#fluss { top:calc(var(--map) + 94px); }
+#kampfHinweis:not([hidden]) { position:absolute; left:50%; bottom:16%; transform:translateX(-50%);
+  display:flex; gap:10px; align-items:center; white-space:nowrap; pointer-events:none; padding:8px 14px 10px 9px;
+  color:var(--gold); font-weight:800; font-size:15px; background:#061126ed; box-shadow:0 3px 14px #0004;
+  border-radius:5px; overflow:hidden; }
+#kampfHinweis span { color:white; }
+#kampfHinweis kbd { min-width:1.9em; text-align:center; font:inherit; font-size:.86em; padding:4px 7px;
+  color:#071730; background:var(--gold); border:0; text-shadow:none; border-radius:3px; }
+#kampfHinweis:is([data-aktion="gefahr"],[data-aktion="ausweg"]) { --gold:#ff8569; }
+#kampfHinweis:is([data-aktion="konter"],[data-aktion="wand"],[data-aktion="deckung"]) { --gold:#7ee9ff; }
+@media(max-width:970px),(max-height:560px) {
+  #combo { top:calc(var(--map) + 34px); right:10px; font-size:21px; gap:6px; padding:4px 8px 6px; }
+  #combo small { font-size:9px; }
+  #fluss { top:calc(var(--map) + 70px); }
+  #kampfHinweis:not([hidden]) { font-size:12px; bottom:max(12%,56px); gap:7px; padding:5px 10px 7px 6px; }
+}
+body.touch #combo { top:126px; }
+body.touch #kampfHinweis:not([hidden]) { bottom:28%; font-size:12px; }
+@media(orientation:landscape) and (min-width:660px) {
+  body.touch #kampfHinweis:not([hidden]) { left:calc(50% - 78px); bottom:9%; }
+}
+@media(orientation:landscape) and (max-width:659px) {
+  body.touch #kampfHinweis:not([hidden]) { left:calc(50% + 24px); top:12px; bottom:auto; font-size:10px; }
+}

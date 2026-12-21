@@ -14925,30 +14925,82 @@ function makeGlbVisual(m) {
        Der Clip liefert weiterhin Schwungphase und Kniebeugung. Sprung,
        Klettern, Kampf und bewegte Plattformen loesen diese Kontakte. */
     schlagStand(a, boden) {
-      const b = a.tritt, treff = ANGRIFF_FENSTER[a.art]?.treff ?? 0.5;
-      if (b.vorlauf > 0) return;
-      const einstieg = clamp(a.t/Math.max(.06,treff*.34),0,1);
-      const last = Math.sin(Math.PI * clamp(a.t / (treff*1.52),0,1));
-      if (a.type !== 'kick') {
-        drehUmWeltachse(knochen.spine1, WELT_HOCH, (a.arm==='L'?-1:1)*.112*last);
-      }
-      const w = clamp((1 - a.t) / 0.18, 0, 1);
+      const b = a.tritt, hip = knochen.hips;
+      if (!hip || b.vorlauf > 0) return;
+      const treff = a.hebt ? .36 : ANGRIFF_FENSTER[a.art]?.treff ?? .5;
+      const kurve = x => { x = clamp(x, 0, 1); return x*x*(3-2*x); };
+      const phase = a.t/treff;
+      const ein = kurve(phase/.65), aus = kurve((1-a.t)/.26);
+      const impuls = kurve((phase-.28)/.65) * kurve((treff+.32-a.t)/.23);
+      const tritt = a.type === 'kick', haken = a.art.startsWith('hook');
       const vor = b.vor, seite = new THREE.Vector3(-vor.z, 0, vor.x);
-      for (const s of ['left', 'right']) {
-        if (a.type === 'kick' && s === 'right') continue;
-        const ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot'];
+      const basis = root.position;
+      const punkt = (z, x, y) => basis.clone().addScaledVector(vor,z).addScaledVector(seite,x).setY(basis.y+y);
+      const pose = bewegungsPose(this);
+      // Das importierte Becken liegt 8–15 cm hinter dem Spielpunkt.
+      // Nur die sichtbare Pose korrigieren, nie die Kollisionsposition.
+      pose.huefte = hip;
+      pose.ursprung.copy(hip.position);
+      const last = tritt ? -.02 : .035 + .09*impuls;
+      const mitte = punkt(last, tritt ? -.065 : 0, tritt ? .84 : .805 + (a.hebt ? .06 : .015)*impuls);
+      hip.position.lerp(hip.parent.worldToLocal(mitte), ein*aus);
+      hip.updateMatrixWorld(true);
+      const schlag = a.arm === 'L' ? 'left' : 'right';
+      if (!tritt) {
+        const dreh = (a.arm === 'L' ? -1 : 1) * (haken ? .29 : .37) * impuls;
+        pose.merke(knochen.spine1); pose.merke(knochen.neck);
+        drehUmWeltachse(knochen.spine1, WELT_HOCH, dreh);
+        drehUmWeltachse(knochen.neck, WELT_HOCH, -dreh*.72);
+      }
+      const opfer = b.kontakt || b.ziel?.pos;
+      const ausholen = !b.kontakt;
+      const ziel = opfer ? opfer.clone() : punkt(b.reichweite,0,0);
+      ziel.y = basis.y + clamp(ziel.y-basis.y,-.24,.24) + kontaktHoehe(a);
+      ziel.addScaledVector(vor, tritt ? -.20 : -.235);
+      for (const s of ['left','right']) {
+        const sign = s === 'left' ? -1 : 1;
+        const ob = knochen[s+'upleg'], kn = knochen[s+'leg'], fuss = knochen[s+'foot'];
         if (!ob || !kn || !fuss) continue;
-        const stand = a.type === 'kick' || (a.arm==='L' ? s==='right' : s==='left');
-        if (!stand && a.t < treff*.7) continue;
-        const ein = stand ? einstieg : clamp((a.t/treff-.7)/.24,0,1);
-        if (!b[s]) {
-          b[s] = fuss.getWorldPosition(new THREE.Vector3());
-          b[s].y = boden(b[s].x, b[s].z) + 0.10;
+        pose.merke(ob); pose.merke(kn); pose.merke(fuss);
+        if (tritt && s === 'right') {
+          // Erst Knie heben, dann ausstrecken. Die Sohle zeigt zum Ziel.
+          const bein = punkt(.21,.17,.48).lerp(ziel,impuls);
+          const pol = punkt(.56,.28,1.43);
+          gliedZiel(ob,kn,fuss,bein,pol,ein*aus,null,0,true);
+          setzeFuss(s, WELT_HOCH, vor, .88*impuls);
+          continue;
         }
-        const pol = ob.getWorldPosition(new THREE.Vector3()).addScaledVector(vor, 0.55)
-          .addScaledVector(seite, s === 'left' ? -0.10 : 0.10);
-        gliedZiel(ob, kn, fuss, b[s], pol, w*ein);
-        setzeFuss(s, vor, new THREE.Vector3(0, -1, 0), .89 * w * ein);
+        // Unterschiedliche Schrittweite, aber immer der linke Fuß vorn.
+        // Erst nach dem Abbremsen einen festen Weltpunkt übernehmen.
+        const stand = b[s] || punkt(tritt ? 0 : s === 'left' ? .235 : -.2, sign*.155, .10);
+        if (!b[s]) {
+          stand.y = boden(stand.x,stand.z) + .10;
+          if (phase >= .88) b[s] = stand;
+        }
+        const pol = punkt(.53,sign*.29,.47);
+        const gewicht = ein * kurve((1-a.t)/.19);
+        gliedZiel(ob,kn,fuss,stand,pol,gewicht,null,0,true);
+        const zehen = vor.clone().addScaledVector(seite,tritt ? -.9 : sign*.24);
+        setzeFuss(s,zehen,new THREE.Vector3(0,-1,0),gewicht);
+      }
+      if (tritt) return;
+      for (const s of ['left','right']) {
+        const arm = knochen[s+'arm'], ellen = knochen[s+'forearm'], hand = knochen[s+'hand'];
+        if (!arm || !ellen || !hand) continue;
+        pose.merke(arm); pose.merke(ellen); pose.merke(hand);
+        const sign = s === 'left' ? -1 : 1, aktiv = s === schlag;
+        const w = ein*aus;
+        const griff = punkt(.335,sign*.195,1.255);
+        const pol = punkt(.1,sign*(aktiv && haken ? .68 : .43),aktiv && haken ? 1.16 : .72);
+        if (aktiv) {
+          griff.lerp(ziel,impuls);
+          const bogen = ausholen ? Math.sin(Math.PI*impuls) : 0;
+          if (haken) griff.addScaledVector(seite,sign*.205*bogen);
+          if (a.hebt) griff.y -= .27*bogen;
+        }
+        gliedZiel(arm,ellen,hand,griff,pol,w,null,0,true);
+        drehZuRuhe(hand,0,0,0,w);
+        faust(s,w);
       }
     },
     loeseFusskontakte() {
@@ -16448,25 +16500,31 @@ for (let i = 0; i < 30; i++) {
   effektFunken.push({ mesh: m, t: 0, vel: V3(0, 0, 0) });
 }
 
-function treffEffekt(pos, staerke, farbe) {
+function treffEffekt(pos, staerke, farbe, nah = false) {
   const ring = effektRinge.find((r) => r.t <= 0) || effektRinge[0];
-  ring.t = 0.26;
+  ring.nah = nah;
+  ring.t = nah ? .16 : .26;
   ring.wucht = clamp(staerke, 0.5, 1.65);
   ring.mesh.visible = true;
   ring.mesh.position.copy(pos);
   ring.mesh.lookAt(camera.position);
-  ring.mesh.scale.setScalar(0.5 * staerke);
+  ring.mesh.scale.setScalar((nah ? .16 : .5) * staerke);
   ring.mesh.material.color.setHex(farbe || 0xffffff);
   ring.mesh.material.opacity = 0.95;
   let n = 0;
   for (const f of effektFunken) {
     if (f.t > 0) continue;
-    f.t = rand(0.22, 0.4);
+    f.t = nah ? rand(.10, .19) : rand(.22, .4);
     f.mesh.visible = true;
     f.mesh.position.copy(pos);
     f.mesh.material.color.setHex(farbe || 0xffe9a8);
     f.vel.set(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(4, 9) * staerke);
-    if (++n >= 6 + Math.round(staerke * 3)) break;
+    if (nah) {
+      f.vel.multiplyScalar(.62);
+      f.mesh.scale.set(.24, .24, 1.24);
+      f.mesh.lookAt(pos.clone().add(f.vel));
+    } else f.mesh.scale.setScalar(1);
+    if (++n >= (nah ? 4 : 6) + Math.round(staerke * 3)) break;
   }
 }
 
@@ -16494,6 +16552,7 @@ function staubWolke(pos, groesse, y = groundY(pos.x, pos.z)) {
   for (const f of effektFunken) {
     if (f.t > 0) continue;
     f.t = rand(0.3, 0.55);
+    f.mesh.scale.setScalar(1);
     f.mesh.visible = true;
     f.mesh.position.set(pos.x, y + 0.12, pos.z);
     f.mesh.material.color.setHex(0xc9ced4);
@@ -16917,8 +16976,9 @@ function updateEffekte(dt) {
   for (const r of effektRinge) {
     if (r.t <= 0) continue;
     r.t -= dt;
-    const f = clamp(1 - r.t / 0.26, 0, 1);
-    r.mesh.scale.setScalar((0.5 + (1 - (1 - f) ** 2) * 2.1) * r.wucht);
+    const f = clamp(1 - r.t / (r.nah ? .16 : .26), 0, 1);
+    const ausdehnung = 1 - (1 - f) ** 2;
+    r.mesh.scale.setScalar((r.nah ? .16 + ausdehnung*.65 : .5 + ausdehnung*2.1) * r.wucht);
     r.mesh.material.opacity = 0.89 * (1 - f) ** 2;
     if (r.t <= 0) r.mesh.visible = false;
   }
@@ -17073,7 +17133,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.8.8 · Saltos mit Richtungswahl';
+const BAU_STAND = '1.9.0 · Nahkampf und Konter';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -17294,7 +17354,11 @@ const PAD_TASTEN = {
   0: () => tryJump(),
   1: () => dodge(),
   2: () => tryAttack('punch'),
-  3: () => katapultStart(),
+  3: () => {
+    if (player.state === 'air' || (player.onGround && nearestEnemy(KAMPF_NAH, -1, true))) tryAttack('kick');
+    else katapultStart();
+  },
+  13: () => katapultStart(),
   4: () => webShot(),
   5: () => webZip(),
   6: () => uppercut(),
@@ -17332,7 +17396,7 @@ function updateGamepad() {
     padVorher[i] = jetzt;
   }
   /* Gehaltene Tasten: RT = Netzschwung, L3 = Sprint. */
-  if (!gedrueckt(3) && KAT.aktiv) katapultLos();
+  if (!gedrueckt(3) && !gedrueckt(13) && KAT.aktiv) katapultLos();
   swingHeld = swingHeld || gedrueckt(7);
   if (!gedrueckt(7) && padSchwang) { swingHeld=false; netzLoslassen(); }
   padSchwang = gedrueckt(7);
@@ -17483,9 +17547,9 @@ function baueTouch() {
       tun: () => symbiontStart() },
 
     { id: 'tTritt', sym: '🦶', bez: 'Tritt', reihe: 3, gross: true, art: 'tipp',
-      hilfe: 'Tritt – mehr Schaden als der Schlag', tun: () => tryAttack('kick') },
+      hilfe: 'Tritt gegen Deckung oder als Abschluss nach drei Fausttreffern', tun: () => tryAttack('kick') },
     { id: 'tSchlag', sym: '👊', bez: 'Schlag', reihe: 3, gross: true, art: 'tipp',
-      hilfe: 'Schlag-Kombo', tun: () => tryAttack('punch') },
+      hilfe: 'Schlagfolge – mit dem Stick beim Schlag das Ziel wechseln', tun: () => tryAttack('punch') },
     { id: 'tSprung', sym: '⤒', bez: 'Sprung', reihe: 3, gross: true, art: 'tipp',
       hilfe: 'Springen, in der Luft noch einmal für den Doppelsprung',
       tun: () => tryJump() },
@@ -18734,6 +18798,31 @@ function updateCamera(dt) {
      bleibt unveraendert: die Innenwaende sind gewoehnliche Kollider. */
   const bewegt = EINST.effekte === 'aus' ? 0 : EINST.effekte === 'reduziert' ? 0.3 : 1;
   const spannen = KAT.aktiv ? clamp(KAT.ladung / KAT_ZUG, 0, 1) : 0;
+  // Eine Schulteransicht nur für tatsächlich laufende Duelle. Die
+  // Eingabeachse bleibt stabil. Die bestehende Kollisionsprüfung sieht
+  // den versetzten Kamerastrahl, auch auf schmalen Bürgersteigen.
+  const duell = player.onGround && player.state === 'ground' && !player.dead &&
+    !MISSION_INTERIOR.active && !KAT.aktiv && !wand && autoStufe > 0 && !kamZwang &&
+    mausRuhe > .32 && (player.attack?.tritt || player.konterT > 0 || player.comboTimer > 1.8)
+      ? player.ziel : null;
+  let seitlich = 0;
+  if (duell && !duell.dead && duell.pos.distanceTo(player.pos) < 4.7) {
+    const zumGegner = Math.atan2(duell.pos.x-player.pos.x, duell.pos.z-player.pos.z);
+    const diff = zumGegner - camYaw - Math.PI;
+    const winkel = Math.atan2(Math.sin(diff), Math.cos(diff));
+    if (Math.abs(winkel) < .75) {
+      // Pro Gegner eine Seite wählen. Ein kleiner Schritt nach links
+      // oder rechts darf die Kamera nicht über die Achse springen lassen.
+      if (duell !== KAM_POSE.duell) {
+        KAM_POSE.duell = duell; KAM_POSE.seite = winkel > .04 ? -1 : 1;
+      }
+      seitlich = KAM_POSE.seite * clamp(.57 + KAM_POSE.seite*winkel, 0, .60);
+    }
+  } else KAM_POSE.duell = null;
+  const altBlick = KAM_POSE.kampf || 0;
+  const kampfBlick = KAM_POSE.kampf = lerp(altBlick,seitlich*bewegt,1-Math.exp(-dt*(seitlich ? 7 : 5)));
+  const nahsicht = Math.abs(kampfBlick);
+
   // Erst nach dem Abdruck öffnen. Ein kurzer Wechsel der Lauftaste
   // darf den Blickwinkel nicht hin- und herschalten.
   player.kameraSprintZeit = wand && player.wandlauf ? (player.kameraSprintZeit || 0)+dt : 0;
@@ -18746,7 +18835,7 @@ function updateCamera(dt) {
                                               : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt);
   camDist = lerp(camDist, targetDist, 1 - Math.exp(-dt * 3));
   const tauchen = player.sturzflug ? clamp(-player.vel.y/30,0,1) : 0;
-  const targetFov = (wand ? (51.9 + 7.6*weit) : 66) + bewegt *
+  const targetFov = (wand ? (51.9 + 7.6*weit) : 66 - 9*nahsicht) + bewegt *
     (lerp(0, player.state==='swing' ? 8.5 : 7, clamp(speed/31,0,1)) + schwungWeit*1.6 + tauchen*3.2 - spannen*4.4);
   /* Gemessen aenderte sich das Sichtfeld mit bis zu 45 Grad je Sekunde -
      das ist der Zoom, den man beim Anschwingen als Ruck sieht. Mit 2,5
@@ -18774,9 +18863,9 @@ function updateCamera(dt) {
   kameraWandAnker(target, wand);
   begrenzeKamera(_kameraAnker, target);
   const dir = _v2.set(
-    Math.sin(camYaw) * Math.cos(camPitch),
+    Math.sin(camYaw+kampfBlick) * Math.cos(camPitch),
     Math.sin(camPitch),
-    Math.cos(camYaw) * Math.cos(camPitch)
+    Math.cos(camYaw+kampfBlick) * Math.cos(camPitch)
   );
   kameraWandRichtung(target, dir, camDist, wand);
   /* ---- Im Innenraum zuerst AUSWEICHEN, dann erst heranziehen ---- */
@@ -18929,7 +19018,7 @@ function updateCamera(dt) {
   /* Wohin geschaut wird: derselbe Punkt, nur um die Haltung gesenkt
      (siehe KAM_POSE). Lage und Kollision oben bleiben unberuehrt. */
   _kamBlick.copy(target);
-  _kamBlick.y += kamPoseTiefe(dt, wand);
+  _kamBlick.y += kamPoseTiefe(dt, wand) - .55*nahsicht;
   // Die Blickachse verschieben, nicht den Kollisionsstrahl. Dadurch
   // bleibt vor der Führhand Platz, auch an einer vorspringenden Fassade.
   const folgen = autoStufe >= 1 && mausRuhe > KAM_WAND_RUHE && !topAktiv;
@@ -20733,7 +20822,8 @@ function coneTargetEnemy(maxDist, minDot) {
 }
 
 function webShot() {
-  if (!heroVisual || player.dead || player.attackCd > 0.05) return;
+  if (!heroVisual || player.dead) return;
+  if (kampfPuffern('web', null)) return;
   /* Haelt man schon etwas am Netz, wirft derselbe Knopf es. */
   if (player.haeltObjekt) {
     const o = player.haeltObjekt;
@@ -21039,6 +21129,12 @@ const KOJOTE = 0.13, SPRUNG_PUFFER = 0.15, SCHWUNG_PUFFER = 0.22;
 const KAMPF_NAH = 7;
 function tryJump() {
   if (player.dead) return;
+  // Während des Aufwärtshakens den Sprung bis zum Kontakt merken.
+  // Auf einen Fehlschlag, Block oder eine Parade folgt kein Luftsprung.
+  if (player.attack?.hebt && !player.attack.hitDone && player.attack.tritt?.ziel) {
+    player.attack.folgeSprung = true;
+    return;
+  }
   /* ---- Kurz vor dem Boden gedrueckt ----
      Wer im Fallen springt, will beim Aufkommen sofort wieder hoch. */
   if (!player.onGround && player.state === 'air' && player.vel.y < 0 &&
@@ -21265,25 +21361,31 @@ function tryJump() {
 /* ---- Spinnensinn-Konter: Weicht man genau dann aus, wenn ein Gegner
    ausholt, geht die Zeit in Zeitlupe und der nächste Schlag auf ihn ist
    ein Konter mit doppeltem Schaden. ---- */
-function konterVersuch() {
-  let ziel = null, bestD = 3.6;
+// Anzeige und Eingabe benutzen dieselbe Vorwarnung. Bei mehreren Gegnern
+// zählt der erste drohende Treffer, auch wenn ein anderer näher steht.
+function nahendeAttacke(nurKonter) {
+  let ziel = null;
   for (const e of enemies) {
-    /* Das Konterfenster ist das letzte Stueck der EIGENEN Vorwarnung,
-       nicht mehr eine feste Zeit - sonst waere der Brecher mit seiner
-       langen Vorwarnung fast die ganze Zeit konterbar und der Flinke
-       ueberhaupt nicht. */
-    if (e.dead || e.warnT <= 0 || e.warnT > (e.warnMax || 0.95) * 0.45) continue;
-    if (e.wurfGeplant) continue;
-    /* Manche Angriffe sind ausdruecklich nicht konterbar - der
-       Kniestoss des Bosses zum Beispiel. Da hilft nur ausweichen, und
-       der Spinnensinn zeigt das auch nicht als Konterfenster an. */
-    if (e.warnKeinKonter) continue;
-    const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-    if (d < bestD) { bestD = d; ziel = e; }
+    if (!(e.warnT > 0) || !konterMoeglich(e)) continue;
+    if (nurKonter && !konterBereit(e)) continue;
+    if (ziel && e.warnT >= ziel.warnT) continue;
+    ziel = e;
   }
+  return ziel;
+}
+function konterMoeglich(e) {
+  return !player.dead && player.state !== 'climb' && !player.haeltGegner && !(player.dodgeT > 0) &&
+    !e.dead && !e.wurfGeplant && !e.warnKeinKonter && !e.gehalten && !e.anWand &&
+    Math.abs(e.pos.y-player.pos.y) <= 1.25 &&
+    Math.hypot(e.pos.x-player.pos.x,e.pos.z-player.pos.z) < 3.6 && nahkampfZielFrei(e);
+}
+function konterBereit(e) {
+  return e.warnT > 0 && e.warnT <= (e.warnMax || .95) * .45;
+}
+function konterVersuch() {
+  const ziel = nahendeAttacke(true);
   if (!ziel) return false;
-  ziel.warnT = 0;
-  /* Einen Konter zu kassieren nimmt der ganzen Gruppe den Schwung. */
+  brichAngriffAb(ziel);
   mutSenken(ziel.pos, 0.18, 12);
   kampfErfolg(1);
   if (ziel.warn) ziel.warn.visible = false;
@@ -21291,13 +21393,18 @@ function konterVersuch() {
   ziel.attackCd = rand(1.8, 2.6);
   /* Nicht zurückstoßen – sonst taumelt der Gegner aus der Reichweite und
      man kommt gar nicht zum Gegenschlag. Er ist nur kurz aus dem Tritt. */
-  ziel.betaeubtT = ziel.boss ? 0.55 : 1.0;
-  zeitlupe = 0.85;
+  // Die Ring-KI darf den ausgewichenen Angreifer während des
+  // Gegenschlags nicht nach hinten aus dem Kontaktpunkt schieben.
+  ziel.vel.x = ziel.vel.z = 0;
+  ziel.staggerT = Math.max(ziel.staggerT, ziel.boss ? .69 : .92);
+  ziel.betaeubtT = Math.max(ziel.betaeubtT || 0, .12);
+  setzeTrefferReaktion(ziel, 'hinten', .42);
+  zeitlupe = .36;
   player.konterZiel = ziel;
-  player.konterT = 2.2;
+  player.konterT = 1.45;
   player.iFrames = Math.max(player.iFrames, 0.7);
   camShake = Math.max(camShake, 0.08);
-  popupScreen('⚡ Spinnensinn – Konter frei!');
+  player.ziel = ziel;
   addScore(30, '', player.pos);
   SFX.swoosh();
   return true;
@@ -21308,7 +21415,10 @@ function dodge() {
   /* Mit jemandem in der Hand laesst Strg ihn einfach los. */
   if (player.haeltGegner) { gegnerLoslassen('los'); return; }
   const konter = konterVersuch();
-  const dir = inputDir() || { x: -Math.sin(player.facing), z: -Math.cos(player.facing) };
+  const weg = inputDir();
+  const dir = weg || (konter
+    ? { x: -Math.cos(player.facing), z: Math.sin(player.facing) }
+    : { x: -Math.sin(player.facing), z: -Math.cos(player.facing) });
   /* Die Dauer kommt aus der Rollen-Bewegung selbst. Vorher war sie mit
      0,45 s fest verdrahtet, die Bewegungsdatei ist aber gut doppelt so
      lang – die Rolle wurde deshalb mitten im Abrollen abgeschnitten und
@@ -21352,7 +21462,7 @@ function dodge() {
              : (zurSeite && heroVisual.hatClip && heroVisual.hatClip(seit > 0 ? 'ausweichenR' : 'ausweichenL')
                  ? (seit > 0 ? 'ausweichenR' : 'ausweichenL') : 'roll');
   /* Beim reinen Schritt zur Seite hin und wieder der Drehausweicher. */
-  if ((welche === 'ausw_l' || welche === 'ausw_r') && Math.random() < 0.3) {
+  if (!konter && (welche === 'ausw_l' || welche === 'ausw_r') && Math.random() < 0.3) {
     const dreh = welche === 'ausw_l' ? 'spin_l' : 'spin_r';
     if (heroVisual.hatClip && heroVisual.hatClip(dreh)) welche = dreh;
   }
@@ -21361,7 +21471,7 @@ function dodge() {
      schlagen. Dort gibt es nur einen kurzen Ausweichsatz, die Figur behält
      ihre Flughaltung. */
   const dauer = player.onGround
-    ? ((heroVisual.rolleOneShot ? heroVisual.rolleOneShot(zurSeite ? 0.5 : 0.72, welche) : 0)
+    ? ((heroVisual.rolleOneShot ? heroVisual.rolleOneShot(konter ? .32 : zurSeite ? .43 : .62, welche) : 0)
        || CFG.rollDauer)
     : 0.34;
   /* Tempo so wählen, dass die Strecke zur Bewegung passt: rund vier Meter
@@ -21369,7 +21479,7 @@ function dodge() {
      Bild geschossen, die Kamera kam nicht hinterher. */
   /* Beim Konter nur ein kurzer Schritt zur Seite – mit dem vollen Satz war
      man anschließend vier Meter weg und kam gar nicht zum Gegenschlag. */
-  const tempo = konter ? 4.2 : (zurSeite ? 8.5 : (player.onGround ? 10.5 : 9));
+  const tempo = konter ? 3.6 : (zurSeite ? 8.5 : (player.onGround ? 10.5 : 9));
   player.vel.x = dir.x * tempo;
   player.vel.z = dir.z * tempo;
   if (!zurSeite) player.facing = Math.atan2(dir.x, dir.z);
@@ -21382,52 +21492,32 @@ function dodge() {
   player.dodgeT = dauer;
   player.rollT = player.onGround ? dauer : 0;
   player.rollGesamt = dauer;
-  player.iFrames = dauer * 0.9;
+  player.iFrames = Math.max(player.iFrames, dauer * .9);
+  player.attackBuffer = null;
+  player.anlaufT = 0;
   player.attack = null;                          // Angriff sauber abbrechen
   player.attackCd = Math.min(player.attackCd, 0.12);
   camShake = Math.max(camShake, 0.03);
   SFX.swoosh();
 }
 
-/* Schlagkombo: jede Stufe sieht anders aus. Der gespiegelte Schlag
-   ("punch2") kommt aus derselben Datei, nur seitenverkehrt – dadurch
-   wechselt die Figur sichtbar den Arm. Die letzte Stufe ist der Abschluss. */
+// Geraden und Haken wechseln die Schlagseite. Ab dem dritten Treffer
+// kann der Spieler selbst mit F abschließen oder bis zum sechsten spielen.
 const KOMBO = [
-  { art: 'punch',  ziel: 0.39, arm: 'R' },   // gerader Stoß
-  { art: 'hook',   ziel: 0.42, arm: 'L' },   // Haken
-  { art: 'punch2', ziel: 0.44, arm: 'L' },   // gespiegelter Stoß
-  { art: 'punch3', ziel: 0.52, arm: 'R' },   // Kombischlag
-  { art: 'hook2',  ziel: 0.48, arm: 'R' },   // gespiegelter Haken
-  { art: 'kick',   ziel: 0.62, arm: 'R', finisher: true },
+  { art: 'punch',  ziel: .32, arm: 'R' },
+  { art: 'hook',   ziel: .36, arm: 'L' },
+  { art: 'punch3', ziel: .39, arm: 'R' },
+  { art: 'punch2', ziel: .34, arm: 'L' },
+  { art: 'hook2',  ziel: .39, arm: 'R' },
+  { art: 'kick',   ziel: .54, arm: 'R', finisher: true },
 ];
 
-/* ---- Aufwärtshaken: schleudert den Gegner in die Luft und eröffnet die
-   Luftkombo. Danach bleibt der Gegner oben, solange man weiter trifft. ---- */
-function uppercut() {
-  if (!heroVisual || player.dead || player.state === 'climb' || player.rollT > 0) return;
+function uppercut(richtung = inputDir()) {
+  if (!heroVisual || player.dead || player.state === 'climb' || player.haeltGegner) return;
   if (!stufeFrei('uppercut')) { popupScreen('🔒 Aufwärtshaken ab Stufe 2'); return; }
-  if (player.attackCd > 0.05) return;
-  const ziel = nearestEnemy(2.8, 0.0);
-  const dauer = heroVisual.attackOneShot(0, 'uppercut', 0.6) || 0.6;
-  player.attack = { type: 'punch', t: 0, arm: 'R', art: 'uppercut',
-                    hitDone: false, finisher: false, stufe: 0, dauer, hebt: true,
-                    amBoden: player.onGround };
-  player.attackCd = dauer * 0.8;
-  if (ziel) {
-    const dx = ziel.pos.x - player.pos.x, dz = ziel.pos.z - player.pos.z;
-    player.facing = Math.atan2(dx, dz);
-    player.ziel = ziel;
-    starteLuftkombo(ziel);
-  }
-  SFX.swoosh();
+  tryAttack('uppercut', richtung);
 }
 
-/* ---- Packen und werfen: einen nahen Gegner greifen und in Blickrichtung
-   schleudern. Trifft er dabei eine Wand oder ein Auto, tut das extra weh. ---- */
-/* ---- Den gehaltenen Gegner loslassen / werfen / schmettern ----
-   G war bisher EIN Knopf: zupacken und im selben Moment wegschleudern.
-   Man konnte also nicht entscheiden, wohin. Jetzt haelt man ihn erst -
-   und die naechste Taste sagt, was passiert. */
 function gegnerLoslassen(art) {
   const e = player.haeltGegner;
   if (!e) return false;
@@ -21508,8 +21598,8 @@ function packenUndWerfen() {
     player.attackCd = 0.45;
     return;
   }
-  if (player.attackCd > 0.05) return;
-  const e = nearestEnemy(2.6, -0.2);
+  if (kampfPuffern('griff', null)) return;
+  const e = nearestEnemy(2.6, -.2, true);
   if (!e) { popupScreen('Niemand zum Packen in Reichweite'); return; }
   /* "Grab and Slam" aus animation-1: zupacken, heranziehen, niederschlagen.
      Das ist genau der Ablauf, den diese Taste seit jeher beschreibt - die
@@ -21610,7 +21700,6 @@ function starteLuftkombo(e) {
   player.luftZiel = e;
   player.luftFenster = 0.85;
   player.komboZahl = (player.komboZahl || 0) + 1;
-  popupScreen('Leertaste: hinterher!');
 }
 
 // Swept body/line against existing world boxes. This keeps the attack's
@@ -21626,6 +21715,11 @@ function kampfFreierWeg(von, nach, radius, hoehe) {
   const pruefe = c => {
     const box = { x0: c.x0 - radius, x1: c.x1 + radius, z0: c.z0 - radius, z1: c.z1 + radius,
       y0: c.y0 === undefined ? -Infinity : c.y0 - hoehe + 0.025, h: c.h - 0.025 };
+    // Die Körperkollision setzt den Mittelpunkt exakt auf die erweiterte
+    // Kante. Von dort darf man wegtreten oder parallel zur Wand laufen.
+    // Auf der Gegenseite bleibt dieselbe Kante ein festes Hindernis.
+    if ((von.x <= box.x0 && nach.x <= box.x0) || (von.x >= box.x1 && nach.x >= box.x1) ||
+        (von.z <= box.z0 && nach.z <= box.z0) || (von.z >= box.z1 && nach.z >= box.z1)) return;
     const hit = kameraKastenTreffer(von, nach, box, 0);
     if (hit < 1) frei = Math.min(frei, Math.max(0, hit - 0.015 / len));
   };
@@ -21657,7 +21751,69 @@ function nahkampfNachzug(e) {
   player.pos.lerp(nach, frei); player.facing = Math.atan2(dx, dz);
 }
 
-function tryAttack(type) {
+// Ein Folgeplatz, kein automatisches Durchspielen mehrerer Angriffe.
+// Die Richtung gehört zum Tastendruck, das Ziel wird erst beim Start gewählt.
+function kampfPuffern(type, richtung) {
+  const rest = Math.max(player.rollT || 0, player.attackCd || 0);
+  if (rest <= 0 && !(player.attack?.tritt && !player.attack.hitDone)) {
+    player.attackBuffer = null;
+    return false;
+  }
+  player.attackBuffer = { type, richtung, t: rest + .16 };
+  motMelden('gepufferteAngriff');
+  return true;
+}
+function naechsterAngriff(dt) {
+  const b = player.attackBuffer;
+  if (!b) return;
+  b.t -= dt;
+  if (b.t <= 0 || player.dead || player.state === 'climb' || player.state === 'swing' || player.haeltGegner) {
+    player.attackBuffer = null;
+    return;
+  }
+  if (player.attackCd > 0 || player.rollT > 0 || (player.attack?.tritt && !player.attack.hitDone)) return;
+  player.attackBuffer = null;
+  if (b.type === 'web') webShot();
+  else if (b.type === 'uppercut') uppercut(b.richtung);
+  else if (b.type === 'griff') packenUndWerfen();
+  else tryAttack(b.type, b.richtung);
+}
+
+function kampfZiel(richtung) {
+  const fx = richtung ? richtung.x : Math.sin(player.facing);
+  const fz = richtung ? richtung.z : Math.cos(player.facing);
+  let ziel = null, best = Infinity;
+  for (const e of enemies) {
+    if (e.dead || e.gehalten || e.anWand || Math.abs(e.pos.y-player.pos.y) > .85) continue;
+    const dx = e.pos.x-player.pos.x, dz = e.pos.z-player.pos.z;
+    const d = Math.hypot(dx,dz);
+    const konter = player.konterT > 0 && player.konterZiel === e;
+    if (d > (konter || player.combo > 0 ? 4.65 : 4.2)) continue;
+    const dot = (dx*fx + dz*fz) / (d || 1);
+    if (!konter && dot < (richtung ? .42 : .08)) continue;
+    const halten = !richtung && e === player.ziel && player.comboTimer > 0;
+    const wert = konter ? -10 : d + (1-dot)*(richtung ? 5 : 1.6) - (halten ? 2 : 0);
+    if (wert < best && nahkampfZielFrei(e)) { ziel = e; best = wert; }
+  }
+  return ziel;
+}
+
+function kontaktHoehe(a) {
+  return a.type === 'kick' ? 1.01 : a.hebt ? 1.38 : a.art === 'hook' || a.art === 'hook2' ? 1.30 : 1.245;
+}
+
+// Kein Wechsel auf einen anderen Gegner mitten im Schlag. Verliert der
+// Held den Sichtkontakt oder weicht das Ziel aus, geht der Schlag vorbei.
+function schlagZiel(a) {
+  const b = a.tritt, e = b.ziel;
+  if (!e || e.dead || e.iFrames > 0 || b.verloren || e.anWand || e.gehalten || !player.onGround) return null;
+  const dx = e.pos.x-player.pos.x, dz = e.pos.z-player.pos.z, d = Math.hypot(dx,dz);
+  if (d > b.reichweite + .24 || Math.abs(e.pos.y-player.pos.y) > .78 ||
+      dx*Math.sin(player.facing)+dz*Math.cos(player.facing) < d*.68) return null;
+  return nahkampfZielFrei(e) ? e : null;
+}
+
+function tryAttack(type, richtung = inputDir()) {
   if (!heroVisual || player.dead || player.state === 'climb') return;
   /* Mit jemandem in der Hand ist der Schlag ein Schmettern zu Boden. */
   if (player.haeltGegner) {
@@ -21666,31 +21822,8 @@ function tryAttack(type) {
     player.attackCd = 0.4;
     return;
   }
-  /* Während der Ausweichrolle wird der Klick gemerkt statt verworfen –
-     sonst geht direkt nach einem Konter der Gegenschlag verloren. */
-  if (player.rollT > 0) {
-    player.attackBuffer = { type, t: Math.max(0.5, player.rollT + 0.25) };
-    motMelden('gepufferteAngriff');
-    return;
-  }
-  /* Zu früh gedrückt? Eingabe kurz merken und automatisch nachziehen –
-     dadurch fühlt sich die Schlagfolge zusammenhängend an. */
-  if (player.attackCd > 0) {
-    /* JEDER Klick während der laufenden Bewegung wird gemerkt und direkt
-       danach ausgeführt. Vorher zählte er nur in den letzten 0,4 s – bei
-       einer 0,9-s-Bewegung lag die Sperre aber bei ~0,5 s, also verfiel
-       schnelles Klicken komplett. Deshalb war von der Kombo nichts zu
-       sehen: Stufe 2 wurde nie erreicht. */
-    player.attackBuffer = { type, t: Math.max(0.5, player.attackCd + 0.25) };
-    motMelden('gepufferteAngriff');
-    return;
-  }
-  player.attackBuffer = null;
+  if (kampfPuffern(type, richtung)) return;
   if (player.comboTimer <= 0) { player.combo = 0; player.stufe = 0; }
-  /* Die Schlagfolge richtet sich nach der Zahl der AUSGEFÜHRTEN Schläge,
-     nicht nach den Treffern. Vorher zählte nur ein Treffer weiter – wer
-     ins Leere schlug oder danebenstand, sah immer wieder denselben
-     ersten Schlag. Genau deshalb war die Kombo nicht zu erkennen. */
   const stufe = player.stufe || 0;
   /* M2: in der Luft, Luftkombo laeuft, Gegner daneben in der Luft - der
      Tritt wird zum Luft-Finisher. */
@@ -21706,35 +21839,36 @@ function tryAttack(type) {
   const symArt = heroVisual.hatClip && heroVisual.hatClip('stampfen') ? 'stampfen'
                : (heroVisual.hatClip && heroVisual.hatClip('symkombo') ? 'symkombo' : null);
   const symTritt = player.symAn && type === 'kick' && player.onGround && symArt;
-  const k = !player.onGround
+  const k = type === 'uppercut' ? { art: 'uppercut', ziel: .48, arm: 'R', hebt: true }
+    : !player.onGround
     ? { art: 'luftangriff', ziel: 0.5, arm: 'R' }
     : symTritt
       ? { art: symArt, ziel: symArt === 'stampfen' ? 1.25 : 1.70, arm: 'R', wucht: true }
       : type === 'kick'
-        ? { art: 'kick', ziel: 0.72, arm: 'R' }
+        ? { art: 'kick', ziel: .51, arm: 'R', finisher: stufe >= 3 }
         : KOMBO[stufe % KOMBO.length];
   const finisher = !!k.finisher;
   const arm = k.arm;
-  /* Die Dauer kommt aus der Bewegungsdatei selbst. Vorher war sie fest
-     verdrahtet und viel kürzer als der Clip – deshalb startete die
-     Animation bei schnellem Klicken immer wieder von vorn. */
-  /* Zweiter Schlag und weiter: verkettet abspielen (ohne Ausholphase). */
-  const verkette = player.onGround && stufe > 0 && player.comboTimer > 0;
-  if (player.ziel && (player.ziel.dead || !nahkampfZielFrei(player.ziel) ||
-      Math.hypot(player.ziel.pos.x - player.pos.x, player.ziel.pos.z - player.pos.z) > 5.5 ||
-      Math.abs(player.ziel.pos.y - player.pos.y) > 2.5)) {
-    player.ziel = null;
+  const amBoden = player.onGround && !symTritt;
+  const verkette = amBoden && stufe > 0 && player.comboTimer > 0;
+  let target;
+  if (amBoden) {
+    target = kampfZiel(richtung);
+  } else {
+    const alt = player.ziel;
+    target = alt && !alt.dead && alt.pos.distanceTo(player.pos) <= 5.5 && nahkampfZielFrei(alt)
+      ? alt : nearestEnemy(4.2, .2, true);
   }
-  if (!player.ziel || player.comboTimer <= 0) {
-    const neu = nearestEnemy(4.2, 0.2, true);
-    if (neu) player.ziel = neu;
-  }
-  const target = player.ziel;
-  // Erst mit dem Laufzyklus in Reichweite kommen. Die letzten Zentimeter
-  // gehören zum Ausfallschritt. Beim Aufsetzen bleibt das Gewicht vorn.
-  const amBoden = player.onGround && (type === 'punch' || type === 'kick') && !symTritt;
+  player.ziel = target;
+  const vor = new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing));
   const abstand = target ? Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) : 0;
-  const vorlauf = amBoden && target ? clamp((abstand - 1.74) / 10.8, 0, 0.23) : 0;
+  if (target && abstand > .001) vor.set((target.pos.x-player.pos.x)/abstand,0,(target.pos.z-player.pos.z)/abstand);
+  else if (amBoden && richtung) vor.set(richtung.x, 0, richtung.z);
+  const reichweite = k.art === 'kick' ? 1.12 : k.hebt ? .79 : k.art.startsWith('hook') ? .82 : .89;
+  // Laufphase, letzter Schritt, fester Stand. Bei einer Kehrtwende erst
+  // die Hüfte mitnehmen, bevor die Faust Kontakt bekommt.
+  const winkel = Math.acos(clamp(vor.x*Math.sin(player.facing) + vor.z*Math.cos(player.facing), -1, 1));
+  const vorlauf = amBoden ? clamp(Math.max((abstand - reichweite - .38) / 11.6, (winkel-1.25)*.065), 0, .30) : 0;
   const dauer = vorlauf ? k.ziel : (heroVisual.attackOneShot(0, k.art, k.ziel, verkette) || k.ziel || 0.42);
   versucheAusweichen();
   /* Elite, Anfuehrer und Boss ueberlegen ausserdem, ob sie parieren. */
@@ -21743,23 +21877,12 @@ function tryAttack(type) {
                    k.art === 'symkombo' || k.art === 'stampfen';
   player.attack = { type: wieTritt ? 'kick' : 'punch', t: 0, arm, art: k.art,
                     hitDone: false, finisher, stufe, dauer, wucht: !!k.wucht,
-                    amBoden: player.onGround };
-  if (player.onGround && type !== 'kick') {
-    player.stufe = (stufe + 1) % KOMBO.length;
-    player.comboTimer = Math.max(player.comboTimer, 1.6);
-  }
-  /* Der nächste Schlag darf schon starten, während der aktuelle noch
-     ausklingt – so entsteht überhaupt erst eine flüssige Kette. */
-  player.attackCd = dauer * 0.72;
-
-  /* Zielbindung: Solange die Kombo läuft, bleibt derselbe Gegner das Ziel.
-     Vorher wurde bei JEDEM Schlag neu der nächstgelegene gesucht – mitten
-     in der Kombo sprang die Figur deshalb zu einem anderen Gegner, drehte
-     sich weg und rutschte quer durch die Gruppe. */
+                    hebt: !!k.hebt, amBoden: player.onGround };
+  if (k.hebt) SFX.swoosh();
+  player.attackCd = dauer * (k.hebt || finisher ? .82 : k.art === 'punch3' ? .79 : .73);
   if (amBoden) {
     player.attack.tritt = { vorlauf, verkette, ziel: target, start: player.pos.clone(),
-      vor: new THREE.Vector3(Math.sin(player.facing), 0, Math.cos(player.facing)),
-      schwung: Math.min(.325, Math.hypot(player.vel.x, player.vel.z) * .037) };
+      vor, reichweite, schwung: Math.min(.32, Math.hypot(player.vel.x, player.vel.z) * .035) };
     player.attackCd += vorlauf;
     player.anlaufT = 0;
   } else if (target) {
@@ -21778,16 +21901,17 @@ function schlagSchritt(a, dt) {
   if (hatZiel) {
     const x = z.pos.x - player.pos.x, y = z.pos.z - player.pos.z;
     const dist = Math.hypot(x, y);
-    if (dist > 0.001 && !a.hitDone) {
+    if (dist > .001 && !a.hitDone && (b.vorlauf > 0 || a.t < .30)) {
       b.vor.set(x / dist, 0, y / dist);
-      player.facing = dampAngle(player.facing, Math.atan2(x, y), 1 - Math.exp(-dt * 22));
     }
-    rest = Math.max(0, dist - (a.type === 'kick' ? 1.24 : NAHKAMPF));
+    rest = Math.max(0, dist - b.reichweite);
   }
-  const punkt = ANGRIFF_FENSTER[a.art]?.treff ?? 0.5;
+  if (b.reichweite && !a.hitDone) player.facing = dampAngle(player.facing,
+    Math.atan2(b.vor.x, b.vor.z), 1 - Math.exp(-dt * 22));
+  const punkt = a.hebt ? .36 : ANGRIFF_FENSTER[a.art]?.treff ?? .5;
   let v = 0;
   if (b.vorlauf > 0) {
-    v = Math.min(11.5, Math.max(0, rest - 0.52) / Math.max(dt, b.vorlauf));
+    v = Math.min(12.5, Math.max(0, rest - .38) / Math.max(dt, b.vorlauf));
   } else if (!a.hitDone && a.t < punkt * 0.88) {
     const dauer = a.dauer * punkt * 0.88;
     const zeit = Math.max(0, dauer - a.t * a.dauer);
@@ -21797,6 +21921,10 @@ function schlagSchritt(a, dt) {
     v = Math.min(8.5, weg * (2 * u - u * u) / Math.max(dt, 0.001));
   }
   if (!hatZiel && z) b.verloren = true;
+  if (v > 0 && b.reichweite) {
+    const nach = player.pos.clone().addScaledVector(b.vor, v*dt);
+    v *= kampfFreierWeg(player.pos, nach, player.radius, player.height);
+  }
   player.vel.x = b.vor.x * v;
   player.vel.z = b.vor.z * v;
   // Keine Positionskorrektur im Trefferbild. Die normalen Teilschritte
@@ -22131,6 +22259,7 @@ function paradeTrifft(e) {
   player.attack = null;
   player.attackCd = Math.max(player.attackCd, 0.6);
   player.combo = 0; player.stufe = 0; player.comboTimer = 0;
+  player.attackBuffer = player.ziel = null;
   const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z;
   const d = Math.hypot(dx, dz) || 1;
   player.vel.x += (dx / d) * 5.5; player.vel.z += (dz / d) * 5.5;
@@ -22223,23 +22352,21 @@ function resolveAttackHit() {
   const range = a.type === 'kick' ? 2.7 : 2.4;
   /* Zuerst das gebundene Ziel prüfen – sonst zählt mitten in der Kombo
      plötzlich ein anderer Gegner als Treffer. */
-  let e = null;
-  if (player.ziel && !player.ziel.dead && nahkampfZielFrei(player.ziel)) {
+  let e = a.tritt ? schlagZiel(a) : null;
+  if (!a.tritt && player.ziel && !player.ziel.dead && nahkampfZielFrei(player.ziel)) {
     const zd = Math.hypot(player.ziel.pos.x - player.pos.x, player.ziel.pos.z - player.pos.z);
     if (zd <= range + 0.4 && Math.abs(player.ziel.pos.y - player.pos.y) <= 2.5) e = player.ziel;
   }
-  if (!e) e = nearestEnemy(range, 0.05, true);
+  if (!a.tritt && !e) e = nearestEnemy(range, 0.05, true);
   if (!e) {
-    /* Ein Schlag ins Leere setzt die Kette nicht mehr auf null zurück –
-       sonst kam man ohne Gegner nie über Stufe 1 hinaus und die Kombo
-       war praktisch unsichtbar. Sie läuft jetzt nur schneller ab. */
-    player.combo = Math.max(0, player.combo - 1);
-    player.comboTimer = Math.min(player.comboTimer, 1.2);
+    player.combo = player.stufe = player.comboTimer = 0;
+    player.ziel = null;
     updateHUD();
     return;
   }
   // Sonderangriffe ohne Bodenschritt behalten ihren bisherigen Nachzug.
   if (!a.tritt) nahkampfNachzug(e);
+  else a.tritt.kontakt = e.pos.clone();
   /* ---- Parade ----
      Sie kommt VOR der Deckung: ein parierter Schlag richtet gar nichts
      aus. Die Druckwelle des Symbiontenanzugs laesst sich nicht
@@ -22269,73 +22396,40 @@ function resolveAttackHit() {
   /* Deckung: Schläge prallen weitgehend ab, ein Tritt bricht sie auf.
      Dadurch lohnt es sich, zwischen Schlag und Tritt zu wechseln. */
   let geblockt = false;
-  if (e.blockT > 0) {
-    if (a.type === 'kick' || a.finisher) {
-      /* ---- Der Tritt gegen die Deckung ----
-         Er hat die Deckung frueher mit EINEM Schlag aufgebrochen, egal
-         wie viel Deckung der Gegner hatte. Damit war der Waechter mit
-         seinen 95 Deckungspunkten sinnlos: einmal treten und der ganze
-         Archetyp war erledigt. Jetzt frisst ein Tritt gut die Haelfte
-         der Deckung und kommt mit ueber der Haelfte seines Schadens
-         durch - zwei Tritte brechen sie also, vier Faustschlaege auch,
-         aber der Tritt bleibt deutlich die bessere Antwort. */
-      const maxG = e.typ.guard || 50;
-      const db = skillWert('deckungsbrecher');
-      e.guard = (e.guard === undefined ? maxG : e.guard) - (maxG * 0.55 + dmg * 0.8) * db;
-      dmg *= 0.55; geblockt = true;
-      if (e.guard <= 0) {
-        e.guard = 0;
-        e.blockT = 0; e.blockCd = rand(2.5, 5);
-        e.staggerT = Math.max(e.staggerT, 0.6);
-        brichAngriffAb(e);
-        treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 1.4, 0x8fd4ff);
-        popupWorld('Deckung gebrochen!', e.pos, '#8fd4ff');
-        mutSenken(e.pos, 0.12, 8);
-      } else {
-        popupWorld('Deckung wankt', e.pos, '#8fd4ff');
-      }
-    } else {
-      /* ---- Deckungsbalken ----
-         Die Deckung hielt bisher unbegrenzt: jeder Schlag prallte auf ein
-         Fuenftel ab, egal wie viele. Jetzt kostet jeder geblockte Treffer
-         Deckung; ist sie leer, bricht sie auf und der Gegner steht einen
-         Moment offen. Ein Tritt bricht sie weiter sofort. */
-      e.guard = (e.guard === undefined ? (e.typ.guard || 50) : e.guard)
-                - dmg * 2.2 * skillWert('deckungsbrecher');
-      dmg *= 0.2; geblockt = true;
-      player.combo = Math.max(0, player.combo - 1);
-      if (e.guard <= 0) {
-        e.guard = 0;
-        e.blockT = 0; e.blockCd = rand(3.0, 5.5);
-        e.staggerT = Math.max(e.staggerT, 0.85);
-        e.attackCd = Math.max(e.attackCd, 1.2);
-        brichAngriffAb(e);
-        popupWorld('Deckung zerbrochen!', e.pos, '#8fd4ff');
-        treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 1.4, 0x8fd4ff);
-        mutSenken(e.pos, 0.12, 8);
-      }
+  const deckung = e.blockT > 0 && !konter;
+  if (deckung) {
+    const tritt = a.type === 'kick' || a.finisher;
+    const maxG = e.typ.guard || 50;
+    const druck = tritt ? maxG * .55 + dmg * .8 : dmg * 2.2;
+    e.guard = Math.max(0, (e.guard ?? maxG) - druck * skillWert('deckungsbrecher'));
+    geblockt = e.guard > 0;
+    dmg *= geblockt ? (tritt ? .55 : .2) : .85;
+    if (!geblockt) {
+      e.blockT = 0; e.blockCd = rand(2.5, 5);
+      e.staggerT = Math.max(e.staggerT, .85);
+      e.attackCd = Math.max(e.attackCd, 1.2);
+      brichAngriffAb(e);
+      popupWorld('Deckung gebrochen!', e.pos, '#8fd4ff');
+      mutSenken(e.pos, .12, 8);
     }
   }
-
-  // Den Kontakt auf die zugewandte Seite des Gegners begrenzen. Auch
-  // bei einem langen Anlauf oder fehlendem Rig bleibt er am Zielkörper.
-  const seite = a.arm === 'L' ? 'left' : 'right';
-  const gelenk = typeof heroVisual !== 'undefined' && heroVisual && heroVisual.knochen && heroVisual.knochen[seite + (a.type === 'kick' ? 'foot' : 'hand')];
-  const kontakt = gelenk ? gelenk.getWorldPosition(_v2) : null;
-  const hoch = kontakt ? clamp(kontakt.y - e.pos.y, geblockt ? 1.15 : 0.62, 1.57) : 1.15;
+  // Den Impuls an der getroffenen Fläche auslösen. Die Knochen stehen
+  // hier noch im VORIGEN Animationsbild und sind erst nach dem Mixer gültig.
   const treffer = _v1.subVectors(player.pos, e.pos);
   treffer.y = 0;
-  treffer.normalize().multiplyScalar(geblockt ? 0.4 : 0.27);
-  if (kontakt) {
-    const seit = clamp((kontakt.x - e.pos.x) * treffer.z - (kontakt.z - e.pos.z) * treffer.x, -0.05, 0.05);
-    const sx = treffer.z * seit * 10, sz = -treffer.x * seit * 10;
-    treffer.x += sx; treffer.z += sz;
+  treffer.normalize().multiplyScalar(geblockt ? .34 : .19).add(e.pos);
+  treffer.y += a.tritt ? kontaktHoehe(a) : 1.15;
+  const farbe = deckung ? 0x7ad9ff : konter || a.finisher ? 0xffc457 : 0xfff6df;
+  treffEffekt(treffer, geblockt ? .58 : wucht, farbe, true);
+  if (geblockt) {
+    // Ohne Deckungsbruch keine Betäubung, kein Hochwerfen, kein Punkt.
+    damageEnemy(e, dmg, a.type);
+    player.combo = player.stufe = player.comboTimer = 0;
+    SFX.deckung(); hitstop(.028);
+    camShake = Math.max(camShake, .028);
+    updateHUD();
+    return;
   }
-  treffer.add(e.pos); treffer.y += hoch;
-  treffEffekt(treffer, geblockt ? wucht * 0.5 : wucht, geblockt ? 0x4da3ff : (a.finisher ? 0xffd23c : 0xffffff));
-
-  /* Aufwärtshaken: Gegner geht in die Luft, der Held springt hinterher.
-     Danach halten weitere Treffer ihn oben – das ist die Luftkombo. */
   if (a.hebt && e.boss && e.staggerT <= 0.15 && (e.poiseRest || 0) > (e.typ.poise || 10) * 0.25) {
     /* ---- Aufwaertshaken gegen den Boss ----
        Er geht nicht bei jedem Haken in die Luft - sonst haelt man ihn mit
@@ -22350,8 +22444,10 @@ function resolveAttackHit() {
     e.vel.set(e.vel.x * 0.3, 11.5, e.vel.z * 0.3);
     e.staggerT = Math.max(e.staggerT, 1.7);
     e.inDerLuft = 1.7;
+    starteLuftkombo(e);
     if (player.onGround) { player.vel.y = 9.5; player.onGround = false; player.state = 'air'; }
     player.luftKombo = 2.2;
+    if (a.folgeSprung) tryJump();
     treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.4, e.pos.z), 1.6, 0xfff0b0);
     popupWorld('Aufwärtshaken!', e.pos, '#ffe9a8');
   } else if (!player.onGround && e.inDerLuft > 0) {
@@ -22392,14 +22488,18 @@ function resolveAttackHit() {
   damageEnemy(e, dmg, a.type);
   player.combo++;
   player.comboTimer = 3;
-  if (a.finisher && !geblockt && !konter) {
+  if (a.tritt) {
+    player.stufe = a.type === 'kick' || a.hebt ? 0 : (a.stufe + 1) % KOMBO.length;
+    player.ziel = e.dead ? null : e;
+  }
+  updateHUD();
+  if (a.finisher && !konter) {
     megaKamImpuls(0.65);
     if (zeitlupe <= 0) zeitlupe = 0.09;
   }
-  hitstop(geblockt ? 0.026 : a.wucht ? 0.16 : (a.finisher ? 0.11 : (a.type === 'kick' ? 0.075 : 0.05)));
-  camShake = Math.max(camShake, geblockt ? 0.035 : (a.wucht ? 0.24 : 0.05) + wucht * 0.035);
-  if (geblockt) SFX.deckung();
-  else (a.type === 'kick' ? SFX.kick : SFX.punch)();
+  hitstop(a.wucht ? .14 : a.finisher || konter ? .095 : a.type === 'kick' ? .065 : .033);
+  camShake = Math.max(camShake, a.wucht ? .24 : .022 + wucht * .036);
+  (a.type === 'kick' ? SFX.kick : SFX.punch)();
 
   // Rückstoß – Finisher schleudert den Gegner richtig weg
   const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
@@ -22410,9 +22510,10 @@ function resolveAttackHit() {
   const fest = (e.typ && e.typ.standfest) || 0;
   const bricht = a.type === 'kick' || a.finisher || konter;
   const daempfer = bricht ? 1 - fest * 0.5 : 1 - fest;
-  const kb = (a.type === 'kick' ? 9 : 5.5) * wucht * daempfer;
+  const leicht = a.tritt && !bricht;
+  const kb = (a.hebt ? .4 : leicht ? 2.6 : a.type === 'kick' ? 8.5 : 5.5) * wucht * daempfer;
   e.vel.x += (dx / d) * kb; e.vel.z += (dz / d) * kb;
-  e.vel.y += (a.type === 'kick' ? 4 : 2) * wucht * daempfer;
+  if (!leicht) e.vel.y += (a.type === 'kick' ? 4 : 2) * wucht * daempfer;
   /* ---- Standfestigkeit als Balken, nicht als fester Faktor ----
      Vorher wurde jeder Treffer einzeln gedaempft: ein Brecher taumelte
      beim ersten wie beim zehnten Schlag gleich wenig. Jetzt sammelt sich
@@ -22433,7 +22534,9 @@ function resolveAttackHit() {
      kuenstlich unverwundbar zu machen. */
   if (e.poiseSchutzT > 0) poiseDruck *= 0.5;
   e.poiseRest = (e.poiseRest === undefined ? poise : e.poiseRest) - poiseDruck;
-  setzeTrefferReaktion(e, richtung, geblockt ? 0.14 : clamp(poiseDruck / (poise * 0.9), 0.12, 1));
+  const haken = a.art === 'hook' || a.art === 'hook2';
+  setzeTrefferReaktion(e, haken ? (a.arm === 'L' ? 'rechts' : 'links') : richtung,
+    clamp(poiseDruck / (poise * .9), .18, leicht ? .75 : 1));
   let taumel = (a.finisher ? 0.9 : 0.5) * (bricht ? 1 : 1 - fest);
   /* ---- Der Boss laesst sich nicht festhalten ----
      Gemessen stand er ueber die Haelfte des Kampfes im Taumeln und kam
@@ -22461,19 +22564,28 @@ function resolveAttackHit() {
        Schlag lief nach dem Taumeln unsichtbar weiter und traf aus dem
        Nichts. Jetzt wird alles aufgeraeumt, auch das Angriffsrecht. */
     brichAngriffAb(e);
-    treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 1.2, 0xffd23c);
+    if (!a.tritt) treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.2, e.pos.z), 1.2, 0xffd23c);
   }
   e.staggerT = Math.max(e.staggerT, taumel);
-  if (e.visual && e.visual.attackOneShot && !e.dead) e.visual.attackOneShot(2.2);
-
-  /* Leichter Vorwärtsschub des Helden: die Schläge "greifen" dadurch */
-  player.vel.x += (dx / d) * 2.2;
-  player.vel.z += (dz / d) * 2.2;
+  if (a.tritt && !e.dead) e.kontaktZeit = elapsed;
+  // Die Reaktionspose des Gegners übernimmt. Ein zusätzlicher Angriff
+  // hat bisher im Treffermoment einen Gegenschlag vorgespielt.
+  if (!a.tritt) {
+    player.vel.x += (dx / d) * 2.2;
+    player.vel.z += (dz / d) * 2.2;
+  }
 }
 
 function damagePlayer(dmg, srcPos) {
   if (player.iFrames > 0 || player.dead) return;
   player.hp -= dmg;
+  player.combo = player.stufe = player.comboTimer = 0;
+  player.ziel = player.attackBuffer = null;
+  if (player.attack?.tritt) {
+    heroVisual?.brichOneShot?.(.09, player.attack.art);
+    player.attack = null;
+    player.attackCd = .14;
+  }
   player.hurtCd = 0.4; player.regenCd = 5;
   /* Treffer sichtbar machen – vorher steckte die Figur alles regungslos ein. */
   if (player.onGround) player.hitT = 0.32;
@@ -25137,13 +25249,7 @@ function updatePlayer(dt) {
     if (player.konterT <= 0) player.konterZiel = null;
   }
   if (player.attackCd > 0) player.attackCd -= dt;
-  if (player.attackBuffer) {
-    player.attackBuffer.t -= dt;
-    if (player.attackCd <= 0 && player.rollT <= 0) {
-      const b = player.attackBuffer; player.attackBuffer = null; tryAttack(b.type);
-    }
-    else if (player.attackBuffer.t <= 0) player.attackBuffer = null;
-  }
+  naechsterAngriff(dt);
   if (player.iFrames > 0) player.iFrames -= dt;
   if (player.hurtCd > 0) player.hurtCd -= dt;
   if (player.comboTimer > 0) {
@@ -25173,7 +25279,7 @@ function updatePlayer(dt) {
        die Hand ankam. Wo ein Kernfenster vermessen wurde, kommt der
        Zeitpunkt von dort. */
     const fenA = ANGRIFF_FENSTER[a.art];
-    const treffPunkt = fenA && fenA.treff !== undefined ? fenA.treff
+    const treffPunkt = a.hebt ? .36 : fenA && fenA.treff !== undefined ? fenA.treff
                      : a.art === 'luftangriff' ? 0.3 : (a.type === 'kick' ? 0.3 : 0.33);
     if (!a.hitDone && a.t > treffPunkt) { a.hitDone = true; resolveAttackHit(); }
     if (a.t >= 1) player.attack = null;
@@ -25437,12 +25543,13 @@ function updatePlayer(dt) {
        nicht; genommen wird deshalb die Wartehaltung ("warten"): Knie
        gebeugt, Gewicht auf dem vorderen Bein, Haende offen. Erfunden
        wird nichts. */
-    const nah = player.hp > 0 && !player.dead && nearestEnemy(KAMPF_NAH, -1);
+    const nah = player.hp > 0 && !player.dead && nearestEnemy(KAMPF_NAH, -1, true);
     player.anim = (nah && heroVisual.hatClip && heroVisual.hatClip('warten'))
       ? 'kampfstand' : 'idle';
   }
 
-  if (player.anim !== 'run' && player.anim !== 'idle' && player.vel.lengthSq() > 4 && player.state !== 'climb') {
+  if (!player.attack?.tritt && !(player.konterT > 0) && player.anim !== 'run' &&
+      player.anim !== 'idle' && player.vel.lengthSq() > 4 && player.state !== 'climb') {
     player.facing = dampAngle(player.facing, Math.atan2(player.vel.x, player.vel.z), dt * 6);
   }
 
@@ -25966,7 +26073,7 @@ function bewegungsPose(v) {
     const k = v.knochen || {};
     const kette = ['spine', 'spine1', 'spine2', 'leftshoulder', 'rightshoulder',
       'leftarm', 'rightarm', 'leftforearm', 'rightforearm'].map(n => k[n]).filter(Boolean);
-    m = { alt: new Map(), aktiv: [], blick: 0, brust: 0, kurve: 0, tempo: 0,
+    m = { ursprung: new THREE.Vector3(), huefte: null, alt: new Map(), aktiv: [], blick: 0, brust: 0, kurve: 0, tempo: 0,
       deckung: 0, stand: 0, zipZeit: 0, vorher: false, q: new THREE.Quaternion(),
       winkel: kette.map(b => ({ b, vor: new THREE.Quaternion(), ziel: new THREE.Quaternion() })),
       merke(b) {
@@ -25975,6 +26082,7 @@ function bewegungsPose(v) {
         if (!this.aktiv.includes(b)) { this.alt.get(b).copy(b.quaternion); this.aktiv.push(b); }
       },
       reset() {
+        if (this.huefte) { this.huefte.position.copy(this.ursprung); this.huefte = null; }
         for (const b of this.aktiv) b.quaternion.copy(this.alt.get(b));
         this.aktiv.length = 0;
       },
@@ -26471,8 +26579,7 @@ function updateHeroVisual(dt) {
   } else {
     /* Pose-Korrekturen für das Menschmodell (nach der Animation) */
     if (player.attack && !player.attack.tritt?.vorlauf && player.attack.type !== 'web') {
-      /* Die geladene Schlag-Animation führt allein – eigene Knochenposen
-         haben hier wiederholt für schiefe Haltungen gesorgt. */
+      // Erst die Clip-Höhe kalibrieren, dann die Kontakte in schlagStand lösen.
       heroVisual.bodenAusgleich(1);
     } else if (player.state === 'swing' && player.swing) {
       const griff=schwungGriff(player.swing,hSpeed,player.bogenGlatt);
@@ -27644,8 +27751,8 @@ function findeGefahr() {
                               : clamp(1 - (d - 2) / 16, 0.35, 1);
     const s = (0.28 + 0.72 * anteil) * (e.warnSchwer ? 1.25 : 1) * nah;
     if (s > best) { best = Math.min(1, s); wo = e.pos; art = 'gegner'; }
-    /* Das Konterfenster ist das letzte Drittel der eigenen Vorwarnung. */
-    if (e.warnT <= voll * 0.45 && d < 3.6 && !e.wurfGeplant && !e.warnKeinKonter) konter = 1;
+    // Der weiße Bogen gilt genau im spielbaren Konterfenster.
+    if (!konter && konterBereit(e) && d < 3.6 && konterMoeglich(e)) konter = 1;
   }
   /* Ein Geschoss, das auf einen zufliegt, meldet der Sinn ebenfalls. */
   for (const g of GESCHOSSE) {
@@ -38455,15 +38562,15 @@ function makeCocoon(visual) {
 
 function makeHPBar() {
   const g = new THREE.Group();
-  const bg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x330a0a }));
-  bg.scale.set(1.1, 0.12, 1);
-  g.add(bg);
-  const fg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x59d95c }));
-  fg.center.set(0, 0.5);
-  fg.position.x = -0.55;
-  fg.scale.set(1.1, 0.12, 1);
-  g.add(fg);
-  g.position.y = 2.15;
+  // Beide Sprites sitzen im selben Punkt. Ein lokaler X-Versatz rotiert
+  // mit der Figur und lässt die Füllung aus seitlicher Sicht verschwinden.
+  const bg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x091528, depthWrite: false }));
+  bg.scale.set(1.05, .11, 1);
+  const fg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x6ce1ca, depthWrite: false }));
+  fg.renderOrder = 1;
+  fg.scale.set(1, .065, 1);
+  g.add(bg, fg);
+  g.position.y = 2.03;
   return { g, fg };
 }
 
@@ -39228,7 +39335,10 @@ function damageEnemy(e, dmg, kind) {
     /* Auch der eigene Treffer nagt am Mut - und die Umstehenden sehen es. */
     e.mut = clamp((e.mut === undefined ? 0.8 : e.mut) - dmg / (e.hpMax || 34) * 0.55, 0, 1);
     mutSenken(e.pos, 0.05, 8);
-    e.hpBar.fg.scale.x = 1.1 * clamp(e.hp / (e.hpMax || CFG.enemyHP), 0, 1);
+    const anteil = clamp(e.hp / (e.hpMax || CFG.enemyHP), 0, 1);
+    e.hpBar.fg.scale.x = anteil;
+    e.hpBar.fg.center.x = .5 / Math.max(.001,anteil);
+    e.hpBar.fg.material.color.setHex(anteil <= .3 ? 0xff876f : 0x6ce1ca);
     e.hpBar.g.visible = true;
   }
 }
@@ -39730,6 +39840,26 @@ function verteileAngriffsrechte(dt) {
   }
 }
 
+// Auch im Taumeln kollidieren die Körper. Der normale Abstandsschritt
+// der Gegner-KI läuft in diesem Zustand nicht. Der Held behält den Stand,
+// der Gegner darf nur in freien Raum ausweichen.
+function taumelAbstand(e, dt) {
+  if (e.gehalten || e.geworfen > 0 || e.wandFinish || e.luftFinish || e.anWand ||
+      player.dead || Math.abs(player.pos.y-e.pos.y) > 1.22) return;
+  const dx = e.pos.x-player.pos.x, dz = e.pos.z-player.pos.z;
+  const d = Math.hypot(dx,dz);
+  if (d >= .73) return;
+  const weg = Math.min(.73-d,dt*7.5);
+  const x = d > .001 ? dx/d : Math.sin(player.facing);
+  const z = d > .001 ? dz/d : Math.cos(player.facing);
+  const ziel = e.pos.clone();
+  ziel.x += x*weg; ziel.z += z*weg;
+  const frei = kampfFreierWeg(e.pos,ziel,e.radius,1.75);
+  e.pos.lerp(ziel,frei);
+  const gegen = Math.min(0,e.vel.x*x + e.vel.z*z);
+  e.vel.x -= gegen*x; e.vel.z -= gegen*z;
+}
+
 function updateEnemies(dtBild) {
   /* Der Klingenbogen gehört immer nur zum gerade laufenden Hieb. */
   if (klingenBogen) klingenBogen.visible = false;
@@ -39887,10 +40017,13 @@ function updateEnemies(dtBild) {
       e.vel.z = lerp(e.vel.z, 0, dt * bremse);
       e.vel.y -= CFG.gravity * dt;
       merkeVorPos(e);
-      e.pos.addScaledVector(e.vel, dt);
+      // Spieler und Gegner werden nacheinander berechnet. Den Rückstoß
+      // erst nach dem gemeinsamen Kontaktbild integrieren.
+      if (e.kontaktZeit !== elapsed) e.pos.addScaledVector(e.vel, dt);
       const gy = groundY(e.pos.x, e.pos.z);
       if (e.pos.y < gy) { e.pos.y = gy; e.vel.y = 0; }
       collideBody(e);
+      taumelAbstand(e,dt);
       /* M2: Wand-Finisher unterwegs, Luft-Finisher beim Aufschlag. */
       if (e.wandFinish) megaWandAnkunft(e, dt);
       if (e.luftFinish && e.pos.y <= gy + 0.05) megaLuftAufschlag(e);
@@ -39972,10 +40105,30 @@ function updateEnemies(dtBild) {
         }
       }
       e.visual.root.position.copy(e.pos);
-      e.visual.play('air', { t: elapsed }, dt);
+      // Ein Fausttreffer ist kein Sprung. Beim Taumeln auf der Straße
+      // trägt der hintere Fuß das Gewicht, nur der Oberkörper dreht weg.
+      const fliegt = e.pos.y > gy + .10;
+      if (!fliegt && e.target === 'player' && e.kippT > 0) {
+        e.facing = dampAngle(e.facing, Math.atan2(player.pos.x-e.pos.x,player.pos.z-e.pos.z), 1-Math.exp(-dt*9));
+        e.visual.root.rotation.y = e.facing;
+      }
+      if (!fliegt && !e.bossUmbauT && !(e.iFrames > 0) && e.visual.einmalLaeuft && !e.attack) {
+        e.visual.brichOneShot(.085);
+      }
+      const stand = e.visual.hatClip?.('warten') ? 'warten' : 'idle';
+      e.visual.play(fliegt ? 'air' : stand, { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dt);
+      if (!fliegt && e.visual.bodenAusgleich) {
+        e.visual.bodenAusgleich(Math.min(1, dt*22));
+        e.visual.zehenAusgleich?.(gy,1);
+      }
       // Pose erst nach der Animation setzen, sonst überschreibt der Mixer sie
       if (e.visual.poseTreffer && e.kippT > 0) {
-        e.visual.poseTreffer(1 - e.kippT / 0.34, e.kippRichtung, e.kippStaerke);
+        e.visual.poseTreffer(Math.sqrt(clamp(1-e.kippT/.34,0,1)), e.kippRichtung, e.kippStaerke);
+      }
+      if (!fliegt && !(e.iFrames > 0) && e.visual.halteDeckung && e.visual.knochen?.leftarm && e.visual.knochen.rightarm) {
+        const schutz = clamp(.86-e.kippT*.72,.5,.86);
+        e.visual.halteDeckung('left',-1,schutz);
+        e.visual.halteDeckung('right',1,schutz);
       }
       /* Die Bossphase muss auch im Taumeln nachgefuehrt werden. Sonst
          friert sie ein, solange man den Boss unter Dauerbeschuss haelt -
@@ -43833,18 +43986,26 @@ function megaEchteWand(px, pz, fx, fz, maxD, yFuss) {
    schlaegt ein und wird mit dem dritten Netz dort festgeheftet - ueber
    die vorhandene Wand-Haftung von applyWeb. Ohne Wand bleibt Q der
    normale Netzschuss. */
-function megaWandFinisher() {
-  if (MEGA_KAMPF_ALT || !player.onGround) return false;
-  const e = nearestEnemy(3.6, 0.3, true);
-  if (!e || e.dead || e.boss || (e.webStufe || 0) >= 3 || e.anWand || e.gehalten) return false;
-  const offen = (e.staggerT || 0) > 0.05 || (player.combo || 0) >= 3 ||
-                e.hp <= (e.hpMax || CFG.enemyHP) * 0.4;
-  if (!offen) { MEGA.kampf.wandNichtOffen++; return false; }
-  const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
-  const d = Math.hypot(dx, dz) || 1;
-  const fx = dx / d, fz = dz / d;
+function wandAbschlussZiel(zaehlen) {
+  if (MEGA_KAMPF_ALT || !player.onGround) return null;
+  const alt = player.ziel;
+  const e = alt && !alt.dead && alt.pos.distanceTo(player.pos) <= 3.6 && nahkampfZielFrei(alt)
+    ? alt : nearestEnemy(3.6, .3, true);
+  if (!e || e.boss || (e.webStufe || 0) >= 3 || e.anWand || e.gehalten) return null;
+  const offen = (e.staggerT || 0) > .05 || (player.combo || 0) >= 3 ||
+                e.hp <= (e.hpMax || CFG.enemyHP)*.4;
+  if (!offen) { if (zaehlen) MEGA.kampf.wandNichtOffen++; return null; }
+  const dx = e.pos.x-player.pos.x, dz = e.pos.z-player.pos.z;
+  const d = Math.hypot(dx,dz) || 1;
+  const fx = dx/d, fz = dz/d;
   const W = megaEchteWand(e.pos.x, e.pos.z, fx, fz, 6.5, e.pos.y);
-  if (!W) { MEGA.kampf.wandOhneWand++; return false; }
+  if (!W) { if (zaehlen) MEGA.kampf.wandOhneWand++; return null; }
+  return {e, fx, fz, W};
+}
+function megaWandFinisher() {
+  const ziel = wandAbschlussZiel(true);
+  if (!ziel) return false;
+  const {e, fx, fz, W} = ziel;
   const hand = wechsleNetzHand();
   player.attack = { type: 'web', t: 0, hitDone: true };
   player.attackCd = 0.55;
@@ -43911,8 +44072,8 @@ function megaWandAnkunft(e, dt) {
    Luft daneben und laufender Luftkombo schmettert ihn schraeg nach unten.
    Beim Aufschlag geht eine Druckwelle durch die Umstehenden (3,5 m). Der
    Held federt kurz nach oben - die Bewegung bleibt in der Luft. */
-function megaLuftFinisher() {
-  if (MEGA_KAMPF_ALT || player.onGround) return false;
+function luftAbschlussZiel(zaehlen) {
+  if (MEGA_KAMPF_ALT || player.onGround) return null;
   let z = null, best = 3.8;
   for (const e of enemies) {
     if (e.dead || e.boss || e.anWand || (e.webStufe || 0) >= 3) continue;
@@ -43922,11 +44083,16 @@ function megaLuftFinisher() {
     const dd = Math.hypot(e.pos.x - player.pos.x, e.pos.y - player.pos.y, e.pos.z - player.pos.z);
     if (dd < best) { best = dd; z = e; }
   }
-  if (!z) return false;
+  if (!z) return null;
   if (!((player.luftKombo || 0) > 0 || (player.komboZahl || 0) >= 2 || player.luftZiel === z)) {
-    MEGA.kampf.luftOhneKombo++;
-    return false;
+    if (zaehlen) MEGA.kampf.luftOhneKombo++;
+    return null;
   }
+  return z;
+}
+function megaLuftFinisher() {
+  const z = luftAbschlussZiel(true);
+  if (!z) return false;
   const dauer = (heroVisual.attackOneShot && heroVisual.attackOneShot(0, 'luftangriff', 0.55)) || 0.55;
   player.attack = { type: 'kick', t: 0, arm: 'R', art: 'luftangriff', hitDone: true, finisher: true,
                     stufe: 0, dauer, amBoden: false };
@@ -50865,6 +51031,68 @@ const scoreEl = document.getElementById('score');
 const bestEl = document.getElementById('best');
 const comboEl = document.getElementById('combo');
 const comboNEl = document.getElementById('comboN');
+const kampfHinweis = document.getElementById('kampfHinweis');
+const komboZeit = document.getElementById('komboZeit');
+const kampfAktionen = {
+  gefahr:    ['Angriff kommt',       '!',     '!',  '!'],
+  ausweg:    ['Jetzt ausweichen',    'Strg',  'B',  'Rolle'],
+  konter:    ['Kontern',             'Klick', 'X',  'Schlag'],
+  deckung:   ['Deckung brechen',     'F',     'Y',  'Tritt'],
+  abschluss: ['Abschlusstritt',      'F',     'Y',  'Tritt'],
+  luft:      ['Luftabschluss',       'F',     'Y',  'Tritt'],
+  wand:      ['An die Wand werfen',  'Q',     'LB', 'Netz'],
+  folge:     ['Hinterherspringen',   'Leertaste', 'A', 'Sprung'],
+};
+
+// Nur eine Aktion zeigen, zuerst die zeitkritische Verteidigung.
+// Den Balken für die Kombo und das viel kürzere Konterfenster trennen.
+function kampfAnzeige() {
+  if (player.combo > 0) komboZeit.style.transform = 'scaleX(' + clamp(player.comboTimer/3,0,1) + ')';
+  let aktion = '', frist = 1;
+  if (!player.dead && !player.haeltGegner && !KAT.aktiv &&
+      (player.state === 'ground' || player.state === 'air')) {
+    const jetzt = nahendeAttacke(true);
+    const ziel = player.konterZiel;
+    if (jetzt) {
+      aktion = 'ausweg'; frist = jetzt.warnT / ((jetzt.warnMax || .95) * .45);
+    } else if (player.konterT > 0 && ziel && !ziel.dead && ziel.pos.distanceTo(player.pos) <= 4.65 &&
+               nahkampfZielFrei(ziel)) {
+      aktion = 'konter'; frist = player.konterT / 1.45;
+    } else if (nahendeAttacke(false)) {
+      aktion = 'gefahr';
+    } else if (player.luftFenster > 0 && player.luftZiel && !player.luftZiel.dead) {
+      aktion = 'folge'; frist = player.luftFenster / .85;
+    } else if (!player.onGround && player.luftKombo > 0 && luftAbschlussZiel(false)) {
+      aktion = 'luft'; frist = player.luftKombo / 2.2;
+    } else if (player.onGround && !player.haeltObjekt) {
+      const e = player.ziel;
+      if (e && !e.dead && e.pos.distanceTo(player.pos) < 4.2 && nahkampfZielFrei(e)) {
+        if (e.blockT > 0 && !player.symAn) {
+          aktion = 'deckung'; frist = e.guard / (e.typ.guard || 50);
+        } else if (player.combo > 0 && wandAbschlussZiel(false)) {
+          aktion = 'wand';
+        } else if (player.stufe >= 3 && !player.symAn) {
+          aktion = 'abschluss'; frist = player.comboTimer/3;
+        }
+      }
+    }
+  }
+  if (!aktion) {
+    if (!kampfHinweis.hidden) kampfHinweis.hidden = true;
+    return;
+  }
+  const inhalt = kampfAktionen[aktion];
+  const taste = inhalt[touchAktiv ? 3 : padAktiv ? 2 : 1];
+  if (kampfHinweis.dataset.aktion !== aktion || kampfHinweis.firstElementChild.textContent !== taste) {
+    kampfHinweis.dataset.aktion = aktion;
+    kampfHinweis.firstElementChild.textContent = taste;
+    kampfHinweis.children[1].textContent = inhalt[0];
+  }
+  kampfHinweis.lastElementChild.style.transform = 'scaleX(' + clamp(frist,0,1) + ')';
+  if (kampfHinweis.hidden) kampfHinweis.hidden = false;
+}
+
+
 const objectiveEl = document.getElementById('objective');
 const rufEl = document.getElementById('ruf');
 const symbEl = document.getElementById('symb');
@@ -50910,14 +51138,9 @@ function updateHUD() {
   const rufFarbe = rr >= 70 ? '#8ef0a0' : (rr >= 40 ? '#ffd23c' : '#ff7b7b');
   rufEl.innerHTML = `Ruf der Stadt <b style="color:${rufFarbe}">${rr}%</b>` +
     `<span class="rufbalken"><i style="width:${rr}%;background:${rufFarbe}"></i></span>`;
-  if (player.combo >= 2) {
+  if (player.combo > 0 && player.comboTimer > 0) {
     comboEl.style.opacity = 1;
     comboNEl.textContent = `${player.combo}×`;
-  } else if (player.stufe > 0 && player.comboTimer > 0) {
-    /* Auch die laufende Schlagfolge anzeigen, wenn noch kein Treffer
-       gezählt wurde – sonst merkt man von der Kombo überhaupt nichts. */
-    comboEl.style.opacity = 0.75;
-    comboNEl.textContent = `${player.stufe}/${KOMBO.length}`;
   } else comboEl.style.opacity = 0;
 
   /* Symbiontenbalken. Er taucht erst auf, wenn ueberhaupt etwas drin ist -
@@ -51793,6 +52016,7 @@ function simuliere(dt) {
   }
   updateKatapult(dt);
   updateSpinnenSinn(dt);
+  kampfAnzeige();
   updateSymbiont(dt);
   updateKlang(dt);
   /* Die Touch-Knöpfe zeigen an, was gerade geht. Das ändert sich nicht von
@@ -53186,6 +53410,7 @@ if (window.__WEBHERO_TEST__ === true) {
       kamFrei = camDist; vorausGlatt = 0; flugGlatt = gier + Math.PI;
       kamFadeAlleZurueck();
       KAM_POSE.tief = 0; KAM_POSE.roh = 0; KAM_POSE.H = null; KAM_POSE.v = 0;
+      KAM_POSE.kampf = 0; KAM_POSE.duell = null;
       TOP.aktiv = false; TOP.aus = 0;
     },
     /* CLIMB_TOP_OUT: laeuft der Zustand, woran haengt er, warum endete er? */

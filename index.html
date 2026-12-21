@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.8.8</title>
+<title>City Swing 1.9.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -281,7 +281,7 @@
     .control-tabs button { flex:1 1 40%; }
   }
 </style>
-<link rel="stylesheet" href="city-ui.css">
+<link rel="stylesheet" href="city-ui.css?v=190">
 </head>
 <body>
 
@@ -328,7 +328,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.8.8</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.9.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -354,11 +354,12 @@
     </section>
     <section id="panel-web" role="tabpanel" aria-labelledby="tab-web" hidden>
       <dl class="key-list">
-        <div><dt><kbd>Linke Maus</kbd> / <kbd>F</kbd></dt><dd>Schlagkombo / Tritt – bricht Deckung</dd></div>
-        <div><dt><kbd>Strg</kbd></dt><dd>Ausweichen · im richtigen Moment kontern</dd></div>
+        <div><dt><kbd>Linke Maus</kbd> / <kbd>F</kbd></dt><dd>Schlagen / treten. Nach drei Fausttreffern mit F abschließen oder bis zum sechsten Treffer weiterschlagen.</dd></div>
+        <div><dt><kbd>WASD</kbd> + <kbd>Linksklick</kbd></dt><dd>In die gewünschte Richtung schlagen, um das Ziel zu wechseln. Ohne Richtung bleibt der aktuelle Gegner im Fokus.</dd></div>
+        <div><dt><kbd>Strg</kbd></dt><dd>Bei „Jetzt ausweichen“ drücken. Dann mit einem Linksklick kontern.</dd></div>
         <div><dt><kbd>Q</kbd></dt><dd>Netzschuss · Gegner fesseln oder Gegenstand heranziehen · erneut Q: werfen</dd></div>
         <div><dt><kbd>E</kbd></dt><dd>Netz-Zip nach vorn oder Netzangriff auf ein Ziel</dd></div>
-        <div><dt><kbd>R</kbd></dt><dd>Aufwärtshaken ab Stufe 2 · danach Leertaste: Luftkombo</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Aufwärtshaken ab Stufe 2. Mit der Leertaste hinterherspringen, mit F in der Luft abschließen.</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>Ab Stufe 3 packen · erneut G: werfen · Linksklick: schmettern · Strg: loslassen</dd></div>
         <div><dt><kbd>V halten</kbd></dt><dd>Mit S rückwärts spannen. V loslassen, sobald die Anzeige grün ist.</dd></div>
         <div><dt><kbd>T</kbd></dt><dd>Symbiont aktivieren, wenn der Balken voll ist</dd></div>
@@ -379,7 +380,8 @@
     <section id="panel-pad" role="tabpanel" aria-labelledby="tab-pad" hidden>
       <dl class="key-list">
         <div><dt><kbd>Linker Stick</kbd> / <kbd>Rechter Stick</kbd></dt><dd>Bewegen / Kamera</dd></div>
-        <div><dt><kbd>A</kbd> / <kbd>X</kbd> / <kbd>Y</kbd> / <kbd>B</kbd></dt><dd>Springen / schlagen / treten / ausweichen (Xbox-Bezeichnungen)</dd></div>
+        <div><dt><kbd>A</kbd> / <kbd>X</kbd> / <kbd>Y</kbd> / <kbd>B</kbd></dt><dd>Springen / schlagen / im Kampf treten / ausweichen (Xbox-Bezeichnungen)</dd></div>
+        <div><dt><kbd>Steuerkreuz ↓</kbd></dt><dd>Katapult halten. Außerhalb des Kampfes am Boden auch mit Y.</dd></div>
         <div><dt><kbd>RT halten</kbd></dt><dd>Netzschwung · beim Loslassen mit linkem Stick Salto wählen · diagonal für eine Schraube · neutral für Automatik</dd></div>
         <div><dt><kbd>LB</kbd> / <kbd>RB</kbd> / <kbd>LT</kbd></dt><dd>Netzschuss / Zip / Aufwärtshaken</dd></div>
         <div><dt><kbd>L3</kbd> / <kbd>R3</kbd></dt><dd>Sprinten oder gleiten / packen und werfen</dd></div>
@@ -414,7 +416,8 @@
     <div id="ruf"></div>
     <div id="symb"></div>
   </div>
-  <div id="combo"><span id="comboN">0</span><small>KOMBO</small></div>
+  <div id="combo"><span id="comboN">0</span><small>KOMBO</small><i id="komboZeit"></i></div>
+  <div id="kampfHinweis" hidden><kbd></kbd><span></span><i></i></div>
   <div id="fluss"><span id="flussN"></span><small id="flussT"></small></div>
   <div id="minimap"><canvas id="minimapC" width="360" height="360"></canvas>
     <div id="minimapN">N</div></div>
@@ -533,6 +536,6 @@
 <script src="midtown.js?v=180"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js"></script>
-<script src="game.js?v=188"></script>
+<script src="game.js?v=190"></script>
 </body>
 </html>
