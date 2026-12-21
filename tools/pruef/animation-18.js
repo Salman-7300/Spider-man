@@ -39,7 +39,9 @@ const assert=require('node:assert/strict');
         const test=(name,dauer,...keys)=>{
           const werte={hz,name,hand:0,foot:0,fehler:0,drift:0};
           const punkte=new Map();
-          tasten('KeyZ',...keys);
+          // Ohne Taste bleibt der Vierpunktgriff. Y allein richtet den
+          // Körper auf und wird nach den Kontaktmessungen geprüft.
+          tasten(...(keys.length ? ['KeyZ',...keys] : []));
           for(let i=0;i<Math.round(dauer*hz);i++){
             d.schritt(1/hz,1);
             if(p.state!=='climb'||p.wandlauf)throw Error('Unerwarteter Wandwechsel bei '+name);
@@ -66,6 +68,49 @@ const assert=require('node:assert/strict');
         test('Abstieg',1.56,'KeyS');
         test('Halt',.83);
       }
+      const pruefeStand=()=>{
+        if(p.state!=='climb'||p.wandBoden!=='stand'||p.vel.length()>.01)
+          throw Error('Kein fester Stand mit Y');
+        const {nx,nz,fl,allgemein}=p.griffFlaeche;
+        const normal=new THREE.Vector3(nx,0,nz);
+        const tiefe=k=>pos(k).dot(normal)-(allgemein ? fl : fl*(nx||nz));
+        if(tiefe('head')<1.38)throw Error('Kopf bleibt an der Wand');
+        for(const s of ['left','right']){
+          if(v.kletterAnker(s+'hand')||tiefe(s+'hand')<.65)throw Error('Hand greift im Stand');
+          if(Math.abs(tiefe(s+'foot')-.104)>.018)throw Error('Sohle im Stand');
+        }
+      };
+      for(const hz of [30,60,120]){
+        const halte=(zeit,...t)=>{tasten(...t);d.schritt(1/hz,Math.round(hz*zeit));};
+        halte(.72,'KeyZ');
+        pruefeStand();
+        halte(.64,'KeyZ','KeyW','ShiftLeft');
+        if(p.wandBoden!=='lauf'||p.vel.y<9)throw Error('Sprint aus dem Stand mit Y bei '+hz+' Hz');
+        halte(.62,'KeyZ','ShiftLeft');
+        pruefeStand();
+        halte(.60,'KeyZ','KeyD');
+        if(p.wandBoden||p.wandlauf||p.vel.x> -2)throw Error('Seitlicher Klettergriff');
+        halte(.05,'KeyZ');
+        if(p.wandBoden)throw Error('Ungewollter Stand beim Richtungswechsel');
+        halte(.60,'KeyZ','KeyA');
+        if(p.wandBoden||p.wandlauf||p.vel.x<2)throw Error('Rückweg im Klettergriff');
+      }
+      tasten('KeyZ');
+      d.schritt(1/60,48);
+      pruefeStand();
+      tasten('KeyD','ShiftLeft');
+      d.schritt(1/60,29);
+      if(p.wandBoden!=='lauf'||p.vel.x> -8)throw Error('Seitlicher Sprint ohne Y');
+      tasten('KeyZ');
+      d.schritt(1/60,42);
+      pruefeStand();
+      const absprung=p.pos.clone();
+      d.tippeSprung();
+      for(let i=0;i<17;i++){
+        d.schritt(1/60,1);
+        if(p.state!=='air'||p.wandBoden)throw Error('Absprung mit gehaltenem Y abgebrochen');
+      }
+      if(p.pos.distanceTo(absprung)<1.9)throw Error('Absprung erreicht keine Höhe oder Weite');
       tasten();
       d.zeichne();
       return messung;
@@ -77,6 +122,6 @@ const assert=require('node:assert/strict');
       assert.ok(m.fehler<=.02 && m.drift<=.02,'mehr als 2 cm Abweichung '+hinweis);
     }
     assert.deepEqual(errors,[]);
-    console.log('City Swing 1.8 – Griffe und Schritte nach der Kollisionskorrektur bestanden.');
+    console.log('City Swing 1.8.4 – Klettergriff, Wandstand, Sprint, Richtungswechsel und Absprung bestanden.');
   }finally{await b.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

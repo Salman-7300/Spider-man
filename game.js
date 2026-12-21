@@ -11705,15 +11705,12 @@ function makeGlbVisual(m) {
     }
     clip.name = 'wandzug';
     actions.wandzug = mixer.clipAction(clip);
-    climbMotion.bones = Object.entries(knochen)
-      .filter(([name])=>/^(hips|spine[12]?|neck|head|(left|right)(shoulder|arm|forearm|hand|upleg|leg|foot|toebase))$/.test(name))
-      .map(([,b])=>[b,new THREE.Quaternion()]);
     return true;
   }
   // Nur beim Gangwechsel zwei vollständige Wandposen verbinden. Der
   // Mischer überschreibt das Skelett vor dem nächsten Kontakt, deshalb
   // die letzte sichtbare Pose speichern, auch beim erneuten Antippen.
-  function wandUebergang(vis, lauf, n, ebene, dt) {
+  function wandUebergang(vis, lauf, n, ebene, dt, boden = false) {
     const g = vis.wandWechsel || (vis.wandWechsel = {});
     if (!g.glieder) {
       g.glieder = [];
@@ -11734,16 +11731,17 @@ function makeGlbVisual(m) {
       return {p,q,ort:new THREE.Vector3(),fest:{}};
     };
     if (g.bild && g.lief!==lauf) {
-      g.von=g.bild; g.bild=null; g.zeit=0;
+      g.von=g.bild; g.bild=null; g.zeit=0; g.aufrichten=boden || g.boden;
     }
-    g.lief=lauf;
+    g.lief=lauf; g.boden=boden;
     if (g.von) {
       g.zeit+=dt;
       // Beim Abbremsen erst zugreifen, dann das Becken zur Fassade ziehen.
-      const dauer=lauf ? .185 : .21;
+      const dauer=g.aufrichten ? (lauf ? .31 : .285) : (lauf ? .185 : .21);
       const weich=t=>{ t=clamp(t,0,1); return t*t*(3-2*t); };
       const alt=g.von;
       const t=weich(g.zeit/dauer);
+      const fussTiefe=g.aufrichten ? lerp(.104,TRITT_TIEFE,weich((boden ? 1-t : t)*5)) : TRITT_TIEFE;
       const hip=knochen.hips, vor=hip.getWorldPosition(new THREE.Vector3());
       const neu=player.pos.clone().sub(alt.ort).add(alt.p.hips).lerp(vor,t);
       const weg=neu.clone().sub(alt.p.hips);
@@ -11770,7 +11768,7 @@ function makeGlbVisual(m) {
         const seite=s==='left' ? -1 : 1;
         pol.addScaledVector(WELT_HOCH.clone().cross(n),seite*(arm?.135:.17)*4*t*(1-t));
         pol.addScaledVector(n,(arm?.07:-.11)*4*t*(1-t));
-        const tiefe=arm ? .061 : TRITT_TIEFE;
+        const tiefe=arm ? .061 : fussTiefe;
         punkt.addScaledVector(n,Math.max(0,ebene+tiefe-punkt.dot(n)));
         const q=ende.getWorldQuaternion(new THREE.Quaternion()).slerp(alt.q[c],1-u);
         ziel[c]={punkt,q,pol};
@@ -11823,7 +11821,7 @@ function makeGlbVisual(m) {
         const altEnde=vorher.p[c].clone().add(delta);
         const sprung=spitze.clone().sub(altEnde);
         const grenze=(arm ? 10.5 : 13.4)*dt;
-        const minimum=ebene+(arm ? .061 : TRITT_TIEFE);
+        const minimum=ebene+(arm ? .061 : fussTiefe);
         if (sprung.length()>grenze || spitze.dot(n)<minimum-.0001) {
           const laenge=spitze.distanceTo(ursprung);
           const richtung=altEnde.add(sprung.clampLength(0,grenze)).sub(ursprung).setLength(laenge);
@@ -11842,9 +11840,23 @@ function makeGlbVisual(m) {
           const zeh=knochen[s+'toebase'];
           const fuss=ende.getWorldPosition(new THREE.Vector3());
           if (zeh) {
-            const wade=fuss.clone().sub(mitte.getWorldPosition(new THREE.Vector3()));
+            const knie=mitte.getWorldPosition(new THREE.Vector3());
+            const wade=fuss.clone().sub(knie);
             const richtung=zeh.getWorldPosition(new THREE.Vector3()).sub(fuss).normalize();
             begrenzeGelenk(richtung,wade,1.81);
+            // Die Spitze braucht beim Abrollen mehr Raum als die Ferse.
+            // Das Sprunggelenk auf seinem Kreisbogen vom Glas abheben.
+            if (g.aufrichten) {
+              const tiefe=ebene+Math.max(fussTiefe,.221*(-richtung.dot(n))+.009);
+              if(fuss.dot(n)<tiefe) {
+                const radius=wade.length(), abstand=clamp(tiefe-knie.dot(n),-radius,radius);
+                wade.addScaledVector(n,-wade.dot(n))
+                  .setLength(Math.sqrt(Math.max(0,radius*radius-abstand*abstand))).addScaledVector(n,abstand);
+                griffKnochen(mitte,ende,knie.add(wade),1,Math.PI);
+                ende.getWorldPosition(fuss);
+                begrenzeGelenk(richtung,wade,1.81);
+              }
+            }
             griffKnochen(ende,zeh,fuss.add(richtung),1,Math.PI);
           }
         }
@@ -12723,6 +12735,126 @@ function makeGlbVisual(m) {
       const zZiel = grundZ + (tiefe === undefined ? 0.30 : tiefe) * kk;
       inner.position.z = lerp(inner.position.z, zZiel, 0.25);
       inner.position.x = lerp(inner.position.x, grundX, 0.25);
+    },
+    // Die Fassade als Boden. Die normale Laufspur liefert die Bewegung
+    // im Oberkörper. Die Füße werden in der Wandebene nach der wirklich
+    // zurückgelegten Strecke geführt. So bleibt der Standfuß am Haus,
+    // obwohl die Spielfigur schneller als der aufgenommene Läufer ist.
+    wandBodengang(wand, geschwindigkeit, dt, stand) {
+      const {nx,nz,fl}=wand, N=new THREE.Vector3(nx,0,nz);
+      const plane=ebenenK(nx,nz,fl), U=WELT_HOCH, R=U.clone().cross(N);
+      const pos=b=>b.getWorldPosition(new THREE.Vector3());
+      const hip=knochen.hips, h=clamp(dt,0,.05);
+      const tempo=stand ? 0 : Math.hypot(geschwindigkeit.y,geschwindigkeit.dot(R));
+      const winkel=Math.atan2(geschwindigkeit.dot(R),Math.max(0,geschwindigkeit.y));
+      const e=this.bodenWand || (this.bodenWand={
+        winkel:stand ? 0 : winkel, last:stand ? 0 : 1, phase:0
+      });
+      this.laufWand=e;
+      const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+      // Beim Anhalten die letzte Laufrichtung behalten. Beim Wenden
+      // über den kurzen Bogen drehen, auch wenn die Wand selbst abknickt.
+      if (tempo>.2) {
+        const d=winkel-e.winkel;
+        e.winkel+=clamp(Math.atan2(Math.sin(d),Math.cos(d))*(1-Math.exp(-h*17)),-h*13,h*13);
+      }
+      const F=U.clone().multiplyScalar(Math.cos(e.winkel)).addScaledVector(R,Math.sin(e.winkel));
+      const Q=F.clone().cross(N);
+      const seit=Q.clone().negate();
+      const rot=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(seit,N,F));
+      const parent=hip.parent.getWorldQuaternion(new THREE.Quaternion());
+      const rel=inner.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(parent);
+      const modell=new THREE.Quaternion().setFromAxisAngle(U,m.yaw || 0).multiply(rel);
+      e.last=clamp(e.last+(stand ? -h/.185 : h/.17),0,1);
+      const lauf=smooth(e.last);
+      const schritt=clamp(tempo*.375,2.14,3.8);
+      e.mass=lerp(e.mass||schritt,schritt,1-Math.exp(-h*16));
+      const kante=player.eckBogen;
+      const mitte=player.pos.clone().addScaledVector(U,.94);
+      mitte.addScaledVector(N,plane-mitte.dot(N));
+      if (!e.ort) {
+        const alt=this.wandWechsel?.bild;
+        if (alt?.p.leftfoot && alt.p.rightfoot) {
+          const s=alt.p.leftfoot.dot(F)>alt.p.rightfoot.dot(F)?'left':'right';
+          e.phase=s==='left'?0:.5;
+          e.antritt=s;
+        }
+        e.ort=mitte.clone();
+      }
+      const weg=mitte.distanceTo(e.ort);
+      e.ort.copy(mitte);
+      if (!stand) e.phase=(e.phase+Math.min(weg,tempo*h*1.35)/e.mass)%1;
+      if (e.last===0) e.phase=0;
+      // Die Läuferpose hat ihren linken Aufsatz bei etwa 30 % der Spur.
+      if (current && !stand && current.getClip().name==='sprint_lang') {
+        current.time=((e.phase+.30)%1)*current.getClip().duration;
+        mixer.update(0);
+      }
+      const feder=Math.cos(4*Math.PI*(e.phase-.083));
+      const tiefe=lerp(.934,.852-.018*feder,lauf);
+      if (!climbMotion.basis) climbMotion.basis=hip.position.clone();
+      hip.position.copy(hip.parent.worldToLocal(mitte.clone().addScaledVector(N,tiefe)));
+      // Der Fußpunkt des Spielers, seine Kollisionshülle und die Welt
+      // bleiben aufrecht. Nur das Skelett erhält das neue Koordinatensystem.
+      const ruhig=1-lauf;
+      for (const [b,k] of [[hip,.81],[knochen.spine,.61],[knochen.spine1,.51],
+                           [knochen.spine2,.36],[knochen.neck,.38],[knochen.head,.41]]) {
+        if (b) b.quaternion.slerp(ruheDrehung.get(b),k*ruhig);
+      }
+      hip.quaternion.premultiply(parent.invert().multiply(rot).multiply(modell));
+      root.updateMatrixWorld(true);
+      const becken=pos(hip);
+      for (const s of ['left','right']) {
+        const sign=s==='left' ? -1 : 1;
+        const p=(e.phase+(sign>0 ? .5 : 0))%1;
+        const kontakt=.49, dauer=kontakt/e.mass, flug=clamp((p-dauer)/(1-dauer),0,1);
+        const lift=Math.sin(flug*Math.PI)**2;
+        const wind=1-flug;
+        const vor=.25, hinten=vor-kontakt;
+        // An beiden Enden des Rückholbogens bewegt sich der Fuß bereits
+        // mit dem Untergrund, bevor die Last auf das andere Bein wechselt.
+        const bogen=hinten+(vor-hinten)*smooth(flug)-
+          (e.mass-kontakt)*flug*wind*(1-2*flug);
+        const wegF=p<dauer ? vor-p*e.mass : bogen;
+        const hoch=lift*(.33+.14*Math.cos(flug*Math.PI))*lauf;
+        const fuss=knochen[s+'foot'], bein=knochen[s+'leg'], ob=knochen[s+'upleg'];
+        const sub=mitte.clone().addScaledVector(Q,sign*lerp(.165,.112,lauf))
+          .addScaledVector(F,lerp(sign*.059,wegF,lauf));
+        const ziel=sub.addScaledVector(N,.104+hoch);
+        const traegt=stand ? lauf===0 : p<dauer && lauf>.96;
+        if (traegt) {
+          if (!e[s] || e[s].distanceTo(ziel)>.18 || kante || Math.abs(e[s].dot(N)-plane-.104)>.014)
+            e[s]=ziel.clone();
+          ziel.copy(e[s]);
+        } else e[s]=null;
+        const knie=becken.clone().addScaledVector(F,.47)
+          .addScaledVector(N,-.29).addScaledVector(Q,sign*(.177+.035*lift));
+        gliedZiel(ob,bein,fuss,ziel,knie,1,N,plane+.115);
+        // Ferse und Ballen parallel zur Standfläche. Erst nach dem
+        // Abdruck um die Fußquerachse abrollen und die Zehen freigeben.
+        const vorfuss=F.clone().addScaledVector(Q,sign*lerp(.174,.057,lauf)).normalize();
+        const wade=pos(fuss).sub(pos(bein));
+        const neigung=Math.atan2(-wade.dot(vorfuss),-wade.dot(N));
+        const abrollen=.398+lauf*lift*(.43+.4*Math.cos(flug*Math.PI));
+        const winkelFuss=clamp(Math.max(abrollen,neigung-.14),.398,1.93);
+        const zehe=vorfuss.clone().multiplyScalar(Math.cos(winkelFuss)).addScaledVector(N,-Math.sin(winkelFuss));
+        const sohle=N.clone().multiplyScalar(-Math.cos(winkelFuss)).addScaledVector(vorfuss,-Math.sin(winkelFuss));
+        setzeFuss(s,zehe,sohle,1);
+        drehZuRuhe(knochen[s+'toebase'],0,0,0,1);
+        // Arme pendeln gegen das vorgezogene Bein, im Stand hängen sie
+        // locker neben dem Rumpf. Die Finger bleiben leicht gekrümmt.
+        const arm=knochen[s+'arm'], ell=knochen[s+'forearm'], hand=knochen[s+'hand'];
+        const schulter=pos(arm), schwung=-Math.cos(2*Math.PI*(p+.071));
+        const zielHand=schulter.clone().addScaledVector(Q,sign*(.073+.032*lauf))
+          .addScaledVector(N,lerp(-.465,-.211+.178*schwung,lauf))
+          .addScaledVector(F,lerp(.046,.146+.246*schwung,lauf));
+        const pol=schulter.clone().addScaledVector(Q,sign*.142).addScaledVector(N,-.34)
+          .addScaledVector(F,-.40);
+        gliedZiel(arm,ell,hand,zielHand,pol,1,N,plane+.14);
+        drehZuRuhe(hand,0,0,0,1);
+        faust(s,.26+.36*lauf);
+      }
+      wandUebergang(this,true,N,plane,h,true);
     },
     // Eigener Kontaktzyklus für die Fassade. Von der Laufdatei bleiben
     // Schulterbewegung und Gewichtswechsel, Arme und Füße folgen dem Weg.
@@ -14763,7 +14895,9 @@ function makeGlbVisual(m) {
         else if (findClip(m.clips, 'schwungpose')) want = 'schwungpose';
       }
       // Ein eigener, aus dem Bodenkriechen abgeleiteter Wandclip.
-      if (p.wandKontakt && p.wandModus !== 'lauf') {
+      if (p.wandBoden) {
+        want = p.wandBoden==='stand' ? 'idle' : 'sprint_lang';
+      } else if (p.wandKontakt && p.wandModus !== 'lauf') {
         want = wandZyklus() ? 'wandzug' : 'idle';
       } else if (p.wandModus === 'lauf') {
         if (findClip(m.clips, WANDLAUF_CLIP)) want = WANDLAUF_CLIP;
@@ -14878,6 +15012,10 @@ function makeGlbVisual(m) {
           if (geht) want = 'walk';
         }
       }
+      // Die räumliche Überblendung führt schon vom Klettergriff zum
+      // Stand. Eine zweite Blende im Mixer würde die Hüfte doppelt kippen.
+      if ((p.wandBoden && letzterKey==='wandzug') || (want==='wandzug' &&
+          (letzterKey==='sprint_lang' || letzterKey==='idle') && this.bodenWand)) hartRein=true;
       const a = actionFor(want) || actionFor('idle');
       if (a && a !== current) {
         /* Beim Wechsel zwischen Gehen und Laufen die Schrittphase
@@ -15025,7 +15163,7 @@ function makeGlbVisual(m) {
            Haltung, sondern eine Bewegung. Ungebremst ruderte die Figur
            damit an der Fassade herum - gemessen sprang der Fuss 6,5 cm je
            Bild. Ohne Eingabe steht sie jetzt wirklich still. */
-        current.timeScale = p.tempo === undefined ? 1 : p.tempo;
+        current.timeScale = p.wandBoden ? (p.wandBoden==='lauf' ? 0 : 1) : p.tempo === undefined ? 1 : p.tempo;
         // Oberhalb von 2,4 springt die freie Hand beim Richtungswechsel.
         if (want === 'wandkriech_v') current.timeScale = Math.min(2.4, current.timeScale);
       } else if (current) {
@@ -15033,7 +15171,10 @@ function makeGlbVisual(m) {
       }
       letzterKey = want;
       mixer.update(dt);
-      if (want === 'wandzug') {
+      if (want === 'wandzug' || p.wandBoden) {
+        if (!climbMotion.bones) climbMotion.bones = Object.entries(knochen)
+          .filter(([name])=>/^(hips|spine[12]?|neck|head|(left|right)(shoulder|arm|forearm|hand|upleg|leg|foot|toebase))$/.test(name))
+          .map(([,b])=>[b,new THREE.Quaternion()]);
         for (const [b,q] of climbMotion.bones) q.copy(b.quaternion);
         climbMotion.gesichert = true;
       }
@@ -16478,7 +16619,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.8.3 · Wandlauf und Fußaufsatz';
+const BAU_STAND = '1.8.4 · Auf der Wand stehen und laufen';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -18058,15 +18199,26 @@ function updateCamera(dt) {
      vor die Fassade, und der Blick geht dorthin, wohin es geht: hinauf
      beim Hochlaufen, hinunter beim Abrutschen. Jede Mausbewegung
      uebernimmt sofort wieder das Kommando. */
+  if (!player.wandBoden) player.wandBlickSeite=0;
   if (wand && autoStufe >= 1 && mausRuhe > KAM_WAND_RUHE) {
     const lauf = !!player.wandlauf;
     const kraft = clamp((mausRuhe - KAM_WAND_RUHE) * 1.6, 0, 1) * (lauf ? 1 : 0.6);
     const hnK = player.hautN && player.wallInfo === wand ? player.hautN : wand;
-    camYaw = dampAngle(camYaw, Math.atan2(hnK.x !== undefined ? hnK.x : hnK.nx, hnK.z !== undefined ? hnK.z : hnK.nz),
-                       Math.min(0.3, dt * KAM_WAND_ZUG * kraft));
+    const frontal = Math.atan2(hnK.x !== undefined ? hnK.x : hnK.nx, hnK.z !== undefined ? hnK.z : hnK.nz);
+    // Von vorne verdeckt der Kopf die Schritte. Beim Querlauf über
+    // die hintere Schulter schauen, beim Anhalten die Seite behalten.
+    const quer = player.wandSteuerung?.quer || 0;
+    const querlauf = player.wandBoden==='lauf' ? clamp(Math.abs(quer)/9,0,1) : 0;
+    if (querlauf>.62) player.wandBlickSeite=-Math.sign(quer);
+    else if (player.wandBoden && !player.wandBlickSeite)
+      player.wandBlickSeite=Math.sin(camYaw-frontal)>.05 ? 1 : -1;
+    const schraeg = !player.wandBoden ? 0 : player.wandBoden==='stand' ? 1.05 : .83-.17*querlauf;
+    const blick = dampAngle(camYaw, frontal+(player.wandBlickSeite || 0)*schraeg,
+                       Math.min(0.3, dt * KAM_WAND_ZUG * (player.wandBoden ? kraft*1.52 : kraft)));
+    camYaw = player.wandBoden ? camYaw+clamp(blick-camYaw,-dt*4.5,dt*4.5) : blick;
     const steig = clamp(player.vel.y / 8, -1, 1);
-    const zielPitch = clamp(KAM_WAND_PITCH[0] - steig * KAM_WAND_PITCH[1], -0.45, 0.30);
-    camPitch = lerp(camPitch, zielPitch, Math.min(0.25, dt * 1.8 * kraft));
+    const zielPitch = clamp(KAM_WAND_PITCH[0] - steig * KAM_WAND_PITCH[1] - .44*querlauf, -0.50, 0.30);
+    camPitch = lerp(camPitch, zielPitch, Math.min(0.25, dt * (1.8+2.6*querlauf) * kraft));
   }
 
   /* Am Tiefpunkt des Bogens geht die Kamera weiter auf: dort ist man am
@@ -18294,6 +18446,12 @@ function updateCamera(dt) {
   KAM_POSE.leadZ = lerp(KAM_POSE.leadZ || 0,player.vel.z*seitblick,nachlauf);
   KAM_POSE.leadY = lerp(KAM_POSE.leadY || 0,hoehenBlick,nachlauf);
   const freiBlick = folgen ? clamp((camera.position.distanceTo(target)-1.4)/2.2,0,1) : 0;
+  const normal = player.wandBoden && kriecht ? player.hautN || wand : null;
+  KAM_POSE.aussen = lerp(KAM_POSE.aussen || 0, normal ? .49 : 0, nachlauf);
+  if (wand && folgen) {
+    _kamBlick.x += (normal?.x ?? wand.nx)*KAM_POSE.aussen*freiBlick;
+    _kamBlick.z += (normal?.z ?? wand.nz)*KAM_POSE.aussen*freiBlick;
+  }
   _kamBlick.x += KAM_POSE.leadX * freiBlick;
   _kamBlick.z += KAM_POSE.leadZ * freiBlick;
   _kamBlick.y += KAM_POSE.leadY * freiBlick - (player.landeFeder || 0)*bewegt;
@@ -20456,6 +20614,9 @@ function tryJump() {
        Ankleben - wer die Halte-Taste drueckt, will zurueck an die Wand und
        darf das sofort. */
     player.wandSperre = WAND_SPERRE;
+    // Das schon gehaltene Y gehört zum Stand. Erst ein neuer Tastendruck
+    // soll den Absprung abbrechen und die Wand sofort wieder fassen.
+    player.wandHaltAlt = !!(player.wandBoden && (keys['KeyZ'] || touchKleben));
     megaFluss('wandsprung');     // M3: Fluss
     /* Der Absprung von der Wand ist eine eigene Bewegung: abstossen,
        einmal ueberschlagen, dann in den Fall. Vorher schaltete die Figur
@@ -22756,10 +22917,24 @@ function updatePlayer(dt) {
     // Den Netz-Zug in einen Lauf überführen, solange die Vorwärts-
     // eingabe steht. Beim Loslassen, Queren und Festhalten endet er.
     steuer.zug = steuer.zug && up > 0.4 && !halten;
-    const laufen = !halten && (steuer.auto || steuer.zug || (sprintTaste && (up > 0.12 || Math.abs(side) > 0.12) && up >= 0));
+    // Beim Sprint darf Y gehalten bleiben. So genügt es, die Richtung
+    // loszulassen, um auf beiden Füßen anzuhalten. Der automatische
+    // Sprint auf dem Touch-Stick bleibt beim Festhalten abgeschaltet.
+    const laufen = (!halten && (steuer.auto || steuer.zug)) ||
+      (sprintTaste && (up > 0.12 || Math.abs(side) > 0.12) && up >= 0);
     // Ein gehaltener Sprint hat ein stabiles Zieltempo. Ein Anlauf ohne
     // Sprint klingt einmal aus. Kein periodischer Schub beim Queren.
+    // Y allein richtet den Körper auf. Das kurze Zeitfenster verhindert
+    // ein Aufstehen beim Umgreifen von A auf D. Aus dem Lauf ohne Umweg
+    // über den Vierpunktgriff abbremsen, auch bei kurzem Tastenversatz.
+    const neutral = !up && !side;
+    steuer.ruhe = halten && neutral ? (steuer.ruhe || 0)+dt : 0;
+    steuer.stand = !!(halten && neutral &&
+      (steuer.ruhe>=.09 || steuer.stand || player.wandlauf || steuer.lief));
     const gebremst = steuer.lief && !laufen;
+    steuer.bruecke = steuer.stand ? .105 :
+      Math.max(0,(steuer.bruecke || 0)-dt);
+    if (!neutral && !laufen) steuer.bruecke=0;
     steuer.lief = laufen;
     if (laufen) {
       player.wandSchwung = lerp(player.wandSchwung || 0, 7.8, 1 - Math.exp(-dt * 9));
@@ -22777,6 +22952,7 @@ function updatePlayer(dt) {
     const querTempo = steuer.quer = fuehren(steuer.quer, zielQuer);
     let tempoWand = Math.hypot(hoch, querTempo);
     player.wandlauf = tempoWand > (player.wandlauf ? 3.65 : 4.3);
+    steuer.aufrecht = steuer.stand || (steuer.bruecke>0 && (neutral || laufen));
     player.vel.set(tx * querTempo, hoch, tz * querTempo);
     /* Die Laengslage VOR dem Schritt. Sie entscheidet gleich, in welchem
        freien Abschnitt der Wand die Figur gerade haengt - nicht die Lage
@@ -23041,9 +23217,11 @@ function updatePlayer(dt) {
            Dauer an das Tempo zu binden. */
         const laenge = Math.hypot(sx - vx, sz - vz) + Math.hypot(zx - sx, zz - sz);
         const tempo = Math.max(1.2, Math.hypot(player.vel.x, player.vel.z));
+        // Im Lauf beschreibt der Kopf einen wesentlich größeren Bogen
+        // als die Füße. Auch beim Sprint Zeit für die Vierteldrehung lassen.
+        const dauer = clamp(laenge / tempo, player.wandBoden ? .19 : .08, WAND_ECK_ZEIT);
         player.eckBogen = { vx, vz, sx, sz, zx, zz, nx: w.nx, nz: w.nz, kx, kz,
-                            dauer: clamp(laenge / tempo, 0.08, WAND_ECK_ZEIT),
-                            rest: clamp(laenge / tempo, 0.08, WAND_ECK_ZEIT) };
+                            dauer, rest: dauer };
         player.eckT = WAND_ECK_ZEIT;
         player.eckSperre = WAND_ECK_ZEIT;
       }
@@ -24268,7 +24446,7 @@ function updatePlayer(dt) {
     const kleben = keys['KeyZ'] || touchKleben;
     /* Siehe WAND_SPERRE: direkt nach dem Wandsprung zaehlt nur die
        ausdrueckliche Halte-Taste, nicht die Laufrichtung. */
-    const gesperrt = (player.wandSperre || 0) > 0 && !kleben;
+    const gesperrt = (player.wandSperre || 0) > 0 && (!kleben || player.wandHaltAlt);
     /* Im Gleitflug klebt man nicht sofort an jeder Fassade, an der man
        vorbeistreift: mit 25 m/s in die Wand zu greifen sah aus wie ein
        Fehler. Erst ein kurzer Moment Kontakt (oder die Halte-Taste) lässt
@@ -24318,6 +24496,8 @@ function updatePlayer(dt) {
   /* ---- Timer ---- */
   if (player.keinHaltCd > 0) player.keinHaltCd -= dt;
   if (player.wandSperre > 0) player.wandSperre -= dt;   // siehe WAND_SPERRE
+  if (player.wandHaltAlt && (!keys['KeyZ'] && !touchKleben || player.wandSperre<=0))
+    player.wandHaltAlt=false;
   if (player.luftKombo > 0) player.luftKombo -= dt;
   if (player.konterT > 0) {
     player.konterT -= dt;
@@ -25200,8 +25380,61 @@ function netzUebergang(v, dt) {
   }
   m.vorher = true;
 }
+// Beim Absprung und an der Dachkante dreht die Figur zurück in die
+// Weltachse. Den sichtbaren letzten Schritt mitnehmen. Der Sprung selbst
+// setzt sofort ein, die Animation beeinflusst weder Impuls noch Kollision.
+function wandSchrittLoesen(v,dt) {
+  const alt=v.schrittAus;
+  if (!alt) return;
+  if (player.state!==alt.zustand || alt.rest<=dt) { v.schrittAus=null; return; }
+  const kn=v.knochen, hip=kn.hips, m=bewegungsPose(v);
+  const t=dt/alt.rest, gewicht=t*(2-t);
+  alt.rest-=dt;
+  for (const [b,q] of alt.winkel) {
+    m.merke(b);
+    if (b===hip) {
+      const parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
+      q.slerp(parent.clone().multiply(b.quaternion),gewicht);
+      b.quaternion.copy(parent.invert()).multiply(q);
+    } else b.quaternion.copy(q.slerp(b.quaternion,gewicht));
+  }
+  const ziel=hip.getWorldPosition(new THREE.Vector3());
+  // Die Anschlussanimation beginnt nahe an der Fassade. Den Fußpunkt
+  // außen halten, bis das abstoßende Bein die Wand verlassen hat.
+  alt.ort.y+=player.pos.y-alt.y;
+  alt.y=player.pos.y;
+  alt.ort.lerp(ziel,gewicht);
+  const aus=alt.ort.clone().sub(ziel);
+  v.root.position.add(aus);
+  v.root.updateMatrixWorld(true);
+  let raus=0;
+  for(const s of ['left','right'])for(const teil of ['foot','toebase','toe_end','hand']){
+    const k=kn[s+teil];
+    if (!k || (teil==='hand' && player.state==='kante')) continue;
+    const luft=teil==='foot' ? .105 : teil==='hand' ? .067 : teil==='toebase' ? .05 : .025;
+    raus=Math.max(raus,alt.ebene+luft-k.getWorldPosition(ziel).dot(alt.n));
+  }
+  if (raus>0) {
+    v.root.position.addScaledVector(alt.n,raus);
+    v.root.updateMatrixWorld(true);
+  }
+}
 function updateHeroVisual(dt) {
   if (!heroVisual) return;
+  const wechsel=heroVisual.wandWechsel;
+  if (wechsel?.boden && wechsel.bild && (player.state==='air'||player.state==='kante')) {
+    const {nx,nz,fl,allgemein}=player.griffFlaeche;
+    const hip=heroVisual.knochen.hips;
+    heroVisual.schrittAus={
+      zustand:player.state, rest:player.state==='kante' ? .16 : .23,
+      ort:hip.getWorldPosition(new THREE.Vector3()), y:wechsel.bild.ort.y,
+      n:new THREE.Vector3(nx,0,nz), ebene:allgemein ? fl : fl*(nx||nz),
+      winkel:wechsel.namen.map(name=>{
+        const b=heroVisual.knochen[name];
+        return [b,b===hip ? b.getWorldQuaternion(new THREE.Quaternion()) : b.quaternion.clone()];
+      })
+    };
+  }
   if (player.state !== 'climb') {
     player.wandSteuerung = null;
     player.wandlauf = false;
@@ -25261,16 +25494,6 @@ function updateHeroVisual(dt) {
   /* Beim Klettern lehnt der Körper leicht zur Wand – das liest sich sofort
      als Kleben statt als Hochlaufen. */
   if (player.state === 'climb') {
-    /* ---- Wandlauf ----
-       Der zweite Versuch, den Koerper waagerecht an die Fassade zu kippen,
-       war ein Fehlgriff: gemessen stand der Kopf danach fast einen Meter
-       von der Wand ab, Kopf und Fuesse lagen auf derselben Hoehe, und der
-       rechte Fuss steckte in der Fassade. Aus der Seitenansicht sah das aus
-       wie ein Hechtsprung ins Haus.
-       Jetzt bleibt der Koerper aufrecht an der Wand - wie beim Klettern -
-       und der Unterschied steckt in der Bewegung: lange Schritte die Wand
-       hinauf, Arme greifen abwechselnd hoch. Das liest sich als Rennen,
-       nicht als Kriechen. */
     /* Beim Wandkriechen steckt die ganze Neigung in der Kippung der
        inneren Gruppe - der Wurzelknoten bleibt aufrecht, sonst kaeme die
        Weltdrehung um x noch einmal obendrauf. */
@@ -25387,13 +25610,17 @@ function updateHeroVisual(dt) {
     }
   }
 
-  /* Climbing uses the prone crawl transform; wall-running keeps the
-     upright run clip and a slight lean. Idle wall holds stay on this
-     path too, so their contact IK does not disappear with the hang state. */
+  // Stand, Sprint und Klettergriff teilen sich dieselbe Kontaktfläche.
   const anWand = player.state === 'climb' && !!player.wallInfo &&
                  !!heroVisual.wandKriechen;
   if (!anWand && !player.wandAbT) player.wandRoll = 0;
+  // Wenn eine Animation noch lädt, bleiben die bisherigen Kontaktposen
+  // verfügbar. Die Physik und der Kletterzustand ändern sich dabei nicht.
+  player.wandBoden = anWand && heroVisual.wandBodengang && heroVisual.hatClip?.('idle') &&
+    heroVisual.hatClip('sprint_lang') && (player.wandlauf || player.wandSteuerung?.aufrecht)
+    ? (player.wandlauf ? 'lauf' : 'stand') : null;
   player.wandModus = !anWand ? null
+    : player.wandBoden ? player.wandBoden
     : player.wandlauf && heroVisual.hatClip && heroVisual.hatClip('run') ? 'lauf'
     : heroVisual.hatClip && heroVisual.hatClip('kriechen') ? 'kriechen' : null;
   player.wandKriechen = !!player.wandModus;
@@ -25472,7 +25699,7 @@ function updateHeroVisual(dt) {
        Gangart rueckwaerts ab - sonst rudern die Beine vorwaerts, waehrend
        der Koerper nach hinten faehrt. */
     rueckwaerts: KAT.aktiv && player.vel.x * KAT.rx + player.vel.z * KAT.rz < 0,
-    wandModus: player.wandModus,
+    wandModus: player.wandModus, wandBoden: player.wandBoden,
     /* Geht es die Wand hinunter? Dafuer gibt es eine eigene Bewegung -
        kopfueber die Fassade herablaufen sieht anders aus als hinauf. */
     wandAb: player.wandAb,
@@ -25749,9 +25976,10 @@ function updateHeroVisual(dt) {
     m.dreh(heroVisual.knochen.neck, 0.44 * KAT.lehne, 0, 0);
   }
   if (heroVisual.griffe && (!anWand || player.wandlauf || player.eckT > 0)) heroVisual.griffe = null;
-  if (!anWand || !player.wandlauf) heroVisual.laufWand = null;
+  if (!player.wandBoden) heroVisual.bodenWand = null;
+  if (!anWand || (!player.wandlauf && !player.wandBoden)) heroVisual.laufWand = null;
   if (!anWand) heroVisual.wandWechsel = null;
-  if ((!anWand || player.wandlauf) && heroVisual.kletternEnde) heroVisual.kletternEnde(anWand && player.wandlauf);
+  if ((!anWand || player.wandlauf || player.wandBoden) && heroVisual.kletternEnde) heroVisual.kletternEnde(anWand && player.wandlauf);
   if (player.onGround && player.attack?.tritt && !player.platform && heroVisual.schlagStand) {
     heroVisual.schlagStand(player.attack, bodenHoeheFuerFuss);
   }
@@ -25894,6 +26122,7 @@ function updateHeroVisual(dt) {
 
   /* Ganz zum Schluss: nachmessen, ob etwas in der Fassade steckt. */
   wandFreiraum(dt);
+  wandSchrittLoesen(heroVisual,dt);
   wandAbdruck();
   /* Wo liegt die sichtbare Figur? Fuer das Kletter-Overlay der
      Leuchttafeln im naechsten Schritt (neonUeberlagern). */
@@ -26287,7 +26516,10 @@ function wandFreiraum(dt) {
   const wandTempo = bogen && quer ? V3(gf.nz * quer, player.vel.y, -gf.nx * quer) : player.vel;
   const laufKontakt = player.wandlauf && !eckHalb && heroVisual.wandLaufschritt;
   const kraft = clamp(1 - (player.wandAnlegen || 0) / WAND_ANLEGE_ZEIT, 0, 1);
-  if (laufKontakt) {
+  if (player.wandBoden) {
+    heroVisual.wandBodengang(gf,wandTempo,dtWand,player.wandBoden==='stand');
+    r.updateMatrixWorld(true);
+  } else if (laufKontakt) {
     heroVisual.wandLaufschritt(gf, wandTempo, dtWand, Math.min(1, 0.48 + kraft), kraft);
     r.updateMatrixWorld(true);
   } else if (player.wandlauf && !eckHalb && heroVisual.poseWandSprint && !wandlaufAusClip()) {
