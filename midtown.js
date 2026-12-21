@@ -30,6 +30,48 @@ function bauen(T, o) {
       return fract((p.x+p.y)*p.z);
     }
   `;
+  // Wasser im selben Tageslicht wie die entfernten Hochhäuser. Die
+  // Spiegelung ist angenähert, sie braucht keinen zweiten Kamera-Durchgang.
+  if(o.river) {
+    const original=o.river.material;
+    o.river.material=new T.ShaderMaterial({
+      uniforms:u,
+      vertexShader:`
+        varying vec3 ort;
+        void main(){
+          ort = (modelMatrix * vec4(position,1.)).xyz;
+          gl_Position = projectionMatrix * viewMatrix * vec4(ort,1.);
+        }`,
+      fragmentShader:shared+`
+        varying vec3 ort;
+        void main(){
+          vec3 blick = normalize(cameraPosition-ort);
+          float dist = length(cameraPosition-ort);
+          vec2 p = ort.xz;
+          float t = time*.81;
+          float w = sin(p.x*.62 + p.y*.31+t) + .42*cos(p.y*1.6+p.x*.72-t*1.4);
+          float fein = sin(p.y*5.2+p.x*.9+w*3.+t*2.)*cos(p.x*3.1+w+t);
+          fein *= 1.-smoothstep(70.,215.,dist);
+          vec3 n = normalize(vec3(.045*w+.077*fein,1.,.026*w-.12*fein));
+          vec3 r = reflect(-blick,n);
+          float fresnel=pow(1.-clamp(dot(blick,n),0.,1.),3.);
+          float ufer = smoothstep(0.,1.,abs(p.x-261.)/69.);
+          float haus = floor((p.y + r.z*(73.-ufer*63.))*.067);
+          float glas = hash21(vec2(haus,7.));
+          float spiegel = smoothstep(.15,.55,ufer + .38*glas - r.y);
+          vec3 fluss = mix(vec3(.012,.049,.091),vec3(.058,.258,.31),light);
+          fluss += vec3(.022,.035,.042)*(w*.38+fein);
+          vec3 himmel = mix(horizon,vec3(.11,.29,.45)*(.23+.77*light),.49);
+          vec3 farbe = mix(fluss,himmel,.17+.62*fresnel);
+          farbe *= 1.-(.22+.16*glas)*spiegel;
+          float glanz = pow(max(dot(r,normalize(sunDir)),0.),130.);
+          farbe += vec3(1.,.87,.62) * (glanz * light + dusk*.12*max(0.,fein));
+          farbe += vec3(.83,.57,.31)*smoothstep(.85,1.,glas)*spiegel*max(0.,fein)*(1.-light)*.6;
+          gl_FragColor=vec4(mix(farbe,horizon,smoothstep(.22*range,.89*range,dist)),1.);
+        }`
+    });
+    original.dispose();
+  }
   // Der Himmel hat keine Parallaxe. Als letztes opakes Objekt gezeichnet
   // belegt er nur Pixel, die Stadt und Kulisse übriglassen.
   const sky = new T.Mesh(new T.SphereGeometry(1,32,18), new T.ShaderMaterial({
@@ -146,7 +188,7 @@ function bauen(T, o) {
   // Feuerleiter. Die Leiter liegt als Relief an der Haushaut, damit beim
   // Wandlauf keine unpassierbaren Podeste im Weg stehen.
   const sheet=document.createElement('canvas');
-  sheet.width=sheet.height=1024;
+  sheet.width=2048; sheet.height=1024;
   const g=sheet.getContext('2d');
   const shops=[
     ['CORNER  DELI','#146451','#fff6da'], ['P I Z Z A','#b83129','#ffe492'],
@@ -174,6 +216,58 @@ function bauen(T, o) {
     return streets.get(s);
   }
   const shopUv=shops.map(([s,b,f])=>label(s,s,b,f,true));
+  // In der zweiten Atlashälfte liegen acht verschiedene Schaufenster.
+  // Tönung, Regale, Pendelleuchten und die Markise teilen sich eine Fläche.
+  const fronts=shops.map(([name,bg,fg],i)=>{
+    const x=1024+(i%2)*512, y=Math.floor(i/2)*256;
+    g.save(); g.translate(x,y);
+    const rect=(c,a,b,w,h)=>{g.fillStyle=c; g.fillRect(a,b,w,h);};
+    const round=(c,a,b,r)=>{g.fillStyle=c;g.beginPath();g.arc(a,b,r,0,Math.PI*2);g.fill();};
+    rect('#191f24',0,0,512,256);
+    const glass=g.createLinearGradient(0,66,0,238);
+    glass.addColorStop(0,'#1d252e');glass.addColorStop(.62,i%3===0?'#97623b':'#614739');
+    glass.addColorStop(1,'#243139');
+    rect(glass,10,57,492,180);
+    for(let k=0;k<6;k++){
+      const a=49+82*k, b=85+9*((i+k)%3);
+      rect('#1f1b1b',a-1,59,2,b-59);
+      const glow=g.createRadialGradient(a,b,1,a,b,53);
+      glow.addColorStop(0,'rgba(255,224,153,.82)'); glow.addColorStop(1,'rgba(255,193,96,0)');
+      rect(glow,a-53,b-53,106,106);
+      round('#fff5cc',a,b,5); rect('#45301f',a-9,b-6,18,4);
+    }
+    for (const a of [14,307]){
+      for (let k=0;k<3;k++){
+        const b=150+k*27;
+        rect('#332a26',a,b,192,6);
+        for(let l=0;l<17;l++){
+          const f=hash(k*17+l,i+381), c=['#e8c19c','#cf633a','#977336','#75957e','#9e4832'][Math.floor(f*5)];
+          const h=7+13*f;
+          if(i===6)round(c,a+l*11+6,b-8,5);
+          else rect(c,a+l*11+1,b-h,8,h);
+        }
+      }
+      rect('#382824',a,210,191,30);
+      rect('#bc8755',a,210,191,3);
+      rect('#17242b',a+92,62,7,179);
+    }
+    rect('#13252f',206,60,101,186);
+    rect('#36444a',216,68,81,161);
+    rect('#20323c',220,73,73,151);
+    rect('#dfc7a6',280,151,4,36);
+    rect('#1c171d',224,101,65,30);
+    g.font='bold 17px sans-serif'; g.textAlign='center';g.textBaseline='middle';
+    g.fillStyle='#ff9979';g.fillText('OPEN',256,117);
+    g.save();g.transform(1,0,-.48,1,86,0);
+    for(const a of [56,129,347,435]) rect('rgba(166,210,232,.15)',a,65,24,164);
+    g.restore();
+    rect(bg,0,0,512,52); rect(fg,0,46,512,2);
+    g.fillStyle=fg;g.font=i%2?'bold 36px Georgia':'bold 32px sans-serif';g.fillText(name,256,26,470);
+    for(let k=0;k<32;k++)rect(k%2===0?bg:fg,k*16,51,16,12);
+    rect('rgba(0,0,0,.33)',0,63,512,7);rect('#0f1418',0,243,512,13);
+    g.restore();
+    return [x+2,y+2,508,252];
+  });
   const rails=[2,642,380,380];
   g.save(); g.translate(2,642);
   function stroke(x1,y1,x2,y2,w){
@@ -245,7 +339,7 @@ function bauen(T, o) {
     const j=pos.length/3, a=width*.5, b=height*.5;
     for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
       pos.push(x+s*nz*a,y+t*b,z-s*nx*a);
-      uv.push((r[0]+(1+s)*r[2]*.5)/1024,1-(r[1]+(1-t)*r[3]*.5)/1024);
+      uv.push((r[0]+(1+s)*r[2]*.5)/sheet.width,1-(r[1]+(1-t)*r[3]*.5)/1024);
     }
     ix.push(j,j+1,j+2,j,j+2,j+3);
   }
@@ -262,7 +356,11 @@ function bauen(T, o) {
   const sides={N:[0,1],S:[0,-1],O:[1,0],W:[-1,0]};
   for(let i=0;i<o.houses.length;i++){
     const house=o.houses[i],{x,z,h,w,d}=house;
-    const dir=house.zeile && sides[house.zeile.split('|')[2]];
+    // Freistehende Häuser an derselben Avenue mit der Schauseite zur Straße.
+    const avenue = 25+pitch*Math.round((x-25)/pitch);
+    const nahe = Math.abs(x-avenue)-w*.5;
+    const dir=house.zeile ? sides[house.zeile.split('|')[2]]
+      : nahe>6 && nahe<12.5 ? [Math.sign(avenue-x),0] : null;
     if (dir) {
       const [nx,nz]=dir, width=nx?d:w, thick=(nx?w:d)*.5;
       const front=(y,ww,hh,r)=>face(x+nx*(thick+.08),y+o.slab,z+nz*(thick+.08),nx,nz,ww,hh,r);
@@ -272,8 +370,22 @@ function bauen(T, o) {
         for(let base=eg+.55;base+fh*2<h-.78;base+=fh*2)
           front(base+fh,Math.min(width*.78,5.25),fh*2,rails);
       }
-      if(width>5 && h>7 && hash(i,306)<(house.art==='WOHN' ? .25 : .54))
-        front(3.21,Math.min(width*.81,6.6),.89,shopUv[Math.floor(hash(i,302)*shops.length)]);
+      // Getrennte Sortimente auf den beiden Straßenseiten verhindern
+      // identische Schaufenster direkt gegenüber.
+      const shop=2*Math.floor(hash(i,302)*(shops.length/2))+(nx+nz>0 ? 1 : 0);
+      const zentral=house.art==='GESCHAEFT' || house.art==='ZENTRUM' || Math.abs(avenue-25)<1;
+      const chance=hash(i,306);
+      // Freie Türen und begehbare Innenräume bleiben nutzbar. Neue Schaufenster
+      // nur an geschlossenen Häusern, flach genug für dieselbe Kletterebene.
+      if(width>6 && h>7 && (house.visual==='merged' || nx!==0) &&
+          chance<(zentral ? .82 : house.art==='WOHN' ? .10 : .37)){
+        const ww=Math.min(width*.9,8.35), hh=Math.min(3.64,ww*.54);
+        front(.07+hh*.5,ww,hh,fronts[shop]);
+        deco.push({w:nx ? .145 : ww+.12, d:nx ? ww+.12 : .145,h:.1,
+          x:x+nx*(thick+.041),z:z+nz*(thick+.041),y:o.slab+hh+.1,farbe:0x372f29});
+      } else if(width>5 && h>7 && chance<(zentral ? .93 : .53)){
+        front(3.21,Math.min(width*.81,6.6),.89,shopUv[shop]);
+      }
     }
     // Kräftige, schlanke Pfeiler betonen die Höhe. Die begehbare Oberkante
     // und die Kollisionsform jedes Turms bleiben identisch.

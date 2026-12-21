@@ -88,6 +88,10 @@ test('Page contains unique element IDs and every local script exists', () => {
   const { document: d } = fixture(), ids = Array.from(d.querySelectorAll('[id]'), e => e.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const s of d.querySelectorAll('script[src]')) {
-    const src = s.getAttribute('src'); if (!/^https?:/.test(src)) assert.ok(fs.existsSync(path.join(root, src)), src);
+    const src = s.getAttribute('src');
+    if (/^https?:/.test(src)) continue;
+    // Der Browser überträgt die Version als Query. Auf der Platte steht nur der Pfad.
+    const datei = src.split(/[?#]/, 1)[0];
+    assert.ok(datei && fs.statSync(path.join(root, datei), { throwIfNoEntry: false })?.isFile(), src);
   }
 });

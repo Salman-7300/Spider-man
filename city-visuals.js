@@ -602,7 +602,7 @@ vec3 irScheibe( inout float alpha ) {
     // metres. Collision remains the original closed building envelope.
     solid.box(w - roomDepth * 2, h - 0.12, d - roomDepth * 2, 0, (h - 0.12) / 2, 0, 0x696963);
     solid.box(w, 0.12, d, 0, 0.06, 0, 0x8c8b83);
-    solid.box(w, 0.12, d, 0, h - 0.06, 0, 0x849095); // exact walkable roof; no invisible crown
+    solid.box(w, 0.12, d, 0, h - 0.06, 0, 0x494b51); // exact walkable roof; no invisible crown
     for (let floor = 0; floor <= floors; floor++) {
       const y = lobby + floor * rise;
       solid.box(w - 0.08, 0.16, d - 0.08, 0, y + 0.08, 0, 0xa6a59c);
@@ -1028,19 +1028,28 @@ vec3 irScheibe( inout float alpha ) {
           const geo = new THREE.IcosahedronGeometry(1, 1), p = geo.attributes.position;
           // Uneven clusters and a porous silhouette instead of one smooth ball.
           for (let n = 0; n < p.count; n++) {
-            const wobble = 0.92 + 0.14 * Math.sin(p.getX(n) * 17 + p.getY(n) * 9 + kind);
+            const wobble = 0.93 + 0.22 * Math.sin(p.getX(n)*17 + p.getY(n)*9 + kind+i)
+              + 0.10 * Math.cos(p.getZ(n)*13 - p.getY(n)*11 + j);
             p.setXYZ(n, p.getX(n) * wobble, p.getY(n) * wobble, p.getZ(n) * wobble);
           }
           geo.computeVertexNormals();
-          const scale = 0.60 + random() * 0.28;
-          leaves.geometry(geo, [0x416943, 0x587948, 0x365b40, 0x6c844e][(i + j + kind) % 4],
-            new THREE.Matrix4().compose(new THREE.Vector3(x + (random() - 0.5) * 0.8,
-              y + 0.50 + j * 0.34, z + (random() - 0.5) * 0.8),
-              new THREE.Quaternion().setFromAxisAngle(up, random() * 6.28), new THREE.Vector3(scale * 1.2, scale, scale)));
+          const scale = 0.49 + random() * 0.29;
+          leaves.geometry(geo, [0x538449, 0x72954b, 0x456f40, 0x919b4a][(i + j + kind) % 4],
+            new THREE.Matrix4().compose(new THREE.Vector3(x + (random() - 0.5) * 1.18,
+              y + 0.49 + j * 0.41, z + (random() - 0.5) * 1.18),
+              new THREE.Quaternion().setFromAxisAngle(up, random() * 6.28), new THREE.Vector3(scale * 1.29, scale * (kind===1 ? 1.18 : .86), scale * .94)));
           geo.dispose();
         }
       }
-      treeCache.set(kind, { wood: wood.finish(), leaves: leaves.finish(), height: h });
+      // Licht an den oberen Blattspitzen, Schatten im Kroneninneren. Eine
+      // gemeinsame Geometrie pro Baumart bleibt für alle Instanzen erhalten.
+      const krone = leaves.finish(), pos = krone.attributes.position, col = krone.attributes.color;
+      for (let i=0; i<pos.count; i++) {
+        const y = pos.getY(i), tag = (y/h - .45) * .94;
+        const licht = .63 + tag + .15*Math.sin(pos.getX(i)*8 + y*4 - pos.getZ(i)*9);
+        col.setXYZ(i, col.getX(i)*licht, col.getY(i)*licht, col.getZ(i)*(.83 + tag*.45));
+      }
+      treeCache.set(kind, { wood: wood.finish(), leaves: krone, height: h });
     }
     const data = treeCache.get(kind), g = new THREE.Group();
     for (const [geo, name] of [[data.wood, 'TreeBranches'], [data.leaves, 'TreeFoliage']]) {

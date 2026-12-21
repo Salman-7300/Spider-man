@@ -1993,16 +1993,85 @@ const facadeTexes = [
   }
 }));
 
-const roofTex = canvasTex(64, 64, (g) => {
-  g.fillStyle = '#4a4f56'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#41454b';
-  for (let i = 0; i < 40; i++) g.fillRect(rand(0, 60), rand(0, 60), rand(2, 6), rand(2, 6));
+// Texturen und Materialkopien erhalten auch in der Testwelt ihre eigenen
+// Zufallszahlen für THREE-IDs, ohne den Stadtplan oder Parkplätze zu verändern.
+function stadtOptik(fn) {
+  const alt = ZUFALL_SEED;
+  zufallKeimSetzen(alt ^ 0x298751b1);
+  try { return fn(); } finally { zufallKeimSetzen(alt); }
+}
+
+function oberflaeche(g, n, staerke) {
+  const bild = g.getImageData(0, 0, n, n), a = bild.data;
+  let keim = 723;
+  for (let i = 0; i < a.length; i += 4) {
+    keim = (Math.imul(1664525, keim) + 1013904223) >>> 0;
+    const k = ((keim >>> 16) / 65536 - .5) * staerke;
+    a[i] += k; a[i+1] += k; a[i+2] += k;
+  }
+  g.putImageData(bild, 0, 0);
+}
+
+const roofTex = canvasTex(512, 512, (g) => {
+  g.fillStyle = '#47494c'; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#404348';
+  for (let i = 0; i < 40; i++) g.fillRect(rand(0, 480), rand(0, 480), rand(16, 48), rand(16, 48));
+  for (let x = 0; x < 512; x += 32) {
+    g.fillStyle = '#303339'; g.fillRect(x, 0, 1, 512);
+    g.fillStyle = '#56595d'; g.fillRect(x+1, 0, 1, 512);
+    for (let y = ((x * 7) % 157); y < 512; y += 163) {
+      g.fillStyle = '#373a40'; g.fillRect(x, y, 32, 1);
+    }
+  }
+  for (const [a, b, farbe] of [[4,8,'#292d31'],[10,2,'#696967'],[20,1,'#979073']]) {
+    g.lineWidth = b; g.strokeStyle = farbe; g.strokeRect(a, a, 512-2*a, 512-2*a);
+  }
+  oberflaeche(g, 512, 21);
 });
 
-const asphaltTex = canvasTex(128, 128, (g) => {
-  g.fillStyle = '#33363c'; g.fillRect(0, 0, 128, 128);
-  g.fillStyle = '#2e3137';
-  for (let i = 0; i < 160; i++) g.fillRect(rand(0, 126), rand(0, 126), 2, 2);
+// Sichtkorridor nur für dünne Hindernisse. Der Test läuft pro Fragment
+// in Kamerakoordinaten, auch bei einer ganzen Straße in einem InstancedMesh.
+// Hinter dem Helden und im Schattenpass bleibt das Original erhalten.
+const sichtZiel = { value: new THREE.Vector3() };
+const sichtKopien = new WeakMap();
+function sichtMaterial(m) {
+  if (Array.isArray(m)) return m.map(sichtMaterial);
+  if (sichtKopien.has(m)) return sichtKopien.get(m);
+  const neu = m.clone();
+  neu.onBeforeCompile = (sh) => {
+    sh.uniforms.csFokus = sichtZiel;
+    sh.vertexShader = 'varying vec3 vSicht;\n' + sh.vertexShader.replace(
+      '#include <project_vertex>', '#include <project_vertex>\n vSicht = mvPosition.xyz;');
+    sh.fragmentShader = 'varying vec3 vSicht;\nuniform vec3 csFokus;\n' + sh.fragmentShader.replace(
+      '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        vec3 ziel = (viewMatrix * vec4(csFokus, 1.)).xyz;
+        float anteil = dot(vSicht, ziel) / max(dot(ziel, ziel), 0.01);
+        if (anteil < 0.995) {
+          float abstand = length(vSicht - anteil * ziel);
+          float radius = 2.25 - 1.13 * max(0., anteil);
+          float rand = smoothstep(radius, radius + .37, abstand);
+          float nah = smoothstep(1.58, 2.26, length(vSicht));
+          float dither = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
+          if (min(rand, nah) <= dither) discard;
+        }`);
+  };
+  neu.customProgramCacheKey = () => 'cs-sicht-1';
+  sichtKopien.set(m, neu);
+  return neu;
+}
+
+const asphaltTex = canvasTex(512, 512, (g) => {
+  g.fillStyle = '#34363a'; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#292c2f';
+  for (let i = 0; i < 160; i++) g.fillRect(rand(0, 510), rand(0, 510), 2, 2);
+  g.strokeStyle = '#27282c'; g.lineWidth = 1.25;
+  for (let j = 0; j < 5; j++) {
+    g.beginPath();
+    for (let k = 0; k < 18; k++)
+      g.lineTo(27+j*90+k*4, 225+140*Math.sin(j*4)+k*2+Math.sin(k*41+j)*3);
+    g.stroke();
+  }
+  oberflaeche(g, 512, 33);
 });
 asphaltTex.repeat.set(60, 60);
 
@@ -2011,14 +2080,17 @@ asphaltTex.repeat.set(60, 60);
    Doppelte). Mit dem hellen Grundton lief das ins Weiss, der Gehweg sah
    aus wie eine leuchtende Flaeche ohne Struktur. Jetzt dunkler, dazu
    Koernung und Fugen, damit man das Material sieht. */
-const sidewalkTex = canvasTex(64, 64, (g) => {
-  g.fillStyle = '#575c62'; g.fillRect(0, 0, 64, 64);
+const sidewalkTex = canvasTex(128, 128, (g) => {
+  g.fillStyle = '#616165'; g.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 260; i++) {
     g.fillStyle = Math.random() < 0.5 ? '#60656b' : '#4e5359';
-    g.fillRect(rand(0, 63), rand(0, 63), rand(1, 3), rand(1, 3));
+    g.fillRect(rand(0, 127), rand(0, 127), rand(1, 3), rand(1, 3));
   }
-  g.strokeStyle = '#474c52'; g.lineWidth = 2;
-  g.strokeRect(1, 1, 62, 62);
+  g.strokeStyle = '#404147'; g.lineWidth = 1.8;
+  g.strokeRect(1,1,126,126);
+  g.strokeStyle = '#888685'; g.lineWidth = 1;
+  g.strokeRect(2,2,124,124);
+  oberflaeche(g, 128, 19);
 });
 
 /* Rasen: ungleichmäßige Grüntöne plus einzelne Halme. Eine glatte grüne
@@ -3657,11 +3729,100 @@ function fadeMaterial(mat, attr) {
   return mat;
 }
 
+let dachAtlas = null;
+function technikFeld(uv, start, norm, quelle) {
+  for (let i=0; i<quelle.count; i++) {
+    // Links unter den Lamellen liegt das Blech, rechts die Abdeckung.
+    uv[2*(start+i)] = ((norm.getY(i) > .5 ? 280 : 18) + quelle.getX(i)*195)/512;
+    uv[2*(start+i)+1] = (527 + quelle.getY(i)*195)/1024;
+  }
+}
+
+// Texturatlas für Lüfter und Lamellen, mittig ein weißes Feld für
+// alle anderen Teile des gemeinsamen Dach-Meshs. Keine Einzelobjekte.
+function dachTechnik(g, teile) {
+  const uv = new Float32Array(g.attributes.position.count * 2).fill(.75);
+  const kiste = new THREE.BoxGeometry(1, 1, 1), e = kiste.attributes;
+  for (const t of teile) {
+    if (t.dach) {
+      // Das oberste Band bildet bei manchen Modellen die sichtbare Dachhaut.
+      for (let i=0; i<t.vn; i++) if (e.normal.getY(i) > .5) {
+        const j=t.vo+i;
+        uv[2*j] = (6+500*e.uv.getX(i))/512;
+        uv[2*j+1] = (6+500*e.uv.getY(i))/1024;
+        g.attributes.color.setXYZ(j,.9,.93,.97);
+      }
+    }
+    if (t.dachkasten) technikFeld(uv,t.vo,e.normal,e.uv);
+    if (!t.lueftung) continue;
+    for (let i = 0; i < t.vn; i++) {
+      const o = 2 * (t.vo + i);
+      uv[o] = ((e.normal.getY(i) > .5 ? 290 : 6) + e.uv.getX(i) * 216) / 512;
+      uv[o+1] = (788 + e.uv.getY(i)*216) / 1024;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  kiste.dispose();
+  return canvasTex(512, 1024, c => {
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 512, 1024);
+    c.drawImage(roofTex.image, 0, 512);
+    for (const x of [6, 290]) {
+      c.fillStyle = '#afbbc5'; c.fillRect(x-5, 15, 226, 226);
+      c.strokeStyle = '#485260'; c.lineWidth = 3; c.strokeRect(x+6, 26, 204, 204);
+      c.fillStyle = '#353c46';
+      for (const dx of [13,203]) for (const dy of [33,223]) c.fillRect(x+dx-2,dy-2,4,4);
+    }
+    c.fillStyle = '#292e35'; c.fillRect(22,52,136,155);
+    for (let i=0; i<17; i++) {
+      c.fillStyle = '#768492'; c.fillRect(25,55+9*i,130,5);
+      c.fillStyle = '#c1c6c8'; c.fillRect(25,55+9*i,130,2);
+    }
+    c.strokeRect(168,55,34,142); c.fillStyle = '#fbb945'; c.fillRect(171,59,28,21);
+    c.fillStyle = '#202531'; c.fillRect(173,96,7,18);
+    // Verzinkte Gerätegehäuse mit verschraubter Serviceklappe.
+    for (const x of [18,280]) {
+      c.fillStyle='#9da6ac'; c.fillRect(x-4,298,203,203);
+      c.fillStyle='#4e565d'; c.fillRect(x,479,195,18);
+      c.fillStyle='#c2c7c9'; c.fillRect(x,305,195,5);
+      c.strokeStyle='#4b5760'; c.lineWidth=2; c.strokeRect(x+8,316,179,156);
+      for (let j=0; j<7; j++) {
+        const y=324+j*21;
+        c.fillStyle='#c6cfd1'; c.fillRect(x+14,y,166,3);
+        c.fillStyle='#586065'; c.fillRect(x+14,y+3,166,3);
+      }
+    }
+    c.fillStyle='#525958'; c.fillRect(48,330,136,135);
+    c.fillStyle='#909ba2'; c.fillRect(50,332,132,129);
+    for(let i=0; i<7; i++) {
+      c.fillStyle='#34414c'; c.fillRect(65,345+i*9,99,5);
+      c.fillStyle='#c1c6c9'; c.fillRect(65,345+i*9,99,2);
+    }
+    c.fillStyle='#ffcb53'; c.fillRect(68,430,45,17);
+    c.fillStyle='#27313c'; c.fillRect(157,421,9,20);
+    c.translate(398,128);
+    c.fillStyle = '#18232d'; c.beginPath(); c.arc(0,0,94,0,Math.PI*2); c.fill();
+    c.fillStyle = '#525f68';
+    for (let i=0; i<6; i++) {
+      c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(27,-45,82,-34);
+      c.lineTo(85,1); c.closePath(); c.fill(); c.rotate(Math.PI/3);
+    }
+    c.strokeStyle = '#89939c';
+    for (let r=15; r<=96; r+=8) {
+      c.lineWidth = r>88?5:1.75; c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.stroke();
+    }
+    for (let i=0; i<4; i++) {
+      c.fillStyle = '#92999c'; c.fillRect(-94,-1,188,2); c.rotate(Math.PI/4);
+    }
+    c.beginPath(); c.arc(0,0,12,0,Math.PI*2); c.fill();
+  });
+}
+
 function baueDekoMesh() {
   if (!dekoTeile.length) return;
   const g = verschmelzeBoxen(dekoTeile);
   g.setAttribute('fade', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
-  const mesh = new THREE.Mesh(g, fadeMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), 'fade'));
+  dachAtlas = stadtOptik(() => dachTechnik(g, dekoTeile));
+  const mesh = new THREE.Mesh(g, fadeMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, map: dachAtlas }), 'fade'));
   mesh.castShadow = true; mesh.receiveShadow = true;
   cityGroup.add(mesh);
   dekoTeile.length = 0;
@@ -3885,7 +4046,7 @@ function schmueckeHaus(w, h, d, x, z, frei, schau, hf) {
   /* Mit Hausfamilie: das Gesims in deren Steinfarbe, das untere Band im
      Putz des Hauses - die Krone gehoert zur Fassade, nicht zu einem
      anderen Haus. Nur Farben, kein Zufall. */
-  deko(w + bW, 0.55, d + bD, x + oX, oben - 0.28, z + oZ, hf ? hf.sims : 0x8b9099);
+  deko(w + bW, 0.55, d + bD, x + oX, oben - 0.28, z + oZ, hf ? hf.sims : 0x8b9099).dach = true;
   addCollider({ x0: x + oX - (w + bW) / 2, x1: x + oX + (w + bW) / 2,
                 z0: z + oZ - (d + bD) / 2, z1: z + oZ + (d + bD) / 2,
                 h: oben, y0: oben - 0.9, klein: KRONE_ALT, krone: true });
@@ -3915,6 +4076,7 @@ function schmueckeHaus(w, h, d, x, z, frei, schau, hf) {
     const kx = x + rand(-w / 2 + 1.5, w / 2 - 1.5);
     const kz = z + rand(-d / 2 + 1.5, d / 2 - 1.5);
     const kt = deko(kw, kh, kd, kx, oben + kh / 2, kz, pick([0x767c85, 0x646a72, 0x878d96]));
+    kt.lueftung = true;
     dachProp('Lueftungskasten', kw, kh, kd, kx, oben, kz, { deko: kt });
   }
   /* Die Rohre standen mit FESTER Mitte auf oben + 1,0, ihre Hoehe wurde
@@ -6259,7 +6421,7 @@ function baueKulisse() {
         scene, group: cityGroup, merge: verschmelzeBoxen, hash: hfHash,
         houses: HAUS_KISTEN, poles: AMPEL_STELLEN, pitch: PITCH, slab: SLAB_H,
         west: WELT_X0, north: WELT_Z0, south: WELT_Z1,
-        shore: RIVER_X0, bank: SHORE_X1, water: WATER_Y
+        shore: RIVER_X0, bank: SHORE_X1, water: WATER_Y, river: waterMesh
       });
       KULISSE_MESHES.push(...metropole.towers);
       return;
@@ -6884,6 +7046,7 @@ function makeBuildingMesh(w, h, d, x, z, schau, info) {
     if (pl) {
       const bw = rand(1.5, 3), bd = rand(1.5, 3);
       const kt = deko(bw, bh, bd, pl.px, SLAB_H + h + bh / 2, pl.pz, 0x777d84);
+      kt.dachkasten = true;
       dachProp('Dachkasten', bw, bh, bd, pl.px, SLAB_H + h, pl.pz, { deko: kt });
     }
   }
@@ -7752,6 +7915,10 @@ function buildFarShore() {
 }
 
 buildCity();
+stadtOptik(() => cityGroup.traverse(o => {
+  if (o.isMesh && (o.name === 'TreeBranches' || o.name === 'TreeFoliage' || o.name === 'Avenues' ||
+      o === ampelX || o === ampelZ || o === ampelRoh)) o.material = sichtMaterial(o.material);
+}));
 
 /* ======================= GLB-Charaktermodelle (optional) =======================
    Eigene Modelle einfach in den Ordner assets/ legen – z. B. von Mixamo
@@ -9182,6 +9349,16 @@ function setzeHausModelle(szene) {
       if (k.material.metalness !== undefined) k.material.metalness = 0;
       if (k.material.roughness !== undefined) k.material.roughness = 0.85;
       k.material.side = THREE.FrontSide;
+      // Starke Sonnenreflexe der hellen Modellwände erhalten ihre Zeichnung.
+      if (k.material.isMeshStandardMaterial) {
+        k.material.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <tonemapping_fragment>', `
+            vec3 spitze = max(gl_FragColor.rgb - vec3(.53), vec3(0.));
+            gl_FragColor.rgb += spitze / (1. + 2.45 * spitze) - spitze;
+            #include <tonemapping_fragment>`);
+        };
+        k.material.customProgramCacheKey = () => 'cs-stein-1';
+      }
       if (k.material.map) {
         if (ANISO > 1) k.material.map.anisotropy = ANISO;
         /* Farbe: der Lader markiert die Bilder als sRGB, die Grafikkarte
@@ -11376,7 +11553,7 @@ function makeGlbVisual(m) {
   const limbOrigin = new THREE.Vector3(), limbMid = new THREE.Vector3();
   const limbEnd = new THREE.Vector3(), limbAxis = new THREE.Vector3();
   const limbPole = new THREE.Vector3(), limbTarget = new THREE.Vector3();
-  const climbMotion = { phase: 0, speed: 0, ruhe: 1, winkel: 0, along: new THREE.Vector3(0, 1, 0) };
+  const climbMotion = { kontakte: new Map(), phase: 0, speed: 0, ruhe: 1, winkel: 0, along: new THREE.Vector3(0, 1, 0) };
   const WELT_HOCH = new THREE.Vector3(0, 1, 0);
   const groundContacts = { left: {}, right: {} };
   function gliedZiel(a, b, c, target, pole, weight) {
@@ -11574,26 +11751,56 @@ function makeGlbVisual(m) {
     /* Nur fuer Messungen im Test: die Knochen des Rigs. */
     knochen,
     kantenGriff(k) {
-      // Während des Hochziehens beide Handballen auf feste Dachpunkte
-      // führen, anschließend zuerst die Hand auf der Seite des Knies lösen.
-      if (!k || !k.wand || !k.wand.col || k.t >= 0.72) return;
+      if (!k || !k.wand || !k.wand.col || !knochen.hips) return;
       const { nx, nz, col } = k.wand;
-      for (const seite of ['left', 'right']) {
-        const a = knochen[seite + 'arm'], b = knochen[seite + 'forearm'], c = knochen[seite + 'hand'];
-        if (!a || !b || !c) continue;
-        const sign = seite === 'left' ? -1 : 1;
-        const ziel = k.von.clone();
-        ziel.y = k.hoch + 0.057;
-        if (nx) ziel.x = (nx > 0 ? col.x1 : col.x0) - nx * 0.095;
-        if (nz) ziel.z = (nz > 0 ? col.z1 : col.z0) - nz * 0.095;
-        const pol = b.getWorldPosition(new THREE.Vector3());
-        const schulter = a.getWorldPosition(new THREE.Vector3());
-        if (nx) ziel.z += Math.sign(schulter.z - k.von.z || sign) * 0.24;
-        if (nz) ziel.x += Math.sign(schulter.x - k.von.x || sign) * 0.24;
-        const end = sign < 0 ? 0.61 : 0.71;
-        const w = clamp(Math.min(k.t / 0.15, (end - k.t) / 0.22, (1.05 - schulter.distanceTo(ziel)) / 0.36), 0, 1);
-        pol.x += nx * 0.18; pol.z += nz * 0.18;
-        gliedZiel(a, b, c, ziel, pol, w * w * (3 - 2 * w));
+      const n = new THREE.Vector3(nx, 0, nz), q = new THREE.Vector3(-nz, 0, nx);
+      const f = clamp(k.t, 0, 1);
+      const phase = (a, b) => { const t = clamp((f-a)/(b-a), 0, 1); return t*t*(3-2*t); };
+      if (k.griffEbene === undefined) k.griffEbene = dachGriffEbene(col, nx, nz, k.von);
+      const rand = k.griffEbene, hip = knochen.hips.getWorldPosition(new THREE.Vector3());
+      // Erst hochdrücken, dann das Becken über die Kante schieben. Die
+      // Hüfte bleibt bis zum Nachziehen des zweiten Fußes außen.
+      const hohe = lerp(k.hoch - k.von.y, 1.72, 0.4);
+      const tiefe = lerp(0.405, 0.295, phase(0,0.29)) - 0.58 * phase(0.36,0.76);
+      const last = 1 - phase(0.58,0.94);
+      root.position.addScaledVector(n, (rand + tiefe - hip.dot(n)) * last);
+      root.position.y += (k.hoch - hohe + 0.86 + (hohe - 0.34) * phase(0,0.53)
+        + 0.36 * phase(0.55,0.92) - hip.y) * (1 - phase(0.72,0.97));
+      root.updateMatrixWorld(true);
+      const punkt = (offset, y, d) => k.von.clone().setY(k.hoch + y)
+        .addScaledVector(n, rand + d - k.von.dot(n)).addScaledVector(q, offset);
+      const stutz = phase(0,0.095) * (1 - phase(0.51,0.78));
+      const achse = WELT_HOCH.clone().addScaledVector(n, -0.33 - 0.85 * phase(0.17,0.52));
+      for (const [a,b] of [['hips','spine'],['spine','spine1'],['spine1','spine2'],['spine2','neck']]) {
+        if (knochen[a] && knochen[b]) zieleKnochen(knochen[a],knochen[b],
+          knochen[a].getWorldPosition(new THREE.Vector3()).add(achse), stutz);
+      }
+      for (const side of ['left','right']) {
+        const arm = knochen[side+'arm'], ob = knochen[side+'upleg'];
+        if (!arm || !ob) continue;
+        const sign = arm.getWorldPosition(new THREE.Vector3()).sub(hip).dot(q) > 0 ? 1 : -1;
+        const vorn = sign > 0, los = vorn ? 0.50 : 0.575;
+        const kraft = phase(0,0.115) * (1 - phase(los-0.13,los));
+        gliedZiel(arm, knochen[side+'forearm'], knochen[side+'hand'],
+          punkt(sign*0.25, 0.063, -0.062), punkt(sign*0.52,0.02,0.48), kraft);
+        setzeHand(side, n.clone().negate(), WELT_HOCH.clone().negate(), kraft);
+        const hub = phase(vorn ? 0.19 : 0.29, vorn ? 0.50 : 0.65);
+        const vor = phase(vorn ? 0.44 : 0.56, vorn ? 0.68 : 0.78);
+        const tritt = phase(0,0.115) * (1-phase(0.675,0.85));
+        const ziel = punkt(sign*0.19, lerp(vorn ? -1.12 : -1.44, 0.124, hub),
+          0.124 + 0.13*Math.sin(hub*Math.PI) - (vorn ? 0.57 : 0.39)*vor);
+        gliedZiel(ob, knochen[side+'leg'], knochen[side+'foot'], ziel,
+          punkt(sign*0.50, ziel.y-k.hoch+0.65, 0.33-0.84*vor), tritt);
+        setzeFuss(side, q.clone().multiplyScalar(sign).lerp(n.clone().negate(), vor).normalize(),
+          n.clone().negate().lerp(WELT_HOCH.clone().negate(),vor).normalize(), tritt);
+      }
+      // Beim letzten Schritt gibt der Clip die Füße frei. Die niedrigere
+      // Fußwurzel liegt bei waagerechter Sohle etwa 10 cm über dem Dach.
+      if (f > .67 && knochen.leftfoot && knochen.rightfoot) {
+        const unten = Math.min(knochen.leftfoot.getWorldPosition(new THREE.Vector3()).y,
+          knochen.rightfoot.getWorldPosition(new THREE.Vector3()).y);
+        root.position.y += clamp(k.hoch + .102 - unten, -.16, .085) * phase(.67,.75);
+        root.updateMatrixWorld(true);
       }
     },
     griffHalten(wand, dt, ruhe) {
@@ -11670,7 +11877,7 @@ function makeGlbVisual(m) {
     /* Schwung-Pose: Arm zum Netzanker strecken, Beine anziehen, Rumpf neigen.
        Die Beine werden vollständig gesetzt (nicht angenähert) – sonst kämpft
        die laufende Geh-Animation dagegen an und die Beine zappeln. */
-    poseSchwung(zielWelt, seite, t, bogen, neigung, beide, staerke) {
+    poseSchwung(zielWelt, seite, t, bogen, neigung, beide, staerke, last = 0.7, tempo = 14, kurve = 0) {
       const _sk = staerke === undefined ? 1 : clamp(staerke, 0, 1);
       if (_sk <= 0.001) return;
       const linksZiel = seite === 'L' ? 1 : 0;
@@ -11692,10 +11899,13 @@ function makeGlbVisual(m) {
       const rechts = new THREE.Vector3(-1, 0, 0).applyQuaternion(richtung);
       const seitenMix = 2 * schwungLinks - 1;
       const k = _sk;
-      drehZuRuhe(knochen.hips, 0.015 - 0.12 * auf, 0.11 * seitenMix, 0, k);
-      drehZuRuhe(knochen.spine, 0.035 + 0.12 * auf, -0.06 * seitenMix, 0, k);
+      const zugLast = clamp(last,0,1), fahrt = clamp(tempo / 29,0,1);
+      const schwung = zugLast * fahrt;
+      const wind = clamp(kurve, -1, 1) * fahrt;
+      drehZuRuhe(knochen.hips, 0.07 - 0.24 * auf - 0.12 * schwung, 0.14 * seitenMix, 0.12 * wind, k);
+      drehZuRuhe(knochen.spine, 0.02 + 0.21 * auf - 0.085 * ab, -0.06 * seitenMix, 0, k);
       drehZuRuhe(knochen.spine1, -0.06, -0.09 * seitenMix, 0, k);
-      drehZuRuhe(knochen.spine2, -0.045, -0.12 * seitenMix, -0.055 * seitenMix, k);
+      drehZuRuhe(knochen.spine2, -0.045, -0.12 * seitenMix, -(0.04 + 0.12 * zugLast) * seitenMix, k);
       const ausgleich = clamp(-neigung, -0.68, 0.42);
       drehZuRuhe(knochen.neck, ausgleich * 0.40, 0.065 * seitenMix, 0, k);
       drehZuRuhe(knochen.head, ausgleich * 0.36, 0.055 * seitenMix, 0, k);
@@ -11710,23 +11920,25 @@ function makeGlbVisual(m) {
         // Ein Bein streckt sich in der Zuglinie, das andere führt beim
         // Aufstieg. Der Kniepol liegt immer vorn, auch beim Handwechsel.
         const huefte = ob.getWorldPosition(new THREE.Vector3());
-        const beugung = (1 - griff) * (0.25 + 0.68 * auf) + 0.10 * ab;
-        const hinten = 0.13 + 0.27 * ab + beugung * 0.09 - auf * (0.26 + 0.48 * beugung);
-        const tiefe = 0.805 - 0.41 * beugung - 0.13 * ab - auf * 0.065;
+        // Führknie beim Hochpendeln anziehen. Das gestreckte Bein und
+        // der freie Arm laufen dem Drehimpuls des Beckens hinterher.
+        const beugung = (1 - griff) * (0.46 + 0.42 * auf + 0.16 * schwung) + 0.10 * ab;
+        const hinten = 0.12 + 0.23 * ab + 0.18 * schwung - auf * (0.20 + 0.57 * beugung);
+        const tiefe = 0.756 - 0.41 * beugung - 0.13 * ab - auf * 0.065 - 0.07 * schwung;
         const ziel = huefte.clone().addScaledVector(oben, -tiefe)
-          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (0.08 + beugung * 0.14));
+          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (0.072 + beugung * 0.115) + 0.08 * wind);
         const knie = huefte.clone().addScaledVector(vor, 0.65).addScaledVector(rechts, sign * 0.25);
         gliedZiel(ob, kn, fuss, ziel, knie, k);
         drehZuRuhe(fuss, 0.37 + 0.12 * beugung, 0, 0, k);
         drehZuRuhe(knochen[s + 'toebase'], 0.07, 0, 0, k);
         const arm = knochen[s+'arm'], ell = knochen[s+'forearm'], fa = knochen[s+'hand'];
         if (!arm || !ell || !fa) continue;
-        drehZuRuhe(knochen[s+'shoulder'], 0, 0, 0, k);
+        drehZuRuhe(knochen[s+'shoulder'], 0, -0.10 * sign * griff, 0.16 * sign * griff * zugLast, k);
         const schulter = arm.getWorldPosition(new THREE.Vector3());
-        const hand = schulter.clone().addScaledVector(rechts, sign * (0.34 + 0.12 * auf))
-          .addScaledVector(oben, -0.29 + 0.13 * auf).addScaledVector(vor, -0.28);
+        const hand = schulter.clone().addScaledVector(rechts, sign * (0.25 + 0.10 * auf + 0.04 * wind * sign))
+          .addScaledVector(oben, -0.34 + 0.095 * auf).addScaledVector(vor, -0.26 - 0.115 * schwung);
         const zug = zielWelt.clone().sub(schulter).normalize();
-        const streck = schulter.clone().addScaledVector(zug, 0.58);
+        const streck = schulter.clone().addScaledVector(zug, 0.455 + zugLast * 0.112);
         hand.lerp(streck, griff).lerp(fassen.clone().addScaledVector(straff, griff * 0.084), schwungZweitgriff);
         const pol = schulter.clone().addScaledVector(rechts, sign * 0.37).addScaledVector(vor, -0.20).addScaledVector(oben, -0.29);
         gliedZiel(arm, ell, fa, hand, pol, k);
@@ -12160,11 +12372,14 @@ function makeGlbVisual(m) {
       const oben = WELT_HOCH.clone().applyAxisAngle(normal, -e.quer);
       quer.crossVectors(oben, normal);
       const speed = Math.hypot(tempo, seit);
-      const zyklus = clamp(speed * 0.37, 1.88, 4.1);
-      const dauer = Math.min(0.35, 0.48 / zyklus);
+      const zyklus = clamp(speed * 0.39, 1.88, 4.25);
+      const dauer = Math.min(0.35, 0.535 / zyklus);
       e.phase = (e.phase + speed * dt / zyklus) % 1;
-      const hub = Math.sin(e.phase * Math.PI * 2);
-      const lauf = oben.clone().addScaledVector(normal, -0.32).addScaledVector(quer, 0.065 * hub).normalize();
+      const hub = Math.sin((e.phase - dauer * 0.5) * Math.PI * 2);
+      const feder = Math.cos((e.phase - dauer * 0.5) * Math.PI * 4);
+      root.position.addScaledVector(normal, -0.035 * feder * k);
+      const lauf = oben.clone().addScaledVector(normal, -0.56 + 0.04 * feder)
+        .addScaledVector(quer, 0.10 * hub).normalize();
       drehZuRuhe(knochen.hips, 0, 0, 0, k);
       for (const [a,b] of [['hips','spine'],['spine','spine1'],['spine1','spine2'],['spine2','neck']]) {
         const kn = knochen[a];
@@ -12181,11 +12396,11 @@ function makeGlbVisual(m) {
         const p = (e.phase + (s === 'right' ? 0.5 : 0)) % 1;
         const flug = clamp((p - dauer) / (1 - dauer), 0, 1);
         const lift = Math.sin(Math.PI * flug) ** 2;
-        const hinten = -0.21 - zyklus * dauer;
-        const weit = p < dauer ? -0.21 - p * zyklus :
-          lerp(hinten, -0.21, flug * flug * (3 - 2 * flug)) + 0.055 * lift;
-        const ziel = hip.clone().addScaledVector(quer, 0.111 * sign).addScaledVector(oben, weit);
-        ziel.addScaledVector(normal, ebene + 0.092 + lift * 0.43 - ziel.dot(normal));
+        const hinten = -0.135 - zyklus * dauer;
+        const weit = p < dauer ? -0.135 - p * zyklus :
+          lerp(hinten, -0.135, flug * flug * (3 - 2 * flug)) + 0.084 * lift;
+        const ziel = hip.clone().addScaledVector(quer, 0.12 * sign).addScaledVector(oben, weit);
+        ziel.addScaledVector(normal, ebene + 0.091 + lift * 0.46 - ziel.dot(normal));
         if (p < dauer) {
           if (!e[s] || e[s].distanceTo(ziel) > 0.35) e[s] = ziel.clone();
           else ziel.copy(e[s]);
@@ -12196,12 +12411,15 @@ function makeGlbVisual(m) {
         const sohle = normal.clone().negate().addScaledVector(oben, -0.58 * lift);
         setzeFuss(s, oben.clone().addScaledVector(quer, sign * 0.12), sohle, k);
         // Führung mit dem Gegenarm, die Hand bleibt über der Oberfläche.
-        const schwung = -Math.cos(2 * Math.PI * (p + 0.08));
+        // Der Gegenarm führt, wenn das Knie hochkommt. Die Hand läuft
+        // am Brustkorb vorbei, der Ellenbogen hinter der Schulter.
+        const schwung = Math.cos(2 * Math.PI * (p - 0.20));
         const start = arm.getWorldPosition(new THREE.Vector3());
-        const hand = start.clone().addScaledVector(quer, sign * 0.05)
-          .addScaledVector(oben, 0.315 * schwung - 0.065);
-        hand.addScaledVector(normal, ebene + 0.135 + 0.16 * (1 - schwung) - hand.dot(normal));
-        const ell = start.clone().addScaledVector(quer, sign * 0.15).addScaledVector(oben, -0.33).addScaledVector(normal, 0.37);
+        const hand = start.clone().addScaledVector(quer, sign * (0.108 + 0.034 * schwung))
+          .addScaledVector(oben, 0.315 * schwung - 0.133);
+        hand.addScaledVector(normal, ebene + 0.092 + 0.18 * (1 - schwung) - hand.dot(normal));
+        const ell = start.clone().addScaledVector(quer, sign * 0.122)
+          .addScaledVector(oben, -0.49).addScaledVector(normal, 0.26 - 0.15 * schwung);
         gliedZiel(arm, knochen[s+'forearm'], knochen[s+'hand'], hand, ell, k);
         drehZuRuhe(knochen[s+'hand'], 0, 0, 0, k);
         krallen(s, 0.54 * k);
@@ -12676,7 +12894,7 @@ function makeGlbVisual(m) {
        Bilder mit Verstoss 1238 -> 0. Vorher u. a. linkes Knie vor dem
        Becken und am Kopf (542), Spagat (562), rechtes Handgelenk ueber
        der Mittellinie (542) - alle im Sturzflug. */
-    poseGleitGelenke(nase, kurve, t, k, sturz) {
+    poseGleitGelenke(nase, kurve, t, k, sturz, tempo) {
       const w = clamp(k === undefined ? 1 : k, 0, 1);
       if (w <= 0 || !knochen.hips) return;
       const s = clamp(sturz || 0, 0, 1);
@@ -12689,6 +12907,10 @@ function makeGlbVisual(m) {
         .addScaledVector(up, 0.1 - clamp(nase || 0, -1, 1) * 0.1).normalize();
       const atem = Math.sin((t || 0) * 1.8) * 0.01;
       const bank = clamp(kurve || 0, -1, 1);
+      const druck = clamp(((tempo || 0) - 10) / 20, 0, 1);
+      const nick = clamp(nase || 0, -1, 1);
+      const wind = Math.sin((t || 0) * 3.6) * (1 - 0.6 * druck);
+      const steuer = bank * (1 - 0.72 * s);
       const _r = new THREE.Vector3(), _z = new THREE.Vector3();
       const richtung = (a, vz) => _r.copy(right).multiplyScalar(a[0] * vz)
         .addScaledVector(flight, a[1]).addScaledVector(up, a[2]).normalize();
@@ -12699,8 +12921,8 @@ function makeGlbVisual(m) {
         zieleKnochen(bone, kind, _z.add(_r), kk);
       };
       const HS = GLEIT_BAU.segel, HD = GLEIT_BAU.dive;
-      const rumpf = [0, 1, mix(HS.rumpf[2], HD.rumpf[2])];
-      const kopf = [0, mix(HS.kopf[1], HD.kopf[1]), mix(HS.kopf[2], HD.kopf[2])];
+      const rumpf = [steuer * 0.085, 1, mix(HS.rumpf[2], HD.rumpf[2]) + 0.02 * wind];
+      const kopf = [0.24 * steuer, mix(HS.kopf[1], HD.kopf[1]), mix(HS.kopf[2], HD.kopf[2])];
       lege(knochen.hips, knochen.spine, rumpf, w);
       for (const [nm, kind] of [['spine', 'spine1'], ['spine1', 'spine2'], ['spine2', 'neck']])
         lege(knochen[nm], knochen[kind], rumpf, w * 0.85);
@@ -12723,15 +12945,14 @@ function makeGlbVisual(m) {
         if (arm && unter && hand) {
           arm.getWorldPosition(S); unter.getWorldPosition(E); hand.getWorldPosition(Pz);
           const L = S.distanceTo(E) + E.distanceTo(Pz);
-          /* Kurvenlage: kurveninnerer Arm etwas tiefer, klein und
-             gegengleich; Atem auf beiden Seiten gleich. */
-          const hb = -bank * 0.05 * (seite === 'left' ? 1 : -1) + atem;
-          // Durchgehend gleiche Reichweite. Der Ellbogen weicht nach
-          // hinten aus, damit der Unterarm beim Gleiten flach bleibt.
-          const pfeil = mix(0.24, 1.25);
-          const ziel = punkt(S, L, Math.cos(pfeil) * 0.982, -Math.sin(pfeil) * 0.982,
-            mix(-0.035, -0.055) + hb, vz).clone();
-          const pol = punkt(S, L, -0.24, -0.82, -0.06, vz).clone();
+          // Außenarm spannt, Innenarm streicht am Körper zurück. Der
+          // Ellenbogen bleibt auch bei hohem Staudruck leicht gebeugt.
+          const innen = steuer * (seite === 'left' ? -1 : 1);
+          const pfeil = mix(0.47 + 0.18 * innen + 0.12 * druck + 0.09 * nick + 0.024 * wind, 1.21);
+          const reich = mix(0.953 - 0.034 * innen + 0.010 * druck, 0.964);
+          const ziel = punkt(S, L, Math.cos(pfeil)*reich, -Math.sin(pfeil)*reich,
+            mix(0.052 - 0.084 * innen - 0.058 * nick + atem, -0.07), vz).clone();
+          const pol = punkt(S, L, -0.11, -0.82, 0.23 + 0.09 * innen, vz).clone();
           gliedZiel(arm, unter, hand, ziel, pol, w);
           root.updateMatrixWorld(true);
           unter.getWorldPosition(E); hand.getWorldPosition(Pz);
@@ -12740,11 +12961,14 @@ function makeGlbVisual(m) {
         if (ober && bein && fuss) {
           ober.getWorldPosition(S); bein.getWorldPosition(E); fuss.getWorldPosition(Pz);
           const L = S.distanceTo(E) + E.distanceTo(Pz);
-          const ziel = punkt(S, L, mix(0.05, 0.02), mix(-0.93, -0.97), mix(-0.22, -0.10) + atem * 0.5, vz).clone();
-          const pol = punkt(S, L, mix(0.06, 0.03), -0.4, -1, vz).clone();
+          const ruder = (seite === 'left' ? -1 : 1) * steuer;
+          const ziel = punkt(S, L, mix(0.106 + 0.035*ruder, 0.034),
+            mix(-0.9 + ruder*0.063 - druck*0.032, -0.96),
+            mix(-0.22 + 0.052*ruder + atem - 0.045*nick, -0.12), vz).clone();
+          const pol = punkt(S, L, mix(0.155 + 0.08*ruder, 0.05), -0.4, -1, vz).clone();
           gliedZiel(ober, bein, fuss, ziel, pol, w);
           root.updateMatrixWorld(true);
-          setzeFuss(seite, richtung([0.03, -0.80, -0.55], vz).clone(), up.clone().negate(), w);
+          setzeFuss(seite, richtung([0.03, -0.93, -0.30], vz).clone(), up.clone().negate(), w);
         }
       }
     },
@@ -12776,7 +13000,7 @@ function makeGlbVisual(m) {
     poseGleiten(nase, kurve, t, k, tempo, sturz) {
       const w = clamp(k === undefined ? 0.9 : k, 0, 1);
       if (w <= 0 || !knochen.hips) return;
-      if (!GELENK_ALT_FIGUR) return this.poseGleitGelenke(nase, kurve, t, k, sturz);
+      if (!GELENK_ALT_FIGUR) return this.poseGleitGelenke(nase, kurve, t, k, sturz, tempo);
       if (GLEIT_HALTUNG === 'D' || GLEIT_HALTUNG === 'E' || GLEIT_HALTUNG === 'F')
         return this.poseGleitBau(nase, kurve, t, k, tempo,
                                  GLEIT_HALTUNG === 'E' ? 'dive'
@@ -12832,6 +13056,26 @@ function makeGlbVisual(m) {
     /* Den freien Arm hängen lassen. Beim Schirmhalten stand der zweite Arm
        mit offener Hand ebenfalls in der Luft – das sah aus, als würde die
        Figur jubeln, statt sich vor dem Regen zu schützen. */
+    landeVorbereitung(k) {
+      if (!knochen.hips || k <= 0) return;
+      const vor = new THREE.Vector3(0,0,1).applyQuaternion(root.quaternion);
+      const seit = new THREE.Vector3(1,0,0).applyQuaternion(root.quaternion);
+      drehZuRuhe(knochen.hips, 0.16, 0, 0, k);
+      drehZuRuhe(knochen.spine, 0.23, 0, 0, k);
+      drehZuRuhe(knochen.neck, -0.26, 0, 0, k);
+      for (const side of ['left','right']) {
+        const a=knochen[side+'arm'], b=knochen[side+'upleg'];
+        if (!a || !b) continue;
+        const schulter=a.getWorldPosition(new THREE.Vector3()), huefte=b.getWorldPosition(new THREE.Vector3());
+        const sign=huefte.clone().sub(knochen.hips.getWorldPosition(new THREE.Vector3())).dot(seit)>0?1:-1;
+        const ziel=(start,x,y,z)=> start.clone().addScaledVector(seit,x*sign)
+          .addScaledVector(WELT_HOCH,y).addScaledVector(vor,z);
+        gliedZiel(a,knochen[side+'forearm'],knochen[side+'hand'],
+          ziel(schulter,0.27,-0.32,0.1+sign*0.18),ziel(schulter,0.40,-0.2,-0.28),k);
+        gliedZiel(b,knochen[side+'leg'],knochen[side+'foot'],
+          ziel(huefte,0.085,-0.68+0.07*sign,-0.10-0.18*sign),ziel(huefte,0.10,0.0,0.74),k);
+      }
+    },
     armRuhe(seite, k) {
       const p = seite === 'L' ? 'left' : 'right';
       const w = k === undefined ? 0.5 : k;
@@ -12919,6 +13163,7 @@ function makeGlbVisual(m) {
     kletternEnde() {
       if (!climbMotion.aktiv) return;
       climbMotion.aktiv = false;
+      climbMotion.kontakte.clear();
       climbMotion.speed = climbMotion.phase = climbMotion.winkel = 0;
       climbMotion.ruhe = 1; climbMotion.along.set(0, 1, 0);
     },
@@ -12942,9 +13187,9 @@ function makeGlbVisual(m) {
       const seitAnteil = along.dot(quer) * moving;
       const queren = Math.abs(seitAnteil);
       // Kürzere Seitenschritte, gleich lange Wege von Körper und Griff.
-      const schritt = 1.10 - 0.19 * queren, stance = 0.58 - 0.08 * queren;
+      const schritt = 1.11 - 0.17 * queren, stance = 0.535 - 0.055 * queren;
       climbMotion.phase = (climbMotion.phase + speed * step / schritt) % 1;
-      const zielWinkel = 0.29 * seitAnteil;
+      const zielWinkel = 0.37 * seitAnteil;
       climbMotion.winkel += (zielWinkel - climbMotion.winkel) * (1 - Math.exp(-8 * step));
       const vor = WELT_HOCH.clone().multiplyScalar(Math.cos(climbMotion.winkel))
         .addScaledVector(quer, Math.sin(climbMotion.winkel)).normalize();
@@ -12974,15 +13219,15 @@ function makeGlbVisual(m) {
          hin- und herrutschen, und der ganze Sinn der stehenden Griffe
          waere dahin. */
       const wiegen = Math.cos(2 * Math.PI * (climbMotion.phase - 0.29));
-      const seitVersatz = (0.046 - 0.028 * Math.abs(seitAnteil)) * moving * w * wiegen;
-      const hochVersatz = 0.013 * moving * w * Math.sin(4 * Math.PI * climbMotion.phase);
+      const seitVersatz = (0.048 - 0.014 * Math.abs(seitAnteil)) * moving * w * wiegen;
+      const hochVersatz = 0.021 * moving * w * Math.sin(4 * Math.PI * climbMotion.phase);
       root.position.addScaledVector(seit, seitVersatz);
       root.position.addScaledVector(vor, hochVersatz);
       // Upright torso faces the wall. Elbows and knees bend away from it.
       drehZuRuhe(knochen.hips, 0, 0, 0, w);
       /* Der Rumpf legt sich zur belasteten Seite - dieselbe Schraege, die
          auch ein Mensch beim Klettern hat. */
-      const bodyUp = vor.clone().addScaledVector(normal, -0.24)
+      const bodyUp = vor.clone().addScaledVector(normal, -0.29)
         .addScaledVector(seit, 0.085 * moving * w * wiegen).normalize();
       for (const [a, b] of [['hips', 'spine'], ['spine', 'spine1'], ['spine1', 'spine2'], ['spine2', 'neck']]) {
         if (knochen[a] && knochen[b]) zieleKnochen(knochen[a], knochen[b],
@@ -12999,7 +13244,7 @@ function makeGlbVisual(m) {
          in die der Rumpf zeigt, unveraendert, nur die Verwindung kommt
          dazu. Becken und Brustkorb bekommen die halbe Drehung in je
          entgegengesetzter Richtung, zusammen rund zwölf Grad bei voller Fahrt. */
-      const drall = 0.105 * moving * w * Math.sin(2 * Math.PI * (climbMotion.phase - 0.29));
+      const drall = 0.128 * moving * w * Math.sin(2 * Math.PI * (climbMotion.phase - 0.29));
       drehUmWeltachse(knochen.hips, vor, -drall);
       drehUmWeltachse(knochen.spine2 || knochen.spine1, vor, 2 * drall);
       root.updateMatrixWorld(true);
@@ -13015,54 +13260,57 @@ function makeGlbVisual(m) {
          Fassade. */
       const point = (x, y, depth) => ruheHuefte.clone().addScaledVector(seit, x)
         .addScaledVector(vor, y).addScaledVector(normal, plane + depth - ruheHuefte.dot(normal));
-      const contact = (phase, base, depth) => {
-        const p = ((phase % 1) + 1) % 1;
-        const u = Math.max(0, (p - stance) / (1 - stance));
+      // Stützpunkte bleiben bis zum Abheben in Weltkoordinaten. Beim Umkehren
+      // die Hand über einen kurzen Bogen nachsetzen, auch bei wechselnder FPS.
+      const contact = (id, phase, base, depth) => {
+        const p = phase % 1;
+        const u = clamp((p - stance) / (1 - stance), 0, 1);
         const travel = p < stance ? 0.5 - p / stance : -0.5 + u * u * (3 - 2 * u);
         const lift = Math.sin(Math.PI * u) ** 2;
-        return base.addScaledVector(along, travel * schritt * stance * moving)
+        base.addScaledVector(along, travel * schritt * stance * moving)
           .addScaledVector(normal, lift * depth * moving);
+        const speicher = climbMotion.kontakte;
+        let g = speicher.get(id);
+        if (!g || g.punkt.distanceToSquared(base) > 0.85 || g.n.dot(normal) < 0.7) {
+          g = { punkt: base.clone(), n: normal.clone(), traegt: false };
+          speicher.set(id, g);
+        }
+        const still = speed < 0.04;
+        const nahe = Math.abs(base.clone().sub(g.punkt).dot(normal)) < 0.055;
+        const stutz = still || (p < stance && moving > 0.6 && w > 0.85);
+        if (stutz && g.traegt && nahe && (still || g.punkt.distanceToSquared(base) < 0.005)) {
+          return g.punkt;
+        }
+        // Größere Richtungswechsel abbauen, bevor ein Knie umschlägt.
+        const delta = base.sub(g.punkt);
+        if (stutz && g.traegt) delta.multiplyScalar(1 - Math.exp(-step * 22));
+        const maxWeg = (id.endsWith('hand') ? 8.45 : 8.2) * step;
+        g.punkt.add(delta.clampLength(0, maxWeg));
+        g.traegt = stutz && delta.length() < maxWeg - 1e-5;
+        g.n.copy(normal);
+        return g.punkt;
       };
       for (const side of ['left', 'right']) {
         const upper = knochen[side + 'upleg']; if (!upper) continue;
         const sign = upper.getWorldPosition(new THREE.Vector3()).sub(hip).dot(seit) < 0 ? -1 : 1;
         const phase = climbMotion.phase + (sign > 0 ? 0.5 : 0);
-        /* ---- Im Stand keine Seesternhaltung ----
-           Bei moving = 0 traegt contact() nichts bei: alle vier Glieder
-           sitzen dann auf ihren Grundpunkten, und die lagen fast
-           spiegelgleich. Im Bild ergab das die symmetrische Sternhaltung -
-           beide Arme im gleichen V nach oben, beide Beine im gleichen V
-           nach unten. So klebt niemand an einer Wand.
-           Je ruhiger die Figur, desto staerker wird die Haltung deshalb
-           versetzt: eine Hand hoch am Griff, die andere auf Brusthoehe,
-           ein Knie angezogen, das andere tiefer. Beim Klettern (moving 1)
-           bleibt alles wie gemessen.
-           ---- Warum die Hand nur 0,50 ueber der Huefte greift ----
-           Hier stand 0,74. contact() traegt den Griff um bis zu 0,32 m
-           nach vorn, der hoechste Punkt lag also 1,06 m ueber der Huefte -
-           weit ausserhalb dessen, was der Arm erreicht (Oberarm 0,218 +
-           Unterarm 0,265). gliedZiel deckelt dann auf 98,5 % Streckung,
-           und genau das sah man: gemessen stand der linke Ellenbogen 40 %
-           der Bilder am Anschlag, also stocksteif durchgestreckt.
-           Gemessen mit derselben Zaehlung: 0,74 -> 40 %, 0,60 -> 19 %,
-           0,55 -> 13 %, 0,50 -> 3 %, 0,46 -> 1 %. Genommen: 0,50, dort
-           bleibt der Zug noch weit und der Arm trotzdem gebeugt. */
+        // Führhand oberhalb der Schulter, Gegenhand tief. Diagonal
+        // abstützen, damit sich die Knie beim Queren nicht spiegeln.
         const ruhe = climbMotion.ruhe;
-        const hand = contact(phase, point(sign * (0.265 - 0.017 * queren - ruhe * 0.05),
-          (sign > 0 ? 0.50 : 0.44) + ruhe * (sign > 0 ? 0.12 : -0.22), 0.068), 0.115);
-        // Beim Queren die Füße unter der Hüfte nachsetzen, statt das
-        // nach außen geneigte Schulterdreieck auf die Beine zu spiegeln.
-        const tritt = point(sign * (0.26 + ruhe * 0.035),
-          (sign > 0 ? -0.40 : -0.46) + ruhe * (sign > 0 ? 0.13 : -0.03), 0.085);
+        const hoch = 0.565 + sign * (0.055 + 0.095 * seitAnteil) + ruhe * (sign > 0 ? 0.06 : -0.18);
+        const hand = contact(side + 'hand', phase,
+          point(sign * (0.248 + 0.063 * queren), hoch, 0.071), 0.105);
+        const tritt = point(sign * (0.209 + ruhe * 0.025),
+          -0.412 + sign * (0.037 + ruhe * 0.060), 0.089);
         if (queren > 0) {
-          const querTritt = ruheHuefte.clone().addScaledVector(quer, 0.213 * sign)
-            .addScaledVector(WELT_HOCH, -0.54 + 0.085 * sign * seitAnteil)
-            .addScaledVector(normal, plane + 0.085 - ruheHuefte.dot(normal));
+          const querTritt = ruheHuefte.clone().addScaledVector(quer, 0.174 * sign)
+            .addScaledVector(WELT_HOCH, -0.565 + 0.096 * sign * seitAnteil)
+            .addScaledVector(normal, plane + 0.089 - ruheHuefte.dot(normal));
           tritt.lerp(querTritt, queren);
         }
-        const foot = contact(phase + 0.5, tritt, 0.13);
+        const foot = contact(side + 'foot', phase + 0.5, tritt, 0.115);
         gliedZiel(knochen[side + 'arm'], knochen[side + 'forearm'], knochen[side + 'hand'],
-          hand, point(sign * 0.55, 0.10, 0.15), w);
+          hand, point(sign * 0.50, 0.10, 0.32), w);
         /* ---- Das angezogene Knie kommt hoch zum Ellenbogen ----
            Der Kniepol bestimmt, WOHIN das Knie ausweicht. Er stand fest
            tief und aussen; das Schwungbein zog deshalb flach unten
@@ -13083,7 +13331,8 @@ function makeGlbVisual(m) {
         const uF = Math.max(0, (pF - stance) / (1 - stance));
         const flugBein = Math.sin(Math.PI * uF) ** 2 * moving;
         gliedZiel(upper, knochen[side + 'leg'], knochen[side + 'foot'],
-          foot, point(sign * (0.55 + 0.09 * flugBein), -0.25 + 0.11 * flugBein, 0.54 + 0.10 * flugBein), w);
+          foot, point(sign * (0.395 + 0.055 * flugBein), -0.16 + 0.095 * flugBein,
+            0.66 + 0.09 * flugBein), w);
         const fingers = vor.clone().addScaledVector(seit, sign * 0.12);
         /* ---- Das Handgelenk knickt nicht weiter, als es kann ----
            MESSUNG (Winkel zwischen Unterarm und Hand, also Ellenbogen ->
@@ -13131,7 +13380,7 @@ function makeGlbVisual(m) {
            Jetzt zeigt die Zehe nach aussen und leicht nach unten - die
            Froschhaltung, in der ein Kletterer wirklich steht - und das
            Knie sitzt tiefer und naeher an der Wand. */
-        const zehenAus = vor.clone().multiplyScalar(-0.26).addScaledVector(seit, sign * 0.97).normalize();
+        const zehenAus = vor.clone().multiplyScalar(0.36).addScaledVector(seit, sign * 0.90).normalize();
         /* ---- Der Fuss rollt ab ----
            MESSUNG: die Sohle stand ueber 120 Bilder im exakt gleichen
            Winkel zur Wand - min und max auf die Nachkommastelle gleich.
@@ -13349,14 +13598,14 @@ function makeGlbVisual(m) {
       const hip = knochen.hips.getWorldPosition(new THREE.Vector3());
       const point = (x, y, z) => hip.clone().addScaledVector(right, x)
         .addScaledVector(forward, z).add(new THREE.Vector3(0, y, 0));
-      const floor = hip.y - 0.32, span = lerp(0.29, 0.13, narrow);
+      const floor = hip.y - lerp(0.855, 0.32, w), span = lerp(0.14, lerp(0.29, 0.13, narrow), w);
       for (const side of ['left', 'right']) {
         const upper = knochen[side + 'upleg'];
         if (!upper) continue;
         const sign = upper.getWorldPosition(new THREE.Vector3()).sub(hip).dot(right) < 0 ? -1 : 1;
-        const foot = point(sign * span, floor - hip.y + 0.1, lerp(sign > 0 ? 0.28 : 0.04, 0.12, narrow));
+        const foot = point(sign * span, floor - hip.y + 0.1, lerp(sign > 0 ? 0.28 : 0.04, 0.12, narrow) * w);
         gliedZiel(upper, knochen[side + 'leg'], knochen[side + 'foot'], foot,
-          point(sign * lerp(0.43, 0.12, narrow), sign > 0 ? 0.65 : 0.50, sign > 0 ? 0.63 : 0.90), w);
+          point(sign * lerp(0.43, 0.12, narrow), sign > 0 ? 0.65 : 0.50, sign > 0 ? 0.63 : 0.90), 1 - (1-w)*(1-w));
         setzeFuss(side, forward.clone().addScaledVector(right, sign * 0.25), new THREE.Vector3(0, -1, 0), w);
         const support = sign < 0 || narrow > 0.5;
         const hand = support ? point(sign * lerp(0.12, 0.12, narrow), floor - hip.y + 0.08, 0.42)
@@ -13754,7 +14003,10 @@ function makeGlbVisual(m) {
         // Füße früh freigeben. Im Sprint nur kurze Korrekturen zulassen.
         const fenster = tief ? 0.125 : 0.14;
         const stance = backward && clearance < fenster && clearance > -0.08;
-        if (stance && !state.anchor) state.anchor = ankle.clone();
+        if (stance && !state.anchor) {
+          state.anchor = ankle.clone();
+          state.anchor.y = ground + clamp(clearance,0.077,0.107);
+        }
         const reichweite = tief ? 0.985 : weit ? 0.966 : 0.94;
         const near = state.anchor && hip.distanceTo(state.anchor) < reach * reichweite;
         const desired = stance && near ? 1 : 0;
@@ -13768,7 +14020,10 @@ function makeGlbVisual(m) {
           if (tief) {
             target.sub(ankle).clampLength(0, 0.072 * state.weight).add(ankle);
           }
-          target.y = Math.max(ground + 0.06, ankle.y);
+          // Höhenkorrektur am tatsächlichen Auftritt, auch auf Bordsteinen.
+          const stufe = hoeheFn(target.x, target.z);
+          if (Math.abs(stufe - ground) > 0.24) { state.anchor = null; state.weight = 0; continue; }
+          target.y = Math.max(stufe + 0.065, target.y);
           const orientation = foot.getWorldQuaternion(new THREE.Quaternion());
           // The clip's knee sets the bend plane; only its planted endpoint moves.
           gliedZiel(upper, knee, foot, target, pole, 1);
@@ -15019,7 +15274,7 @@ fadenTex.wrapS = fadenTex.wrapT = THREE.RepeatWrapping;
 
 /* Grundgitter: offener Zylinder, dessen Punkte jedes Bild neu gesetzt
    werden. Ein starrer Zylinder kann sich nicht durchbiegen. */
-const FADEN_RING = 8, FADEN_LANG = 42;
+const FADEN_RING = 12, FADEN_LANG = 80;
 const fadenBasis = (() => {
   const g = new THREE.CylinderGeometry(1, 1, 1, FADEN_RING, FADEN_LANG, true);
   const p = g.attributes.position;
@@ -15036,8 +15291,8 @@ function makeWebStrand() {
   });
   const farben = new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3);
   for (let i = 0; i < farben.count; i++) {
-    const licht = 0.84 + 0.16 * fadenBasis.roh[3 * i + 2];
-    farben.setXYZ(i, licht, licht + 0.035, 1);
+    const licht = 0.86 + 0.14 * fadenBasis.roh[3 * i + 2] - 0.16 * Math.cos(i * Math.PI / 2);
+    farben.setXYZ(i, licht, licht + 0.07, 0.85 + 0.24 * licht);
   }
   geo.setAttribute('color', farben);
   mat.map.needsUpdate = true;
@@ -15086,7 +15341,7 @@ const _fd = new THREE.Vector3(), _fe = new THREE.Vector3();
    mesh.scale.setScalar() skaliert die Weltpunkte um den Nullpunkt und
    zieht den Faden als riesige Flaeche quer ueber die Stadt. Genau das war
    das Netz, das beim Katapult im Nichts hing. */
-function placeStrand(mesh, from, to, durchhang, dicke) {
+function placeStrand(mesh, from, to, durchhang, dicke, seil) {
   _fa.subVectors(to, from);
   const len = _fa.length();
   if (len < 0.05) { mesh.visible = false; return; }
@@ -15102,20 +15357,24 @@ function placeStrand(mesh, from, to, durchhang, dicke) {
   const sag = Math.max(0, durchhang ?? 0.018);
   const tiefe = Math.min(1.05, len * sag);
   const p = mesh.geometry.attributes.position, roh = fadenBasis.roh;
-  const dick = clamp(dicke ?? 1, 0.5, 1.4);
+  const dick = clamp(dicke ?? 1, 0.5, 1.65);
   const phase = elapsed * 8;
+  const welle = seil ? (0.24 * Math.exp(-seil.t*5.7) + 0.055*(1-seil.spannung)) : 0;
   for (let ring = 0; ring <= FADEN_LANG; ring++) {
     const t = 1 - ring / FADEN_LANG, glocke = 4 * t * (1 - t);
     const fall = glocke * tiefe;
-    const wellen = glocke * Math.min(0.06, tiefe * sag * 2) * Math.sin(phase - t * 9);
+    const wellen = glocke * (Math.min(0.06, tiefe*sag*2) * Math.sin(phase - t*9)
+      + welle * Math.sin(t*16 - phase*3));
     _fe.copy(from).addScaledVector(_fa, len * t + _fa.y * fall).addScaledVector(_fc, wellen);
     _fe.y -= fall;
     // Dünn am Handgelenk. Über die Entfernung ein sanfter Mindestquerschnitt.
-    const r = (0.011 + Math.min(0.014, t * len * 0.0007)) * dick *
-      clamp(Math.min(t, 1 - t) * len * 6 + 0.32, 0.32, 1);
+    const r = (0.013 + 0.011*Math.min(1, len*t*0.072) + 0.012*Math.exp(-t*len*0.9)) * dick *
+      clamp(Math.min(t, 1 - t)*len*6 + 0.42, 0.42, 1);
+    const flecht = t*Math.min(48,len*3.1);
     for (let n = 0; n <= FADEN_RING; n++) {
       const i = ring * (FADEN_RING + 1) + n;
-      const x = roh[i * 3] * r, z = roh[i * 3 + 2] * r;
+      const radius = r * (1 + 0.095*Math.cos(flecht+n*Math.PI*0.5));
+      const x = roh[i * 3] * radius, z = roh[i * 3 + 2] * radius;
       p.setXYZ(i, _fe.x + _fc.x * x + _fd.x * z, _fe.y + _fc.y * x + _fd.y * z,
         _fe.z + _fc.z * x + _fd.z * z);
     }
@@ -15659,7 +15918,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.5.1 · Wandlauf und Netzschwung';
+const BAU_STAND = '1.6.0 · Bewegung, Kamera und Stadt';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -16916,8 +17175,8 @@ function kamRichtungVersetzt(dir, dGier, dNeig, aus) {
 const TOP_ALT = typeof window !== 'undefined' && !!window.__WEBHERO_TOPOUT_ALT;
 const TOP_VOR = 1.2;
 const TOP_DREH = 1.35;                              // Drehpunkt der Wandkamera
-const TOP_AUSSEN = 6.4 * Math.cos(0.22);            // Wandkamera: 6,4 m bei Neigung 0,22
-const TOP_OBEN = TOP_DREH + 6.4 * Math.sin(0.22);
+const TOP_AUSSEN = 5.55 * Math.cos(0.22);            // Wandkamera: 5,55 m bei Neigung 0,22
+const TOP_OBEN = TOP_DREH + 5.55 * Math.sin(0.22);
 const TOP_MIN_AUSSEN = KAMERA_RADIUS + 0.05;        // wie kameraWandAnker
 const TOP_SEITE = 1.5;
 const TOP_TEMPO = 4, TOP_BLICK_TEMPO = 8, TOP_BLEND = 0.5, TOP_LAND_MAX = 1.5;
@@ -17160,12 +17419,14 @@ function updateCamera(dt) {
      Kamera, die das mitmacht, macht seekrank. Geglättet zeigt sie ruhig
      dorthin, wo es insgesamt hingeht. */
   const flugRoh = Math.atan2(player.vel.x, player.vel.z);
-  if (speed > 2) flugGlatt = dampAngle(flugGlatt, flugRoh, Math.min(0.4, dt * 2.2));
+  if (Math.hypot(player.vel.x, player.vel.z) > 2.5) flugGlatt = dampAngle(flugGlatt, flugRoh, Math.min(0.4, dt * 2.2));
   if (autoKraft > 0 && mausRuhe > autoRuhe) {
     /* camYaw ist die Richtung, aus der die Kamera schaut – also gegenüber. */
     const zielYaw = flugGlatt + Math.PI;
     const staerke = clamp((mausRuhe - autoRuhe) * 1.2, 0, 1) * autoKraft;
-    camYaw = dampAngle(camYaw, zielYaw, Math.min(0.3, dt * 1.5 * staerke));
+    // Begrenze den Nachlauf bei Kehrtwenden und fast senkrechtem Flug.
+    const delta = Math.atan2(Math.sin(zielYaw - camYaw), Math.cos(zielYaw - camYaw));
+    camYaw += clamp(delta * 1.55, -1.32, 1.32) * dt * staerke;
     /* Der Blickwinkel wandert dabei in eine bequeme Höhe zurück: beim
        Schwingen schaut man leicht von oben mit, statt in den Himmel oder
        in den Asphalt zu starren. */
@@ -17213,11 +17474,11 @@ function updateCamera(dt) {
   const spannen = KAT.aktiv ? clamp(KAT.ladung / KAT_ZUG, 0, 1) : 0;
   const targetDist = kamZwang > 0 ? kamZwang
                    : MISSION_INTERIOR.active ? INNEN_KAM_DIST
-                   : wand ? 6.4
-                   : (player.state === 'swing' ? 6.8 + schwungWeit
-                                              : lerp(5.6, 6.6, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt);
+                   : wand ? 5.55
+                   : (player.state === 'swing' ? 5.9 + schwungWeit * .68
+                                              : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt);
   camDist = lerp(camDist, targetDist, 1 - Math.exp(-dt * 3));
-  const targetFov = 70 + bewegt * (lerp(0, 9.5, clamp(speed / 31, 0, 1)) - spannen * 3.2);
+  const targetFov = 66 + bewegt * (lerp(0, 7.0, clamp(speed / 31, 0, 1)) - spannen * 3.2);
   /* Gemessen aenderte sich das Sichtfeld mit bis zu 45 Grad je Sekunde -
      das ist der Zoom, den man beim Anschwingen als Ruck sieht. Mit 2,5
      statt 4 bleibt es unter 30 Grad je Sekunde und faellt nicht mehr auf. */
@@ -17230,7 +17491,7 @@ function updateCamera(dt) {
      spaet im Bild. Der Blickpunkt wandert deshalb ein Stueck in die
      Flugrichtung - geglaettet ueber flugGlatt, damit er im Bogen nicht
      hin und her springt, und nur bei Tempo. */
-  const vorausWeit = wand ? 0 : clamp((speed - 8) / 22, 0, 1) * (player.onGround ? 1.1 : 2.4);
+  const vorausWeit = wand ? 0 : clamp((speed - 8) / 22, 0, 1) * (player.onGround ? 0.9 : 1.45);
   vorausGlatt = lerp(vorausGlatt, vorausWeit, Math.min(1, dt * 2.5));
   const target = _v1.copy(player.pos); target.y += wand ? 1.35 : 1.7;
   if (vorausGlatt > 0.01) {
@@ -17406,17 +17667,14 @@ function updateCamera(dt) {
     /* Seitliche Beschleunigung: Geschwindigkeit quer zur Blickrichtung. */
     const f = _v1.set(Math.sin(camYaw), 0, Math.cos(camYaw));
     const quer = player.vel.x * f.z - player.vel.z * f.x;
-    rollZiel = clamp(-quer / 50, -0.14, 0.14);
-    /* Zusätzlich in die Richtung des Netzarms kippen. */
-    rollZiel += (player.swing.hand === 'L' ? 0.018 : -0.018);
-  } else if (!player.onGround) {
-    rollZiel = clamp(-player.vel.y / 160, -0.09, 0.09);
+    rollZiel = clamp(-quer / 95, -0.066, 0.066);
   }
   /* 3,5 ergab gemessen bis zu 2,37 rad/s Neigungsaenderung - beim
      Handwechsel im Bogen kippt das Bild dann sichtbar um. */
   camRoll = lerp(camRoll, rollZiel * bewegt, 1 - Math.exp(-dt * 2.2));
   if (Math.abs(camRoll) > 0.001) camera.rotateZ(camRoll);
 
+  if (typeof sichtZiel !== 'undefined') sichtZiel.value.copy(player.pos).y += 1.03;
   kamTelemetrie(dt);
 
   // Sonne folgt dem Spieler (Schattenausschnitt)
@@ -17470,6 +17728,20 @@ function bodenHoeheFuerFuss(x, z) {
    hindurch 4 -> 6: wer weit ausweicht, landet im naechsten Aufbau.
    Zurueckgenommen. */
 const KANTE_ABSATZ = 0.9;
+// Optische Griffkante inklusive Gesims. Der Kollisionskörper bleibt auf
+// seiner Kletterbahn, sonst reißt an Hausnähten die Wandsteuerung ab.
+function dachGriffEbene(col, nx, nz, punkt) {
+  const rand = c => nx ? (nx > 0 ? c.x1 : -c.x0) : (nz > 0 ? c.z1 : -c.z0);
+  const basis = rand(col);
+  let aussen = basis;
+  if (col.bau) for (const c of collidersNear(punkt.x, punkt.z)) {
+    if (!c.krone || c.bau !== col.bau || Math.abs(c.h - col.h) > 0.91) continue;
+    if (nx ? punkt.z < c.z0 || punkt.z > c.z1 : punkt.x < c.x0 || punkt.x > c.x1) continue;
+    aussen = Math.max(aussen, Math.min(basis + 0.68, rand(c)));
+  }
+  return aussen;
+}
+
 function kanteZielFrei(ziel, nx, nz) {
   const besetzt = (x, y, z) => {
     for (const c of collidersNear(x, z)) {
@@ -18852,7 +19124,9 @@ function findAnchor() {
          ergibt ein schlaffes, langes Seil und der erste Bogen passiert
          fast nichts – das ist das Unflüssige beim Anschwingen vom Boden.
          Bevorzugt wird eine Kante rund 20 m über dem Spieler. */
-      const score = dot * 3
+      // Kurz über dem Boden ist ein steiler Anker wichtiger als Reichweite.
+      const steil = hoehe / Math.hypot(hoehe, dist);
+      const score = dot * 3 + (py - boden < 4 ? 2.45 * steil : 0)
                   - Math.abs(dist - wunschWeite) / 18   // Wunschweite bevorzugen
                   - Math.abs(hoehe - 20) / 26;
       if (score > bestScore && freieSicht(px, py + 1.3, pz, cx, anchorY, cz, c)) {
@@ -18904,7 +19178,7 @@ function startSwing() {
     // abbremsen und das Abheben niemals durch Versetzen erzwingen.
     const vor = camForward();
     const tempo = Math.hypot(player.vel.x, player.vel.z);
-    if (tempo < 8.5) player.vel.addScaledVector(vor, 8.5 - tempo);
+    if (tempo < 10) player.vel.addScaledVector(vor, 10 - tempo);
     player.vel.y = CFG.jumpVel;
     player.onGround = false;
     player.jumps = 1;
@@ -18918,6 +19192,20 @@ function startSwing() {
      und der Schwung ging nicht los. Jetzt zieht das Netz stattdessen an,
      genau wie im Vorbild. */
   const boden = groundY(player.pos.x, player.pos.z, player.pos.y);
+  // Kurz nach dem Absprung (oder kurz vor der Straße) kann die Leine
+  // schlaff werden, weil man auf den Anker zufliegt. Den ersten Zug
+  // vor dem nächsten Kollisionsschritt auslösen. Keine Höhe ohne Anker,
+  // kein zweiter Anstoß durch erneutes Tippen im selben Bogen.
+  const luft = player.pos.y - boden;
+  const tiefstart = !absprung && !anchor.heli && luft >= -0.02 && luft < 3.65 &&
+    anchor.y - player.pos.y > 7 && (player.fangPause || 0) <= 0;
+  if (tiefstart) {
+    const vor = camForward(), hs = Math.hypot(player.vel.x,player.vel.z);
+    const reserve = clamp((3.65 - luft)/3.65, 0, 1);
+    player.vel.y = Math.max(player.vel.y, 3.7 + 4.65 * reserve);
+    if (hs < 9.5) player.vel.addScaledVector(vor, 9.5 - hs);
+  }
+  if (tiefstart || absprung) player.fangPause = 0.78;
   const maxLen = Math.max(CFG.ropeMin, anchor.y - boden - 2.2);
   /* Zusätzliche Obergrenze: ein 40-m-Seil schwingt kaum, es fällt nur.
      Mit höchstens 32 m bleiben die Bögen zügig und man merkt den Zug. */
@@ -18928,7 +19216,7 @@ function startSwing() {
      wird dann eingeholt. Wurde es sofort auf die Wunschlänge gesetzt, hat
      die harte Seilbedingung die Figur im selben Bild an den Anker
      herangerissen – das war der Sprung nach oben beim Anschwingen. */
-  player.swing = { anchor, hand, absprung, len: Math.max(abstand, zielLen), zielLen, t: 0,
+  player.swing = { anchor, hand, absprung, tiefstart, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
     heli: anchor.heli || null, heliLocal: anchor.heliLocal || null, anchorVelocity: new THREE.Vector3() };
   if (anchor.heli) popupScreen('Netz an der Kufe – loslassen zum Abspringen');
   player.state = 'swing';
@@ -21713,6 +22001,7 @@ function updatePlayer(dt) {
     return;
   }
 
+  player.fangPause = Math.max(0, (player.fangPause || 0) - dt);
   const dir = inputDir();
   const wantSwing = (keys['Space'] || swingHeld);
 
@@ -22584,7 +22873,7 @@ function updatePlayer(dt) {
   if (!keys['Space'] && !swingHeld) { player.swingLock = false; player.haltenT = 0; }
   else if (player.swingLock && !player.onGround) {
     player.haltenT = (player.haltenT || 0) + dt;
-    if (player.haltenT > 0.26) player.swingLock = false;
+    if (player.haltenT > 0.17) player.swingLock = false;
   }
 
   /* ---- Gleiten mit den Netzflügeln ----
@@ -22932,16 +23221,23 @@ function updatePlayer(dt) {
        bei großem Unterschied über 30 m/s Zugkraft ergeben – die Figur
        schoss dabei nach oben. Acht Meter je Sekunde fühlt sich nach Zug an,
        ohne zu katapultieren. */
-    if (s.absprung && s.t < 0.72) {
+    if ((s.absprung || s.tiefstart) && s.t < 0.76) {
       // Beim Hochspringen nur das lose Stück aufnehmen. Das ändert
       // weder Position noch Impuls und verhindert den ersten freien Fall.
       const abstand = player.pos.distanceTo(s.anchor);
       s.len = Math.min(s.len, Math.max(CFG.ropeMin, abstand + 0.03));
       s.zielLen = Math.min(s.zielLen, s.len);
     }
-    const spann = 8 * dt;
-    s.len = s.len > s.zielLen ? Math.max(s.zielLen, s.len - spann)
-                              : Math.min(s.zielLen, s.len + spann);
+    // Die Aufwickelgeschwindigkeit fährt weich an und aus. Kein
+    // positionssprungartiges Straffen bei einem Wechsel der Griffhand.
+    const deltaLen = s.zielLen - s.len;
+    const zugTempo = s.tiefstart ? 9.5 : 8;
+    const vSoll = clamp(deltaLen * 12, -zugTempo, zugTempo);
+    s.rolle = lerp(s.rolle || 0, vSoll, 1 - Math.exp(-dt * 26));
+    if (deltaLen * s.rolle > 0) s.len += Math.sign(deltaLen)*Math.min(Math.abs(deltaLen),Math.abs(s.rolle)*dt);
+    const ab = player.pos.distanceTo(s.anchor);
+    const spannung = clamp((ab - s.len + 0.23) / 0.27,0,1);
+    s.spannung = lerp(s.spannung, spannung, 1 - Math.exp(-dt*17));
 
     const schritte = 4;
     const hdt = dt / schritte;
@@ -24047,6 +24343,7 @@ let WAND_RUHE_T = 0.65;
    dort das Zucken sass. */
 function mischeHaltungen(dt) {
   for (const n of MISCH_NAMEN) {
+    if (player.onGround && (n === 'gleiten' || n === 'schwung')) MISCH[n] = 0;
     const ziel = MISCH.wunsch === n ? 1 : 0;
     const tempo = ziel > MISCH[n] ? dt / 0.16 : dt / 0.22;
     MISCH[n] = ziel > MISCH[n] ? Math.min(ziel, MISCH[n] + tempo)
@@ -24060,7 +24357,7 @@ function mischeHaltungen(dt) {
     const g = MISCH[n];
     if (n === 'schwung' && MISCH.schwungArg) {
       const a = MISCH.schwungArg;
-      heroVisual.poseSchwung(a[0], a[1], a[2], a[3], a[4], a[5], g);
+      heroVisual.poseSchwung(a[0], a[1], a[2], a[3], a[4], a[5], g, a[6], a[7], a[8]);
     } else if (n === 'gleiten' && MISCH.gleitArg && heroVisual.poseGleiten) {
       const a = MISCH.gleitArg;
       heroVisual.poseGleiten(a[0], a[1], a[2], a[3] * g, a[4], a[5]);
@@ -24154,19 +24451,24 @@ function bodenHaltung(v, tempo, dt) {
   m.lauf = (m.lauf || 0) + (lauf - (m.lauf || 0)) * gleit;
   if (!frei || player.gang === 'kriechen') return;
   const atmung = Math.sin(elapsed * (m.deckung > 0.5 ? 3.6 : 2.45)) * m.stand;
-  const gewicht = (0.038 + 0.024 * Math.sin(elapsed * 1.65)) * m.stand;
+  const gewicht = (0.052 + 0.044 * Math.sin(elapsed * 1.65)) * m.stand;
   const sprint = clamp((tempo - 7) / 4, 0, 1);
   const tief = clamp(player.duckMisch || 0, 0, 1);
   // Der lange Zyklus enthält bereits eine Rennvorlage. Bei 7 m/s
   // die Brust aufrichten, erst beim Sprint eine stärkere Vorlage zulassen.
-  const lehne = 0.12 * sprint + 0.08 * antritt - 0.29 * tief - 0.43 * m.lauf;
+  const lehne = -0.060 * m.stand + 0.115 * sprint + 0.13 * antritt - 0.29 * tief - 0.43 * m.lauf;
   m.dreh(k.spine, lehne, m.brust * 0.22, gewicht - m.kurve * 0.125);
   m.dreh(k.spine1, atmung * 0.025 - m.lauf * 0.14 - tief * 0.09, m.brust * 0.18 + m.kurve * 0.13, -gewicht * 0.42);
-  m.dreh(k.neck || k.head, -0.085 * sprint - 0.04 * antritt - atmung * 0.015 + tief * 0.04, m.blick * 0.61, -m.kurve * 0.05);
+  m.dreh(k.neck || k.head, -0.065 * m.stand - 0.085 * sprint - 0.04 * antritt - atmung * 0.015 + tief * 0.04, m.blick * 0.61, -m.kurve * 0.05);
   for (const seite of ['left', 'right']) {
     const sign = seite === 'left' ? -1 : 1;
     const arm = k[seite + 'arm'], unter = k[seite + 'forearm'], hand = k[seite + 'hand'];
     m.dreh(arm, 0, 0, sign * (0.085 * tief + 0.025 * atmung + 0.055 * sprint));
+    if (!player.duckt && m.stand > 0.01 && m.deckung < 0.5) {
+      const freiArm = m.stand * (1 - m.deckung);
+      m.dreh(k[seite+'shoulder'], 0, sign*0.055*freiArm, sign*0.027*atmung);
+      m.dreh(unter, 0, 0, sign * (0.105 + 0.034 * atmung) * freiArm);
+    }
     if (m.deckung > 0.01 && arm && unter && hand) {
       m.merke(arm); m.merke(unter);
       v.halteDeckung(seite, sign, m.deckung);
@@ -24263,8 +24565,14 @@ function updateHeroVisual(dt) {
   {
     const kurve = player.state === 'swing' ? (player.kurveGlatt || 0)
                 : player.gleiten ? (player.gleitKurve || 0) : 0;
-    const ziel = clamp(kurve, -1, 1) * (player.gleiten ? 0.62 : 0.48);
-    player.neigung = lerp(player.neigung || 0, ziel, Math.min(1, dt * 5));
+    let ziel = clamp(kurve, -1, 1) * (player.gleiten ? 0.45 : 0.32);
+    if (player.state === 'swing' && player.swing) {
+      const a = player.swing.anchor;
+      const seit = (a.x - player.pos.x)*Math.cos(player.facing) - (a.z - player.pos.z)*Math.sin(player.facing);
+      ziel -= clamp(Math.atan2(seit, Math.max(2, a.y-player.pos.y)), -0.62,0.62) *
+        (0.42 + 0.36*player.swing.spannung);
+    }
+    player.neigung = lerp(player.neigung || 0, clamp(ziel,-0.62,0.62), 1 - Math.exp(-dt * 6.7));
     r.rotation.z = Math.abs(player.neigung) < 0.004 ? 0 : player.neigung;
   }
   /* Die Lage im Netzbogen kommt aus der Steiggeschwindigkeit und kippt am
@@ -24326,7 +24634,7 @@ function updateHeroVisual(dt) {
       const vor = (anker.x - player.pos.x) * Math.sin(player.facing) +
                   (anker.z - player.pos.z) * Math.cos(player.facing);
       const zugwinkel = Math.atan2(vor, Math.max(2.2, anker.y - player.pos.y));
-      tilt = clamp(zugwinkel * 0.62 + hs * 0.016 - 0.075 * player.bogenGlatt, -0.54, 0.79);
+      tilt = clamp(zugwinkel * (0.38 + 0.37 * player.swing.spannung) + hs * 0.012 - 0.26 * player.bogenGlatt, -0.72, 0.78);
       /* Ankerwechsel: der Netzarm zielt auf den neuen Anker, und der liegt
          beim naechsten Netz ganz woanders - gemessen sprang die Hand dabei
          bis zu 1,1 m in EINEM Bild. Die Haltung auszublenden hilft nicht
@@ -24341,10 +24649,7 @@ function updateHeroVisual(dt) {
       }
       MISCH.ankerGlatt.lerp(player.swing.anchor, 1 - Math.exp(-dt * 6));
       // Kurvenlage: seitlich in den Bogen legen
-      const a = player.swing.anchor;
-      const rx = Math.cos(player.facing), rz = -Math.sin(player.facing);
-      const seit = (a.x - player.pos.x) * rx + (a.z - player.pos.z) * rz;
-      r.rotation.z = lerp(r.rotation.z, clamp(-seit * 0.07, -0.5, 0.5), Math.min(1, dt * 5));
+
     } else if (player.gleiten) {
       if (player.sturzflug) {
         /* Der Sturzflug-Clip ("StraightDive") liegt schon flach auf dem
@@ -24367,8 +24672,7 @@ function updateHeroVisual(dt) {
          Die Nase wirkt jetzt staerker: gedrueckt legt sie sich nach vorn,
          gezogen richtet sie sich auf, so wie ein Gleiter, der abfaengt. */
       tilt = (0.32 + (player.gleitNase || 0) * 0.45) * clamp(player.gleitMisch || 0, 0, 1);
-      r.rotation.z = lerp(r.rotation.z, clamp(-(player.gleitKurve || 0) * 0.5, -0.5, 0.5),
-                          Math.min(1, dt * 5));
+
     } else if (player.onGround) {
       /* ---- Laufgefühl ----
          Die Figur lief bisher kerzengerade und ohne jede Reaktion auf
@@ -24523,7 +24827,7 @@ function updateHeroVisual(dt) {
   }, dt);
 
   const perchTarget = player.onGround && !player.attack ? clamp((player.hockeT - 0.9) * 4, 0, 1) : 0;
-  player.perchMix = lerp(player.perchMix || 0, perchTarget, 1 - Math.exp(-dt * (perchTarget ? 14 : 22)));
+  player.perchMix = lerp(player.perchMix || 0, perchTarget, 1 - Math.exp(-dt * (perchTarget ? 12 : 16)));
   if (!player.onGround) player.perchMix = 0;
   if (heroVisual.procedural) {
     overlayAttack(heroVisual.human, player.attack, dt);
@@ -24557,13 +24861,13 @@ function updateHeroVisual(dt) {
       MISCH.wunsch = 'schwung';
       MISCH.schwungArg = [(MISCH.ankerGlatt || player.swing.anchor).clone(),
                           player.swing.hand, elapsed,
-                          player.bogenGlatt, r.rotation.x, beideHaende];
+                          player.bogenGlatt, r.rotation.x, beideHaende, player.swing.spannung, hSpeed, player.kurveGlatt || 0];
     } else if (player.perchMix > 0.015 && heroVisual.poseKauern) {
       /* Auf der Dachkante wird die Hocke GESETZT, nicht abgespielt. Keine
          Bewegung aus dem Paket gibt diese Haltung her. */
       heroVisual.poseKauern(player.perchMix,
                             player.mastHocke ? 1 : 0);
-      if (heroVisual.hockeAusgleich) heroVisual.hockeAusgleich(Math.min(1, dt * 14));
+      if (heroVisual.hockeAusgleich) heroVisual.hockeAusgleich(Math.min(1, dt * 26));
       else heroVisual.bodenAusgleich(Math.min(1, dt * 14));
     } else if (player.dreiPunktT > 0) {
       /* Ein- und wieder ausblenden, damit die Pose nicht umspringt. */
@@ -24751,6 +25055,14 @@ function updateHeroVisual(dt) {
   }
 
   /* Für die Neigung im nächsten Bild. */
+  if (heroVisual.landeVorbereitung && player.state === 'air' && !player.gleiten &&
+      !player.attack && player.vel.y < -1 && player.luftSalto <= 0 &&
+      (player.gleitAus > 0 || player.warSchwung > 0)) {
+    const luft = player.pos.y - groundY(player.pos.x,player.pos.z,player.pos.y);
+    const zeit = (Math.sqrt(player.vel.y*player.vel.y + 2*CFG.gravity*Math.max(0,luft)) + player.vel.y)/CFG.gravity;
+    const last = clamp((0.225 - zeit)/0.17,0,1);
+    heroVisual.landeVorbereitung(last*last*(3-2*last));
+  }
   if (heroVisual.zehenAusgleich && player.onGround && player.duckt &&
       !player.attack && !player.platform && player.gang !== 'kriechen') {
     heroVisual.zehenAusgleich(player.pos.y, 0.9);
@@ -24805,9 +25117,15 @@ function updateHeroVisual(dt) {
        schwebte das Ding von allein. */
     const lose = player.state === 'swing' && player.swing
       ? Math.max(0, player.swing.len - player.pos.distanceTo(player.swing.anchor)) : 0;
-    const zielSag = 0.002 + Math.min(0.045, lose * 0.027);
+    const seil = player.state === 'swing' ? player.swing : null;
+    const zielSag = 0.002 + Math.min(0.065, lose * 0.032) + (seil ? 0.013*(1-seil.spannung) : 0);
     player.seilBogen = lerp(player.seilBogen || 0, zielSag, 1 - Math.exp(-dt * 18));
-    placeStrand(swingStrand, _v3, player.fadenZiel, player.seilBogen, player.haeltObjekt ? 1.3 : 1);
+    let ende = player.fadenZiel;
+    if (seil && seil.t < 0.10) {
+      const flug = clamp(seil.t / Math.min(0.098, 0.038 + seil.len * 0.0016),0,1);
+      ende = _v1.copy(_v3).lerp(ende, flug*(2-flug));
+    }
+    placeStrand(swingStrand, _v3, ende, player.seilBogen, seil ? 1.36 - 0.16*seil.spannung : player.haeltObjekt ? 1.3 : 1, seil);
     player.fadenZiel = null;
   }
 
@@ -25070,6 +25388,11 @@ function wandFreiraum(dt) {
   // einer neutralen Standpose mitten im Bogen reißt alle vier Glieder los.
   const bogen = player.eckBogen;
   let E = hautEbene(c, w);
+  if (!bogen && !E.allgemein && c.h - player.pos.y < 3.5 && c.bau && !c.fassade) {
+    const f = clamp((player.pos.y + 3.5 - c.h) / 1.67, 0, 1);
+    const rand = dachGriffEbene(c, w.nx, w.nz, player.pos);
+    E = { ...E, fl: lerp(E.fl, rand * (w.nx || w.nz), f * f * (3 - 2 * f)) };
+  }
   if (bogen && bogen.kx !== undefined) {
     const t = clamp(1 - bogen.rest / bogen.dauer, 0, 1);
     const g = t * t * (3 - 2 * t);
@@ -25292,10 +25615,10 @@ function wandFreiraum(dt) {
       gang.letztePose = ['hips','spine','spine1','spine2','neck','head',
         ...['left','right'].flatMap(s => ['shoulder','arm','forearm','hand','upleg','leg','foot'].map(n => s + n))]
         .map(n => kn[n]).filter(Boolean).map(b => ({ b, q: b.quaternion.clone() }));
-    } else if (gang.lief !== player.wandlauf) gang.wechsel = 0.135;
+    } else if (gang.lief !== player.wandlauf) gang.wechsel = 0.19;
     const mischen = gang.wechsel > 0;
     for (const { b, q } of gang.letztePose) {
-      if (mischen) b.quaternion.slerp(q, Math.exp(-dtWand * 17) * Math.min(1, gang.wechsel / 0.06));
+      if (mischen) b.quaternion.slerp(q, Math.exp(-dtWand * 14) * Math.min(1, gang.wechsel / 0.06));
       q.copy(b.quaternion);
     }
     if (mischen) {
@@ -26137,97 +26460,93 @@ let fluegelL = null, fluegelR = null, fluegelMat = null, fluegelSicht = 0;
 const _fp = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(),
              new THREE.Vector3(), new THREE.Vector3()];
 
+// Die Rippen sind im Atlas dunkel eingefasst. Eine getönte Membran
+// erhält die Silhouette auch vor hellem Beton und in niedrigen Mipstufen.
 function macheFluegelTex() {
-  return canvasTex(128, 128, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    /* Fächer aus Fäden vom Handgelenk (oben) zur Hüfte (unten links). */
-    g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineCap = 'round';
-    for (let i = 0; i <= 14; i++) {
-      const t = i / 14;
-      g.lineWidth = 1.1;
-      g.beginPath();
-      g.moveTo(t * w, 0);
-      g.lineTo(w * 0.06, h * (0.15 + t * 0.8));
-      g.stroke();
+  return canvasTex(256, 256, (g, w, h) => {
+    const verlauf = g.createLinearGradient(0,0,w,h);
+    verlauf.addColorStop(0, '#173255');
+    verlauf.addColorStop(0.48, '#5fb0d5');
+    verlauf.addColorStop(1, '#e8ffff');
+    g.fillStyle = verlauf; g.fillRect(0,0,w,h);
+    function rippe(stark) {
+      g.strokeStyle = '#224367'; g.lineWidth = stark ? 11 : 5; g.stroke();
+      g.strokeStyle = '#edffff'; g.lineWidth = stark ? 6 : 2.8; g.stroke();
     }
-    /* Querfäden als leicht durchhängende Bögen. */
-    g.strokeStyle = 'rgba(255,255,255,0.55)';
-    for (let r = 1; r <= 7; r++) {
-      const t = r / 8;
-      g.lineWidth = 1;
-      g.beginPath();
-      for (let i = 0; i <= 14; i++) {
-        const u = i / 14;
-        const x = lerp(u * w, w * 0.06, 1 - t) * 1;
-        const x2 = lerp(w * 0.06, u * w, t);
-        const y = lerp(0, h * (0.15 + u * 0.8), t) + Math.sin(u * Math.PI) * 4;
-        i ? g.lineTo(x2, y) : g.moveTo(x2, y);
-      }
-      g.stroke();
+    for (let i=0; i<=6; i++) {
+      const x = w*i/6;
+      g.beginPath(); g.moveTo(x,0); g.lineTo(x,h); rippe(i===0 || i===6);
+    }
+    for (let i=1; i<=5; i++) {
+      const y = i*i*h/25;
+      g.beginPath(); g.moveTo(0,y);
+      for (let j=0; j<6; j++) g.quadraticCurveTo(w*(j+.5)/6, y-15, w*(j+1)/6, y);
+      rippe(i===5);
     }
   });
 }
-
+const SEGEL_Q = 12, SEGEL_L = 8;
 function baueNetzFluegel() {
-  fluegelMat = new THREE.MeshLambertMaterial({
-    map: macheFluegelTex(), color: 0xe8eef5, transparent: true, opacity: 0,
-    side: THREE.DoubleSide, depthWrite: false });
-  const mache = () => {
-    const geo = new THREE.BufferGeometry();
-    /* Drei Dreiecke: vom Handgelenk über die Achsel bis zum Knie. */
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(27), 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([
-      1, 1,     0.55, 1,    0.06, 0.42,
-      0.55, 1,  0.12, 1,    0.06, 0.42,
-      1, 1,     0.06, 0.42, 0.5, 0.02,
-    ]), 2));
-    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(27), 3));
-    const m = new THREE.Mesh(geo, fluegelMat);
-    m.frustumCulled = false;
-    m.renderOrder = 8;
-    m.visible = false;
-    scene.add(m);
+  fluegelMat = new THREE.MeshBasicMaterial({ map:macheFluegelTex(), transparent:true,
+    opacity:0, side:THREE.DoubleSide, depthWrite:false });
+  const geo = new THREE.BufferGeometry(), uv = [], index = [];
+  for (let j=0; j<=SEGEL_L; j++) for (let i=0; i<=SEGEL_Q; i++) {
+    uv.push(i/SEGEL_Q, 1-j/SEGEL_L);
+    const a=j*(SEGEL_Q+1)+i, b=a+SEGEL_Q+1;
+    if (i<SEGEL_Q && j<SEGEL_L) index.push(a,b,a+1,b,b+1,a+1);
+  }
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(uv.length*1.5),3)
+    .setUsage(THREE.DynamicDrawUsage));
+  geo.setIndex(index);
+  const bau = (g, name) => {
+    const m=new THREE.Mesh(g,fluegelMat);
+    m.name=name; m.visible=false; m.frustumCulled=false; m.renderOrder=8; scene.add(m);
     return m;
   };
-  fluegelL = mache(); fluegelR = mache();
+  fluegelL=bau(geo,'Segel links'); fluegelR=bau(geo.clone(),'Segel rechts');
 }
-
+const segelRand = new THREE.Vector3(), segelPunkt = new THREE.Vector3();
+const segelEnde = new THREE.Vector3(), segelOben = new THREE.Vector3();
 function setzeFluegel(mesh, seite) {
   if (!heroVisual.fluegelPunkte || !heroVisual.fluegelPunkte(seite, _fp)) return false;
   const [hand, ell, schulter, huefte, knie] = _fp;
-  /* Die Haut hängt zwischen Hand und Hüfte leicht durch – ein gerader
-     Zuschnitt sähe aus wie ein Brett. */
-  const mitte = _v1.copy(hand).add(huefte).multiplyScalar(0.5);
-  /* Der Bauschpunkt wird leicht von der Körpermitte weggezogen – dadurch
-     wirkt die Haut gespannt statt eingefallen. */
-  const durch = _v2.copy(ell).lerp(mitte, 0.28);
-  _v3.copy(ell).sub(huefte).setY(0);
-  if (_v3.lengthSq() > 0.0001) durch.addScaledVector(_v3.normalize(), 0.1);
-  const p = mesh.geometry.attributes.position.array;
-  const setz = (i, v) => { p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z; };
-  setz(0, hand);  setz(1, durch);    setz(2, huefte);
-  setz(3, durch); setz(4, schulter); setz(5, huefte);
-  /* Untere Bahn bis zum Knie – nur bis zur Hüfte sah die Haut aus wie ein
-     Stück Stoff unter der Achsel, nicht wie ein Flügel. */
-  setz(6, hand);  setz(7, huefte);   setz(8, knie);
-  mesh.geometry.attributes.position.needsUpdate = true;
-  mesh.geometry.computeVertexNormals();
+  const p = mesh.geometry.attributes.position;
+  segelOben.setFromMatrixColumn(heroVisual.root.matrixWorld,1).normalize();
+  segelEnde.copy(huefte).lerp(knie,0.84);
+  const druck = clamp(player.vel.length()/28,0,1);
+  for (let i=0; i<=SEGEL_Q; i++) {
+    const u=i/SEGEL_Q;
+    if (u<=0.5) segelRand.copy(schulter).lerp(ell,u*2);
+    else segelRand.copy(ell).lerp(hand,u*2-1);
+    const spann = Math.sin(u*Math.PI);
+    const bogen = (0.067+0.052*druck) * spann;
+    const flatter = 0.012*Math.sin(13*elapsed + u*6) * spann;
+    for (let j=0; j<=SEGEL_L; j++) {
+      const v=j/SEGEL_L;
+      segelPunkt.copy(segelRand).lerp(segelEnde,v);
+      if (u<0.24) segelPunkt.lerp(v<0.6 ? _v1.copy(schulter).lerp(huefte,v/0.6)
+        : _v1.copy(huefte).lerp(segelEnde,(v-0.6)/0.4),1-u/0.24);
+      const rand = Math.sin(v*Math.PI);
+      segelPunkt.addScaledVector(segelOben,rand*(bogen+flatter));
+      if (u>0.5) segelPunkt.lerp(huefte,rand*(u-0.5)*0.12);
+      p.setXYZ(j*(SEGEL_Q+1)+i,segelPunkt.x,segelPunkt.y,segelPunkt.z);
+    }
+  }
+  p.needsUpdate=true;
   return true;
 }
-
 function updateNetzFluegel(dt) {
-  if (heroVisual.procedural) return;
+  const aktiv = !heroVisual.procedural && player.gleiten && !player.onGround;
+  if (!fluegelL && !aktiv) return;
   if (!fluegelL) baueNetzFluegel();
-  /* Ein- und Ausblenden, damit die Häute nicht schlagartig erscheinen. */
-  const ziel = player.gleiten ? 1 : 0;
-  fluegelSicht = lerp(fluegelSicht, ziel, Math.min(1, dt * (ziel > 0 ? 10 : 4)));
-  if (fluegelSicht < 0.02) {
-    fluegelL.visible = fluegelR.visible = false;
-    return;
-  }
-  fluegelMat.opacity = fluegelSicht * 0.72;
-  fluegelL.visible = setzeFluegel(fluegelL, 'L');
-  fluegelR.visible = setzeFluegel(fluegelR, 'R');
+  const ziel = aktiv ? clamp((player.gleitMisch-0.2)*1.5,0,1) : 0;
+  fluegelSicht = lerp(fluegelSicht, ziel, 1-Math.exp(-dt*(ziel>0 ? 20 : 32)));
+  if (player.onGround || player.state!=='air' || heroVisual.procedural) fluegelSicht=0;
+  if (fluegelSicht<0.025) { fluegelL.visible=fluegelR.visible=false; return; }
+  fluegelMat.opacity=fluegelSicht*(0.88-0.19*(player.gleitSturz||0));
+  fluegelL.visible=setzeFluegel(fluegelL,'L');
+  fluegelR.visible=setzeFluegel(fluegelR,'R');
 }
 
 /* ======================= Autos / Verkehr ======================= */
@@ -27099,7 +27418,7 @@ let moebelTakt = 0;
    Dinge wie ein Muelleimer verschwinden frueher als eine Ampel. */
 function setzeMoebelFeld(geo, werkstoff, plaetze, wohin, anteil) {
   if (!plaetze.length) return null;
-  const netz = new THREE.InstancedMesh(geo, werkstoff, plaetze.length);
+  const netz = new THREE.InstancedMesh(geo, sichtMaterial(werkstoff), plaetze.length);
   netz.castShadow = true; netz.receiveShadow = true;
   /* Ueber die ganze Stadt verteilt - ein gemeinsamer Umkreis waere
      riesig und wuerde nie weggeschnitten. Statt Wegschneiden wird die
@@ -28336,7 +28655,7 @@ function baueAuto(axis, line, laneSign, lane, typ, sFest) {
    Parkautos und Passanten, wie sie sind. Ein Pruefstand setzt die Zahl
    ueber window.__WEBHERO_ZUSATZVERKEHR (0 = wie vorher). */
 const VERKEHR_ZUSATZ = (typeof window !== 'undefined' && window.__WEBHERO_ZUSATZVERKEHR >= 0)
-  ? (window.__WEBHERO_ZUSATZVERKEHR | 0) : 42;
+  ? (window.__WEBHERO_ZUSATZVERKEHR | 0) : 55;
 const VERKEHR_BEZIRK = { ZENTRUM: 1.0, GESCHAEFT: 1.0, MISCHUNG: 0.55, UFER: 0.5, PARK: 0.45, WOHN: 0.25 };
 const VERKEHR_ABSTAND = 15;
 const VERKEHR_RAND = 0.4;          // Stueck, das in die Randstrasse muendet (kreuzungsWahl)
@@ -29080,7 +29399,9 @@ function baueDachaufbauten() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     /* Je Instanz ein Fade-Wert (siehe fadeMaterial). */
     geo.setAttribute('instFade', new THREE.InstancedBufferAttribute(new Float32Array(liste.length).fill(1), 1));
-    const mat = fadeMaterial(new THREE.MeshLambertMaterial({ color: farbe }), 'instFade');
+    const atlas = liste === kasten && typeof dachAtlas !== 'undefined' ? dachAtlas : null;
+    if (atlas) technikFeld(geo.attributes.uv.array,0,geo.attributes.normal,geo.attributes.uv);
+    const mat = fadeMaterial(new THREE.MeshLambertMaterial({ color: farbe, map: atlas }), 'instFade');
     const mesh = new THREE.InstancedMesh(geo, mat, liste.length);
     const m4 = new THREE.Matrix4();
     liste.forEach((t, i) => {
@@ -31805,14 +32126,14 @@ function spawnBahnsteigZivi(sx, seite, dz) {
    Wagen ueber __WEBHERO_AUTOS - so lassen sich Kandidaten vergleichen,
    ohne game.js zwischen den Laeufen zu aendern. */
 const SL_EXTRA = (typeof window !== 'undefined' && window.__WEBHERO_ZIVIS >= 0)
-  ? (window.__WEBHERO_ZIVIS | 0) : 56;
+  ? (window.__WEBHERO_ZIVIS | 0) : 76;
 /* Dichte je Stadtteil im Verhaeltnis, Zentrum = 1. Mal begehbare
    Gehweglaenge ergibt den Anteil der neuen Passanten. Der Park ist ein
    Ziel, kein Durchgang - wenige Meter Weg (530 m mit dem Gehwegring um
    beide Parks), aber dort halten sich Leute auf. Mit 1,5 kamen bei +38
    drei Leute auf zwei Parks, und auf den Bildern stand im Park niemand;
    mit 3,0 sind es sechs, drei je Park. */
-const SL_DICHTE = { ZENTRUM: 1.0, GESCHAEFT: 0.8, UFER: 0.6, MISCHUNG: 0.45, WOHN: 0.25, PARK: 3.0 };
+const SL_DICHTE = { ZENTRUM: 1.0, GESCHAEFT: 0.91, UFER: 0.6, MISCHUNG: 0.45, WOHN: 0.25, PARK: 3.0 };
 /* Kosten der Parktore fuer die Wegsuche, als Faktor auf die Laenge.
    Quer durch einen 38-m-Block spart man gegenueber dem Weg aussen herum
    hoechstens rund 40 m; zwei Tore von je 2 m kosten so 100 m. Damit
