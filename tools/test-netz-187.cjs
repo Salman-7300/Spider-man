@@ -121,8 +121,9 @@ test('Bei ausbleibendem Kontakt kehrt der freie Arm zurück, ohne das Netz umzuh
   assert.equal(s.griff.links,0);
 });
 
-test('Bei schrägem Zug kommt die zweite Hand am Faden vorbei',()=>{
-  const {r,v,p}=laden();
+test('Bei schrägem Zug bleiben die Hände getrennt und beide Arme vor dem Kopf frei',()=>{
+  const {r,v,p,ort}=laden();
+  const abstand=(a,b,c)=>new THREE.Line3(a,b).closestPointToPoint(c,true,new THREE.Vector3()).distanceTo(c);
   for(const hz of [30,60,120])for(const x of [-18,0,18])
     for(const y of [10,33])for(const z of [-20,0,20])for(const hand of ['L','R']){
       const s=p.swing={t:0,spannung:1,hand,anchor:new THREE.Vector3(x,y,z)};
@@ -138,6 +139,16 @@ test('Bei schrägem Zug kommt die zweite Hand am Faden vorbei',()=>{
         const links=v.netzGriff('L',new THREE.Vector3());
         const rechts=v.netzGriff('R',new THREE.Vector3());
         assert.ok(links.distanceTo(rechts)>.075,'Griffabstand bei '+[hz,x,y,z,hand,i]);
+        // Am sichtbaren Kopf gemessene Mitte. Auch die Teilstücke
+        // zwischen den Gelenken prüfen, insbesondere die Unterarme.
+        const mitte=new THREE.Vector3(0,.08,.04).applyQuaternion(
+          v.knochen.head.getWorldQuaternion(new THREE.Quaternion())).add(ort('head'));
+        for(const arm of ['left','right']){
+          const ell=ort(arm+'forearm'),wrist=ort(arm+'hand');
+          const frei=Math.min(abstand(ort(arm+'arm'),ell,mitte),abstand(ell,wrist,mitte),
+            abstand(wrist,arm==='left'?links:rechts,mitte));
+          assert.ok(frei>.14,'Kopfkontakt bei '+[hz,x,y,z,hand,i,arm,frei]);
+        }
       }
       assert.notEqual(s.hand,hand,'Übergabe fehlt bei '+[hz,x,y,z,hand]);
     }
