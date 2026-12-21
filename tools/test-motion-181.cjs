@@ -119,3 +119,64 @@ test('Beim Queren nach links und rechts sind die Griffe höhenversetzt und vor d
     }
   }
 });
+
+// 1.8.2 – In der Rückansicht kann ein Handgelenk trotz genügend 3D-Abstand
+// vor dem Kopf verschwinden. Darum auch die Projektion auf die Fassade messen.
+for (const hz of [24,30,60,120]) {
+  test('Quergang hält Gesicht und Knie frei, Hand vor gleichseitigem Fuß, '+hz+' Hz', () => {
+    const {v,step,at} = wand(hz);
+    const winkel = (a,b,c) => a.sub(b).angleTo(c.sub(b))*180/Math.PI;
+    for (const dir of [-1,1]) {
+      const kontakt = new Set(), griff = {}, folge = {left:0,right:0};
+      for (let i=0;i<2.2*hz;i++) {
+        step(dir*2.6,0);
+        if (i<.45*hz) continue;
+        const kopf = at('head'), becken = at('hips');
+        const breite = at('rightfoot').x-at('leftfoot').x;
+        assert.ok(breite>.16 && breite<.94,'Knöchel kreuzen oder spreizen sich zu weit');
+        for (const seite of sides) {
+          const s = seite==='left' ? -1 : 1;
+          const hand = at(seite+'hand'), fuss = at(seite+'foot');
+          assert.ok(s*(hand.x-kopf.x)>.14,'Hand vor dem Gesicht');
+          assert.ok(s*(fuss.x-becken.x)>.045,'Fuß unter die andere Hüfte gezogen');
+          assert.ok(winkel(at(seite+'arm'),at(seite+'forearm'),hand)>49,'Ellbogen eingeklappt');
+          assert.ok(winkel(at(seite+'upleg'),at(seite+'leg'),fuss)>60,'Knie eingeklappt');
+          for (const art of ['hand','foot']) {
+            const name = seite+art;
+            if (!v.kletterAnker(name)) { kontakt.delete(name); continue; }
+            if (kontakt.has(name)) continue;
+            kontakt.add(name);
+            if (art==='hand') griff[seite]=i;
+            else if (griff[seite]!==undefined) {
+              // Etwa ein Viertel des Schritts, mit einer Bilddauer Spielraum.
+              const dt = (i-griff[seite])/hz;
+              if (dt>=.09-1/hz && dt<=.13+1/hz) folge[seite]++;
+              delete griff[seite];
+            }
+          }
+        }
+      }
+      for (const seite of sides) assert.ok(folge[seite]>=3,seite+' setzt nicht nach');
+    }
+  });
+
+  test('Direkte Umkehr in unterschiedlichen Schrittphasen, '+hz+' Hz', () => {
+    const {v,step,at} = wand(hz);
+    const glieder = sides.flatMap(s=>['forearm','hand','leg','foot'].map(n=>s+n));
+    const pose = () => glieder.map(n=>at(n).sub(at('hips')));
+    for (let n=0;n<12;n++) {
+      const tempo = n%2 ? -2.6 : 2.6;
+      for (let i=0;i<Math.round(hz*(.6+n*.037));i++) step(tempo,0);
+      let davor = pose();
+      for (let i=0;i<hz*.4;i++) {
+        step(-tempo,0);
+        assert.ok(glieder.some(name=>v.kletterAnker(name)),'alle Stützen gelöst');
+        const jetzt = pose();
+        jetzt.forEach((ort,j)=>{
+          assert.ok(ort.distanceTo(davor[j])*hz<8,glieder[j]+' springt bei der Umkehr');
+        });
+        davor = jetzt;
+      }
+    }
+  });
+}
