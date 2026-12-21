@@ -1620,7 +1620,7 @@ let metropole = null;
 const SAUM_NACHT={ value:0 };
 const TAG = { dauer: 1800, zeit: .704, licht: 1, fenster: 0, laternen: 0 };   // 0 = Mitternacht, 0.5 = Mittag
 /* Grundlicht in der tiefen Nacht. Siehe updateTagNacht. */
-let NACHT_SONNE = .197, NACHT_HIMMEL = .405;
+let NACHT_SONNE = .207, NACHT_HIMMEL = .469;
 // Umlauf und Schattenlicht haben getrennte Richtungen. Die sichtbare
 // Sonne kann den Horizont schneiden, die Schatten bleiben dabei stabil.
 const SONNENSCHEIBE = new THREE.Vector3();
@@ -1731,10 +1731,10 @@ function updateTagNacht(dt) {
   sun.intensity = lerp(NACHT_SONNE,1.115,sonnenlicht) + .21*gold;
   mischen(sun.color,0x829fe8,0xfff1de,blendWert(-.14,.15,hoch));
   sun.color.lerp(_tagB.setHex(abend>.5 ? 0xff9958 : 0xffbc8a),gold);
-  himmel.intensity = lerp(NACHT_HIMMEL,1.014,tagAnteil)+.113*daemmer+.045*blau;
+  himmel.intensity = lerp(NACHT_HIMMEL,1.014,tagAnteil)+.152*daemmer+.077*blau;
   mischen(himmel.color,0x9cb7f5,0xd1e8ff,tagAnteil);
   himmel.color.lerp(_tagB.setHex(0xc0adf2),.59*daemmer);
-  mischen(himmel.groundColor,0x57455f,0x65584d,tagAnteil);
+  mischen(himmel.groundColor,0x66617a,0x776656,tagAnteil);
   /* Auch INNEN in einem Baukasten-Haus braucht es Licht: der Innenraum ist
      rundum geschlossen, Sonne und Himmel kommen nicht hinein, und ohne
      Lampe stuende man in einer schwarzen Kiste. */
@@ -6458,12 +6458,20 @@ function baueKulisse() {
   const aussen = (Math.max(KUL_WEST, KUL_NORD, KUL_SUED) + KULISSE_TIEFE) * 1.4;
   const platten = [];
   const platte = (x0, x1, z0, z1) => platten.push({
-    w: x1 - x0, h: 0.12, d: z1 - z0,
-    x: (x0 + x1) / 2, y: -0.06, z: (z0 + z1) / 2, farbe: 0x2c3138, ry: 0, rz: 0 });
+    w: x1 - x0, h: 3.8, d: z1 - z0,
+    x: (x0 + x1) / 2, y: -1.919, z: (z0 + z1) / 2, farbe: 0x363945, ry: 0, rz: 0 });
   platte(-aussen, LOCH.x0, -aussen, aussen);              // Westen
   platte(LOCH.x1, aussen, -aussen, aussen);               // Osten
-  platte(LOCH.x0, LOCH.x1, -aussen, LOCH.z0);             // Norden
-  platte(LOCH.x0, LOCH.x1, LOCH.z1, aussen);              // Sueden
+  // Der Fluss läuft auch hinter der Spielgrenze offen weiter. Beide
+  // Ufersockel reichen bis unter die Wasseroberfläche. Keine Sichtfuge
+  // von einem hohen Dach aus, auch bei schrägem Blick entlang des Kais.
+  for (const [von,bis] of [[-aussen,LOCH.z0],[LOCH.z1,aussen]]) {
+    platte(LOCH.x0,RIVER_X0,von,bis);
+    platte(RIVER_X1,LOCH.x1,von,bis);
+    for(const [x,richtung] of [[RIVER_X0,-1],[RIVER_X1,1]]) {
+      platten.push({x:x+2*richtung,y:-2,z:(von+bis)*.5,w:4,h:4,d:bis-von,farbe:0x505460});
+    }
+  }
   const grund = new THREE.Mesh(verschmelzeBoxen(platten),
                                new THREE.MeshLambertMaterial({ vertexColors: true }));
   grund.castShadow = false; grund.receiveShadow = false;
@@ -6478,7 +6486,7 @@ function baueKulisse() {
         scene, group: cityGroup, merge: verschmelzeBoxen, hash: hfHash,
         houses: HAUS_KISTEN, poles: AMPEL_STELLEN, laternen:LATERNE_STELLEN, arm:LATERNE_ARM, birne:LATERNE_LICHT, pitch: PITCH, slab: SLAB_H,
         west: WELT_X0, north: WELT_Z0, south: WELT_Z1,
-        shore: RIVER_X0, bank: SHORE_X1, water: WATER_Y, river: waterMesh,
+        shore: RIVER_X0, opposite: SHORE_X0, bank: SHORE_X1, water: WATER_Y, river: waterMesh,
         bruecke: { x0: BR_X0,x1: BR_X1,z: BRIDGE_Z,pfeiler: PYL_X,breite: BRIDGE_HW+.5, seilY: tragseilHoehe }
       });
       KULISSE_MESHES.push(...metropole.towers);
@@ -7582,7 +7590,7 @@ function ohnePylonen(a, b) {
 function buildRiverAndBridge() {
   // Wasser
   waterMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(RIVER_X1 - RIVER_X0 + 10, WELT_TIEFE),
+    new THREE.PlaneGeometry(RIVER_X1 - RIVER_X0 + 10, WELT_TIEFE + 2*camera.far),
     new THREE.MeshLambertMaterial({ map: waterTex, transparent: true, opacity: 0.93 })
   );
   waterMesh.rotation.x = -Math.PI / 2;
@@ -7895,10 +7903,10 @@ function buildFarShore() {
   /* Asphalt statt einer nackten grauen Platte – das andere Ufer ist jetzt
      ein eigener Stadtteil mit Straßenraster, Gehwegen, Häusern, Laternen
      und einer Uferpromenade. */
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SHORE_X1 - SHORE_X0 + 60, 420),
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SHORE_X1 - SHORE_X0 + 24, WELT_TIEFE),
     new THREE.MeshLambertMaterial({ map: asphaltTex }));
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set((SHORE_X0 + SHORE_X1) / 2 + 14, 0, 0);
+  ground.position.set((SHORE_X0 + SHORE_X1) / 2 + 12, 0, WELT_MITTE_Z);
   ground.receiveShadow = true;
   cityGroup.add(ground);
 
@@ -11655,7 +11663,7 @@ function makeGlbVisual(m) {
   const climbMotion = { kontakte: new Map(), phase: 0, speed: 0, ruhe: 1, winkel: 0, along: new THREE.Vector3(0, 1, 0) };
   const WELT_HOCH = new THREE.Vector3(0, 1, 0);
   const groundContacts = { left: {}, right: {} };
-  function gliedZiel(a, b, c, target, pole, weight) {
+  function gliedZiel(a, b, c, target, pole, weight, wandN = null, mindestTiefe = 0) {
     if (!a || !b || !c || weight <= 0) return;
     root.updateMatrixWorld(true);
     a.getWorldPosition(limbOrigin); b.getWorldPosition(limbMid); c.getWorldPosition(limbEnd);
@@ -11670,8 +11678,26 @@ function makeGlbVisual(m) {
     if (limbPole.lengthSq() < 1e-8) limbPole.set(1, 0, 0);
     limbPole.normalize();
     const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-    limbMid.copy(limbOrigin).addScaledVector(limbAxis, along)
-      .addScaledVector(limbPole, Math.sqrt(Math.max(0, l1 * l1 - along * along)));
+    const radius = Math.sqrt(Math.max(0,l1*l1-along*along));
+    limbMid.copy(limbOrigin).addScaledVector(limbAxis,along);
+    if (wandN && radius>.00001) {
+      // Bei fester Hand kann der Ellenbogen auf einem Kreis um die
+      // Schulter-Hand-Achse schwenken. Auf diesem Kreis den kleinsten
+      // Ausweichwinkel wählen, der den Unterarm vor der Fassade hält.
+      const frei = wandN.clone().addScaledVector(limbAxis,-wandN.dot(limbAxis));
+      const anteil = frei.length();
+      if (anteil>.00001) {
+        frei.divideScalar(anteil);
+        const soll=clamp((mindestTiefe-limbMid.dot(wandN))/(radius*anteil),-1,1);
+        const ist=limbPole.dot(frei);
+        if(ist<soll) {
+          limbPole.addScaledVector(frei,-ist);
+          if(limbPole.lengthSq()<1e-10) limbPole.crossVectors(frei,limbAxis);
+          limbPole.setLength(Math.sqrt(Math.max(0,1-soll*soll))).addScaledVector(frei,soll);
+        }
+      }
+    }
+    limbMid.addScaledVector(limbPole,radius);
     zieleKnochen(a, b, limbMid, weight); zieleKnochen(b, c, limbTarget, weight);
   }
 
@@ -11860,16 +11886,17 @@ function makeGlbVisual(m) {
       // Erst hochdrücken, dann das Becken über die Kante schieben. Die
       // Hüfte bleibt bis zum Nachziehen des zweiten Fußes außen.
       const hohe = lerp(k.hoch - k.von.y, 1.72, 0.4);
-      const tiefe = lerp(0.405, 0.295, phase(0,0.29)) - 0.58 * phase(0.36,0.76);
+      const tiefe = lerp(0.39, 0.285, phase(0,0.27)) - 0.607 * phase(0.315,0.735);
       const last = 1 - phase(0.58,0.94);
       root.position.addScaledVector(n, (rand + tiefe - hip.dot(n)) * last);
+      root.position.addScaledVector(q, .077 * phase(.18,.48) * (1-phase(.51,.81)));
       root.position.y += (k.hoch - hohe + 0.86 + (hohe - 0.34) * phase(0,0.53)
         + 0.36 * phase(0.55,0.92) - hip.y) * (1 - phase(0.72,0.97));
       root.updateMatrixWorld(true);
       const punkt = (offset, y, d) => k.von.clone().setY(k.hoch + y)
         .addScaledVector(n, rand + d - k.von.dot(n)).addScaledVector(q, offset);
       const stutz = phase(0,0.095) * (1 - phase(0.51,0.78));
-      const achse = WELT_HOCH.clone().addScaledVector(n, -0.33 - 0.85 * phase(0.17,0.52));
+      const achse = WELT_HOCH.clone().addScaledVector(n, -0.39 - 1.36 * phase(0.16,0.464));
       for (const [a,b] of [['hips','spine'],['spine','spine1'],['spine1','spine2'],['spine2','neck']]) {
         if (knochen[a] && knochen[b]) zieleKnochen(knochen[a],knochen[b],
           knochen[a].getWorldPosition(new THREE.Vector3()).add(achse), stutz);
@@ -11878,12 +11905,12 @@ function makeGlbVisual(m) {
         const arm = knochen[side+'arm'], ob = knochen[side+'upleg'];
         if (!arm || !ob) continue;
         const sign = arm.getWorldPosition(new THREE.Vector3()).sub(hip).dot(q) > 0 ? 1 : -1;
-        const vorn = sign > 0, los = vorn ? 0.50 : 0.575;
+        const vorn = sign > 0, los = vorn ? 0.513 : 0.627;
         const kraft = phase(0,0.115) * (1 - phase(los-0.13,los));
         gliedZiel(arm, knochen[side+'forearm'], knochen[side+'hand'],
           punkt(sign*0.25, 0.063, -0.062), punkt(sign*0.52,0.02,0.48), kraft);
         setzeHand(side, n.clone().negate(), WELT_HOCH.clone().negate(), kraft);
-        const hub = phase(vorn ? 0.19 : 0.29, vorn ? 0.50 : 0.65);
+        const hub = phase(vorn ? 0.16 : 0.31, vorn ? 0.482 : 0.67);
         const vor = phase(vorn ? 0.44 : 0.56, vorn ? 0.68 : 0.78);
         const tritt = phase(0,0.115) * (1-phase(0.675,0.87));
         const ziel = punkt(sign*(.156-.05*vor), lerp(vorn ? -1.12 : -1.44, .112, hub),
@@ -11928,38 +11955,50 @@ function makeGlbVisual(m) {
         const ob = knochen[s + 'arm'], ell = knochen[s + 'forearm'], fa = knochen[s + 'hand'];
         if (!ob || !ell || !fa) continue;
         const schulter = ob.getWorldPosition(new THREE.Vector3());
-        const richtung = anker[i].clone().sub(schulter).normalize().lerp(vor, 0.28).normalize();
-        const hand = schulter.clone().addScaledVector(richtung, .472 + .084*t);
-        hand.y += 0.025 + 0.045 * t;
-        const pol = schulter.clone().addScaledVector(rechts, sign * 0.17);
-        pol.y -= 0.45;
+        // Zug aufbauen: zuerst gebeugte Ellenbogen am Brustkorb,
+        // dann die Fäuste in den Zug der beiden gespannten Netze geben.
+        const last = t*t*(3-2*t);
+        const richtung = anker[i].clone().sub(schulter).normalize().lerp(vor,.55-.29*last).normalize();
+        const mitte = ell.getWorldPosition(new THREE.Vector3());
+        const laenge = schulter.distanceTo(mitte)+mitte.distanceTo(fa.getWorldPosition(new THREE.Vector3()));
+        const reichweite = .595+.34*last-.042*sign*(1-.63*last);
+        const hand = schulter.clone().addScaledVector(richtung, laenge*reichweite);
+        hand.y -= .105*(1-last)+.026*sign;
+        const pol = schulter.clone().addScaledVector(rechts, sign*(.109+.055*last)).addScaledVector(vor,-.15);
+        pol.y -= .58;
         gliedZiel(ob, ell, fa, hand, pol, k);
         drehZuRuhe(fa, 0, 0, 0, k);
         faust(s, k);
       }
     },
-    katapultStand(t, halt) {
-      // Die Haltung verbreitern, das hintere Bein stützen und die Zehen
-      // an der Straße lassen. Die Spielfigur bewegt sich weiter rückwärts.
-      const vor = new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
-      const rechts = new THREE.Vector3(-vor.z, 0, vor.x);
-      for (const seite of ['left', 'right']) {
-        const a = knochen[seite + 'upleg'], b = knochen[seite + 'leg'], c = knochen[seite + 'foot'];
+    katapultStand(t, zug, tempo) {
+      // Das Spannen ist eine kurze, rückwärts gelaufene Strecke. Die
+      // Schrittlänge teilt den vollen Zug in zehn Schritte. Beim Halten
+      // stehen beide Sohlen, auch wenn mitten im Schritt gestoppt wird.
+      const vor = new THREE.Vector3(zug.rx,0,zug.rz);
+      const rechts = new THREE.Vector3(-vor.z,0,vor.x);
+      const weg = clamp((zug.start.x-player.pos.x)*vor.x + (zug.start.z-player.pos.z)*vor.z,0,KAT_ZUG);
+      const wegMitLehne = weg * 1.058;
+      const zyklus = KAT_ZUG*1.058/5;
+      const w = clamp(weg/.35,0,1), kraft = w*w*(3-2*w);
+      if (kraft<=0) return;
+      for (const seite of ['left','right']) {
+        const a=knochen[seite+'upleg'], b=knochen[seite+'leg'], c=knochen[seite+'foot'];
         if (!a || !b || !c) continue;
-        const sign = seite === 'left' ? -1 : 1;
-        const ziel = c.getWorldPosition(new THREE.Vector3());
-        ziel.addScaledVector(rechts, sign * 0.075 * t);
-        ziel.addScaledVector(vor, -sign * 0.12 * t);
-        if (halt > 0) {
-          const stand = root.position.clone().addScaledVector(rechts, sign * 0.19)
-            .addScaledVector(vor, -0.095 - sign * 0.265);
-          stand.y = bodenHoeheFuerFuss(stand.x, stand.z) + 0.1;
-          ziel.lerp(stand, halt);
-        }
-        ziel.y = Math.max(ziel.y, bodenHoeheFuerFuss(ziel.x, ziel.z) + 0.10);
-        const pol = b.getWorldPosition(new THREE.Vector3()).addScaledVector(vor, 0.32);
-        gliedZiel(a, b, c, ziel, pol, t);
-        if (halt > 0) setzeFuss(seite, vor, new THREE.Vector3(0, -1, 0), halt);
+        const sign = seite==='left' ? -1 : 1;
+        const p=(wegMitLehne/zyklus+(sign<0?.5:0))%1;
+        const umsetzen=clamp((p-.535)/.465,0,1);
+        const hub=Math.sin(umsetzen*Math.PI)**2*clamp(tempo/1.3,0,1);
+        const offset=(p-.25-umsetzen*umsetzen*(3-2*umsetzen))*zyklus;
+        // Solange die Sohle trägt, heben sich Weg und Versatz exakt auf.
+        const ziel=player.pos.clone().addScaledVector(vor,offset-(wegMitLehne-weg))
+          .addScaledVector(rechts,sign*.15);
+        ziel.y=bodenHoeheFuerFuss(ziel.x,ziel.z)+.099+.115*hub;
+        const pol=a.getWorldPosition(new THREE.Vector3()).addScaledVector(vor,.55)
+          .addScaledVector(rechts,sign*(.103+.061*t));
+        gliedZiel(a,b,c,ziel,pol,kraft);
+        const richtung=vor.clone().addScaledVector(rechts,sign*(.09+(sign>0?.29*t:0))).normalize();
+        setzeFuss(seite,richtung,new THREE.Vector3(0,-1,0).addScaledVector(richtung,-.389-.13*hub).normalize(),kraft);
       }
     },
     halteDeckung(seite, sign, gewicht) {
@@ -11976,7 +12015,7 @@ function makeGlbVisual(m) {
     /* Schwung-Pose: Arm zum Netzanker strecken, Beine anziehen, Rumpf neigen.
        Die Beine werden vollständig gesetzt (nicht angenähert) – sonst kämpft
        die laufende Geh-Animation dagegen an und die Beine zappeln. */
-    poseSchwung(zielWelt, seite, t, bogen, neigung, beide, staerke, last = 0.7, tempo = 14, kurve = 0) {
+    poseSchwung(zielWelt, seite, t, bogen, neigung, beide, staerke, last = 0.7, tempo = 14, kurve = 0, halten = 1) {
       const _sk = staerke === undefined ? 1 : clamp(staerke, 0, 1);
       if (_sk <= 0.001) return;
       const linksZiel = seite === 'L' ? 1 : 0;
@@ -12002,19 +12041,28 @@ function makeGlbVisual(m) {
       const schwung = zugLast * fahrt;
       // Pendelachse zuerst in Rumpf und Schulter. Die Beine ziehen
       // zeitversetzt nach und strecken sich im belasteten Tiefpunkt.
-      beinBogen += ((bogen||0)-beinBogen) * (1-Math.exp(-poseDt*10));
+      beinBogen += ((bogen||0)-beinBogen) * (1-Math.exp(-poseDt*7.7));
       const tief = (1-Math.min(1,Math.abs(beinBogen)*1.6))*zugLast;
       const nach = clamp(beinBogen,-1,1);
       const wind = clamp(kurve, -1, 1) * fahrt;
-      drehZuRuhe(knochen.hips, 0.047 - .16 * auf - .078 * schwung, .115 * seitenMix, .085 * wind, k);
+      drehZuRuhe(knochen.hips, 0.047 - .16 * auf - .078 * schwung, .073 * seitenMix, .063 * wind, k);
       drehZuRuhe(knochen.spine, .019 + .153 * auf - .07 * ab, -0.06 * seitenMix, 0, k);
       drehZuRuhe(knochen.spine1, -0.06, -0.09 * seitenMix, 0, k);
-      drehZuRuhe(knochen.spine2, -0.045, -0.12 * seitenMix, -(0.04 + 0.12 * zugLast) * seitenMix, k);
+      drehZuRuhe(knochen.spine2, -0.045, -0.12 * seitenMix, -(.034+.092*zugLast)*seitenMix, k);
       const ausgleich = clamp(-neigung, -0.68, 0.42);
       drehZuRuhe(knochen.neck, ausgleich * 0.40, 0.065 * seitenMix, 0, k);
       drehZuRuhe(knochen.head, ausgleich * 0.36, 0.055 * seitenMix, 0, k);
+      // Die Richtung der Zugkraft wird in die lokalen Körperachsen
+      // projiziert. Bei schlaffem Netz führt fast nur der Flugimpuls.
       const brust = knochen.spine2.getWorldPosition(new THREE.Vector3());
       const straff = zielWelt.clone().sub(brust).normalize();
+      const lastK = k*zugLast*(.42+.58*clamp(straff.dot(oben)+.24,0,1));
+      const seitZug = clamp(straff.dot(rechts),-.87,.87)*lastK;
+      const vorZug = clamp(straff.dot(vor),-.78,.78)*lastK;
+      drehUmWeltachse(knochen.spine,vor,.184*seitZug);
+      drehUmWeltachse(knochen.spine1,rechts,-.151*vorZug);
+      drehUmWeltachse(knochen.spine2,vor,.092*seitZug);
+      knochen.spine2.getWorldPosition(brust);
       const fassen = brust.clone().addScaledVector(oben, 0.095).addScaledVector(straff, 0.49);
       for (const s of ['left', 'right']) {
         const links = s === 'left', sign = links ? -1 : 1;
@@ -12026,12 +12074,12 @@ function makeGlbVisual(m) {
         const huefte = ob.getWorldPosition(new THREE.Vector3());
         // Führknie beim Hochpendeln anziehen. Das gestreckte Bein und
         // der freie Arm laufen dem Drehimpuls des Beckens hinterher.
-        const beugung = (1-griff)*(.49+.38*Math.max(0,nach)+.07*schwung)*(1-.55*tief)+.085*ab;
-        const hinten = .095 + .21 * Math.max(0,-nach) + .136*schwung - Math.max(0,nach)*(.24+.54*beugung);
-        const tiefe = .774-.365*beugung-.11*ab-.064*auf-.045*schwung+.042*tief;
+        const beugung = (1-griff)*(.362+.36*Math.max(0,nach)+.056*schwung)*(1-.7*tief)+.065*ab;
+        const hinten = .105 + .218*Math.max(0,-nach) + .129*schwung - Math.max(0,nach)*(.16+.51*beugung) + .073*vorZug;
+        const tiefe = .788-.331*beugung-.095*ab-.051*auf-.041*schwung+.047*tief;
         const ziel = huefte.clone().addScaledVector(oben, -tiefe)
-          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (0.072 + beugung * 0.115) + 0.08 * wind);
-        const knie = huefte.clone().addScaledVector(vor, 0.65).addScaledVector(rechts, sign * 0.25);
+          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.058 + beugung*.098) + .068*wind - .096*seitZug);
+        const knie = huefte.clone().addScaledVector(vor,.68).addScaledVector(rechts,sign*.154);
         gliedZiel(ob, kn, fuss, ziel, knie, k);
         drehZuRuhe(fuss, 0.37 + 0.12 * beugung, 0, 0, k);
         drehZuRuhe(knochen[s + 'toebase'], 0.07, 0, 0, k);
@@ -12039,11 +12087,11 @@ function makeGlbVisual(m) {
         if (!arm || !ell || !fa) continue;
         drehZuRuhe(knochen[s+'shoulder'], 0, -0.10 * sign * griff, 0.16 * sign * griff * zugLast, k);
         const schulter = arm.getWorldPosition(new THREE.Vector3());
-        const hand = schulter.clone().addScaledVector(rechts, sign * (.326 + .102 * auf + .053 * wind * sign))
-          .addScaledVector(oben, -0.34 + 0.095 * auf).addScaledVector(vor, -0.26 - 0.115 * schwung);
+        const hand = schulter.clone().addScaledVector(rechts, sign * (.234 + .105*auf + .061*wind*sign))
+          .addScaledVector(oben, -.322+.113*auf).addScaledVector(vor,-.284-.115*schwung);
         const zug = zielWelt.clone().sub(schulter).normalize();
         const streck = schulter.clone().addScaledVector(zug, .468 + zugLast * .109);
-        hand.lerp(streck, griff).lerp(fassen.clone().addScaledVector(straff, griff * 0.084), schwungZweitgriff);
+        hand.lerp(streck,griff*halten).lerp(fassen.clone().addScaledVector(straff,griff*.084),schwungZweitgriff*halten);
         const pol = schulter.clone().addScaledVector(rechts, sign * 0.37).addScaledVector(vor, -0.20).addScaledVector(oben, -0.29);
         gliedZiel(arm, ell, fa, hand, pol, k);
         drehZuRuhe(fa, 0, 0, 0, k);
@@ -12465,31 +12513,42 @@ function makeGlbVisual(m) {
     },
     // Eigener Kontaktzyklus für die Fassade. Von der Laufdatei bleiben
     // Schulterbewegung und Gewichtswechsel, Arme und Füße folgen dem Weg.
-    wandLaufschritt(wand, v, dt, k) {
+    wandLaufschritt(wand, v, dt, k, anlegen = 1) {
       const { nx, nz, fl } = wand, normal = new THREE.Vector3(nx, 0, nz);
+      const ankerKette = this.ankerKette || (this.ankerKette = new Set());
+      ankerKette.clear();
       const ebene = ebenenK(nx, nz, fl), tempo = Math.max(0, v.y);
       const e = this.laufWand || (this.laufWand = { phase: 0, quer: 0 });
       const quer = WELT_HOCH.clone().cross(normal);
+      if (anlegen<1 && !e.fang && knochen.lefthand && knochen.righthand) {
+        const d = b => b.getWorldPosition(new THREE.Vector3()).dot(normal);
+        e.fang = d(knochen.lefthand)<d(knochen.righthand) ? 'left' : 'right';
+        e.phase = e.fang==='left' ? .5 : 0;
+      }
       const seit = v.dot(quer);
       e.quer = lerp(e.quer, clamp(Math.atan2(seit, Math.max(2, tempo)), -1.15, 1.15), 1 - Math.exp(-dt * 14));
       // Positives seit zeigt in Y × N. Die Drehung um N muss dafür negativ sein.
       const oben = WELT_HOCH.clone().applyAxisAngle(normal, -e.quer);
       quer.crossVectors(oben, normal);
       const speed = Math.hypot(tempo, seit);
-      const zyklus = clamp(speed * .368, 1.82, 3.92);
-      const dauer = Math.min(.38, .585 / zyklus);
+      e.zeit = (e.zeit || 0) + dt;
+      const antritt = 1 - clamp(e.zeit/.23, 0, 1);
+      const druck = Math.sin(Math.PI * antritt);
+      const zyklus = clamp(speed * .392, 1.72, 4.12);
+      const dauer = Math.min(.38, .529 / zyklus);
       e.phase = (e.phase + speed * dt / zyklus) % 1;
       const hub = Math.sin((e.phase - dauer * 0.5) * Math.PI * 2);
       const feder = Math.cos((e.phase - dauer * 0.5) * Math.PI * 4);
-      root.position.addScaledVector(normal, -0.035 * feder * k);
-      const lauf = oben.clone().addScaledVector(normal, -0.56 + 0.04 * feder)
+      root.position.addScaledVector(normal, (-.030*feder-.082*antritt)*k);
+      root.position.y += (.026*hub*hub-.064*druck)*k;
+      const lauf = oben.clone().addScaledVector(normal, -.493 + .056*feder - .11*druck)
         .addScaledVector(quer, 0.10 * hub).normalize();
       drehZuRuhe(knochen.hips, 0, 0, 0, k);
       for (const [a,b] of [['hips','spine'],['spine','spine1'],['spine1','spine2'],['spine2','neck']]) {
         const kn = knochen[a];
         if (kn) zieleKnochen(kn, knochen[b], kn.getWorldPosition(new THREE.Vector3()).add(lauf), k);
       }
-      drehUmWeltachse(knochen.spine2, oben, 0.178 * hub * k);
+      drehUmWeltachse(knochen.spine2, oben, .223 * hub * k);
       drehZuRuhe(knochen.neck, -0.23, 0, 0, k);
       drehZuRuhe(knochen.head, -0.13, 0, 0, k);
       const hip = knochen.hips.getWorldPosition(new THREE.Vector3());
@@ -12504,12 +12563,13 @@ function makeGlbVisual(m) {
         const weit = p < dauer ? -.117 - p * zyklus :
           lerp(hinten, -.117, flug * flug * (3 - 2 * flug)) + .154 * lift;
         const ziel = hip.clone().addScaledVector(quer, .113 * sign).addScaledVector(oben, Math.min(-.195,weit-.095*lift));
-        ziel.addScaledVector(normal, ebene + .089 + lift * .62 - ziel.dot(normal));
+        ziel.addScaledVector(normal, ebene + .099 + lift * .495 - ziel.dot(normal));
         if (p < dauer) {
-          if (!e[s] || e[s].distanceTo(ziel) > 0.35) e[s] = ziel.clone();
+          if (!e[s] || e[s].distanceTo(ziel) > (e.zeit < .1 ? .57 : .35) || e[s].distanceTo(ob.getWorldPosition(new THREE.Vector3())) > .84) e[s] = ziel.clone();
           else ziel.copy(e[s]);
+          ankerKette.add(knochen.hips).add(ob).add(knochen[s+'leg']).add(knochen[s+'foot']);
         } else e[s] = null;
-        const pol = hip.clone().addScaledVector(quer, sign * (.11 + lift*.085))
+        const pol = hip.clone().addScaledVector(quer, sign * (.142 + lift*.124))
           .addScaledVector(normal, -.37).addScaledVector(oben, .28);
         gliedZiel(ob, knochen[s+'leg'], knochen[s+'foot'], ziel, pol, k);
         const sohle = normal.clone().negate().addScaledVector(oben, -0.58 * lift);
@@ -12517,16 +12577,40 @@ function makeGlbVisual(m) {
         // Führung mit dem Gegenarm, die Hand bleibt über der Oberfläche.
         // Der Gegenarm führt, wenn das Knie hochkommt. Die Hand läuft
         // am Brustkorb vorbei, der Ellenbogen hinter der Schulter.
-        const schwung = Math.cos(2 * Math.PI * (p - 0.20));
+        const schwung = Math.cos(2 * Math.PI * (p - 0.139));
         const start = arm.getWorldPosition(new THREE.Vector3());
         const hand = start.clone().addScaledVector(quer, sign * (0.108 + 0.034 * schwung))
-          .addScaledVector(oben, .355 * schwung - .118);
-        hand.addScaledVector(normal, ebene + .149 + .174 * (1 - schwung) - hand.dot(normal));
+          .addScaledVector(oben, .404 * schwung - .083 + .087 * antritt);
+        hand.addScaledVector(normal, ebene + .115 + .213 * (1 - schwung) - hand.dot(normal));
         const ell = start.clone().addScaledVector(quer, sign * 0.122)
           .addScaledVector(oben, -0.49).addScaledVector(normal, 0.26 - 0.15 * schwung);
-        gliedZiel(arm, knochen[s+'forearm'], knochen[s+'hand'], hand, ell, k);
-        drehZuRuhe(knochen[s+'hand'], 0, 0, 0, k);
-        krallen(s, 0.54 * k);
+        let fangen = 0;
+        if (e.fang===s && anlegen<.77) {
+          // Erst die nahe Hand ans Glas. Sobald die Schulter den
+          // Stützpunkt erreicht, löst die Hand in den Armschwung.
+          if (!e.stuetz) {
+            e.stuetz=start.clone().addScaledVector(oben,.304).addScaledVector(quer,.13*sign);
+            e.stuetz.addScaledVector(normal,ebene+.064-e.stuetz.dot(normal));
+          }
+          const weg=start.distanceTo(e.stuetz);
+          const los=clamp(Math.max((weg-.375)/.237,(anlegen-.23)/.54),0,1);
+          fangen=1-los*los*(3-2*los);
+          hand.lerp(e.stuetz,fangen);
+        }
+        if (e.griffe?.[s] && e.zeit<.164) {
+          // Den Weg der freien Hand vor der IK führen. Die Gelenkwinkel
+          // nachträglich zu mischen würde den Arm seitlich ausschlagen lassen.
+          const f=clamp(e.zeit/.164,0,1);
+          const alt=e.griffe[s];
+          hand.lerp(alt,(1-f*f*(3-2*f)) * clamp((.79-start.distanceTo(alt))/.305,0,1));
+          ankerKette.add(knochen.hips).add(knochen.spine).add(knochen.spine1).add(knochen.spine2)
+            .add(knochen[s+'shoulder']).add(arm).add(knochen[s+'forearm']).add(knochen[s+'hand']);
+        }
+        const armK = k + (1-k)*fangen*.64;
+        gliedZiel(arm,knochen[s+'forearm'],knochen[s+'hand'],hand,ell,armK,normal,ebene+.095);
+        drehZuRuhe(knochen[s+'hand'],0,0,0,armK);
+        if (fangen>0) setzeHand(s,oben,normal.clone().negate(),fangen*armK);
+        krallen(s,(.54-.45*fangen)*armK);
       }
     },
     poseWandSprint(nx, nz, plane, phase, roll, k) {
@@ -13307,8 +13391,24 @@ function makeGlbVisual(m) {
          raus = von der Wand weg.                                        */
     // One contact pose owns the moving climb. It replaces the prone clip,
     // hip flattening and iterative limb pulling on this path.
-    kletternEnde() {
+    // Nur lesend, für Messungen der fertig gerenderten Gelenke im Prüfstand.
+    kletterAnker(name) {
+      const kontakt = climbMotion.kontakte.get(name);
+      return kontakt?.traegt ? kontakt.punkt.clone() : null;
+    },
+    kletternEnde(laufen = false) {
       if (!climbMotion.aktiv) return;
+      if (laufen) {
+        // Vom höchsten noch belasteten Tritt abdrücken. Der erste
+        // Laufschritt beginnt damit auf genau der belasteten Seite.
+        const m = climbMotion.kontakte;
+        const l = m.get('leftfoot'), r = m.get('rightfoot');
+        const rechts = r?.traegt && (!l?.traegt || r.punkt.y > l.punkt.y);
+        const tritt = rechts ? r : l;
+        const start = this.laufWand = { phase: rechts ? .5 : 0, quer: 0, zeit: 0,
+          griffe: {left:m.get('lefthand')?.punkt.clone(),right:m.get('righthand')?.punkt.clone()} };
+        if (tritt?.traegt) start[rechts ? 'right' : 'left'] = tritt.punkt.clone();
+      }
       climbMotion.aktiv = false;
       climbMotion.kontakte.clear();
       climbMotion.speed = climbMotion.phase = climbMotion.winkel = 0;
@@ -13316,240 +13416,203 @@ function makeGlbVisual(m) {
       climbMotion.pause = 1; climbMotion.kopfZeit = 0;
       climbMotion.kehrt = false; climbMotion.dreh = 0; climbMotion.drehSeite = 1;
     },
-    // Vier Kontaktpunkte in der Ebene der aktuellen Fassade. Der Körper
-    // bewegt sich zwischen den gesetzten Griffen. Beim Anhalten übernimmt
-    // zuerst das unbelastete Paar, dann setzt das zweite diagonal nach.
+    // 1.8: Ein Tritt oder Griff gehört während seiner Lastphase der Wand.
+    // Die freie Hand greift vor. Das diagonal gegenüberliegende Bein
+    // drückt den Rumpf nach oben. Der nächste Kontakt übernimmt vor dem Lösen.
     poseWandKontakt(nx, nz, flaeche, velocity, dt, k = 1, umgebung = null) {
       const w = clamp(k, 0, 1), m = climbMotion;
-      if (w <= 0 || !knochen.hips) return;
-      const normal = new THREE.Vector3(nx, 0, nz);
-      const quer = new THREE.Vector3().crossVectors(normal, WELT_HOCH).normalize();
-      const vel = velocity.clone().addScaledVector(normal, -velocity.dot(normal));
-      const speed = vel.length(), step = clamp(dt, 0, 0.05);
-      const weich = x => { x = clamp(x, 0, 1); return x*x*(3-2*x); };
-      const folge = rate => 1 - Math.exp(-rate * step);
-      if (!m.aktiv) {
-        m.pause = speed < .065 ? 1 : 0;
-        m.kopfZeit = m.dreh = 0; m.drehSeite = 1; m.kehrt = false;
-        m.fuehrt = 1; m.erst = 1;
+      const ankerKette = this.ankerKette || (this.ankerKette = new Set());
+      ankerKette.clear();
+      if (!w || !knochen.hips) return;
+      const N = new THREE.Vector3(nx,0,nz), U = WELT_HOCH;
+      const Q = new THREE.Vector3().crossVectors(N,U).normalize();
+      const plane = ebenenK(nx,nz,flaeche);
+      const vel = velocity.clone().addScaledVector(N,-velocity.dot(N));
+      const speed = vel.length(), step = clamp(dt,0,.05);
+      const smooth = t => { t=clamp(t,0,1); return t*t*(3-2*t); };
+      const follow = f => 1-Math.exp(-step*f);
+      const still = speed < .055, neu = !m.aktiv;
+      if (neu) {
+        m.phase = .095;
+        m.pause = still ? 1 : 0;
+        m.kopfZeit = m.dreh = m.winkel = m.uhr = 0;
+        m.drehSeite = m.fuehrt = m.erst = 1;
+        m.kehrt = false;
+        m.ruhe = still ? 1 : 0;
+        m.speed = speed;
+        m.along.copy(still ? U : vel).normalize();
       }
       climbMotion.aktiv = true;
-      const halt = speed < .065;
-      if (!halt) {
-        m.pause = 0;
-        vel.normalize();
-        m.along.lerp(vel, folge(16));
-      } else {
+      if (still) {
         if (!m.pause) {
           m.erst = m.phase < .5 ? 1 : -1;
-          m.fuehrt = Math.abs(m.along.dot(quer)) > .45 ? Math.sign(m.along.dot(quer)) : m.erst;
+          m.fuehrt = m.phase < .25 || m.phase > .75 ? 1 : -1;
         }
         m.pause += step;
+      } else {
+        m.pause = 0;
+        m.along.lerp(vel.normalize(),follow(19));
       }
-      m.speed += (speed - m.speed) * folge(19);
-      const moving = clamp(m.speed / 1.15, 0, 1);
-      const along = m.along, seitAnteil = along.dot(quer) * moving;
-      const queren = Math.abs(seitAnteil);
-      // Ein kurzer Rückwärtsschritt bleibt aufrecht. Für den vollen
-      // Halbkreis müssen Kopf und Füße ober- und unterhalb Platz haben.
-      if (umgebung && umgebung.luft > 4.2 && vel.y < -.76 && !halt) m.kopfZeit += step;
-      else m.kopfZeit = 0;
-      if (!m.kehrt && m.kopfZeit > .19 && umgebung.luft > 5.2) {
-        m.kehrt = true; m.drehSeite = m.winkel < 0 ? -1 : 1;
+      m.uhr += step;
+      m.ruhe += ((still ? 1 : 0)-m.ruhe)*follow(12);
+      m.speed += (speed-m.speed)*follow(18);
+      const move = smooth(m.speed/1.1), idle = m.ruhe;
+      const sideSpeed = m.along.dot(Q)*move, cross = Math.abs(sideSpeed);
+      // Erst bei einem gewollten, längeren Abstieg mit Bodenfreiheit drehen.
+      m.kopfZeit = umgebung && umgebung.luft>4.2 && !still && vel.y<-.76 ? m.kopfZeit+step : 0;
+      if (!m.kehrt && m.kopfZeit>.19 && umgebung.luft>7.15) {
+        m.kehrt=true;
+        m.drehSeite=m.winkel<0?-1:1;
       }
-      if (!umgebung || umgebung.luft < 3.9 || (!halt && vel.y > -.18)) m.kehrt = false;
-      m.dreh += clamp((m.kehrt ? 1 : 0) - m.dreh, -step * 1.85, step * 1.75);
-      const rot = m.drehSeite * Math.PI * weich(m.dreh);
-      const dreht = Math.sin(m.dreh * Math.PI);
-      const schritt = 1.14 - .245 * queren, stance = .58;
-      if (!halt) m.phase = (m.phase + speed * step / schritt) % 1;
-      m.winkel += (.53 * seitAnteil * (1-m.dreh) - m.winkel) * folge(10);
-      const vor = WELT_HOCH.clone().applyAxisAngle(normal, rot + m.winkel);
-      const seit = quer.clone().applyAxisAngle(normal, rot + m.winkel);
-      const oben = WELT_HOCH.clone().applyAxisAngle(normal, rot);
-      const querBasis = quer.clone().applyAxisAngle(normal, rot);
-      m.ruhe += ((halt ? 1 : 0) - m.ruhe) * folge(10);
-      const ruhe = m.ruhe;
-      const takt = Math.PI * 2 * (m.phase - .29);
-      const wiegen = Math.cos(takt);
-      const winkel = .092 * ruhe * m.fuehrt;
-      const seitVersatz = w * ((.054 - .024*queren) * moving * wiegen - .03 * ruhe * m.fuehrt);
-      const hochVersatz = w * (.028 * moving * Math.sin(2*takt) - .035 * ruhe);
-      root.position.addScaledVector(seit, seitVersatz).addScaledVector(vor, hochVersatz);
-      // Die Torsodrehung erfolgt um die Hüfte. Damit bleibt die Achse
-      // auch beim Durchgang durch die kopfüber gerichtete Pose eindeutig.
-      drehZuRuhe(knochen.hips, 0, 0, 0, w);
-      const bodyUp = WELT_HOCH.clone().addScaledVector(normal, -.255 - .065 * moving)
-        .addScaledVector(quer, .10*moving*wiegen + winkel).normalize();
+      if (!umgebung || umgebung.luft<3.9 || (!still && vel.y>-.18)) m.kehrt=false;
+      m.dreh += clamp((m.kehrt?1:0)-m.dreh,-step*1.85,step*1.75);
+      const turn = Math.sin(m.dreh*Math.PI), rotation = m.drehSeite*Math.PI*smooth(m.dreh);
+      const corner = umgebung?.ecke || 0;
+      const stride = 1.116-.205*cross;
+      if (!still) m.phase=(m.phase+step*speed/stride)%1;
+      m.winkel += (.242*sideSpeed*(1-m.dreh)-m.winkel)*follow(10);
+      const up=U.clone().applyAxisAngle(N,rotation), across=Q.clone().applyAxisAngle(N,rotation);
+      const axis=up.clone().applyAxisAngle(N,m.winkel);
+      const beat=(m.phase-.27)*Math.PI*2, weight=Math.cos(beat);
+      const load=move*(1-turn), pull=Math.cos(2*beat);
+      // Das Becken schiebt sich beim Strecken zur tragenden Seite und
+      // zur Wand. Die Brust folgt zeitversetzt, die Hüfte dreht dagegen.
+      const pos = b => b.getWorldPosition(new THREE.Vector3());
+      if (m.basis) knochen.hips.position.copy(m.basis);
+      const ref=pos(knochen.hips);
+      const breathing=Math.sin(m.uhr*2.35)*idle;
+      const catchWeight=Math.sin(Math.PI*clamp((umgebung?.anlegen ?? 1),0,1));
+      const depth=.228+.012*idle-.021*load*pull+.004*breathing+.041*corner+.024*turn-.038*catchWeight;
+      // Der Versatz gehört zur Pose, nie zur physikalischen Bahn.
+      m.basis = knochen.hips.position.clone();
+      const visual = ref.clone().addScaledVector(N,clamp(plane+depth-ref.dot(N),-.38,.38)*w)
+        .addScaledVector(across,w*(-(.046-.033*cross)*weight*load-.026*idle*m.fuehrt))
+        .addScaledVector(up,w*(.019*load*Math.sin(beat*2)-.026*idle+.003*breathing-.067*catchWeight));
+      knochen.hips.position.copy(knochen.hips.parent.worldToLocal(visual));
+      drehZuRuhe(knochen.hips,0,0,0,w);
+      const torso=U.clone().addScaledVector(N,-.155-.045*load-.016*breathing)
+        .addScaledVector(Q,.122*load*weight+.128*idle*m.fuehrt).normalize();
       for (const [a,b] of [['hips','spine'],['spine','spine1'],['spine1','spine2'],['spine2','neck']]) {
-        if (knochen[a] && knochen[b]) zieleKnochen(knochen[a], knochen[b],
-          knochen[a].getWorldPosition(new THREE.Vector3()).add(bodyUp), w);
+        if (knochen[a]&&knochen[b]) zieleKnochen(knochen[a],knochen[b],pos(knochen[a]).add(torso),w);
       }
-      drehUmWeltachse(knochen.hips, normal, (rot + m.winkel) * w);
-      for (const side of ['left','right']) drehZuRuhe(knochen[side+'shoulder'],0,0,0,w);
-      const drall = (.15*moving*Math.sin(takt) + .075*ruhe*m.fuehrt) * w;
-      drehUmWeltachse(knochen.hips, vor, -drall);
-      drehUmWeltachse(knochen.spine2 || knochen.spine1, vor, 2 * drall);
+      drehUmWeltachse(knochen.hips,N,(rotation+m.winkel)*w);
+      for (const s of ['left','right']) drehZuRuhe(knochen[s+'shoulder'],0,0,0,w);
+      const twist = (.148*load*Math.sin(beat+.35)+.089*idle*m.fuehrt)*w;
+      drehUmWeltachse(knochen.hips,axis,-twist);
+      drehUmWeltachse(knochen.spine2 || knochen.spine1,axis,2.1*twist);
       root.updateMatrixWorld(true);
-      const hip = knochen.hips.getWorldPosition(new THREE.Vector3()), plane = ebenenK(nx, nz, flaeche);
-      const bezug = hip.clone().addScaledVector(seit, -seitVersatz).addScaledVector(vor, -hochVersatz);
-      const point = (x,y,z,grad = 1) => bezug.clone()
-        .addScaledVector(querBasis,x*(1-grad)).addScaledVector(oben,y*(1-grad))
-        .addScaledVector(seit,x*grad).addScaledVector(vor,y*grad)
-        .addScaledVector(normal, plane+z-bezug.dot(normal));
-      const contact = (id,paar,phase,basis,pauseZiel,hub) => {
-        const p = phase % 1;
-        const u = clamp((p-stance)/(1-stance),0,1);
-        const travel = p < stance ? .5 - p/stance : -.5 + weich(u);
-        let lift = Math.sin(Math.PI * u) ** 2 * moving;
-        const hand = id.endsWith('hand');
-        const base = basis.addScaledVector(along, travel*schritt*stance*moving*(1-.63*dreht));
-        base.addScaledVector(normal,lift*hub);
-        // Haltende Hand nicht auf die andere Schulter ziehen. Tritte
-        // bleiben beim seitlichen Wechsel innerhalb der Beinreichweite.
-        if (queren > .01 && dreht < .1) {
-          const s = hand ? paar : -paar;
-          const mitte = hand ? .455 * Math.sin(m.winkel) : 0;
-          const ab = (base.clone().sub(bezug).dot(querBasis) - mitte) * s;
-          const frei = hand ? clamp(ab,.16,.51) : clamp(ab,.091,.385);
-          base.addScaledVector(querBasis,(frei-ab)*s*queren);
+      const hip = pos(knochen.hips);
+      const at = (x,y,z) => ref.clone().addScaledVector(across,x).addScaledVector(up,y)
+        .addScaledVector(N,plane+z-ref.dot(N));
+      const reach = (id, sign, arm) => {
+        const a=knochen[id+(arm?'arm':'upleg')], b=knochen[id+(arm?'forearm':'leg')];
+        const name=id+(arm?'hand':'foot'), c=knochen[name];
+        if (!a || !b || !c) return;
+        const origin=pos(a), mid=pos(b);
+        const max=.978*(origin.distanceTo(mid)+mid.distanceTo(pos(c)));
+        const pair=arm?sign:-sign, leading=pair===m.fuehrt;
+        const p=(m.phase+(pair>0?0:.5)+(arm?0:.023))%1;
+        // Beim Queren trägt der Fuß länger, die vordere Hand löst
+        // vor dem Gesicht. Beim Aufstieg bleibt die Hand oben, bis der
+        // andere Fuß die Wand erreicht. Der hohe Fuß bleibt unter dem Knie.
+        const stance=arm ? .534-.075*cross : .464+.077*cross;
+        const u=clamp((p-stance)/(1-stance),0,1);
+        const lift=Math.sin(u*Math.PI)**2;
+        const lateral=sideSpeed*sign, d=arm?.064:.103;
+        // Ziele symmetrisch um die Bahn von Schulter bzw. Hüfte, nicht
+        // um deren momentane Wippbewegung. Die freie Hand geht im Bogen.
+        const target = arm
+          ? at(sign*(.242+.072*cross+(.038+.06*corner)*Math.max(0,lateral))+.123*sideSpeed,
+               .503+.014*sign+.152*cross+.057*lateral-.31*Math.max(0,-lateral)**2+.079*catchWeight,d)
+          : at(sign*(.166+.068*cross)-.014*sideSpeed,
+               -.538+.009*sign-.010*cross+.103*lateral+.074*catchWeight,d);
+        const delta = p<stance ? stance/2-p : -stance/2+smooth(u)*stance;
+        target.addScaledVector(m.along,delta*stride*move*(1-.65*turn))
+              .addScaledVector(N,lift*move*(arm?.081:.091))
+              .addScaledVector(across,sign*lift*move*(arm?.049:.051));
+        if (!arm) target.addScaledVector(up,.047*lift*move);
+        const rest = arm
+          ? at(sign*(leading?.224:.297),leading?.809:.415,d)
+          : at(sign*(leading?.223:.163),leading?-.425:-.76,d);
+        let g=m.kontakte.get(name);
+        if (!g) {
+          g={punkt:(still?rest:target).clone(),n:N.clone(),traegt:false};
+          m.kontakte.set(name,g);
         }
-        let g = m.kontakte.get(id);
-        if (!g || g.punkt.distanceToSquared(base) > 2.56 || g.n.dot(normal)<.45) {
-          g = { punkt:(halt ? pauseZiel : base).clone(), n:normal.clone(), traegt:false };
-          m.kontakte.set(id,g);
+        const bend=g.n.dot(N)<.99996 || Math.abs(g.punkt.dot(N)-plane-d)>.032;
+        let support=p<stance, air=lift;
+        if (still) {
+          if (!g.stop) g.stop=g.punkt.clone();
+          const t=clamp((m.pause-(pair===m.erst?0:.202)-(arm?0:.017))/.177,0,1);
+          air=Math.sin(t*Math.PI)**2;
+          target.copy(g.stop).lerp(rest,smooth(t)).addScaledVector(N,.046*air);
+          support=t===1 || (t===0 && g.traegt);
+        } else g.stop=null;
+        // Reichweite auf der Fassadenebene als Kreis um das Gelenk.
+        // Ein neuer Anker darf die anatomisch mögliche Länge nie überschreiten.
+        const clampReach = pt => {
+          const v=pt.clone().sub(origin), z=v.dot(N);
+          v.addScaledVector(N,-z);
+          const radius=Math.sqrt(Math.max(0,max*max-z*z));
+          if (v.lengthSq()>radius*radius) pt.copy(origin).addScaledVector(N,z).add(v.setLength(radius));
+        };
+        clampReach(target);
+        // Gewichtsübernahme erst nach dem Aufsetzen. Ein gesetzter Anker
+        // wird bis zum Lösen weder interpoliert noch ans Becken gebunden.
+        const keep=support && g.traegt && !bend && turn<.035 &&
+          g.punkt.distanceTo(origin)<max+.002 && g.punkt.distanceTo(origin)>(arm?.105:.16);
+        if (!keep) {
+          const diff=target.clone().sub(g.punkt);
+          const limit=step*(arm?9.3:8.6);
+          g.punkt.add(diff.clampLength(0,limit));
+          if (g.local && g.n.dot(N)>.995) {
+            const offset = g.punkt.clone().sub(hip).sub(g.local);
+            g.punkt.copy(hip).add(g.local).add(offset.clampLength(0,step*(arm?7.2:5.72)));
+          }
+          clampReach(g.punkt);
+          g.traegt=!g.traegt && support && (still || p<.44) && turn<.035 && w>.995 &&
+            Math.abs(g.punkt.dot(N)-plane-d)<.004 && g.punkt.distanceTo(target)<.008;
         }
-        let stuetz = p < stance;
-        if (halt) {
-          // Ein kontrollierter letzter Griff ersetzt die zufällige
-          // eingefrorene Pose. Das andere Paar bleibt dabei stehen.
-          if (!g.stop) g.stop = g.punkt.clone();
-          const t = (m.pause - (paar === m.erst ? 0 : .195) - (hand ? 0 : .016)) / .167;
-          lift = Math.sin(Math.PI * clamp(t,0,1)) ** 2;
-          base.copy(g.stop).lerp(pauseZiel, weich(t)).addScaledVector(normal,.048*lift);
-          stuetz = t <= 0 || t >= 1;
-        } else g.stop = null;
-        const delta = base.sub(g.punkt);
-        const flach = Math.abs(delta.dot(normal)) < .018;
-        const bleibt = stuetz && g.traegt && flach && dreht < .04 && g.n.dot(normal) > .999 &&
-          (halt ? m.pause < .19 && paar !== m.erst : delta.lengthSq() < .0081);
-        if (!bleibt) {
-          if (stuetz && g.traegt && !halt && dreht < .04) delta.multiplyScalar(folge(28));
-          const maxWeg = (hand ? 8.6 : 8.2) * step;
-          g.punkt.add(delta.clampLength(0,maxWeg));
+        if (g.traegt) {
+          ankerKette.add(knochen.hips).add(a).add(b).add(c);
+          if (arm) ankerKette.add(knochen.spine).add(knochen.spine1).add(knochen.spine2).add(knochen[id+'shoulder']);
         }
-        // Auch beim scharfen Richtungswechsel die Bewegung relativ
-        // zum Becken begrenzen. Eine schnelle Hüfte kann sich sonst
-        // im selben Schritt gegen das nachziehende Knie bewegen.
-        const lokal = g.punkt.clone().sub(hip);
-        if (g.lokal && g.n.dot(normal) > .996 && !bleibt) {
-          lokal.sub(g.lokal).clampLength(0,step*(hand ? 7.65 : 4.96)).add(g.lokal);
-          g.punkt.copy(hip).add(lokal);
+        g.local=g.punkt.clone().sub(hip);
+        g.n.copy(N);
+        // Der Ellbogen beugt sich von der Wand weg. Die Stützhand bleibt
+        // fest, auch wenn die Schulter an ihr vorbeizieht.
+        const pole=arm
+          ? origin.clone().addScaledVector(across,sign*.297).addScaledVector(up,-.29).addScaledVector(N,.404)
+          : hip.clone().addScaledVector(across,sign*(.196+.027*air)).addScaledVector(up,.207+.043*air)
+            .addScaledVector(N,.339+.038*air);
+        gliedZiel(a,b,c,g.punkt,pole,w,N,plane+(arm?.096:.12));
+        if (arm) {
+          const fingers=up.clone().addScaledVector(across,sign*(.21+.18*air)).normalize();
+          const palm=N.clone().negate();
+          if (air>.001) {
+            const dir=pos(c).sub(pos(b));
+            if (dir.lengthSq()>1e-8) begrenzeGelenk(fingers,dir,1.58-.94*air);
+            fingers.normalize();
+            palm.addScaledVector(fingers,-palm.dot(fingers)).normalize();
+          }
+          setzeHand(id,fingers,palm,w);
+          krallen(id,(.103-.075*air)*w);
+        } else {
+          const toe=across.clone().multiplyScalar(sign*.94).addScaledVector(up,.604+.099*idle).normalize();
+          const sole=N.clone().negate();
+          const roll=.28*air*Math.cos(Math.PI*u);
+          const hinge=sole.clone().cross(toe).normalize();
+          setzeFuss(id,toe.applyAxisAngle(hinge,roll),sole.applyAxisAngle(hinge,roll),w);
         }
-        g.lokal = lokal;
-        g.traegt = stuetz && Math.abs(g.punkt.dot(normal)-plane) < (hand ? .099 : .119);
-        g.n.copy(normal);
-        return g.punkt;
       };
       for (const side of ['left','right']) {
-        const upper = knochen[side+'upleg']; if (!upper) continue;
-        const sign = upper.getWorldPosition(new THREE.Vector3()).sub(hip).dot(seit) < 0 ? -1 : 1;
-        const phase = m.phase + (sign > 0 ? .50 : 0);
-        const fuehrt = sign === m.fuehrt;
-        const hoehe = .595 + sign*(.03 - .096*seitAnteil);
-        const ecke = umgebung && umgebung.ecke || 0;
-        const greift = Math.max(0, sign * seitAnteil);
-        const hand = contact(side+'hand', sign, phase,
-          point(sign*(.263 + .072*queren + .072*greift*ecke),hoehe,.065,.51),
-          point(sign*(fuehrt ? .245 : .348),fuehrt ? .765 : .375,.065), .102);
-        const foot = contact(side+'foot',-sign,phase + .532,
-          point(sign*(.182+.063*queren),-.466-.056*queren+sign*(.055+.144*seitAnteil),.082,.23),
-          point(sign*(fuehrt ? .159 : .307),fuehrt ? -.666 : -.322,.082), .105);
-        gliedZiel(knochen[side+'arm'],knochen[side+'forearm'],knochen[side+'hand'],
-          hand,point(sign*.53,.112,.29),w);
-        const pF = (phase+.532)%1;
-        const uF = Math.max(0,(pF-stance)/(1-stance));
-        const flugBein = Math.sin(Math.PI*uF) ** 2 * moving;
-        const knie = .406 + .065 * flugBein - (fuehrt ? .145 : -.045)*ruhe;
-        gliedZiel(upper,knochen[side+'leg'],knochen[side+'foot'], foot,
-          point(sign*knie,-.14+.089*flugBein,.54+.082*flugBein,.42),w);
-        const fingers = vor.clone().addScaledVector(seit,sign*.15);
-        const pH = ((phase % 1) + 1) % 1;
-        const uH = Math.max(0, (pH - stance) / (1 - stance));
-        const flug = Math.sin(Math.PI * uH) ** 2 * moving;
-        root.updateMatrixWorld(true);
-        const flaecheH = normal.clone().negate();
-        const _ua = knochen[side + 'forearm'], _hd = knochen[side + 'hand'];
-        if (_ua && _hd) {
-          const unterarm = _hd.getWorldPosition(new THREE.Vector3())
-            .sub(_ua.getWorldPosition(new THREE.Vector3()));
-          /* Beim Tragen darf das Gelenk 55 Grad knicken, in der Mitte des
-             freien Zugs nur noch 20 - dort haelt niemand die Hand
-             angewinkelt, sie folgt dem Arm. */
-          if (unterarm.lengthSq() > 1e-8) begrenzeGelenk(fingers, unterarm, 0.96 - 0.61 * flug);
-        }
-        /* Die Handflaeche wird senkrecht zur begrenzten Fingerrichtung
-           gestellt. Ohne das rechnet setzeHand die Finger wieder in die
-           Wandebene zurueck (es haelt _hf senkrecht auf _hp) - die
-           Deckelung ginge damit vollstaendig verloren; gemessen brachte
-           sie so nur 92 -> 84 Grad statt der gewollten 55. */
-        fingers.normalize();
-        flaecheH.addScaledVector(fingers, -flaecheH.dot(fingers));
-        if (flaecheH.lengthSq() > 1e-6) flaecheH.normalize(); else flaecheH.copy(normal).negate();
-        setzeHand(side, fingers, flaecheH, w);
-        /* ---- Der Fuss zeigt nach aussen, nicht die Wand hinauf ----
-           MESSUNG. Knoechelwinkel = Winkel zwischen Unterschenkel
-           (Knie -> Knoechel) und Fuss (Knoechel -> Zehenansatz).
-           Dieselbe Figur erreicht am Boden: Stehen 62-72 Grad, Laufen
-           13-94 Grad. Beim Klettern stand er bei 97-166 Grad, im Mittel
-           bei 133 - der Fuss war also um bis zu 70 Grad weiter
-           zurueckgeklappt, als das Modell am Boden je geht. Grund: die
-           Zehe wurde wie die Hand die WAND HINAUF gerichtet, waehrend der
-           Unterschenkel vom hoch abgespreizten Knie nach unten kam. Beides
-           zusammen faltet den Fuss an das Schienbein.
-           Jetzt zeigt die Zehe nach aussen und leicht nach unten - die
-           Froschhaltung, in der ein Kletterer wirklich steht - und das
-           Knie sitzt tiefer und naeher an der Wand. */
-        const zehenAus = vor.clone().multiplyScalar(.50 + (fuehrt ? .28*ruhe : 0)).addScaledVector(seit, sign * .85).normalize();
-        /* ---- Der Fuss rollt ab ----
-           MESSUNG: die Sohle stand ueber 120 Bilder im exakt gleichen
-           Winkel zur Wand - min und max auf die Nachkommastelle gleich.
-           Der Fuss war also ein starrer Block, der im Flug genauso stand
-           wie beim Tragen. Ein echter Fuss loest sich ueber die Zehen
-           (Ferse hebt zuerst), haengt im Flug nach und kommt mit
-           angehobener Zehe wieder auf.
-           Gedreht wird um die Querachse des Fusses, also um dieselbe
-           Achse, um die ein Knoechel beugt. Der Betrag haengt an
-           moving: im Stand bleibt die Sohle flach. */
-        const sohleAus = normal.clone().negate();
-        const querAchse = new THREE.Vector3().crossVectors(sohleAus, zehenAus).normalize();
-        /* pF/uF stehen schon oben beim Kniepol zur Verfuegung. */
-        let roll;
-        if (pF < 0.42) roll = 0;                              // voll tragend, flach
-        else if (pF < stance) roll = (pF - 0.42) / (stance - 0.42) * 0.55; // Abstoss ueber die Zehen
-        else if (pF < 0.82) roll = 0.55 - (pF - stance) / (0.82 - stance) * 0.80; // nachhaengen, dann Zehe hoch
-        else roll = -0.25 + (pF - 0.82) / 0.18 * 0.25;        // vor dem Aufsetzen flach werden
-        roll *= moving * w;
-        if (Math.abs(roll) > 1e-4) {
-          zehenAus.applyAxisAngle(querAchse, roll);
-          sohleAus.applyAxisAngle(querAchse, roll);
-        }
-        setzeFuss(side, zehenAus, sohleAus, w);
-        /* ---- Die Hand oeffnet sich beim Greifen ----
-           Die Kralle war eine feste Zahl: die Finger standen waehrend des
-           ganzen Takts gleich stark gekruemmt, auch waehrend die Hand frei
-           durch die Luft nach oben griff. Jetzt oeffnet sie sich in der
-           Flugphase und schliesst sich beim Aufsetzen - dasselbe
-           Zeitfenster, das contact() fuer den Bogen benutzt. */
-        const zu = 1 - flug;
-        krallen(side, (0.05 + 0.13 * zu) * w);
+        if (!knochen[side+'upleg']) continue;
+        const sign=pos(knochen[side+'upleg']).sub(hip).dot(across)<0?-1:1;
+        reach(side,sign,true);
+        reach(side,sign,false);
       }
-      /* Der Kopf schaut leicht zu der Hand, die gerade nach oben greift -
-         eine gerade nach oben gerichtete Halswirbelsaeule sah aus wie ein
-         Blick ins Leere. */
-      if (knochen.neck && knochen.head) zieleKnochen(knochen.neck, knochen.head,
-        knochen.neck.getWorldPosition(new THREE.Vector3())
-          .add(vor).addScaledVector(seit, .22*seitAnteil - .13*moving*w*wiegen + .09*ruhe*m.fuehrt), w);
+      if (knochen.neck && knochen.head) zieleKnochen(knochen.neck,knochen.head,
+        pos(knochen.neck).add(axis).addScaledVector(across,.27*sideSpeed-.12*load*weight+.09*idle*m.fuehrt),w);
     },
     poseWandhalt(nx, nz, k, flaeche) {
       const w = clamp(k === undefined ? 1 : k, 0, 1);
@@ -14266,6 +14329,10 @@ function makeGlbVisual(m) {
        Wenn ja, hat sie Vorrang vor allen selbstgebauten Posen. */
     hatClip(key) { return !!findClip(m.clips, key); },
     play(key, p, dt) {
+      if (climbMotion.basis) {
+        knochen.hips.position.copy(climbMotion.basis);
+        climbMotion.basis = null;
+      }
       /* Detailstufe nach Entfernung: Skelett-Animation ist teuer, deshalb
          weit entfernte Figuren ausblenden bzw. seltener animieren. */
       const dist2 = root.position.distanceToSquared(player.pos);
@@ -16058,7 +16125,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.7.0 · Vom East River über die Dächer';
+const BAU_STAND = '1.8.0 · Griff für Griff über die Stadt';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -17666,15 +17733,20 @@ function updateCamera(dt) {
      bleibt unveraendert: die Innenwaende sind gewoehnliche Kollider. */
   const bewegt = EINST.effekte === 'aus' ? 0 : EINST.effekte === 'reduziert' ? 0.3 : 1;
   const spannen = KAT.aktiv ? clamp(KAT.ladung / KAT_ZUG, 0, 1) : 0;
+  // Erst nach dem Abdruck öffnen. Ein kurzer Wechsel der Lauftaste
+  // darf den Blickwinkel nicht hin- und herschalten.
+  player.kameraSprintZeit = wand && player.wandlauf ? (player.kameraSprintZeit || 0)+dt : 0;
+  const sprint = clamp((player.kameraSprintZeit-.095)/.34,0,1);
+  const weit = sprint*sprint*(3-2*sprint);
   const targetDist = kamZwang > 0 ? kamZwang
                    : MISSION_INTERIOR.active ? INNEN_KAM_DIST
-                   : wand ? (player.wandlauf ? 4.86 : player.state==='kante' ? 4.68 : 4.54)
-                   : (player.state === 'swing' ? 5.9 + schwungWeit * .68
+                   : wand ? (player.state==='kante' ? 4.43 : 4.32 + .32*weit)
+                   : (player.state === 'swing' ? 5.68 + schwungWeit * .53
                                               : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt);
   camDist = lerp(camDist, targetDist, 1 - Math.exp(-dt * 3));
   const tauchen = player.sturzflug ? clamp(-player.vel.y/30,0,1) : 0;
-  const targetFov = (wand ? (player.wandlauf ? 62 : 56) : 66) + bewegt *
-    (lerp(0, player.state==='swing' ? 10 : 7, clamp(speed/31,0,1)) + schwungWeit*2.15 + tauchen*3.2 - spannen*4.4);
+  const targetFov = (wand ? (51.9 + 7.6*weit) : 66) + bewegt *
+    (lerp(0, player.state==='swing' ? 8.5 : 7, clamp(speed/31,0,1)) + schwungWeit*1.6 + tauchen*3.2 - spannen*4.4);
   /* Gemessen aenderte sich das Sichtfeld mit bis zu 45 Grad je Sekunde -
      das ist der Zoom, den man beim Anschwingen als Ruck sieht. Mit 2,5
      statt 4 bleibt es unter 30 Grad je Sekunde und faellt nicht mehr auf. */
@@ -17689,7 +17761,7 @@ function updateCamera(dt) {
      hin und her springt, und nur bei Tempo. */
   const vorausWeit = wand ? 0 : clamp((speed - 8) / 22, 0, 1) * (player.onGround ? 0.9 : 1.45);
   vorausGlatt = lerp(vorausGlatt, vorausWeit, Math.min(1, dt * 2.5));
-  const target = _v1.copy(player.pos); target.y += wand ? 1.35 : 1.7;
+  const target = _v1.copy(player.pos); target.y += wand ? 1.28 : 1.7;
   if (vorausGlatt > 0.01) {
     target.x += Math.sin(flugGlatt) * vorausGlatt;
     target.z += Math.cos(flugGlatt) * vorausGlatt;
@@ -17832,7 +17904,9 @@ function updateCamera(dt) {
      hergibt. */
   const eilig = !KAM_NACH_ALT && wand && kamFrei > 3 &&
                 kameraFreierAnteil(target, camPos) < 0.9;
-  camPos.lerp(desired, 1 - Math.exp(-dt * (eilig ? 60 : 12)));
+  // Am straffen Seil weniger Abstand verlieren, auch am Tiefpunkt.
+  const nachziehen = player.state==='swing' ? 12+5*schwungWeit : 12;
+  camPos.lerp(desired, 1 - Math.exp(-dt * (eilig ? 60 : nachziehen)));
   begrenzeKamera(target, camPos);
   /* Beim Ueberziehen an der Dachkante fuehrt CLIMB_TOP_OUT (siehe TOP). */
   const topAktiv = !MISSION_INTERIOR.active && kamTopOut(dt, target);
@@ -17859,9 +17933,9 @@ function updateCamera(dt) {
   // bleibt vor der Führhand Platz, auch an einer vorspringenden Fassade.
   const folgen = autoStufe >= 1 && mausRuhe > KAM_WAND_RUHE && !topAktiv;
   const kriecht = wand && folgen && player.state==='climb';
-  const nachlauf = 1 - Math.exp(-dt * (kriecht ? 6.4 : 11));
-  const seitblick = kriecht ? .61 / Math.max(2.6, Math.hypot(player.vel.x,player.vel.z)) : 0;
-  const hoehenBlick = kriecht ? -.29 + clamp(player.vel.y*.136,-.54,.59) :
+  const nachlauf = 1 - Math.exp(-dt * (kriecht ? 7.3 : 11));
+  const seitblick = kriecht ? (.465+.14*weit) / Math.max(2.6, Math.hypot(player.vel.x,player.vel.z)) : 0;
+  const hoehenBlick = kriecht ? -.218 + clamp(player.vel.y*.15,-.55,.47+.14*weit) :
     folgen && player.sturzflug ? -.78*tauchen : 0;
   KAM_POSE.leadX = lerp(KAM_POSE.leadX || 0,player.vel.x*seitblick,nachlauf);
   KAM_POSE.leadZ = lerp(KAM_POSE.leadZ || 0,player.vel.z*seitblick,nachlauf);
@@ -24458,7 +24532,7 @@ let KRIECH_TIEFE = 0.30;
      0,48        10,9     14,3     10,5     10,8     15,1     17,4
 
    Der gemessene Wert ist also auch der beste. */
-let WAND_HUEFT_KRIECH = 0.282;
+let WAND_HUEFT_KRIECH = 0.23;
 /* ---- Und wie eng der Griff dabei zufassen darf ----
    Mit dem Standardband von 0,60 m greift die Korrektur nach JEDEM Glied,
    auch nach der Hand, die gerade nach vorn ausholt - die Kriechbewegung
@@ -24593,7 +24667,11 @@ function mischeHaltungen(dt) {
     const g = MISCH[n];
     if (n === 'schwung' && MISCH.schwungArg) {
       const a = MISCH.schwungArg;
-      heroVisual.poseSchwung(a[0], a[1], a[2], a[3], a[4], a[5], g, a[6], a[7], a[8]);
+      // Die Hand löst vor den Beinen. Bei Kontakt mit einer Wand
+      // übernehmen die Fanghand und der erste Lauftritt sofort.
+      const aus = MISCH.wunsch!=='schwung';
+      const last = aus ? g*g : 1;
+      heroVisual.poseSchwung(a[0],a[1],a[2],a[3],a[4],a[5],g,a[6]*last,a[7],a[8],last);
     } else if (n === 'gleiten' && MISCH.gleitArg && heroVisual.poseGleiten) {
       const a = MISCH.gleitArg;
       heroVisual.poseGleiten(a[0], a[1], a[2], a[3] * g, a[4], a[5]);
@@ -24870,7 +24948,7 @@ function updateHeroVisual(dt) {
       const vor = (anker.x - player.pos.x) * Math.sin(player.facing) +
                   (anker.z - player.pos.z) * Math.cos(player.facing);
       const zugwinkel = Math.atan2(vor, Math.max(2.2, anker.y - player.pos.y));
-      tilt = clamp(zugwinkel * (0.38 + 0.37 * player.swing.spannung) + hs * 0.012 - 0.26 * player.bogenGlatt, -0.72, 0.78);
+      tilt = clamp(zugwinkel * (.312 + .381 * player.swing.spannung) + hs * .009 - .227 * player.bogenGlatt, -0.72, 0.78);
       /* Ankerwechsel: der Netzarm zielt auf den neuen Anker, und der liegt
          beim naechsten Netz ganz woanders - gemessen sprang die Hand dabei
          bis zu 1,1 m in EINEM Bild. Die Haltung auszublenden hilft nicht
@@ -25225,7 +25303,7 @@ function updateHeroVisual(dt) {
       /* Danach jedes Bein einzeln auf den Boden UNTER DIESEM FUSS setzen –
          Bordstein, Treppe, Autodach. Beim Angriff und in der Rolle nicht,
          dort führt die Bewegung. */
-      if (KAT.aktiv && KAT.lehne > 0) r.position.y -= .59 * KAT.lehne;
+      if (KAT.aktiv && KAT.lehne > 0) r.position.y -= .714 * KAT.lehne;
       if (heroVisual.fussIK && (!player.attack || player.attack.tritt?.vorlauf) && player.rollT <= 0 &&
           player.dreiPunktT <= 0 && !window.__IK_AUS) {
         heroVisual.fussIK(bodenHoeheFuerFuss, 0.85,
@@ -25301,7 +25379,7 @@ function updateHeroVisual(dt) {
       (player.gleitAus > 0 || player.warSchwung > 0 || player.vel.y < -6)) {
     const luft = player.pos.y - groundY(player.pos.x,player.pos.z,player.pos.y);
     const zeit = (Math.sqrt(player.vel.y*player.vel.y + 2*CFG.gravity*Math.max(0,luft)) + player.vel.y)/CFG.gravity;
-    const last = clamp((.235 - zeit)/.195,0,1);
+    const last = clamp((.378 - zeit)/.312,0,1);
     heroVisual.landeVorbereitung(last*last*(3-2*last));
   }
   if (heroVisual.zehenAusgleich && player.onGround && player.duckt &&
@@ -25310,16 +25388,15 @@ function updateHeroVisual(dt) {
   }
   if (KAT.aktiv && heroVisual.knochen) {
     const m = bewegungsPose(heroVisual);
-    const stand = clamp((KAT.lehne-.109)/.175,0,1) * (1-clamp(hSpeed/1.1,0,1));
-    heroVisual.katapultStand(clamp(KAT.lehne / 0.3, 0, 1), stand * stand * (3 - 2 * stand));
+    heroVisual.katapultStand(clamp(KAT.lehne/.3,0,1), KAT, hSpeed);
     heroVisual.zehenAusgleich(player.pos.y, 1);
-    m.dreh(heroVisual.knochen.spine1, 0.38 * KAT.lehne, 0, 0);
+    m.dreh(heroVisual.knochen.spine1, .32*KAT.lehne, -.475*KAT.lehne, .082*KAT.lehne);
     m.dreh(heroVisual.knochen.neck, 0.44 * KAT.lehne, 0, 0);
   }
   if (heroVisual.griffe && (!anWand || player.wandlauf || player.eckT > 0)) heroVisual.griffe = null;
   if (!anWand || !player.wandlauf) heroVisual.laufWand = null;
   if (!anWand) heroVisual.wandWechsel = null;
-  if ((!anWand || player.wandlauf) && heroVisual.kletternEnde) heroVisual.kletternEnde();
+  if ((!anWand || player.wandlauf) && heroVisual.kletternEnde) heroVisual.kletternEnde(anWand && player.wandlauf);
   if (player.onGround && player.attack?.tritt && !player.platform && heroVisual.schlagStand) {
     heroVisual.schlagStand(player.attack, bodenHoeheFuerFuss);
   }
@@ -25857,7 +25934,7 @@ function wandFreiraum(dt) {
   const laufKontakt = player.wandlauf && !eckHalb && heroVisual.wandLaufschritt;
   const kraft = clamp(1 - (player.wandAnlegen || 0) / WAND_ANLEGE_ZEIT, 0, 1);
   if (laufKontakt) {
-    heroVisual.wandLaufschritt(gf, wandTempo, dtWand, Math.min(1, 0.4 + kraft));
+    heroVisual.wandLaufschritt(gf, wandTempo, dtWand, Math.min(1, 0.48 + kraft), kraft);
     r.updateMatrixWorld(true);
   } else if (player.wandlauf && !eckHalb && heroVisual.poseWandSprint && !wandlaufAusClip()) {
     heroVisual.poseWandSprint(gf.nx, gf.nz, gf.fl, player.phase, player.wandRoll, 0.9);
@@ -25865,6 +25942,7 @@ function wandFreiraum(dt) {
   } else if (player.wandKriechen && !player.wandlauf && !eckHalb
              && heroVisual.poseWandKontakt && !kletternAusClip()) {
     heroVisual.poseWandKontakt(gf.nx, gf.nz, gf.fl, wandTempo, dtWand, Math.min(1, 0.45 + kraft), {
+      anlegen: kraft,
       luft: player.pos.y - groundY(player.pos.x,player.pos.z,player.pos.y),
       ecke: bogen ? Math.sin(Math.PI * clamp(bogen.rest / bogen.dauer,0,1)) : 0
     });
@@ -25901,10 +25979,12 @@ function wandFreiraum(dt) {
       gang.letztePose = ['hips','spine','spine1','spine2','neck','head',
         ...['left','right'].flatMap(s => ['shoulder','arm','forearm','hand','upleg','leg','foot'].map(n => s + n))]
         .map(n => kn[n]).filter(Boolean).map(b => ({ b, q: b.quaternion.clone() }));
-    } else if (gang.lief !== player.wandlauf) gang.wechsel = 0.19;
+    } else if (gang.lief !== player.wandlauf) gang.wechsel = 0.145;
     const mischen = gang.wechsel > 0;
     for (const { b, q } of gang.letztePose) {
-      if (mischen) b.quaternion.slerp(q, Math.exp(-dtWand * 14) * Math.min(1, gang.wechsel / 0.06));
+      // Bereits belastete Gelenkketten nicht nach der IK verdrehen.
+      if (mischen && !heroVisual.ankerKette?.has(b))
+        b.quaternion.slerp(q, Math.exp(-dtWand * 17) * Math.min(1, gang.wechsel / 0.055));
       q.copy(b.quaternion);
     }
     if (mischen) {
@@ -26106,7 +26186,7 @@ function updateKatapult(dt) {
     if (anzeige.firstElementChild.textContent !== label) anzeige.firstElementChild.textContent = label;
   }
   /* Sich in die Spannung legen: je straffer, desto weiter nach hinten. */
-  KAT.lehne = lerp(KAT.lehne || 0, t * 0.30, Math.min(1, dt * 8));
+  KAT.lehne = lerp(KAT.lehne || 0, t*(.255+.045*t), 1-Math.exp(-dt*11));
   // Die Pose wird vor den Fußkontakten in updateHeroVisual gesetzt.
 
   /* ---- ERST die Haende stellen, DANN die Faeden legen ----
@@ -26138,7 +26218,7 @@ function updateKatapult(dt) {
     const von = hand || _v3.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
     const flug = clamp(KAT.zeit * 165 / Math.max(1, von.distanceTo(KAT.anker[i])), 0, 1);
     const ende = _v4.copy(von).lerp(KAT.anker[i], flug);
-    placeStrand(m, von, ende, 0.0007 + .022 * (1 - t) ** 3, 1.02 - .2*t);
+    placeStrand(m, von, ende, 0.00065 + .013 * (1 - t) ** 3, 1.02 - .2*t);
     const z = katapultZeichen(i);
     if (flug < 1) { z.visible = false; continue; }
     z.position.copy(KAT.anker[i]);
@@ -29879,17 +29959,40 @@ const UMG_SCHRECK = 13;         // so nah fliegen sie auf
 const UMG_SICHT = 150;          // weiter weg wird kein Schwarm gesetzt
 
 let umgVogelMesh = null;
+const umgVogelFarbe = new THREE.Color(), umgOben = new THREE.Vector3(0,1,0);
 const umgM4 = new THREE.Matrix4();
 const umgQ = new THREE.Quaternion();
 const umgV = new THREE.Vector3();
 const umgS = new THREE.Vector3(1, 1, 1);
 
 function umgBaueVoegel() {
-  /* Ein Vogel ist bewusst simpel: aus der Entfernung, in der man ihn
-     sieht, traegt jede zusaetzliche Flaeche nur Kosten. */
-  const g = new THREE.ConeGeometry(0.09, 0.42, 4);
-  g.rotateX(Math.PI / 2);
-  const m = new THREE.MeshLambertMaterial({ color: 0x3a3a42 });
+  // +Z ist die Flugrichtung. Die inneren Federn knicken später ein
+  // als die Spitzen. Alle Tiere bleiben in einem einzigen Instanzpuffer.
+  const g = new THREE.BufferGeometry(), punkte=[];
+  for(const s of [-1,1]){
+    const b=[s*.061,.01,.025], kopf=[0,.058,.201], oben=[0,.075,.026];
+    const kiel=[0,-.055,.052], schwanz=[s*.068,-.006,-.206], wurzel=[0,.014,-.101];
+    const arm=[s*.19,.049,.052], spitze=[s*.344,.015,-.124], feder=[s*.185,.022,-.079];
+    for (const tri of [[kopf,b,oben],[kopf,kiel,b],[b,kiel,wurzel],[b,wurzel,oben],
+       [wurzel,schwanz,b],[wurzel,schwanz,[0,.016,-.17]],[b,arm,feder],[b,feder,wurzel],[arm,spitze,feder]]) {
+      for(const v of tri) punkte.push(...v);
+    }
+  }
+  g.setAttribute('position',new THREE.Float32BufferAttribute(punkte,3));
+  g.setAttribute('flug',new THREE.InstancedBufferAttribute(new Float32Array(2*UMG_VOEGEL),2));
+  g.computeVertexNormals();
+  const m = new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide});
+  m.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 flug;\n'+shader.vertexShader.replace('#include <begin_vertex>', `
+      vec3 transformed = position;
+      float feder = max(0.,abs(position.x)-.064);
+      float winkel = flug.x * (.72+feder);
+      transformed.y += feder*sin(winkel);
+      transformed.x = sign(position.x)*(min(.064,abs(position.x))+feder*cos(winkel)*flug.y);
+      transformed.z -= (1.-flug.y)*feder*.45;
+    `);
+  };
+  m.customProgramCacheKey=()=>'cs-schwarm-18';
   umgVogelMesh = new THREE.InstancedMesh(g, m, UMG_VOEGEL);
   umgVogelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   umgVogelMesh.frustumCulled = false;
@@ -29898,6 +30001,7 @@ function umgBaueVoegel() {
   for (let i = 0; i < UMG_VOEGEL; i++) {
     umgM4.makeTranslation(0, -500, 0);
     umgVogelMesh.setMatrixAt(i, umgM4);
+    umgVogelMesh.setColorAt(i, new THREE.Color(0x90939f));
   }
   umgVogelMesh.instanceMatrix.needsUpdate = true;
   scene.add(umgVogelMesh);
@@ -29998,15 +30102,22 @@ function umgUpdate(dt) {
         x = s.x + Math.cos(w) * r;
         z = s.z + Math.sin(w) * r;
         y = s.y + s.hoehe + v.hy;
-        ry = -w + Math.PI / 2;
+        ry = -w;
       }
-      umgQ.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+      const fliegt=s.zustand!=='SITZT';
+      const schlag=.15+.94*Math.sin(v.ph+s.t*(s.moewe?8.7:23.1));
+      const gleiten=s.moewe && s.t>1.5 ? .52+.48*Math.cos(s.t*1.6+v.ph):0;
+      umgVogelMesh.geometry.attributes.flug.setXY(idx,fliegt?lerp(schlag,.18,gleiten):-.26,fliegt?1:.13);
+      umgVogelMesh.setColorAt(idx,umgVogelFarbe.setHex(s.moewe?0xe2e1d8:0x747c90));
+      umgQ.setFromAxisAngle(umgOben,ry);
       umgV.set(x, y, z);
-      umgS.set(1, 1, s.moewe ? 1.5 : 1);
+      umgS.set(s.moewe?1.52:1,1,s.moewe?1.24:.84);
       umgM4.compose(umgV, umgQ, umgS);
       umgVogelMesh.setMatrixAt(idx++, umgM4);
     }
   }
+  umgVogelMesh.geometry.attributes.flug.needsUpdate = true;
+  umgVogelMesh.instanceColor.needsUpdate = true;
   /* Rest der Instanzen aus dem Bild schieben. */
   for (; idx < UMG_VOEGEL; idx++) {
     umgM4.makeTranslation(0, -500, 0);
@@ -49591,12 +49702,12 @@ function lichtsaum(root) {
       sh.uniforms.nacht=SAUM_NACHT;
       sh.fragmentShader='uniform float nacht;\n'+sh.fragmentShader.replace('#include <tonemapping_fragment>',`
         float randlicht=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.05);
-        vec3 saum=mix(vec3(.15,.128,.10),vec3(.31,.43,.58),nacht);
+        vec3 saum=mix(vec3(.15,.128,.10),vec3(.385,.522,.724),nacht);
         gl_FragColor.rgb+=saum*randlicht*clamp(.78+.46*normal.y-.29*normal.x,.21,1.);
-        gl_FragColor.rgb+=diffuseColor.rgb*(.044+.24*nacht)+vec3(.018,.021,.036)*nacht;
+        gl_FragColor.rgb+=diffuseColor.rgb*(.091+.316*nacht)+vec3(.023,.026,.045)*nacht;
         #include <tonemapping_fragment>`);
     };
-    clone.customProgramCacheKey=()=>'cs-saum-17';
+    clone.customProgramCacheKey=()=>'cs-saum-18';
     mats.set(m,clone);return clone;
   }
   root.traverse(k=>{if(k.isMesh)k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});

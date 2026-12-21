@@ -133,7 +133,9 @@ function bauen(T, o) {
         farbe+=vec3(1.,.67,.31)*streifen*(.1+.77*schaum)*(.47+ufer*.47)*litRooms;
         float unterBruecke=exp(-abs(p.y+25.)*.063);
         farbe+=vec3(1.,.58,.22)*unterBruecke*litRooms*(.057+.48*schaum*bruch);
-        gl_FragColor=vec4(mix(farbe,haze,smoothstep(.36*range,1.08*range,dist)),1.);
+        float kai=1.-smoothstep(.0,3.8,abs(abs(p.x-261.)-69.));
+        farbe=mix(farbe,farbe*.55+vec3(.04,.068,.084),kai*(.58+.18*w));
+        gl_FragColor=vec4(mix(farbe,haze,smoothstep(.325*range,.93*range,dist)),1.);
       }`
     });
     original.dispose();
@@ -170,6 +172,7 @@ function bauen(T, o) {
         vec3 sunset=mix(mix(vec3(.964,.354,.238),vec3(1.,.728,.258),west),rim,smoothstep(-.023,.197,y));
         sunset=mix(sunset,zenith,smoothstep(.12,.665,y));
         color=mix(color,sunset,dusk*(.46+.54*west));
+        color=mix(haze,color,smoothstep(-.015,.042,d.y));
         // Zwei Wolkenbänder mit unterschiedlich schnell ziehenden Kanten.
         vec2 p=d.xz/(y*.76+.19)*vec2(1.55,3.8)+vec2(time*.0044,0.);
         float f=noise(p)*.49+noise(p*2.15+1.6)*.266+noise(p*4.53+2.7)*.154+
@@ -215,7 +218,7 @@ function bauen(T, o) {
         vec2 win=vec2(dot(p.xz,abs(n.zx))/2.44,p.y/3.5);
         vec2 f=abs(fract(win)-.5);
         float tint=hash21(floor(win)+floor(p.zx*n.zx));
-        float panes=(1.-smoothstep(.28,.4,f.x))*(1.-smoothstep(.23,.36,f.y))*(1.-abs(n.y));
+        float panes=smoothstep(.55,1.9,p.y)*(1.-smoothstep(.28,.4,f.x))*(1.-smoothstep(.23,.36,f.y))*(1.-abs(n.y));
         float office=hash21(floor(p.xz*n.xz)+vec2(floor(win.y/3.),1.));
         float fill=smoothstep(.2+office*.47,.52+office*.45,litRooms);
         float lit=smoothstep(.54,.65,tint)*fill;
@@ -227,11 +230,15 @@ function bauen(T, o) {
         bool spire=base.r>.89;
         if(spire) col=base*vec3(1.,.927,.78)*(1.23-.34*light);
         float fog=smoothstep(121.,range*1.17,dist);
+        // Unten verschwindet das Gebäude im selben Dunst wie der Kai.
+        float sockel=(1.-smoothstep(0.,34.,p.y))*smoothstep(115.,398.,dist);
+        col=mix(col,haze,sockel*.75);
         vec3 tiefe=mix(haze,horizon,.285*fog);
         gl_FragColor=vec4(mix(col,tiefe,.055+(spire?.46:.81)*fog),1.);
       }`
   });
   const towers=[];
+  const opposite=o.opposite ?? shore+138;
   const palette=[0x476881,0x645d68,0x895f51,0x626678,0x365568,0x8e8573,0x4c5363];
   function silhouette(axis, first, sign, start, end, side) {
     const boxes=[];
@@ -242,12 +249,22 @@ function bauen(T, o) {
         const q=j*44+sample(2)*9;
         const x=axis==='x'?t:q, z=axis==='z'?t:q;
         const w=17+sample(3)*17,d=17+sample(4)*17;
+        // Auch die fernen Türme stehen auf Land. Die Blickachse
+        // zwischen den beiden Kaimauern bleibt auf Wasserhöhe offen.
+        if (axis==='z' && x+w/2>shore-2 && x-w/2<opposite+2) continue;
         const focus=Math.exp(-Math.pow((q-15)/151,2));
         const icon=(row===1 && (j===side-3 || j===7-side)) || (side===3 && row===0 && j===-3);
         const h=icon ? (side===3 && j===-3 ? 194 : 119+focus*47+sample(12)*32) : 22+Math.pow(sample(5),1.85)*(76+focus*45)+row*8;
         const stone=palette[Math.floor(sample(6)*palette.length)];
         const part=(ww,hh,dd,base,color)=>boxes.push({x,y:base+hh*.5,z,w:ww,h:hh,d:dd,farbe:color});
-        part(w,h,d,0,stone);
+        part(w,h+.08,d,-.08,stone);
+        if (!row) {
+          // Niedrige Backsteinsockel und zurückgesetzte Dachgeschosse
+          // verzahnen die Nahkulisse mit den hohen Reihen hinter ihr.
+          const sockel=5+sample(15)*10;
+          part(w+4,sockel,d+3,-.13,palette[(j+70+side)%palette.length]);
+          part(w+4.4,.51,d+3.4,sockel-.14,0x56545a);
+        }
         if (icon || sample(7)>.45) {
           let y=h;
           const levels=icon?(j<2?4:3):1+Math.floor(sample(8)*2);
@@ -265,6 +282,20 @@ function bauen(T, o) {
             part(2.4,icon?17:8,2.4,y,icon?0xffdda1:0x52515b);
             if(icon) { part(.7,15,.7,y+17,0x514056); part(1.3,1.4,1.3,y+32,0xff4734); }
           }
+        }
+      }
+    }
+    if (axis==='z') {
+      // Hafenlager und Anleger direkt hinter beiden Stadtgrenzen.
+      const rand = sign<0 ? north : south;
+      for(const s of [-1,1]) for(let i=0;i<11;i++) {
+        const x=s<0 ? shore : opposite, z=rand+sign*(19+i*38);
+        const h=5+hash(i+side*42,s+8)*10;
+        boxes.push({x:x+15*s,y:h*.5-.06,z,w:19,h,d:26,farbe:i%2?0x774e47:0x685e5a},
+          {x:x+15*s,y:h,z,w:20,h:.57,d:27,farbe:0x4c535f});
+        if(i%3===0) {
+          boxes.push({x:x-9*s,y:water+.51,z,w:21,d:6.4,h:.71,farbe:0x756052});
+          for(const j of [-1,1]) boxes.push({x:x-18*s,y:water+.54,z:z+2.85*j,w:.48,h:2.6,d:.48,farbe:0x423e42});
         }
       }
     }
@@ -351,7 +382,18 @@ function bauen(T, o) {
     rect('#dfc7a6',280,151,4,36);
     rect('#1c171d',224,101,65,30);
     g.font='bold 17px sans-serif'; g.textAlign='center';g.textBaseline='middle';
-    g.fillStyle='#ff9979';g.fillText('OPEN',256,117);
+    g.shadowColor=i%2?'#ff3e42':'#ef9b41';g.shadowBlur=9;
+    g.fillStyle='#ffcb9c';g.fillText(i===4?'24 H':'OPEN',256,117);g.shadowBlur=0;
+    // Imbisskarte, Preistafel und Schaufensteraufkleber auf dem Atlas.
+    if(i===2 || i===5 || i===4) {
+      rect('#845e46',26,106,65,87);rect('#22322f',29,109,59,81);
+      g.font='bold 11px Georgia';g.fillStyle='#ffedcd';g.fillText(i===2?'LIVE':'MENU',58,120);
+      for(let j=0;j<6;j++){
+        rect('#d6d4bf',35,131+j*9,19+hash(j,i)*14,2);
+        rect('#eab985',74,131+j*9,8,2);
+      }
+    }
+    for(let k=0;k<3;k++)rect(['#ead491','#689abc','#e57a54'][k],226,190+k*9,14,6);
     g.save();g.transform(1,0,-.48,1,86,0);
     for(const a of [56,129,347,435]) rect('rgba(166,210,232,.15)',a,65,24,164);
     g.restore();
