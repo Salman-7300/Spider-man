@@ -12091,7 +12091,7 @@ function makeGlbVisual(m) {
     bone.quaternion.slerp(_poseQuat, clamp(k, 0, 1));
   }
 
-  let schwungLinks = null, schwungZeit = null, schwungZweitgriff = 0, beinBogen = 0;
+  let letzterGriff = null, schwungLinks = null, schwungZeit = null, schwungZweitgriff = 0, beinBogen = 0;
   const netzArmVorher = new Map();
   const NETZ_GELENKE = ['hips','spine','spine1','spine2','head','neck','lefthand','righthand','leftshoulder', 'rightshoulder', 'leftarm', 'rightarm', 'leftforearm', 'rightforearm',
     'leftupleg', 'rightupleg', 'leftleg', 'rightleg', 'leftfoot', 'rightfoot', 'lefttoebase', 'righttoebase'];
@@ -12257,18 +12257,20 @@ function makeGlbVisual(m) {
     /* Schwung-Pose: Arm zum Netzanker strecken, Beine anziehen, Rumpf neigen.
        Die Beine werden vollständig gesetzt (nicht angenähert) – sonst kämpft
        die laufende Geh-Animation dagegen an und die Beine zappeln. */
-    poseSchwung(zielWelt, seite, t, bogen, neigung, beide, staerke, last = 0.7, tempo = 14, kurve = 0, halten = 1) {
+    poseSchwung(zielWelt, seite, t, bogen, neigung, beide, staerke, last = 0.7, tempo = 14, kurve = 0, halten = 1, plan = null) {
       const _sk = staerke === undefined ? 1 : clamp(staerke, 0, 1);
       if (_sk <= 0.001) return;
-      const linksZiel = seite === 'L' ? 1 : 0;
+      const linksZiel = plan ? (plan.von==='L' ? 1-plan.wechsel : plan.wechsel) : seite==='L'?1:0;
       const zeit = Number.isFinite(t) ? t : 0;
       const poseDt = schwungZeit === null ? 0 : clamp(zeit - schwungZeit, 0, 0.1);
-      if (schwungLinks === null || schwungZeit === null || zeit - schwungZeit > 0.4 || zeit < schwungZeit) {
+      if (schwungLinks === null || schwungZeit === null || zeit - schwungZeit > 0.4 || zeit < schwungZeit ||
+          (plan && plan!==letzterGriff)) {
         schwungLinks = linksZiel; schwungZweitgriff = 0; beinBogen = bogen || 0; netzArmVorher.clear();
       } else {
         schwungLinks += (linksZiel - schwungLinks) * (1 - Math.exp(-poseDt * 12));
         schwungZweitgriff += ((beide ? 1 : 0) - schwungZweitgriff) * (1 - Math.exp(-poseDt * 8));
       }
+      letzterGriff=plan;
       schwungZeit = zeit;
       // Ein Koordinatensystem für Hüfte, Brust, Hände und Füße. Keine
       // gegeneinander laufenden Schwingungen in den Knie- und Hüftgelenken.
@@ -12289,13 +12291,26 @@ function makeGlbVisual(m) {
       const zugBein = vorholen*vorholen*(3-2*vorholen);
       const nach = clamp(beinBogen,-1,1);
       const wind = clamp(kurve, -1, 1) * fahrt;
-      drehZuRuhe(knochen.hips, 0.047 - .16 * auf - .078 * schwung, .073 * seitenMix, .063 * wind, k);
-      drehZuRuhe(knochen.spine, .019 + .153 * auf - .07 * ab, -0.06 * seitenMix, 0, k);
-      drehZuRuhe(knochen.spine1, -0.06, -0.09 * seitenMix, 0, k);
-      drehZuRuhe(knochen.spine2, -0.045, -0.12 * seitenMix, -(.034+.092*zugLast)*seitenMix, k);
-      const ausgleich = clamp(-neigung, -0.68, 0.42);
-      drehZuRuhe(knochen.neck, ausgleich * 0.40, 0.065 * seitenMix, 0, k);
-      drehZuRuhe(knochen.head, ausgleich * 0.36, 0.055 * seitenMix, 0, k);
+      // Zug, Streckung und Nachlauf folgen der Pendelphase. Die
+      // Gegenrotation beginnt in der Hüfte und erreicht die Schulter
+      // vor dem Handwechsel. Der freie Fuß schlägt zeitversetzt aus.
+      const glatt=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+      const alter=plan?plan.zeit:zeit;
+      const wechsel=plan ? Math.sin(Math.PI*plan.phase) : 0;
+      const impuls=Math.sin(Math.PI*glatt((alter-.06)/.66))*(.5+.5*fahrt);
+      const sk=plan?.von==='L'?1:plan?.von==='R'?-1:seitenMix;
+      const verwindung=seitenMix*(.15+.09*schwung)+sk*.16*wechsel+.12*wind;
+      const streck=zugLast*(.14+.15*tief);
+      drehZuRuhe(knochen.hips,.085-.23*auf-.12*schwung+.085*wechsel,
+        .82*verwindung,.11*wind+.095*seitenMix,k);
+      drehZuRuhe(knochen.spine,.012+.21*auf-.14*ab-.07*impuls,
+        -.64*verwindung,-.06*seitenMix,k);
+      drehZuRuhe(knochen.spine1,-.078+.08*wechsel,-.95*verwindung,.06*wind,k);
+      drehZuRuhe(knochen.spine2,-.067+.13*wechsel,-.88*verwindung,
+        -(.065+.14*zugLast)*seitenMix,k);
+      const ausgleich=clamp(-neigung,-.68,.56);
+      drehZuRuhe(knochen.neck,ausgleich*.44-.055*wechsel,.63*verwindung-.12*wind,0,k);
+      drehZuRuhe(knochen.head,ausgleich*.36-.07*impuls,.56*verwindung-.125*wind,.05*seitenMix,k);
       // Die Richtung der Zugkraft wird in die lokalen Körperachsen
       // projiziert. Bei schlaffem Netz führt fast nur der Flugimpuls.
       const brust = knochen.spine2.getWorldPosition(new THREE.Vector3());
@@ -12307,7 +12322,15 @@ function makeGlbVisual(m) {
       drehUmWeltachse(knochen.spine1,rechts,-.151*vorZug);
       drehUmWeltachse(knochen.spine2,vor,.092*seitZug);
       knochen.spine2.getWorldPosition(brust);
-      const fassen = brust.clone().addScaledVector(oben, 0.095).addScaledVector(straff, 0.49);
+      const seil=oben.clone().lerp(straff,.53+.14*zugLast).normalize();
+      const fassen=brust.clone().addScaledVector(oben,.075)
+        .addScaledVector(vor,.212+.048*wechsel-.23*Math.min(0,seil.dot(vor)))
+        .addScaledVector(rechts,-seitenMix*.132*(1-wechsel))
+        .addScaledVector(seil,.41+.30*streck-(.064+.075*Math.abs(seil.dot(rechts)))*wechsel-.055*auf);
+      const tau=zielWelt.clone().sub(fassen).normalize();
+      const griffVor=vor.clone().addScaledVector(tau,-vor.dot(tau));
+      if(griffVor.lengthSq()<.01)griffVor.copy(rechts).cross(tau);
+      griffVor.normalize();
       for (const s of ['left', 'right']) {
         const links = s === 'left', sign = links ? -1 : 1;
         const griff = links ? schwungLinks : 1 - schwungLinks;
@@ -12318,31 +12341,61 @@ function makeGlbVisual(m) {
         const huefte = ob.getWorldPosition(new THREE.Vector3());
         // Führknie beim Hochpendeln anziehen. Das gestreckte Bein und
         // der freie Arm laufen dem Drehimpuls des Beckens hinterher.
-        const beugung = (1-griff)*(.27+.60*zugBein+.105*schwung)+.12*ab;
+        const beugung=clamp((1-griff)*(.32+.62*zugBein+.17*schwung)+.18*ab+
+          .14*impuls+.12*wechsel,.014,1);
         // Im Abschwung bleiben die Beine hinter dem Rumpf. Am Tiefpunkt
         // streckt sich das Stützbein, das freie Knie führt den Aufschwung.
-        const hinten=.078+.238*Math.max(0,-nach)+.061*schwung
-          -zugBein*(.27+.44*beugung)-.068*tief+.04*vorZug;
-        const tiefe=.767-.394*beugung-.11*ab-.054*auf+.047*tief;
+        const hinten=.10+.31*Math.max(0,-nach)+.13*schwung+.15*impuls
+          -zugBein*(.30+.54*beugung)-.115*tief+.04*vorZug+.11*griff*wechsel;
+        const tiefe=.764-.447*beugung-.12*ab-.053*auf+.067*tief;
         const ziel = huefte.clone().addScaledVector(oben, -tiefe)
-          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.071 + beugung*.128) + .078*wind - .103*seitZug);
+          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.079 + beugung*.148+.062*wechsel) + .112*wind - .103*seitZug);
         const knie = huefte.clone().addScaledVector(vor,.68).addScaledVector(rechts,sign*.154);
         gliedZiel(ob, kn, fuss, ziel, knie, k);
         drehZuRuhe(fuss, 0.23 + 0.17 * beugung, 0, 0, k);
         drehZuRuhe(knochen[s + 'toebase'], 0.07, 0, 0, k);
         const arm = knochen[s+'arm'], ell = knochen[s+'forearm'], fa = knochen[s+'hand'];
         if (!arm || !ell || !fa) continue;
-        drehZuRuhe(knochen[s+'shoulder'], 0, -0.10 * sign * griff, 0.16 * sign * griff * zugLast, k);
+        const zugreifen=plan ? (links?plan.links:plan.rechts) : Math.max(griff,schwungZweitgriff);
+        const griffK=zugreifen*halten;
+        const andere=plan && (links?'L':'R')===plan.zu;
+        const schulterZug=griffK*(.65+.35*zugLast);
+        drehZuRuhe(knochen[s+'shoulder'],.08*schulterZug,-.18*sign*griffK,
+          .26*sign*schulterZug,k);
         const schulter = arm.getWorldPosition(new THREE.Vector3());
-        const hand = schulter.clone().addScaledVector(rechts, sign * (.304 + .104*auf + .049*wind*sign))
-          .addScaledVector(oben, -.26+.23*auf+.115*tief).addScaledVector(vor,-.246-.16*schwung+.135*auf);
-        const zug = zielWelt.clone().sub(schulter).normalize();
-        const streck = schulter.clone().addScaledVector(zug, .426 + zugLast * .06-.052*auf);
-        hand.lerp(streck,griff*halten).lerp(fassen.clone().addScaledVector(straff,griff*.084),schwungZweitgriff*halten);
-        const pol = schulter.clone().addScaledVector(rechts, sign * 0.37).addScaledVector(vor, -0.20).addScaledVector(oben, -0.29);
-        gliedZiel(arm, ell, fa, hand, pol, k);
-        drehZuRuhe(fa, 0, 0, 0, k);
-        faust(s, (0.15 + 0.85 * Math.max(griff, schwungZweitgriff)) * k);
+        // Der freie Arm beschreibt einen Bogen. Beim Umgreifen kommt
+        // der Ellenbogen außen herum, statt durch das Gesicht zu gehen.
+        const schwelle=4*griffK*(1-griffK);
+        const schlag=sign*seitenMix;
+        const hand=schulter.clone()
+          .addScaledVector(rechts,sign*(.39+.10*auf+.10*impuls+.068*wind*sign))
+          .addScaledVector(oben,-.22+.25*auf+.12*tief-.12*impuls)
+          .addScaledVector(vor,-.27-.13*schwung+.13*auf+.10*schlag*zugBein);
+        const untere=plan ? (andere ? 0 : glatt(plan.phase/.40)*(1-glatt((plan.phase-.68)/.31))) : 1-griff;
+        // Bei schrägem Zug kommt die obere Hand an die Reichweitengrenze.
+        // Griff näher zur Brust und die untere Hand am Seil entlang lösen.
+        const abstand=.143+.04*Math.abs(tau.dot(rechts));
+        const ort=fassen.clone().addScaledVector(tau,-abstand*untere);
+        // Die Armkette endet am Handgelenk. Den Abstand bis zur
+        // geschlossenen Hand schon bei der Berechnung des Ziels abziehen.
+        const flaeche=griffVor.clone().cross(tau).multiplyScalar(-sign).normalize();
+        const finger=griffVor.clone().addScaledVector(tau,.39).normalize();
+        const zielWrist=ort.addScaledVector(finger,-.104).addScaledVector(flaeche,-.022);
+        hand.lerp(zielWrist,griffK).addScaledVector(rechts,sign*.15*schwelle)
+          .addScaledVector(vor,.18*schwelle).addScaledVector(tau,-.13*untere*schwelle);
+        const pol=schulter.clone().addScaledVector(rechts,sign*(.33+.14*schwelle))
+          .addScaledVector(vor,-.40+.21*schwelle).addScaledVector(oben,-.29);
+        gliedZiel(arm,ell,fa,hand,pol,k);
+        drehZuRuhe(fa,.07,-.075*sign,0,k);
+        setzeHand(s,finger,flaeche,griffK*k);
+        // Finger zunächst öffnen, erst am Faden einrollen. Die Daumen
+        // brauchen auf diesem Rig spiegelbildliche Winkel.
+        const druck=glatt((griffK-.59)/.39)*glatt((alter-.055)/.115);
+        const zugriff=(.14+.92*druck)*k;
+        faust(s,zugriff);
+        if(links)for(let j=1;j<=3;j++)
+          drehZuRuhe(knochen[s+'handthumb'+j],.35*zugriff,j===1 ? .5*zugriff : 0,
+            -(j===1 ? .55 : .75)*zugriff,1);
       }
       // Begrenzung beim Wechsel des Griffs, zeitbasiert auch bei 30 Hz.
       for (const name of NETZ_GELENKE) {
@@ -12350,11 +12403,20 @@ function makeGlbVisual(m) {
         if (!bone) continue;
         const previous = netzArmVorher.get(name);
         if (previous && poseDt > 0) {
-          const angle = previous.angleTo(bone.quaternion), limit = poseDt * Math.PI * 2.55;
+          const angle = previous.angleTo(bone.quaternion), limit = poseDt * Math.PI * (plan && /arm|hand/.test(name) ? 3.28 : 2.55);
           if (angle > limit) bone.quaternion.copy(previous.clone().slerp(bone.quaternion, limit / angle));
         }
         if (previous) previous.copy(bone.quaternion);
         else netzArmVorher.set(name, bone.quaternion.clone());
+      }
+      if(plan && plan.phase>=.51 && !plan.gefasst && !plan.abbruch && halten>.99){
+        root.updateMatrixWorld(true);
+        const von=this.netzGriff(plan.von,new THREE.Vector3());
+        const zu=this.netzGriff(plan.zu,new THREE.Vector3());
+        const achse=zielWelt.clone().sub(von).normalize();
+        const hoch=zu.sub(von).dot(achse);
+        const quer=zu.addScaledVector(achse,-hoch).length();
+        if(hoch>.073 && hoch<.225 && quer<.057)plan.gefasst=true;
       }
     },
     /* Schlagbewegung: Ausholen, Durchziehen, Zurücknehmen.
@@ -14346,36 +14408,50 @@ function makeGlbVisual(m) {
     },
     // Die Flugbahn gibt den Schwerpunkt vor. Ein zusätzlicher Winkel um
     // die Querachse bewegt den ganzen Körper einschließlich der Fußziele.
-    poseFreiflug(dreh,rest,vorLandung,tempo) {
+    poseFreiflug(dreh,rest,vorLandung,tempo,anschluss=null) {
       const B=knochen, U=WELT_HOCH, winkel=root.rotation.y;
       const F=new THREE.Vector3(Math.sin(winkel),0,Math.cos(winkel));
       const L=U.clone().cross(F);
       const glatt=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
       const t=dreh ? clamp(1-rest/dreh.dauer,0,1) : 1;
-      const eng=glatt((t-.075)/.285)*(1-glatt((t-.61)/.285));
+      const rueck=dreh?.art==='rueckwaerts', quer=dreh?.art==='seitlich';
+      const schraube=dreh?.art==='schraube';
+      const seite=dreh?.seite || 1;
+      const schub=clamp(tempo/23,0,1), ab=clamp(-player.vel.y/30,0,1);
+      const phase=glatt((t-.075)/.285)*(1-glatt((t-.61)/.285));
+      const eng=phase*(schraube ? .20 : quer ? .67 : rueck ? .77 : 1);
       const aus=glatt((t-.58)/.40);
       const start=dreh ? 1-glatt(t/.26) : 0;
-      const schub=clamp(tempo/23,0,1);
-      const ab=clamp(-player.vel.y/30,0,1);
-      const seite=dreh?.seite || 1;
-      // Gestreckt beginnen, in der Hocke schneller drehen, Beine früh
-      // öffnen. Der Winkel durchläuft 360 Grad ohne Sprung bei 180 Grad.
-      const drehung=dreh ? 2*Math.PI*t-.68*Math.sin(2*Math.PI*t) : 0;
+      // Eine gemeinsame Basis für Becken und sämtliche Hand- und Fußziele.
+      // Bei der Schraube rotiert die Längsachse selbst mit dem Überschlag.
+      // Am Ende ist die Basis bei allen Varianten wieder in Flugrichtung.
+      const kreis=2*Math.PI*t;
+      const drehung=dreh ? kreis-(schraube ? .41 : .68)*Math.sin(kreis) : 0;
       const neigung=(.14+.30*schub+.23*ab)*(1-vorLandung)*aus+.16*vorLandung;
-      const pitch=drehung+neigung-.22*start;
-      const oben=U.clone().applyAxisAngle(L,pitch), vor=F.clone().applyAxisAngle(L,pitch);
-      const achse=new THREE.Quaternion().setFromAxisAngle(L,pitch+.20*eng)
+      const achsrichtung=quer ? F.clone().multiplyScalar(seite).addScaledVector(L,.18).normalize()
+        : L.clone().addScaledVector(F,schraube ? .42*seite : 0).normalize();
+      const rot=new THREE.Quaternion().setFromAxisAngle(achsrichtung,rueck ? -drehung : drehung);
+      if(schraube)rot.multiply(new THREE.Quaternion().setFromAxisAngle(U,
+        seite*2*Math.PI*glatt((t-.11)/.78)));
+      const ausholen=rueck ? .21 : quer ? -.06 : -.22;
+      rot.multiply(new THREE.Quaternion().setFromAxisAngle(L,neigung+ausholen*start));
+      const oben=U.clone().applyQuaternion(rot), vor=F.clone().applyQuaternion(rot);
+      const links=L.clone().applyQuaternion(rot);
+      const achse=rot.clone().multiply(new THREE.Quaternion().setFromAxisAngle(L,.20*eng))
         .multiply(new THREE.Quaternion().setFromAxisAngle(U,winkel));
       const z=player.pos.clone().addScaledVector(U,1.005-.117*eng-.115*vorLandung);
-      const ziel=(o,x,y,f)=>o.clone().addScaledVector(L,x).addScaledVector(oben,y).addScaledVector(vor,f);
+      const ziel=(o,x,y,f)=>o.clone().addScaledVector(links,x).addScaledVector(oben,y).addScaledVector(vor,f);
       const pos=b=>b.getWorldPosition(new THREE.Vector3());
       flugBecken(z,achse);
       const freiRumpf=(1-eng)*(1-vorLandung);
-      drehZuRuhe(B.spine,.028+.31*eng+.16*vorLandung,0,0,1);
-      drehZuRuhe(B.spine1,.21*eng+.08*vorLandung,.075*seite*freiRumpf,0,1);
+      const schwungArm=schraube || quer ? seite*phase : 0;
+      drehZuRuhe(B.spine,.028+.31*eng+.16*vorLandung-(rueck ? .2*start : 0),
+        .13*schwungArm,.06*schwungArm,1);
+      drehZuRuhe(B.spine1,.21*eng+.08*vorLandung,.075*seite*freiRumpf+.16*schwungArm,
+        quer ? .17*schwungArm : 0,1);
       drehZuRuhe(B.spine2,.14*eng,-.14*seite*freiRumpf,-.085*seite*freiRumpf,1);
       drehZuRuhe(B.neck,.23*eng-.44*neigung,0,0,1);
-      drehZuRuhe(B.head,.16*eng-.32*neigung,0,0,1);
+      drehZuRuhe(B.head,.16*eng-.32*neigung-(rueck ? .22*start : 0),.26*schwungArm,0,1);
       root.updateMatrixWorld(true);
       for(const s of ['left','right']){
         const i=s==='left'?1:-1, vorlauf=i*seite;
@@ -14388,6 +14464,13 @@ function makeGlbVisual(m) {
           -.69+.51*eng+(.075+.092*vorlauf)*frei,-.10+.47*eng-.22*frei+.19*vorlauf*frei);
         // Beide Knie an die Brust, die Knöchel unter den Knien. Die
         // nächste Stützseite geht zur Landung einen halben Schritt vor.
+        if(quer || schraube || rueck){
+          const aussen=vorlauf>0;
+          const kick=quer ? ziel(huefte,i*(aussen ? .31 : .12),aussen ? -.25 : -.59,aussen ? .34 : -.07)
+            : schraube ? ziel(huefte,i*.085,aussen ? -.77 : -.48,aussen ? -.08 : -.29)
+            : ziel(huefte,i*.104,aussen ? -.244 : -.37,aussen ? .29 : .34);
+          fussZiel.lerp(kick,phase);
+        }
         const tritt=player.pos.clone().addScaledVector(L,i*.175)
           .addScaledVector(F,i*.235).addScaledVector(U,i>0 ? .104 : .122);
         fussZiel.lerp(tritt,vorLandung);
@@ -14404,17 +14487,40 @@ function makeGlbVisual(m) {
         }
         const freierArm=ziel(schulter,i*(.50-.25*vorLandung),.075+.16*start-.41*vorLandung+.068*vorlauf,
           -.172-.15*ab+.36*vorLandung+.09*vorlauf);
-        const schienbein=pos(knie).lerp(pos(fuss),.45).addScaledVector(L,i*.082);
+        const schienbein=pos(knie).lerp(pos(fuss),.45).addScaledVector(links,i*.082);
+        if(rueck){
+          freierArm.lerp(ziel(schulter,i*.23,.44,.07),start);
+          schienbein.lerp(ziel(schulter,i*.19,-.32,.285),.55);
+        }else if(quer){
+          schienbein.lerp(ziel(schulter,i*.43,vorlauf>0 ? .25 : -.18,.13),.70);
+        }else if(schraube){
+          // Die Arme dicht vor dem Brustkorb halten, das lange Bein führt.
+          schienbein.copy(ziel(schulter,-i*.25,vorlauf>0 ? -.07 : -.25,.216));
+        }
         const abstuetzen=player.pos.clone().addScaledVector(L,i*.385)
           .addScaledVector(U,.92).addScaledVector(F,.16+i*.14);
         const ellbogen=player.pos.clone().addScaledVector(L,i*.62)
           .addScaledVector(U,.53).addScaledVector(F,-.18);
-        gliedZiel(a,b,hand,freierArm.lerp(schienbein,eng).lerp(abstuetzen,vorLandung),
-          ziel(schulter,i*.39,-.18,-.34).lerp(ellbogen,vorLandung),1);
+        const handZiel=freierArm.lerp(schienbein,phase).lerp(abstuetzen,vorLandung);
+        const polArm=ziel(schulter,i*.39,-.18,-.34).lerp(ellbogen,vorLandung);
+        // Schon im Ausdrehen zum echten Anker greifen. Der andere
+        // Arm behält den Trick und das Becken die Drehrichtung bei.
+        const faengt=anschluss && (i>0?'L':'R')===anschluss.hand;
+        const greifen=faengt ? glatt(anschluss.t/.16) : 0;
+        if(faengt){
+          const zug=anschluss.anchor.clone().sub(schulter).normalize();
+          const zielArm=schulter.clone().addScaledVector(zug,.48)
+            .addScaledVector(L,i*.14).addScaledVector(F,.16);
+          handZiel.lerp(zielArm,greifen);
+          polArm.lerp(schulter.clone().addScaledVector(L,i*.37).addScaledVector(F,-.25)
+            .addScaledVector(U,-.32),greifen);
+        }
+        gliedZiel(a,b,hand,handZiel,polArm,1);
         drehZuRuhe(hand,.04,.06*i,.03,1);
         if(vorLandung>0)
           setzeHand(s,pos(hand).sub(pos(b)).normalize(),L.clone().multiplyScalar(-i),vorLandung);
         krallen(s,.085+.52*eng);
+        if(faengt)faust(s,.12+.86*greifen);
       }
     },
     // Beim Aufprall tragen der vordere Fuß, der hintere Ballen und
@@ -14531,6 +14637,18 @@ function makeGlbVisual(m) {
       return b.getWorldPosition(out);
     },
     /* Weltposition einer Hand – für den Netzfaden */
+    // Die Mitte der eingerollten Finger bleibt auch während der
+    // Überblendung an der sichtbaren Hand. Für Würfe bleibt handPos()
+    // am Handgelenk. Nur ein gefasstes Seil läuft durch die Faust.
+    netzGriff(seite,out) {
+      const n=(seite==='L'?'left':'right')+'hand';
+      const a=knochen[n+'middle1'], b=knochen[n+'middle3'];
+      const c=knochen[n+'ring1'], d=knochen[n+'index3'];
+      if(!a || !b || !c || !d)return this.handPos(seite,out);
+      out.setFromMatrixPosition(a.matrixWorld);
+      for(const gelenk of [b,c,d])out.add(_vb.setFromMatrixPosition(gelenk.matrixWorld));
+      return out.multiplyScalar(.25);
+    },
     handPos(seite, out) {
       const bone = haende[seite] || haende.R || haende.L;
       if (!bone) return null;
@@ -16170,6 +16288,8 @@ function makeWebStrand() {
 }
 const swingStrand = makeWebStrand();
 const gripStrand = makeWebStrand();
+swingStrand.name='Netz · Schwung';
+gripStrand.name='Netz · Griff';
 const shotStrands = [makeWebStrand(), makeWebStrand(), makeWebStrand()];
 
 let shotIdx = 0;
@@ -16205,7 +16325,7 @@ const _fd = new THREE.Vector3(), _fe = new THREE.Vector3();
    mesh.scale.setScalar() skaliert die Weltpunkte um den Nullpunkt und
    zieht den Faden als riesige Flaeche quer ueber die Stadt. Genau das war
    das Netz, das beim Katapult im Nichts hing. */
-function placeStrand(mesh, from, to, durchhang, dicke, seil) {
+function placeStrand(mesh, from, to, durchhang, dicke, seil, griff = false) {
   _fa.subVectors(to, from);
   const len = _fa.length();
   if (len < 0.05) { mesh.visible = false; return; }
@@ -16233,8 +16353,8 @@ function placeStrand(mesh, from, to, durchhang, dicke, seil) {
     _fe.y -= fall;
     // Dünn am Handgelenk. Über die Entfernung ein sanfter Mindestquerschnitt.
     // Verjüngter Faden mit breiterem Klebepunkt am Ende.
-    const kleber = Math.exp(-(1-t)*len*4.3);
-    const r = (.0105+.0095*Math.min(1,len*t*.084)+.0055*Math.exp(-t*len*.86)+.048*kleber) * dick *
+    const kleber = griff ? 0 : Math.exp(-(1-t)*len*4.3);
+    const r = griff ? .012*dick : (.0105+.0095*Math.min(1,len*t*.084)+.0055*Math.exp(-t*len*.86)+.048*kleber) * dick *
       clamp(Math.min(t, 1 - t)*len*6 + 0.42, 0.42, 1);
     const flecht = t*Math.min(48,len*3.1);
     for (let n = 0; n <= FADEN_RING; n++) {
@@ -16866,6 +16986,7 @@ const player = {
   ziehtObjekt: false,                // ein Gegenstand fliegt gerade heran
   combo: 0, comboTimer: 0, stufe: 0, klettertempo: 0, ziel: null, keinHaltCd: 0,
   hartLandung: 0, aufprall: null, saltoCd: 0, luftSalto: 0, luftDreh: null, warSchwung: 0,
+  netzTricks: 0, letzteNetzHand: null,
   schrittT: 0, schrittNr: 0, standFuss: null,
   eckT: 0, eckSperre: 0, eckBogen: null, sichtPos: null, wandStill: false, wandRuhe: 0,
   /* ---- Symbiont ----
@@ -16937,7 +17058,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.8.6 · Vom Dach in den Netzschwung';
+const BAU_STAND = '1.8.7 · Handwechsel und Saltos';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -20206,7 +20327,7 @@ function spannNetz(s, pos, vel, radius) {
   return true;
 }
 
-function findAnchor(wand = null) {
+function findAnchor(wand = null, kette = false) {
   // Auf den Dächern am Fluss die Brücke vor niedrigen Nebenhäusern
   // wählen, falls sie im Blick liegt und die Leine freie Sicht hat.
   if(!wand && player.pos.x>=SHORE_X0 && player.pos.y>7 && player.pos.y<34){
@@ -20293,7 +20414,12 @@ function findAnchor(wand = null) {
          Bevorzugt wird eine Kante rund 20 m über dem Spieler. */
       // Kurz über dem Boden ist ein steiler Anker wichtiger als Reichweite.
       const steil = hoehe / Math.hypot(hoehe, dist);
-      const score = dot * 3 + (py - boden < 4 ? 2.45 * steil : 0)
+      // Beim Weitergreifen muss das Seil noch vor der Straße tragen.
+      // Bei steilem Fall einen steileren, näheren Anker bevorzugen.
+      const tiefpunkt=anchorY-Math.hypot(dist,hoehe);
+      const gefahr=kette ? clamp((-player.vel.y+14-(py-boden))/16,0,1) : 0;
+      const reserve=gefahr*(3.25*steil-.13*Math.max(0,boden+3-tiefpunkt));
+      const score = dot * 3 + reserve + (py - boden < 4 ? 2.45 * steil : 0)
                   - Math.abs(dist - wunschWeite) / 18   // Wunschweite bevorzugen
                   - Math.abs(hoehe - 20) / 26;
       if (score > bestScore && freieSicht(px, py + 1.3, pz, cx, anchorY, cz, c)) {
@@ -20327,6 +20453,39 @@ function unterTage() {
   return player.pos.y < SLAB_H - 1.5;
 }
 
+// Pro Seil erst zum Faden hinführen, dann kurz mit beiden Händen tragen.
+// Die zweite Hand übernimmt nur nach gemessenem Kontakt am sichtbaren Rig.
+function schwungGriff(s,tempo,bogen) {
+  const g=s.griff || (s.griff={von:s.hand, zu:s.hand==='L'?'R':'L',
+    beginn:null, phase:0, wechsel:0, unten:null, oben:s.hand, gefasst:false});
+  const glatt=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const zeit=s.t-(s.nachlauf?.dauer || 0);
+  const zuBeginn=zeit>.30 && (Math.abs(bogen)<.47 || zeit>.55);
+  if(g.beginn===null && zuBeginn && tempo>6 && (s.spannung>.22 || zeit>.71)){
+    g.beginn=s.t;
+    g.dauer=clamp(.94-tempo*.007,.70,.90);
+  }
+  g.zeit=s.t;
+  if(g.beginn!==null){
+    const t=(s.t-g.beginn)/g.dauer;
+    // Bei ungünstigem Winkel zieht sich die freie Hand wieder zurück.
+    if(!g.gefasst && t>1.03) g.abbruch=true;
+    if(g.abbruch) g.phase=clamp(.54-(t-1.03),0,.54);
+    else if(g.gefasst){
+      g.kontakt ??= s.t;
+      g.phase=clamp(.54+(s.t-g.kontakt)/g.dauer,.54,1);
+    }else g.phase=Math.min(t,.54);
+  }
+  const an=glatt(g.phase/.36), ab=glatt((g.phase-.67)/.33);
+  g.wechsel=glatt((g.phase-.39)/.48);
+  g.links=g.von==='L'?1-ab:an;
+  g.rechts=g.von==='R'?1-ab:an;
+  g.oben=g.gefasst?g.zu:g.von;
+  g.unten=g.gefasst && g.phase<=.70?g.von:null;
+  s.hand=g.oben;
+  return g;
+}
+
 function startSwing(wand = null) {
   /* Im Missionsinnenraum gibt es keinen Anker, an dem ein Netz sinnvoll
      haelt - 30 x 22 m sind keine Schwungstrecke. Dieselbe Regel wie unter
@@ -20336,8 +20495,11 @@ function startSwing(wand = null) {
     popupScreen('Hier ist nichts, woran ein Netz halten koennte');
     return false;
   }
-  const anchor = findAnchor(wand);
+  const kette=!wand && player.state==='air' && player.warSchwung>0 && !player.gleiten;
+  const prall=kette && player.wandSperre>0 ? player.netzAbprall : null;
+  const anchor = findAnchor(wand || prall,kette);
   if (!anchor) return false;                  // nichts zum Festmachen in Reichweite
+  player.netzAbprall=null;
   const abstand = anchor.distanceTo(player.pos);
   if (wand) {
     const n=V3(wand.nx,0,wand.nz);
@@ -20352,7 +20514,12 @@ function startSwing(wand = null) {
     player.jumps=1; player.onGround=false; player.aktivGesprungen=false;
     player.facing=Math.atan2(player.vel.x,player.vel.z);
   }
-  // Ein neuer Griff unterbricht einen laufenden Salto oder Wandsprung.
+  // Bei einer weit begonnenen Drehung den Rest bis zum Öffnen
+  // mitnehmen. Das Seil trägt physikalisch bereits ab diesem Moment.
+  const dreh=player.luftDreh, rest=player.luftSalto;
+  const nachlauf=kette && dreh && rest<dreh.dauer*.70 && rest>dreh.dauer*.18
+    ? {dreh,rest,dauer:(rest-.18*dreh.dauer)/1.12} : null;
+  if(kette && dreh) player.saltoCd=Math.min(player.saltoCd,.38+(nachlauf?.dauer || 0));
   // Nur die zu dieser Bewegung gehörende Aktion darf ausblenden.
   if (player.luftSalto>0 && !player.luftDreh && !player.attack)
     heroVisual.brichOneShot?.(.13,heroVisual.einmalArt);
@@ -20396,7 +20563,10 @@ function startSwing(wand = null) {
      Mit höchstens 32 m bleiben die Bögen zügig und man merkt den Zug. */
   const grenze = Math.min(Math.max(maxLen, abstand * 0.55), 32);
   const zielLen = clamp(abstand, CFG.ropeMin, grenze);
-  const hand = wechsleNetzHand();             // Hände wechseln sich ab
+  // Bei einer Kette ist die zuletzt tragende Hand maßgeblich. Sie
+  // kann durch das Umgreifen eine andere sein als beim ersten Wurf.
+  if(kette && player.letzteNetzHand)netzHand=player.letzteNetzHand;
+  const hand=wechsleNetzHand();
   /* Das Seil beginnt genau so lang, wie die Figur gerade entfernt ist, und
      wird dann eingeholt. Wurde es sofort auf die Wunschlänge gesetzt, hat
      die harte Seilbedingung die Figur im selben Bild an den Anker
@@ -20407,7 +20577,7 @@ function startSwing(wand = null) {
   const amPylon=!anchor.heli && Math.abs(anchor.z-BRIDGE_Z)<BRIDGE_HW+2.6 &&
     PYL_X.some(x=>Math.abs(x-anchor.x)<1.6) && Math.abs(anchor.y-PYL_TOP+.35)<.1;
   const einholen=amPylon ? clamp((abstand-zielLen)/1.66,9.5,23) : 0;
-  player.swing = { anchor, hand, absprung, tiefstart, einholen, absprungWand:wand, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
+  player.swing = { anchor, hand, absprung, tiefstart, einholen, kette, nachlauf, absprungWand:wand, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
     heli: anchor.heli || null, heliLocal: anchor.heliLocal || null, anchorVelocity: new THREE.Vector3() };
   if (anchor.heli) popupScreen('Netz an der Kufe – loslassen zum Abspringen');
   player.state = 'swing';
@@ -20456,16 +20626,25 @@ function schwungKunst(mindestHoehe=12,hand=player.fadenHand) {
     const y=p.y+v.y*t-g*t*t*.5;
     if(y-megaOberkante(x,z,p.y+Math.max(0,v.y*t))<1.6) return 0;
   }
-  player.luftDreh={dauer,seite:hand==='L'?1:-1};
+  // Erst bei einer tatsächlich möglichen Drehung weiterschalten. Jeder
+  // Viererblock zeigt alle Varianten. Der Stadtzufall bleibt unverändert.
+  const varianten=['vorwaerts','rueckwaerts','seitlich','schraube'];
+  const nr=player.netzTricks || 0;
+  const art=varianten[nr%4];
+  player.netzTricks=nr+1;
+  const lenken=player.kurveGlatt || 0;
+  const seite=Math.abs(lenken)>.32 ? Math.sign(lenken) : hand==='L' ? 1 : -1;
+  player.luftDreh={dauer,seite,art};
   player.luftSalto=dauer;
   player.saltoCd=dauer+.26;
-  player.kunstArt='netzsalto';
+  player.kunstArt=art;
   return dauer;
 }
 
 function stopSwing(boost, freiwillig = true) {
   if (player.state !== 'swing') return;
   const alt=player.swing;
+  player.letzteNetzHand=alt?.hand;
   player.swing = null;
   player.fadenZiel = null;
   gripStrand.visible = false;
@@ -24420,6 +24599,14 @@ function updatePlayer(dt) {
        bei großem Unterschied über 30 m/s Zugkraft ergeben – die Figur
        schoss dabei nach oben. Acht Meter je Sekunde fühlt sich nach Zug an,
        ohne zu katapultieren. */
+    if(s.kette && !s.heli && s.t<.82) {
+      // Während die Figur auf den nächsten Anker zufliegt, loses Seil
+      // sofort einsammeln. Die Position und der Vorwärtsimpuls bleiben
+      // erhalten. Erst am straffen Seil wächst der Zug.
+      const abstand=player.pos.distanceTo(s.anchor);
+      s.len=Math.min(s.len,Math.max(CFG.ropeMin,abstand+.012));
+      s.zielLen=Math.min(s.zielLen,s.len);
+    }
     if ((s.absprung || s.tiefstart) && s.t < 0.76) {
       // Beim Hochspringen nur das lose Stück aufnehmen. Das ändert
       // weder Position noch Impuls und verhindert den ersten freien Fall.
@@ -24539,14 +24726,23 @@ function updatePlayer(dt) {
   if (player.state === 'swing' && player.wall) {
     const w = player.wall;
     const rein = _vVorWand.x * w.nx + _vVorWand.z * w.nz;
-    stopSwing(true,false);
+    // Nur freiwilliges Loslassen gibt Schub. Sonst vervielfacht
+    // erneuter Kontakt mit derselben Wand den Höhengewinn.
+    stopSwing(false,false);
+    // Am Haus entlangfedern. Ein gehaltenes Netz soll nicht für ein
+    // einziges Bild ins Klettern wechseln. Die Halte-Taste bleibt aktiv.
+    if (wantSwing) {
+      player.wandSperre=Math.max(player.wandSperre || 0,.16);
+      player.netzAbprall=w;
+    }
     if (rein < 0) {
       /* Der Anteil laengs der Wand bleibt erhalten, der Anteil in die Wand
          wird zu einem Abstoss davon weg. So gleitet die Figur an der
          Fassade entlang weiter, statt daran stehenzubleiben. */
-      player.vel.x = _vVorWand.x - w.nx * rein * 1.6;
-      player.vel.z = _vVorWand.z - w.nz * rein * 1.6;
-      player.vel.y = Math.max(player.vel.y, _vVorWand.y * 0.7 + 1.5);
+      const abprall=Math.max(-rein*.6,3.8);
+      player.vel.x = _vVorWand.x + w.nx * (abprall-rein);
+      player.vel.z = _vVorWand.z + w.nz * (abprall-rein);
+      player.vel.y = Math.max(player.vel.y, _vVorWand.y * .7);
       SFX.swoosh();
     }
   }
@@ -24879,6 +25075,7 @@ function updatePlayer(dt) {
   /* ---- Timer ---- */
   if (player.keinHaltCd > 0) player.keinHaltCd -= dt;
   if (player.wandSperre > 0) player.wandSperre -= dt;   // siehe WAND_SPERRE
+  if (player.netzAbprall && (!wantSwing || player.wandSperre<=0)) player.netzAbprall=null;
   if (player.wandHaltAlt && (!keys['KeyZ'] && !touchKleben || player.wandSperre<=0))
     player.wandHaltAlt=false;
   if (player.luftKombo > 0) player.luftKombo -= dt;
@@ -25594,7 +25791,7 @@ function mischeHaltungen(dt) {
       // übernehmen die Fanghand und der erste Lauftritt sofort.
       const aus = MISCH.wunsch!=='schwung';
       const last = aus ? g*g : 1;
-      heroVisual.poseSchwung(a[0],a[1],a[2],a[3],a[4],a[5],g,a[6]*last,a[7],a[8],last);
+      heroVisual.poseSchwung(a[0],a[1],a[2],a[3],a[4],a[5],g,a[6]*last,a[7],a[8],last,a[9]);
     } else if (n === 'gleiten' && MISCH.gleitArg && heroVisual.poseGleiten) {
       const a = MISCH.gleitArg;
       heroVisual.poseGleiten(a[0], a[1], a[2], a[3] * g, a[4], a[5]);
@@ -25826,13 +26023,14 @@ function flugWechsel(v) {
   else if (p.aufprall && p.onGround) art='landung';
   else if (p.gleiten) art='gleiten';
   else if (p.state==='air' && p.luftDreh) art='salto';
+  else if (p.state==='swing' && p.swing?.t < p.swing?.nachlauf?.dauer) art='ausdrehen';
   else if (p.state==='air' && p.luftSalto<=0 && !p.zipNachT && !p.schussT &&
            !p.gleitAus && !(KAT.nachzug>0) &&
            (p.warSchwung>0 || p.vel.y< -4 || (!p.aktivGesprungen && (p.vel.y<=0 || p.wandSperre>0 || vor==='flug')))) art='flug';
   if (vor!==art) {
     const wand=vor==='climb' && (art==='air'||art==='flug'||art==='swing');
     const netz=art==='swing' || vor==='swing';
-    const ab=vor==='salto' || vor==='flug' || vor==='landung';
+    const ab=vor==='salto' || vor==='ausdrehen' || vor==='flug' || vor==='landung';
     const ziel=['air','flug','swing','salto','ground','gleiten'].includes(art);
     m.dauer=vor && ziel && (wand || netz || ab || art==='flug' || art==='salto')
       ? (wand ? .29 : art==='swing' ? .222 : art==='salto' ? .176 : ab ? .185 : .245) : 0;
@@ -25856,7 +26054,7 @@ function flugHaltung(v,dt) {
   const m=v.flugBild;
   if (!m) return;
   const hip=v.knochen.hips, p=player, art=m.art;
-  const neu=art==='salto'||art==='flug'||art==='landung'||art==='swing';
+  const neu=art==='salto'||art==='flug'||art==='ausdrehen'||art==='landung'||art==='swing';
   m.zeit+=dt;
   const mischen=m.zeit<m.dauer;
   if (!neu && !mischen) return;
@@ -25864,7 +26062,10 @@ function flugHaltung(v,dt) {
   const pose=bewegungsPose(v);
   for (const [b] of m.teile) pose.merke(b);
   if (art==='landung') v.poseAufprall(p.aufprall);
-  else if (art==='flug'||art==='salto') {
+  else if (art==='ausdrehen') {
+    const n=p.swing.nachlauf;
+    v.poseFreiflug(n.dreh,n.rest-1.12*p.swing.t,0,Math.hypot(p.vel.x,p.vel.z),p.swing);
+  } else if (art==='flug'||art==='salto') {
     // Die Straße und die nächste Dachoberkante können viele Meter
     // auseinanderliegen. Zeit bis zum nächsten Fußkontakt vorausrechnen.
     const boden=megaOberkante(p.pos.x,p.pos.z,p.pos.y);
@@ -26030,22 +26231,10 @@ function updateHeroVisual(dt) {
       const vor = (anker.x - player.pos.x) * Math.sin(player.facing) +
                   (anker.z - player.pos.z) * Math.cos(player.facing);
       const zugwinkel = Math.atan2(vor, Math.max(2.2, anker.y - player.pos.y));
-      tilt = clamp(zugwinkel * (.312 + .381 * player.swing.spannung) + hs * .006 - .33 * player.bogenGlatt, -.84, .83);
-      /* Ankerwechsel: der Netzarm zielt auf den neuen Anker, und der liegt
-         beim naechsten Netz ganz woanders - gemessen sprang die Hand dabei
-         bis zu 1,1 m in EINEM Bild. Die Haltung auszublenden hilft nicht
-         (dann springt sie beim Wiederaufbau), also wandert stattdessen ein
-         gemerkter Zielpunkt in 0,25 s zum neuen Anker hinueber. */
-      if (!MISCH.ankerGlatt) MISCH.ankerGlatt = player.swing.anchor.clone();
-      if (MISCH.letzterAnker !== player.swing) {
-        MISCH.letzterAnker = player.swing;
-        /* Beim allerersten Netz sofort setzen, sonst zeigt der Arm noch
-           dorthin, wo gar kein Anker mehr ist. */
-        if (MISCH.schwung < 0.05) MISCH.ankerGlatt.copy(player.swing.anchor);
-      }
-      MISCH.ankerGlatt.lerp(player.swing.anchor, 1 - Math.exp(-dt * 6));
-      // Kurvenlage: seitlich in den Bogen legen
-
+      tilt = clamp(zugwinkel*(.32+.46*player.swing.spannung) + hs*.006 -
+        .42*player.bogenGlatt,-.93,.89);
+      // Der neue Arm zielt von Anfang an zum echten Anker. flugHaltung
+      // übernimmt die sichtbare Pose des vorherigen Bogens.
     } else if (player.gleiten) {
       if (player.sturzflug) {
         /* Der Sturzflug-Clip ("StraightDive") liegt schon flach auf dem
@@ -26238,30 +26427,15 @@ function updateHeroVisual(dt) {
          haben hier wiederholt für schiefe Haltungen gesorgt. */
       heroVisual.bodenAusgleich(1);
     } else if (player.state === 'swing' && player.swing) {
-      /* Beim Pumpen greift die zweite Hand mit an den Faden. */
-      // Zweite Hand nur am gespannten Seil unter Last oder beim Hochziehen.
-      const zug = player.pos.distanceTo(player.swing.anchor) >= player.swing.len - 0.4;
-      const pumpen = keys['KeyW'] || keys['ArrowUp'] || (stick.z || 0) > 0.4;
-      const schnell = hSpeed > (player.beideAmFaden ? 17 : 20);
-      const beideHaende = !!(zug && schnell && pumpen && Math.abs(player.bogenGlatt) < (player.beideAmFaden ? 0.44 : 0.24));
-      player.beideAmFaden = beideHaende;
-      /* ---- Der Start des Bogens ----
-         In den ersten Zehnteln laeuft der Netzwurf: der Arm holt aus und
-         schiesst den Faden. Gleichzeitig legte sich bisher schon die
-         Schwunghaltung darueber und griff nach denselben Armen - und die
-         Beine bekamen aus der Laufbewegung, dem Wurf UND der Schwunghaltung
-         drei verschiedene Vorgaben auf einmal. Genau das war das Zappeln
-         beim Anschwingen.
-         Solange der Wurf laeuft, fuehrt er allein; die Schwunghaltung
-         blendet sich danach ueber ihre eigene Blende ein. */
-      /* Die Schwunghaltung fuehrt von Anfang an - sie hat die Beine, und
-         die waren beim alten Wurfclip das Problem. Der Wurfarm wird
-         danach darueber gelegt (siehe unten). */
+      const griff=schwungGriff(player.swing,hSpeed,player.bogenGlatt);
+      player.fadenHand=griff.oben;
+      player.beideAmFaden=!!griff.unten;
       if (player.wurfT > 0) player.wurfT -= dt;
       MISCH.wunsch = 'schwung';
-      MISCH.schwungArg = [(MISCH.ankerGlatt || player.swing.anchor).clone(),
+      MISCH.schwungArg = [player.swing.anchor.clone(),
                           player.swing.hand, elapsed,
-                          player.bogenGlatt, r.rotation.x, beideHaende, player.swing.spannung, hSpeed, player.kurveGlatt || 0];
+                          player.bogenGlatt, r.rotation.x, player.beideAmFaden,
+                          player.swing.spannung,hSpeed,player.kurveGlatt || 0,griff];
     } else if (player.perchMix > 0.015 && heroVisual.poseKauern) {
       /* Auf der Dachkante wird die Hocke GESETZT, nicht abgespielt. Keine
          Bewegung aus dem Paket gibt diese Haltung her. */
@@ -26500,46 +26674,11 @@ function updateHeroVisual(dt) {
 
   updateNetzFluegel(dt);
 
-  /* Netzfaden ganz zum Schluss setzen – erst jetzt steht die Hand wirklich
-     dort, wo sie im Bild zu sehen ist. Vorher hing der Faden ein Bild
-     hinterher und schnitt durch den Körper. */
   /* Haelt die Figur einen Gegenstand am Netz, greift der Arm danach. */
   if (player.haeltObjekt && heroVisual.poseFadenArm && !heroVisual.procedural) {
     heroVisual.poseFadenArm(player.fadenHand,
                             _v2.copy(player.haeltObjekt.mesh.position), 1);
   }
-  gripStrand.visible = false;
-  if (player.fadenZiel) {
-    heroVisual.root.updateMatrixWorld(true);
-    heroHandPos(_v3, player.fadenHand);
-    // A short second branch joins the actual free wrist to the main web.
-    // The main strand always starts at a wrist, never in empty space.
-    if (player.state === 'swing' && player.beideAmFaden) {
-      const free = heroHandPos(_v2, player.fadenHand === 'L' ? 'R' : 'L');
-      if (free) {
-        const join = _v3.clone().lerp(player.fadenZiel, Math.min(0.06, 0.45 / Math.max(1, _v3.distanceTo(player.fadenZiel))));
-        placeStrand(gripStrand, free, join, 0.006, 0.72);
-      }
-    }
-    /* Beim Schwingen hängt das Seil unter Last leicht durch, beim Netz-Zip
-       ist es straff gespannt. */
-    /* Am gehaltenen Gegenstand ein deutlich kraeftigerer Faden: aus zwei
-       Metern Entfernung war der duenne kaum zu sehen, und es sah aus, als
-       schwebte das Ding von allein. */
-    const lose = player.state === 'swing' && player.swing
-      ? Math.max(0, player.swing.len - player.pos.distanceTo(player.swing.anchor)) : 0;
-    const seil = player.state === 'swing' ? player.swing : null;
-    const zielSag = .0008 + Math.min(.067, lose*.028) + (seil ? .018*(1-seil.spannung)**2 : 0);
-    player.seilBogen = lerp(player.seilBogen || 0, zielSag, 1 - Math.exp(-dt * 18));
-    let ende = player.fadenZiel;
-    if (seil && seil.t < 0.10) {
-      const flug = clamp(seil.t / Math.min(0.098, 0.038 + seil.len * 0.0016),0,1);
-      ende = _v1.copy(_v3).lerp(ende, flug*(2-flug));
-    }
-    placeStrand(swingStrand, _v3, ende, player.seilBogen, seil ? 1.23 - .21*seil.spannung : player.haeltObjekt ? 1.3 : 1, seil);
-    player.fadenZiel = null;
-  }
-
   /* ---- Weicher Eckenwechsel ZUERST ----
      Diese Daempfung stand frueher NACH wandFreiraum(). Damit setzte die
      Kontakt-IK Haende und Fuesse an eine Fassade, und danach wurde der
@@ -26564,7 +26703,7 @@ function updateHeroVisual(dt) {
   /* Reisst der Abstand doch einmal weit auf (Sturz, Umsetzen, Wiederbeleben),
      lieber hart nachsetzen als hinterherschweben. */
   const flug=heroVisual.flugBild?.art;
-  if (player.aufprall || flug==='flug' || flug==='salto' || flug==='swing' ||
+  if (player.aufprall || flug==='flug' || flug==='salto' || flug==='ausdrehen' || flug==='swing' ||
       player.sichtPos.distanceToSquared(r.position)>9) {
     player.sichtPos.copy(r.position);
   } else {
@@ -26630,6 +26769,48 @@ function updateHeroVisual(dt) {
   /* Ganz zum Schluss: nachmessen, ob etwas in der Fassade steckt. */
   wandFreiraum(dt);
   wandSchrittLoesen(heroVisual,dt);
+  // Erst nach der letzten Körperkorrektur kann der Faden deckungsgleich
+  // mit der Faust liegen, auch bei einem neuen Griff mitten im Salto.
+  gripStrand.visible = false;
+  if (player.fadenZiel) {
+    heroVisual.root.updateMatrixWorld(true);
+    const seil=player.state==='swing' ? player.swing : null;
+    const griff=seil?.griff;
+    if(griff && heroVisual.netzGriff && player.fadenZiel===seil.anchor){
+      // Ein durchgehender Strang. Während der kurzen gemeinsamen Lastphase
+      // läuft das Ende von der oberen zur unteren Faust, ohne Verzweigung.
+      heroVisual.netzGriff(griff.oben,_v3);
+      if(seil.t<.15){
+        const t=clamp((seil.t-.035)/.115,0,1);
+        _v3.lerp(heroHandPos(_v2,griff.oben),1-t*t*(3-2*t));
+      }
+      if(seil.t>.13){
+        const ende=_v3.clone().sub(seil.anchor).normalize().multiplyScalar(.082).add(_v3);
+        if(griff.unten){
+          const unten=heroVisual.netzGriff(griff.unten,_v2);
+          if(unten.distanceTo(_v3)<.24)ende.copy(unten);
+        }
+        placeStrand(gripStrand,ende,_v3,0,.92,null,true);
+      }
+    }else heroHandPos(_v3,player.fadenHand);
+    /* Beim Schwingen hängt das Seil unter Last leicht durch, beim Netz-Zip
+       ist es straff gespannt. */
+    /* Am gehaltenen Gegenstand ein deutlich kraeftigerer Faden: aus zwei
+       Metern Entfernung war der duenne kaum zu sehen, und es sah aus, als
+       schwebte das Ding von allein. */
+    const lose = player.state === 'swing' && player.swing
+      ? Math.max(0, player.swing.len - player.pos.distanceTo(player.swing.anchor)) : 0;
+    const zielSag = .0008 + Math.min(.067, lose*.028) + (seil ? .018*(1-seil.spannung)**2 : 0);
+    player.seilBogen = lerp(player.seilBogen || 0, zielSag, 1 - Math.exp(-dt * 18));
+    let ende = player.fadenZiel;
+    if (seil && seil.t < 0.10) {
+      const flug = clamp(seil.t / Math.min(0.098, 0.038 + seil.len * 0.0016),0,1);
+      ende = _v1.copy(_v3).lerp(ende, flug*(2-flug));
+    }
+    placeStrand(swingStrand, _v3, ende, player.seilBogen, seil ? 1.23 - .21*seil.spannung : player.haeltObjekt ? 1.3 : 1, seil);
+    player.fadenZiel = null;
+  }
+
   wandAbdruck();
   /* Wo liegt die sichtbare Figur? Fuer das Kletter-Overlay der
      Leuchttafeln im naechsten Schritt (neonUeberlagern). */
