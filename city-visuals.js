@@ -214,6 +214,14 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   float rz = max( r.z, 1e-4 );
   float quote = stil < 0.5 ? 0.64 : ( stil < 1.5 ? 1.0 : ( stil < 2.5 ? 0.93 : ( stil < 3.5 ? 0.6 : 0.88 ) ) );
   float an = step( irH( s * 3.7 + 1.3 ), quote );
+  // Läden zuerst, dann Büros und Wohnungen. Die Zeit hängt am Raum und
+  // bleibt beim Drehen der Kamera gleich.
+  float start = stil > 1.5 && stil < 2.5 ? 0.02 : (stil < 1.5 ? 0.11 : 0.23);
+  start += irH( s * 2.71 + 6.73 ) * 0.39;
+  float schalter = smoothstep( start, start + 0.21, uIrNacht );
+  float warm = irH( s * 1.39 + 0.23 );
+  licht = mix( licht, mix( vec3(1.0,0.87,0.69),vec3(1.0,0.56,0.235),warm ),
+               schalter * (stil < 0.5 ? 0.42 : 0.81) );
   float tag = 1.0 - uIrNacht;
   /* Kasten */
   float tx = r.x > 1e-4 ? ( W - p.x ) / r.x : ( r.x < -1e-4 ? -p.x / r.x : 1e6 );
@@ -420,7 +428,7 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   }
   /* Licht im Raum: am Tag gedaempft gegen draussen, nachts an oder aus */
   float innenTag = stil > 1.5 && stil < 2.5 ? 0.72 : ( stil > 0.5 && stil < 1.5 ? 0.75 : ( stil > 3.5 ? 0.62 : 0.5 ) );
-  float nachtL = stil > 1.5 && stil < 2.5 ? 0.45 : 0.55;
+  float nachtL = mix(.065, .91 + .58*warm, schalter);
   float L = mix( an * nachtL + ( 1.0 - an ) * 0.025, innenTag * ( 0.5 + 0.5 * an ), tag );
   /* hinten dunkler - am Tag gegen das Licht von draussen, nachts weg von den Deckenleuchten */
   L *= 1.0 - mix( 0.25, 0.3, tag ) * clamp( tief, 0.0, 1.0 );
@@ -790,7 +798,7 @@ vec3 irScheibe( inout float alpha ) {
     for (const sx of [-1, 1]) tail.box(0.44, 0.07, 0.03, sx * 0.51, 0.8, -2.29, 0xffffff);
     g.add(tail.mesh(brake, 'BrakeLights'));
     g.name = 'WEB_HERO_' + ['Fastback', 'Crossover', 'Sportkombi'][kind];
-    g.userData.visualKind = 'modern-car'; g.userData.variant = kind; g.userData.roofHeight = 1.98;
+    g.userData.visualKind = 'modern-car'; g.userData.lack = color; g.userData.variant = kind; g.userData.roofHeight = 1.98;
     g.userData.collisionHull = { halfWidth: 1.09, halfLength: 2.32, roof: 1.98 };
     g.userData.cityMotion = { wheels, brake, speed: 0, yaw: null, steering: 0 };
     return g;
@@ -1032,9 +1040,15 @@ vec3 irScheibe( inout float alpha ) {
               + 0.10 * Math.cos(p.getZ(n)*13 - p.getY(n)*11 + j);
             p.setXYZ(n, p.getX(n) * wobble, p.getY(n) * wobble, p.getZ(n) * wobble);
           }
-          geo.computeVertexNormals();
-          const scale = 0.49 + random() * 0.29;
-          leaves.geometry(geo, [0x538449, 0x72954b, 0x456f40, 0x919b4a][(i + j + kind) % 4],
+          // Normale der weichen Krone mit etwas Blattstruktur.
+          const normal = geo.attributes.normal, v = new THREE.Vector3();
+          for (let n = 0; n < p.count; n++) {
+            v.fromBufferAttribute(p,n).normalize();
+            v.y += .16 + .14 * Math.sin(v.x * 17 + v.z * 13 + i);
+            v.normalize(); normal.setXYZ(n,v.x,v.y,v.z);
+          }
+          const scale = 0.55 + random() * 0.30;
+          leaves.geometry(geo, [0x365844, 0x577243, 0x2d553f, 0x677a3f][(i + j + kind) % 4],
             new THREE.Matrix4().compose(new THREE.Vector3(x + (random() - 0.5) * 1.18,
               y + 0.49 + j * 0.41, z + (random() - 0.5) * 1.18),
               new THREE.Quaternion().setFromAxisAngle(up, random() * 6.28), new THREE.Vector3(scale * 1.29, scale * (kind===1 ? 1.18 : .86), scale * .94)));
@@ -1046,7 +1060,7 @@ vec3 irScheibe( inout float alpha ) {
       const krone = leaves.finish(), pos = krone.attributes.position, col = krone.attributes.color;
       for (let i=0; i<pos.count; i++) {
         const y = pos.getY(i), tag = (y/h - .45) * .94;
-        const licht = .63 + tag + .15*Math.sin(pos.getX(i)*8 + y*4 - pos.getZ(i)*9);
+        const licht = .54 + tag * 1.21 + .12*Math.sin(pos.getX(i)*8 + y*4 - pos.getZ(i)*9);
         col.setXYZ(i, col.getX(i)*licht, col.getY(i)*licht, col.getZ(i)*(.83 + tag*.45));
       }
       treeCache.set(kind, { wood: wood.finish(), leaves: krone, height: h });
@@ -1058,7 +1072,7 @@ vec3 irScheibe( inout float alpha ) {
     g.userData.trunk = { halfWidth: 0.34, height: data.height * 0.7 + 0.03 };
     return g;
   }
-  function createPark(size, grassTexture) {
+  function createPark(size, grassTexture, decoration = fn => fn()) {
     const g = new THREE.Group(), ground = new Batch(), detail = new Batch(), water = new Batch(), solids = [];
     const half = size / 2;
     ground.box(size, 0.012, size, 0, 0.002, 0, 0x547245);
@@ -1092,14 +1106,41 @@ vec3 irScheibe( inout float alpha ) {
     }
     solids.push({ x0: -3.25, x1: 3.25, z0: -3.25, z1: 3.25, h: 0.71 });
     for (let i = 0; i < 12; i++) {
-      const angle = (i + 0.5) * Math.PI / 6, radius = Math.min(half - 4.1, half * 0.8);
-      const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+      const angle = (i + 0.5) * Math.PI / 6;
+      const radius = Math.min(half - 4.1, half * (.75 + .062*Math.cos(i*5)));
+      // Alle ursprünglichen Stammplätze behalten ihre Nummer. Am Teich
+      // die Gruppe an den Rand verschieben und die Ufermitte freihalten.
+      const rand=[[-15.3,6.7],[-13.06,13.12],[-5.9,15.39]][i-3];
+      const x=rand ? rand[0]*half/19 : Math.cos(angle)*radius;
+      const z=rand ? rand[1]*half/19 : Math.sin(angle)*radius;
       if (Math.abs(x) < 3.2 || Math.abs(z) < 3.2) continue;
-      const tree = createTree(i % 4); tree.position.set(x, 0, z); tree.rotation.y = i * 1.7; g.add(tree);
-      solids.push({ x0: x - 0.34, x1: x + 0.34, z0: z - 0.34, z1: z + 0.34, h: tree.userData.trunk.height });
+      const tree = createTree(i % 4); tree.position.set(x, 0, z); tree.rotation.y = i * 1.7;
+      tree.scale.y = [.82, 1.32, .94, 1.13, .78][i%5];
+      g.add(tree);
+      solids.push({ x0: x - 0.34, x1: x + 0.34, z0: z - 0.34, z1: z + 0.34, h: tree.userData.trunk.height * tree.scale.y });
       const bed = new THREE.CylinderGeometry(0.94, 0.94, 0.012, 20).toNonIndexed();
       ground.geometry(bed, 0x675b44, new THREE.Matrix4().makeTranslation(x, 0.018, z)); bed.dispose();
     }
+    if (half >= 14) decoration(() => {
+      // Flacher, durchquerbarer Wassergarten mit Kieskante. Der geschwungene
+      // Weg verbindet zwei freie Hauptwege ohne einen Absatz.
+      const k = Math.min(1, half/18);
+      const arc = new THREE.RingGeometry(13.45*k,15.25*k,36,1,Math.PI,Math.PI/2).toNonIndexed();
+      ground.geometry(arc,0xb6a58b,new THREE.Matrix4().makeRotationX(-Math.PI/2).setPosition(0,.026,0)); arc.dispose();
+      for (const [r,y,col,batch] of [[1.12,.025,0x877761,ground],[1,.035,0x427b79,water],[.83,.038,0x356163,water]]) {
+        const pool = new THREE.CircleGeometry(1,48).toNonIndexed(), p = pool.attributes.position;
+        for (let i=0;i<p.count;i++) {
+          const u=p.getX(i),v=p.getY(i), swell = 1+.17*Math.sin(5*u+v*1.6)+.09*v;
+          p.setXYZ(i,4.2*r*u*swell*k,3.35*r*v*swell*k,0);
+        }
+        batch.geometry(pool,col,new THREE.Matrix4().makeRotationX(-Math.PI/2).setPosition(-7.65*k,y,7.44*k)); pool.dispose();
+      }
+      for (let i=0;i<8;i++) {
+        const x=(-10.5+i*.82)*k, z=(4.24+.52*Math.cos(1.4*i))*k, h=.21+.13*Math.cos(i*3.1);
+        const rock=new THREE.DodecahedronGeometry(1,0); rock.scale(.67*k,h,.52*k);rock.rotateY(i);
+        detail.geometry(rock,i%2 ? 0x716d63:0x848582,new THREE.Matrix4().makeTranslation(x,.03,z));rock.dispose();
+      }
+    });
     // Low planting sits away from paths; no decorative object blocks an entrance.
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 14; i++) {
       const x = sx * (5.8 + (i % 7) * 0.55), z = sz * (half - 2.5 - Math.floor(i / 7) * 0.45);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.6.0</title>
+<title>City Swing 1.7.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -310,6 +310,10 @@
       <button id="clickmsg" style="display:none">Spielen</button>
     </div>
     <nav class="menu-nav" aria-label="Spielmenü">
+      <button id="eastBank" hidden style="color:#ffcb78">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h22M3 21V10h5v11m0 0V6h3V3h3v3h2v15m0-7h5v7M12.5 3V1M11 10h2m-2 4h2"/></svg>
+        Dachstart · East Bank
+      </button>
       <button data-menu="controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.4m3.9 0h.4m4 0h.4m4 0h.4M5 12h.4m3.9 0h.4m4 0h.4m4 0h.4M8 15h8"/></svg>
         Steuerung
@@ -324,7 +328,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.6.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.7.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -344,7 +348,7 @@
         <div><dt><kbd>Leertaste halten</kbd> / <kbd>Rechte Maus halten</kbd></dt><dd>Netzschwung · rechte Maus auch aus dem Stand · loslassen zum Abspringen</dd></div>
         <div><dt><kbd>Shift</kbd></dt><dd>Sprinten · an der Wand mit W/A/D: Wandlauf · in der Luft: gleiten</dd></div>
         <div><dt><kbd>Alt</kbd> / <kbd>X</kbd></dt><dd>Gehen / ducken · X + Alt: schleichen · X + Shift: kriechen</dd></div>
-        <div><dt><kbd>Y</kbd> (neben X)</dt><dd>An der Wand festhalten und mit W, A, S oder D klettern</dd></div>
+        <div><dt><kbd>Y</kbd> (neben X)</dt><dd>Festhalten und mit W, A, S oder D klettern · S länger halten für den Abstieg kopfüber</dd></div>
       </dl>
     </section>
     <section id="panel-web" role="tabpanel" aria-labelledby="tab-web" hidden>
@@ -524,10 +528,10 @@
 </script>
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
-<script src="city-visuals.js?v=160"></script>
-<script src="midtown.js?v=160"></script>
+<script src="city-visuals.js?v=170"></script>
+<script src="midtown.js?v=170"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js"></script>
-<script src="game.js?v=160"></script>
+<script src="game.js?v=170"></script>
 </body>
 </html>

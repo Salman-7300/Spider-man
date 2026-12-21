@@ -14,16 +14,72 @@ function viertel(x, z, ufer, ost) {
   return z > 75 ? 'SoHo' : 'Midtown';
 }
 
+// Aus der Entfernung braucht ein Auto keine einzelnen Felgen, Scheiben
+// und Sitze. Physik, Insassen, Ampelzustand und Bremsen am Original lassen.
+function fernverkehr(T,gruppe,merge){
+  const karossen=new Map(), ersatz=new WeakMap(), farbe=new T.Color();
+  function baue(art){
+    const boxes=[];
+    const b=(w,h,d,x,y,z,c)=>boxes.push({w,h,d,x,y,z,farbe:c});
+    const weiss=0xffffff,schwarz=0x171c23;
+    b(1.94,.76,4.52,0,.68,0,weiss);
+    b(1.78,.74,2.77,0,1.31,-.27,0x334457);
+    b(1.73,.14,2.6,0,1.706,-.27,weiss);
+    for(const a of [-1,1]){
+      b(.073,.72,.125,a*.888,1.35,-.3,weiss);
+      for(const z of [-1.36,1.36])b(.24,.595,.69,a*.921,.337,z,schwarz);
+      b(.48,.16,.08,a*.58,.786,2.255,0xfffcde);
+      b(.44,.16,.08,a*.58,.854,-2.262,0xff3624);
+    }
+    if(art==='taxi')b(.86,.23,.34,0,1.896,-.18,0xffe6a1);
+    const m=new T.InstancedMesh(merge(boxes),new T.MeshLambertMaterial({vertexColors:true}),256);
+    // Three r128 reserviert den Farb-Puffer beim ersten Aufruf mit m.count Einträgen.
+    m.setColorAt(0,farbe.setHex(weiss));
+    m.count=0;m.name='Fernverkehr '+art;m.frustumCulled=false;gruppe.add(m);karossen.set(art,m);
+    return m;
+  }
+  baue('pkw');baue('taxi');
+  return (autos,stand)=>{
+    for(const m of karossen.values())m.count=0;
+    for(const auto of autos){
+      const o=auto.mesh,m=auto.typ&&karossen.get(auto.typ.art);
+      if(!o)continue;
+      const prev=ersatz.get(o);
+      const fern=m && !auto.aus && !auto.notfall && !auto.flucht && o.visible && m.count<m.instanceMatrix.count &&
+        o.userData.visualKind==='modern-car' && o.position.distanceToSquared(stand)>(prev?108*108:127*127);
+      if(!fern){
+        if(prev){for(const [teil,maske] of prev)teil.layers.mask=maske;ersatz.delete(o);}
+        continue;
+      }
+      if(!prev){
+        const alt=[];
+        // Nur den Zeichenkanal ändern. Die Verkehrslogik prüft weiterhin
+        // die Sichtbarkeit des vollständigen Fahrzeugs.
+        o.traverse(k=>{if(k.isMesh){alt.push([k,k.layers.mask]);k.layers.disable(0);}});
+        ersatz.set(o,alt);
+      }
+      o.updateMatrix();
+      m.setMatrixAt(m.count,o.matrix);m.setColorAt(m.count,farbe.setHex(o.userData.lack));m.count++;
+    }
+    for(const m of karossen.values()){
+      m.visible=!!m.count;
+      if(m.visible){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;}
+    }
+  };
+}
+
 function bauen(T, o) {
   const { group, scene, merge, west, north, south, shore, bank, water, pitch, hash } = o;
   const u = {
     light: {value:1}, dusk: {value:0}, time: {value:0}, rain: {value:0},
-    horizon: {value:new T.Color(0xc8dcec)}, sunDir: {value:new T.Vector3(.5,.8,.2)},
+    horizon: {value:new T.Color(0xc8dcec)}, haze:{value:new T.Color(0x82a1bd)},
+    blue:{value:0}, litRooms:{value:0}, sunDir: {value:new T.Vector3(.5,.8,.2)},
     range: {value:650}
   };
   const shared = `
     uniform float light, dusk, time, rain, range;
-    uniform vec3 horizon, sunDir;
+    uniform vec3 horizon, haze, sunDir;
+    uniform float blue, litRooms;
     float hash21(vec2 a) {
       vec3 p = fract(a.xyx * vec3(.1031,.103,.0973));
       p += dot(p,p.yzx+33.33);
@@ -59,16 +115,26 @@ function bauen(T, o) {
           float haus = floor((p.y + r.z*(73.-ufer*63.))*.067);
           float glas = hash21(vec2(haus,7.));
           float spiegel = smoothstep(.15,.55,ufer + .38*glas - r.y);
-          vec3 fluss = mix(vec3(.012,.049,.091),vec3(.058,.258,.31),light);
-          fluss += vec3(.022,.035,.042)*(w*.38+fein);
-          vec3 himmel = mix(horizon,vec3(.11,.29,.45)*(.23+.77*light),.49);
-          vec3 farbe = mix(fluss,himmel,.17+.62*fresnel);
-          farbe *= 1.-(.22+.16*glas)*spiegel;
-          float glanz = pow(max(dot(r,normalize(sunDir)),0.),130.);
-          farbe += vec3(1.,.87,.62) * (glanz * light + dusk*.12*max(0.,fein));
-          farbe += vec3(.83,.57,.31)*smoothstep(.85,1.,glas)*spiegel*max(0.,fein)*(1.-light)*.6;
-          gl_FragColor=vec4(mix(farbe,horizon,smoothstep(.22*range,.89*range,dist)),1.);
-        }`
+          vec3 fluss=mix(vec3(.027,.071,.149),vec3(.054,.254,.344),light);
+        float bruch=.5+.5*sin(p.y*3.88+p.x*1.6+t+.62*sin(p.x*5.-t)+1.4*w);
+        fluss+=vec3(.019,.032,.05)*(w*.38+fein);
+        vec3 meerHimmel=mix(mix(haze,horizon,.39),vec3(.11,.29,.45)*(.23+.77*light),.43);
+        vec3 farbe=mix(fluss,meerHimmel,.14+.48*fresnel);
+        farbe*=1.-(.19+.13*glas)*spiegel;
+        // Gebrochene Lichtbahn unter der tiefen Sonne. Der Winkel folgt
+        // dem Betrachter auch beim Schwingen entlang des Ufers.
+        float flucht=max(0.,dot(normalize(-blick.xz+vec2(.0001)),normalize(sunDir.xz+vec2(.0001))));
+        float bahn=pow(flucht,39.+bruch*91.)*dusk*(1.-rain*.89);
+        float schaum=smoothstep(.04,.89,.45*fein+.37*bruch+.25*w+.2);
+        farbe+=vec3(1.,.352,.135)*bahn*(.38+.96*schaum);
+        farbe+=vec3(1.,.71,.32)*bahn*pow(schaum,3.);
+        farbe+=vec3(.95,.86,.61)*pow(max(dot(r,normalize(sunDir)),0.),114.)*light;
+        float streifen=pow(hash21(vec2(floor(.85*p.y+.45*w),5.)),6.);
+        farbe+=vec3(1.,.67,.31)*streifen*(.1+.77*schaum)*(.47+ufer*.47)*litRooms;
+        float unterBruecke=exp(-abs(p.y+25.)*.063);
+        farbe+=vec3(1.,.58,.22)*unterBruecke*litRooms*(.057+.48*schaum*bruch);
+        gl_FragColor=vec4(mix(farbe,haze,smoothstep(.36*range,1.08*range,dist)),1.);
+      }`
     });
     original.dispose();
   }
@@ -93,21 +159,40 @@ function bauen(T, o) {
       void main(){
         vec3 d=normalize(vDir);
         float y=max(0.,d.y);
-        vec3 zenith=mix(vec3(.015,.031,.095),vec3(.11,.38,.72),light);
-        zenith=mix(zenith,vec3(.25,.18,.43),dusk*.82);
-        vec3 color=mix(horizon,zenith,smoothstep(-.05,.82,y));
-        vec2 p=d.xz/max(y+.085,.08)*vec2(.98,2.4)+vec2(time*.013,0.);
-        float f=noise(p)*.54+noise(p*2.7)*.30+noise(p*5.2)*.16;
-        float cloud=smoothstep(.53,.73,f)*smoothstep(.02,.18,y);
-        vec3 pearl=mix(vec3(.14,.17,.31),vec3(1.,.992,.98),light);
-        pearl=mix(pearl,vec3(1.,.55,.38),dusk);
-        color=mix(color,pearl,cloud*.65);
-        float halo=max(0.,dot(d,sunDir));
-        color+=vec3(1.,.68,.36)*pow(halo,35.)*(.45+dusk*.3)*smoothstep(.03,.46,light);
-        color=mix(color,vec3(1.,.96,.79),smoothstep(.99954,.99966,halo)*smoothstep(.13,.41,light));
+        float halo=clamp(dot(d,sunDir),0.,1.);
+        float west=pow(max(0.,dot(normalize(d.xz+vec2(.001)),normalize(sunDir.xz+vec2(.001)))),1.5);
+        vec3 zenith=mix(vec3(.023,.042,.125),vec3(.082,.295,.602),light);
+        zenith=mix(zenith,vec3(.125,.158,.395),blue*.78);
+        zenith=mix(zenith,vec3(.207,.091,.337),dusk*.95);
+        vec3 gate=mix(haze,horizon,.32+.68*west);
+        vec3 color=mix(gate,zenith,smoothstep(-.055,.79,y));
+        vec3 rim=mix(vec3(.661,.162,.339),vec3(1.,.273,.157),west);
+        vec3 sunset=mix(mix(vec3(.964,.354,.238),vec3(1.,.728,.258),west),rim,smoothstep(-.023,.197,y));
+        sunset=mix(sunset,zenith,smoothstep(.12,.665,y));
+        color=mix(color,sunset,dusk*(.46+.54*west));
+        // Zwei Wolkenbänder mit unterschiedlich schnell ziehenden Kanten.
+        vec2 p=d.xz/(y*.76+.19)*vec2(1.55,3.8)+vec2(time*.0044,0.);
+        float f=noise(p)*.49+noise(p*2.15+1.6)*.266+noise(p*4.53+2.7)*.154+
+                noise(p*9.41+4.)*.064+noise(p*18.7+time*.008)*.026;
+        float hoch=smoothstep(.01,.12,y);
+        float wolke=smoothstep(.478,.68,f)*hoch;
+        float rand=smoothstep(.45,.505,f)*(1.-smoothstep(.505,.596,f))*hoch;
+        vec3 pearl=mix(vec3(.088,.125,.246),vec3(.95,.975,1.),light);
+        vec3 abendWolke=mix(vec3(.222,.098,.27),vec3(.748,.206,.245),.34*west+.49*(1.-y));
+        pearl=mix(pearl,abendWolke,dusk);
+        color=mix(color,pearl,wolke*.91);
+        color+=vec3(1.,.433,.118)*rand*(.12+.54*west)*dusk;
+        float off=smoothstep(-.10,.028,sunDir.y)*(1.-rain*.88);
+        float radius=mix(.021,.104,dusk);
+        float disk=1.-smoothstep(radius-.003,radius+.003,length(d-sunDir));
+        color+=mix(vec3(1.,.8,.46),vec3(1.,.39,.085),dusk)*
+            (pow(halo,21.)*.33+pow(halo,118.)*.39)*off*(1.-.63*wolke);
+        color=mix(color,mix(vec3(1.,.99,.89),vec3(1.,.915,.427),dusk),disk*(1.-.21*wolke)*(1.-rain*.85));
         float star=hash21(floor(d.xz/(y+.32)*430.));
-        color+=smoothstep(.9986,1.,star)*smoothstep(.1,.45,y)*(1.-light)*.53;
-        gl_FragColor=vec4(mix(color,horizon*(1.-y*.33),rain*.87),1.);
+        color+=smoothstep(.9986,1.,star)*smoothstep(.1,.45,y)*(1.-light)*(1.-dusk)*(1.-wolke)*.53;
+        float mond=1.-smoothstep(.019,.021,length(d+sunDir));
+        color+=vec3(.6,.68,.8)*mond*(1.-wolke)*(1.-light);
+        gl_FragColor=vec4(mix(color,haze*(1.-y*.44)+vec3(.055),rain*.87),1.);
       }`
   }));
   sky.frustumCulled=false; sky.renderOrder=500;
@@ -131,14 +216,19 @@ function bauen(T, o) {
         vec2 f=abs(fract(win)-.5);
         float tint=hash21(floor(win)+floor(p.zx*n.zx));
         float panes=(1.-smoothstep(.28,.4,f.x))*(1.-smoothstep(.23,.36,f.y))*(1.-abs(n.y));
-        float lit=smoothstep(.66,.73,tint);
-        vec3 glow=mix(vec3(.99,.62,.27),vec3(1.,.92,.74),tint);
-        vec3 wall=base*(.24+.85*light)*(.72+.38*dot(n,sunDir));
-        vec3 glass=mix(vec3(.05,.12,.19)+.24*light*base,glow,lit*(1.-light*.85));
+        float office=hash21(floor(p.xz*n.xz)+vec2(floor(win.y/3.),1.));
+        float fill=smoothstep(.2+office*.47,.52+office*.45,litRooms);
+        float lit=smoothstep(.54,.65,tint)*fill;
+        vec3 glow=mix(vec3(1.,.56,.225),vec3(1.,.922,.685),tint);
+        vec3 wall=base*(.32+.726*light)*(.79+.31*dot(n,sunDir));
+        wall+=vec3(.26,.097,.03)*dusk*max(dot(n,sunDir),0.);
+        vec3 glass=mix(vec3(.05,.101,.181)+.45*light*base,glow,lit*.82);
         vec3 col=mix(wall,glass,panes*.88);
-        if(base.r>.89) col=base*(.89+.11*light);
-        float fog=smoothstep(55.,range,dist);
-        gl_FragColor=vec4(mix(col,horizon,.08+.92*fog),1.);
+        bool spire=base.r>.89;
+        if(spire) col=base*vec3(1.,.927,.78)*(1.23-.34*light);
+        float fog=smoothstep(121.,range*1.17,dist);
+        vec3 tiefe=mix(haze,horizon,.285*fog);
+        gl_FragColor=vec4(mix(col,tiefe,.055+(spire?.46:.81)*fog),1.);
       }`
   });
   const towers=[];
@@ -152,9 +242,9 @@ function bauen(T, o) {
         const q=j*44+sample(2)*9;
         const x=axis==='x'?t:q, z=axis==='z'?t:q;
         const w=17+sample(3)*17,d=17+sample(4)*17;
-        const focus=Math.exp(-Math.pow((q-15)/171,2));
-        const icon=row===1 && (j===side-3 || j===7-side);
-        const h=icon ? 100+focus*46+sample(12)*32 : 25+Math.pow(sample(5),1.6)*(77+focus*41)+row*8;
+        const focus=Math.exp(-Math.pow((q-15)/151,2));
+        const icon=(row===1 && (j===side-3 || j===7-side)) || (side===3 && row===0 && j===-3);
+        const h=icon ? (side===3 && j===-3 ? 194 : 119+focus*47+sample(12)*32) : 22+Math.pow(sample(5),1.85)*(76+focus*45)+row*8;
         const stone=palette[Math.floor(sample(6)*palette.length)];
         const part=(ww,hh,dd,base,color)=>boxes.push({x,y:base+hh*.5,z,w:ww,h:hh,d:dd,farbe:color});
         part(w,h,d,0,stone);
@@ -164,7 +254,11 @@ function bauen(T, o) {
           for(let k=0;k<levels;k++){
             const size=.79-k*.155, rise=icon ? 9-k : 6;
             part(w*size,rise,d*size,y,stone);
-            if(icon) part(w*size+.25,1.35,d*size+.25,y+rise-1.35,0xffc777);
+            if(icon) {
+              part(w*size+.25,1.35,d*size+.25,y+rise-1.35,0xffc777);
+              for(const s of [-1,1]) for(const q of [-1,1])
+                boxes.push({x:x+w*size*.48*s,y:y+rise*.5,z:z+d*size*.48*q,w:.74,h:rise,d:.74,farbe:0xffbc53});
+            }
             y+=rise;
           }
           if (icon || sample(9)>.75) {
@@ -268,6 +362,41 @@ function bauen(T, o) {
     g.restore();
     return [x+2,y+2,508,252];
   });
+  // Freie Ecke im Atlas. Treppe, schmiedeeiserne Geländer und Oberlicht
+  // liegen im Eingang zurück, die Gehwege bleiben frei.
+  const stoops=[];
+  for(let j=0;j<2;j++){
+    const ox=2+j*191;
+    g.save();g.translate(ox,404);
+    const fill=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+    fill('#312524',28,8,134,173);
+    fill(j?'#925b44':'#805449',35,13,120,158);
+    for(let i=0;i<8;i++){
+      fill('#583933',35,17+i*17,120,2);
+      fill('#b48062',35,19+i*17,120,1);
+    }
+    fill('#4b322b',48,21,94,135);fill('#c69973',52,24,86,127);
+    fill('#171b20',57,27,76,126);fill('#ffce80',62,33,66,14);
+    for(const a of [82,106])fill('#5b372b',a,32,3,17);
+    for(const a of [62,96]){
+      fill(j?'#2a423e':'#542720',a,50,32,102);fill('#2d1f1b',a+4,55,24,56);
+      fill(j?'#deb06f':'#475459',a+6,57,20,52);fill('#231c19',a+3,119,26,26);
+      fill('#ffc970',a+3,112,4,4);
+    }
+    for(let i=0;i<7;i++){
+      const hw=42+i*6;
+      fill(i%2?'#805647':'#805041',95-hw,152+i*11,2*hw,11);
+      fill('#c9997b',95-hw,152+i*11,2*hw,3);
+      fill('#3d2c24',95-hw,161+i*11,2*hw,2);
+    }
+    for(const a of [-1,1]){
+      g.strokeStyle='#181516';g.lineWidth=5;g.beginPath();g.moveTo(95+a*46,113);g.lineTo(95+a*81,186);g.stroke();
+      for(let i=0;i<6;i++)fill('#19191b',94+a*(46+i*7),113+i*14,3,43);
+      fill('#e5b266',91+a*81,180,9,7);
+    }
+    fill('#cca37e',19,6,152,8);fill('#432b27',23,15,144,4);
+    g.restore();stoops.push([ox+1,405,187,230]);
+  }
   const rails=[2,642,380,380];
   g.save(); g.translate(2,642);
   function stroke(x1,y1,x2,y2,w){
@@ -353,18 +482,87 @@ function bauen(T, o) {
     }
   }
   const deco=[];
+  // Kabel, Pylone, Kais und Dachkanten teilen sich eine Lichtgeometrie.
+  const lamps=[],colour=[],strength=[],night={value:0},streetLight={value:0};
+  const dot=(x,y,z,power=1,red=false)=>{
+    lamps.push(x,y,z);colour.push(1,red?.12:.74,red?.034:.396);strength.push(power);
+  };
+  const lampStart=strength.length;
+  // Eine gemeinsame Lichtfläche für die warmen Kegel auf dem Asphalt.
+  // Nur vor der Kamera und erst in der Dämmerung sichtbar.
+  const pools=new T.InstancedMesh(new T.PlaneGeometry(5.8,5.8),new T.ShaderMaterial({
+    uniforms:{streetLight},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      varying vec2 p;
+      varying float nearLamp;
+      void main(){
+        vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mv;p=2.*(uv-.5);
+        nearLamp=1.-smoothstep(68.,193.,-mv.z);
+      }`,
+    fragmentShader:`
+      uniform float streetLight;
+      varying float nearLamp;
+      varying vec2 p;
+      void main(){
+        float pool=1.-smoothstep(.0,1.,dot(p,p));
+        gl_FragColor=vec4(1.,.58,.22,.21*pool*pool*streetLight*nearLamp);
+      }`
+  }),(o.laternen||[]).length);
+  pools.frustumCulled=false;
+  for(const [i,[x,z,a,fuss]] of (o.laternen||[]).entries()){
+    const px=x+Math.cos(a)*o.arm,pz=z-Math.sin(a)*o.arm;
+    dot(px,fuss+o.birne-.072,pz,1.42);
+    const y=o.bruecke&&px>o.bruecke.x0&&px<o.bruecke.x1&&Math.abs(pz-o.bruecke.z)<10?.322:.04;
+    pools.setMatrixAt(i,new T.Matrix4().makeRotationX(-Math.PI/2).setPosition(px,y,pz));
+  }
+  const lampEnd=strength.length;
+  pools.name='Laternenlicht';group.add(pools);
+  if(o.bruecke){
+    const br=o.bruecke;
+    for(const s of [-1,1]){
+      const z=br.z+s*br.breite;
+      for(let x=br.x0;x<=br.x1;x+=2.5) {
+        dot(x,br.seilY(x)+.18,z,1.14);
+        if((x-br.x0)%5===0)dot(x,1.12,z-s*.42,.83);
+      }
+      for(const x of br.pfeiler){
+        dot(x,44.22,z,1.9,true);
+        for(const y of [12,25,38.39,43.72]){
+          deco.push({w:3.13,h:.32,d:3.13,x,y,z,farbe:0x9a8161});
+          for(const j of [-1,1]) dot(x+j*1.6,y,z+1.53*s,1.58);
+        }
+        for(const y of [19.5,32.5]){
+          for(const a of [-1,1])
+            deco.push({w:.48,h:.44,d:Math.hypot(9,10.7),x,y,z:br.z+s*4.5,rx:a*.872,farbe:0x3e4b54});
+        }
+      }
+    }
+    for(const s of [-1,1])for(const offset of [-116,-56,46,124]){
+      // Schwimmstege liegen außerhalb der Fahrspuren der Wassertaxis.
+      const kante=s>0?shore:br.x1-4,z=offset+(s>0?0:15);
+      const x=kante+7*s;
+      deco.push({x,y:water+.18,z,w:14,h:.41,d:4.7,farbe:0x786052});
+      for(const j of [-1,1])for(let i=0;i<5;i++){
+        const px=kante+s*(1+i*3.1),pz=z+j*2.15;
+        deco.push({x:px,y:water+.21,z:pz,w:.33,h:1.75,d:.33,farbe:0x473b32});
+        if(i%2===0)dot(px,water+1.14,pz,1.21);
+      }
+    }
+  }
   const sides={N:[0,1],S:[0,-1],O:[1,0],W:[-1,0]};
   for(let i=0;i<o.houses.length;i++){
     const house=o.houses[i],{x,z,h,w,d}=house;
     // Freistehende Häuser an derselben Avenue mit der Schauseite zur Straße.
     const avenue = 25+pitch*Math.round((x-25)/pitch);
     const nahe = Math.abs(x-avenue)-w*.5;
-    const dir=house.zeile ? sides[house.zeile.split('|')[2]]
+    const dir=x>=330 ? [-1,0] : house.zeile ? sides[house.zeile.split('|')[2]]
       : nahe>6 && nahe<12.5 ? [Math.sign(avenue-x),0] : null;
     if (dir) {
       const [nx,nz]=dir, width=nx?d:w, thick=(nx?w:d)*.5;
       const front=(y,ww,hh,r)=>face(x+nx*(thick+.08),y+o.slab,z+nz*(thick+.08),nx,nz,ww,hh,r);
-      if(house.visual==='merged' && h>10 && hash(i,301)>.35){
+      const row=house.visual==='merged' && h<32 && (house.art==='WOHN' || x>=330 || z>75);
+      if(house.visual==='merged' && h>10 && hash(i,301)>(row?.16:.35)){
         const eg=house.hf?house.hf.eg:4;
         const fh=(h-1.75-eg)/Math.max(1,Math.round((h-1.75-eg)/3.1));
         for(let base=eg+.55;base+fh*2<h-.78;base+=fh*2)
@@ -377,19 +575,39 @@ function bauen(T, o) {
       const chance=hash(i,306);
       // Freie Türen und begehbare Innenräume bleiben nutzbar. Neue Schaufenster
       // nur an geschlossenen Häusern, flach genug für dieselbe Kletterebene.
-      if(width>6 && h>7 && (house.visual==='merged' || nx!==0) &&
+      if(row && width>5 && chance<.69) {
+        front(2.04,3.39,4.03,stoops[i%2]);
+      } else if(width>6 && h>7 && (house.visual==='merged' || nx!==0) &&
           chance<(zentral ? .82 : house.art==='WOHN' ? .10 : .37)){
         const ww=Math.min(width*.9,8.35), hh=Math.min(3.64,ww*.54);
         front(.07+hh*.5,ww,hh,fronts[shop]);
         deco.push({w:nx ? .145 : ww+.12, d:nx ? ww+.12 : .145,h:.1,
           x:x+nx*(thick+.041),z:z+nz*(thick+.041),y:o.slab+hh+.1,farbe:0x372f29});
+        for(const s of [-1,1])dot(x+nx*(thick+.14)+s*nz*ww*.425,hh+.01,z+nz*(thick+.14)-s*nx*ww*.425,.58);
       } else if(width>5 && h>7 && chance<(zentral ? .93 : .53)){
         front(3.21,Math.min(width*.81,6.6),.89,shopUv[shop]);
       }
     }
     // Kräftige, schlanke Pfeiler betonen die Höhe. Die begehbare Oberkante
     // und die Kollisionsform jedes Turms bleiben identisch.
-    if(h<42)continue;
+    if(h<42){
+      if(h>9 && house.visual==='merged'){
+        const stone = x>=330 ? 0x7d5140 : z>75 ? 0x9f7158 : 0x827a71;
+        for(const [dy,col] of [[.33,stone],[.56,0x44332f],[1.21,stone]])
+          deco.push({w:w+.13,h:.16,d:d+.13,x,y:h+o.slab-dy,z,farbe:col});
+        if(h<27 && w>7 && d>7 && hash(i,606)<.26){
+          // Leichte Wäscheleine quer am hinteren Dachrand.
+          for(const a of [-1,1])deco.push({x:x+a*2.17,y:h+o.slab+1.04,z:z-d*.5+1,w:.065,h:2.08,d:.065,farbe:0x564f42});
+          deco.push({x,y:h+o.slab+1.91,z:z-d*.5+1,w:4.39,h:.027,d:.027,farbe:0x302a31});
+          for(let j=0;j<4;j++){
+            const l=.47+.61*hash(i,j+700);
+            deco.push({x:x-1.6+j*.99,y:h+o.slab+1.91-l*.5,z:z-d*.5+1,w:.69,h:l,d:.025,farbe:[0xeee3cb,0x4b657e,0xb0473c,0xccae87][j],rx:-.12});
+          }
+        }
+      }
+      continue;
+    }
+    if(h>60)dot(x,h+o.slab+.28,z,1.33,true);
     const gold=hash(i,311)<.44, trim=gold?0xc39560:0x62798b;
     function bar(w,h,d,x,y,z,farbe){deco.push({x,y:y+o.slab,z,w,h,d,farbe});}
     for(const sx of [-1,1])for(const sz of [-1,1]){
@@ -428,6 +646,34 @@ function bauen(T, o) {
   const streetsMesh=new T.Mesh(signs,signMaterial); streetsMesh.name='Avenues';group.add(streetsMesh);
   if(deco.length)group.add(new T.Mesh(merge(deco),new T.MeshLambertMaterial({vertexColors:true})));
 
+  const glow=new T.BufferGeometry();
+  glow.setAttribute('position',new T.Float32BufferAttribute(lamps,3));
+  glow.setAttribute('col',new T.Float32BufferAttribute(colour,3));
+  glow.setAttribute('power',new T.Float32BufferAttribute(strength,1));
+  glow.setAttribute('bulb',new T.Float32BufferAttribute(strength.map((_,i)=>i>=lampStart&&i<lampEnd?1:0),1));
+  const points=new T.Points(glow,new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,uniforms:{night,streetLight},
+    vertexShader:`
+      attribute vec3 col;
+      attribute float power, bulb;
+      uniform float night,streetLight;
+      varying vec3 tint;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mv;
+        float z=max(1.,-mv.z);
+        tint=col*mix(night,streetLight,bulb)*(1.-smoothstep(230.,530.,z))*smoothstep(1.,5.,z);
+        gl_PointSize=clamp(power*(2.5+392./z),2.6,25.);
+      }`,
+    fragmentShader:`
+      varying vec3 tint;
+      void main(){
+        float r=length(gl_PointCoord-.5)*2.;
+        float halo=pow(max(0.,1.-r),2.);
+        gl_FragColor=vec4(tint,(.78*halo+.93*(1.-smoothstep(.07,.38,r))));
+      }`
+  }));
+  points.name='East River • Lichter';group.add(points);
   // Zwei flache Wassertaxis zwischen den Brückenpfeilern. Die Oberkante
   // bleibt auch im Wellengang unter den Querträgern (y = -0.75 m).
   const boats=[];
@@ -450,18 +696,23 @@ function bauen(T, o) {
     group.add(boat); boats.push({boat,dir});
   }
   return {
-    towers,
-    update(dt,light,dusk,rain,dir,far){
+    towers,verkehr:fernverkehr(T,group,merge),
+    update(dt,light,dusk,rain,dir,far,blue=0,rooms=1-light,lamp=1-light){
+      night.value=Math.min(1,Math.max(0,rooms*1.44+lamp*.24-.057));
+      streetLight.value=lamp;
+      pools.visible=lamp>.001;points.visible=night.value>.001||pools.visible;
       u.time.value+=dt; u.light.value=light; u.dusk.value=dusk;
-      u.horizon.value.copy(scene.fog.color); u.sunDir.value.copy(dir);
+      u.horizon.value.copy(scene.background || scene.fog.color); u.sunDir.value.copy(dir);
+      u.haze.value.copy(scene.fog.color); u.blue.value=blue; u.litRooms.value=rooms;
       u.range.value=(far>=500?790:far>=365?725:495)*(1-rain*.22);
-      u.rain.value=rain; signMaterial.color.setScalar(.60+.4*light);
+      u.rain.value=rain; signMaterial.color.setRGB(.86+.14*light,.73+.27*light,.61+.39*light);
       for(const b of boats){
         const t=u.time.value, distance=south-north, v=b.dir>0?5.8:7.2;
         const along=((t*v+distance*(b.dir>0 ? .31 : .57))%distance);
         const scale=Math.min(1,along/20,(distance-along)/20);
         b.boat.position.set(shore+69+11*b.dir,water+.1+.033*Math.sin(t*2.9+b.dir)-1.9*(1-scale),b.dir>0?north+along:south-along);
         b.boat.rotation.z=.022*Math.sin(t*1.78+b.dir);
+        b.boat.material.emissive.setRGB(.12*night.value,.077*night.value,.031*night.value);
       }
     }
   };
