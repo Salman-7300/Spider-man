@@ -1070,6 +1070,12 @@ const SFX = (() => {
       noise(0.1 + v * 0.12, 0.08 + v * 0.16, 260);
       if (v > 0.6) noise(0.3, 0.05 * v, 900);
     },
+    bruch(kraft) {
+      // Das Knacken folgt dem ersten dumpfen Kontakt mit dem Belag.
+      noise(.055,.058+.052*kraft,1640,{bei:.038});
+      noise(.085,.044*kraft,870,{bei:.13});
+      noise(.049,.031*kraft,2130,{bei:.22});
+    },
     ko() { tone(300, 0.3, 'square', 0.1, 0.25); },
     web() { noise(0.15, 0.09, 1200); tone(1400, 0.18, 'sine', 0.05, 0.2); },
     score() { tone(660, 0.09, 'sine', 0.12); tone(880, 0.12, 'sine', 0.12, 0, { bei: 0.09 }); },
@@ -2412,7 +2418,7 @@ function kitHindernisScheiben(t, x, z, ry, kasten) {
   const scheibe = (lx0, lx1, lz0, lz1, y0, h) => {
     if (lx1 - lx0 < 0.05 || lz1 - lz0 < 0.05) return;
     const r = kitRechteck(x, z, ry, lx0, lx1, lz0, lz1);
-    addCollider({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, h, y0 });
+    addCollider({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, h, y0, attika:h===oben });
   };
   if (!t.tuer) {
     addCollider({ x0: kasten.x0, x1: kasten.x1, z0: kasten.z0, z1: kasten.z1,
@@ -11440,6 +11446,17 @@ function makeGlbVisual(m) {
   // nach oben, klappt der Schuh bis an die Wade. In der Stützphase
   // bleiben Ballen UND Spitze stehen, in der Luft folgt die Ferse der Wade.
   const TRITT_TIEFE = .200;
+  // Wechsel aus einem gedrehten Wand- oder Fallclip in die Flugachse.
+  // Position und Rotation sind in Weltkoordinaten, die Abmessungen des
+  // geladenen Skeletts bleiben unverändert.
+  function flugBecken(ort,achse) {
+    const hip=knochen.hips, parent=hip.parent.getWorldQuaternion(new THREE.Quaternion());
+    const relativ=inner.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(parent);
+    const basis=new THREE.Quaternion().setFromAxisAngle(WELT_HOCH,m.yaw || 0).multiply(relativ);
+    hip.quaternion.copy(parent.invert()).multiply(achse).multiply(basis).multiply(ruheDrehung.get(hip));
+    hip.position.copy(hip.parent.worldToLocal(ort.clone()));
+    hip.updateMatrixWorld(true);
+  }
   function wandFuss(s, n, oben, aussen, luft, k) {
     const fuss = knochen[s+'foot'], bein = knochen[s+'leg'], fb = fussBasis[s];
     if (!fb || !bein || !fuss) return;
@@ -12267,7 +12284,9 @@ function makeGlbVisual(m) {
       // Pendelachse zuerst in Rumpf und Schulter. Die Beine ziehen
       // zeitversetzt nach und strecken sich im belasteten Tiefpunkt.
       beinBogen += ((bogen||0)-beinBogen) * (1-Math.exp(-poseDt*7.7));
-      const tief = (1-Math.min(1,Math.abs(beinBogen)*1.6))*zugLast;
+      const tief = (1-Math.min(1,Math.abs(beinBogen)*1.48))*zugLast;
+      const vorholen = clamp(.5+beinBogen*.88,0,1);
+      const zugBein = vorholen*vorholen*(3-2*vorholen);
       const nach = clamp(beinBogen,-1,1);
       const wind = clamp(kurve, -1, 1) * fahrt;
       drehZuRuhe(knochen.hips, 0.047 - .16 * auf - .078 * schwung, .073 * seitenMix, .063 * wind, k);
@@ -12299,23 +12318,26 @@ function makeGlbVisual(m) {
         const huefte = ob.getWorldPosition(new THREE.Vector3());
         // Führknie beim Hochpendeln anziehen. Das gestreckte Bein und
         // der freie Arm laufen dem Drehimpuls des Beckens hinterher.
-        const beugung = (1-griff)*(.362+.36*Math.max(0,nach)+.056*schwung)*(1-.7*tief)+.065*ab;
-        const hinten = .105 + .218*Math.max(0,-nach) + .129*schwung - Math.max(0,nach)*(.16+.51*beugung) + .073*vorZug;
-        const tiefe = .788-.331*beugung-.095*ab-.051*auf-.041*schwung+.047*tief;
+        const beugung = (1-griff)*(.27+.60*zugBein+.105*schwung)+.12*ab;
+        // Im Abschwung bleiben die Beine hinter dem Rumpf. Am Tiefpunkt
+        // streckt sich das Stützbein, das freie Knie führt den Aufschwung.
+        const hinten=.078+.238*Math.max(0,-nach)+.061*schwung
+          -zugBein*(.27+.44*beugung)-.068*tief+.04*vorZug;
+        const tiefe=.767-.394*beugung-.11*ab-.054*auf+.047*tief;
         const ziel = huefte.clone().addScaledVector(oben, -tiefe)
-          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.058 + beugung*.098) + .068*wind - .096*seitZug);
+          .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.071 + beugung*.128) + .078*wind - .103*seitZug);
         const knie = huefte.clone().addScaledVector(vor,.68).addScaledVector(rechts,sign*.154);
         gliedZiel(ob, kn, fuss, ziel, knie, k);
-        drehZuRuhe(fuss, 0.37 + 0.12 * beugung, 0, 0, k);
+        drehZuRuhe(fuss, 0.23 + 0.17 * beugung, 0, 0, k);
         drehZuRuhe(knochen[s + 'toebase'], 0.07, 0, 0, k);
         const arm = knochen[s+'arm'], ell = knochen[s+'forearm'], fa = knochen[s+'hand'];
         if (!arm || !ell || !fa) continue;
         drehZuRuhe(knochen[s+'shoulder'], 0, -0.10 * sign * griff, 0.16 * sign * griff * zugLast, k);
         const schulter = arm.getWorldPosition(new THREE.Vector3());
-        const hand = schulter.clone().addScaledVector(rechts, sign * (.234 + .105*auf + .061*wind*sign))
-          .addScaledVector(oben, -.322+.113*auf).addScaledVector(vor,-.284-.115*schwung);
+        const hand = schulter.clone().addScaledVector(rechts, sign * (.304 + .104*auf + .049*wind*sign))
+          .addScaledVector(oben, -.26+.23*auf+.115*tief).addScaledVector(vor,-.246-.16*schwung+.135*auf);
         const zug = zielWelt.clone().sub(schulter).normalize();
-        const streck = schulter.clone().addScaledVector(zug, .468 + zugLast * .109);
+        const streck = schulter.clone().addScaledVector(zug, .426 + zugLast * .06-.052*auf);
         hand.lerp(streck,griff*halten).lerp(fassen.clone().addScaledVector(straff,griff*.084),schwungZweitgriff*halten);
         const pol = schulter.clone().addScaledVector(rechts, sign * 0.37).addScaledVector(vor, -0.20).addScaledVector(oben, -0.29);
         gliedZiel(arm, ell, fa, hand, pol, k);
@@ -14320,6 +14342,127 @@ function makeGlbVisual(m) {
         zieleKnochen(knochen.neck, knochen.head,
           neck.add(new THREE.Vector3(0, 0.3, 0)).addScaledVector(forward, 0.1), w);
         drehZuRuhe(knochen.head, 0.05, -0.08 * (1 - narrow), 0, w * 0.8);
+      }
+    },
+    // Die Flugbahn gibt den Schwerpunkt vor. Ein zusätzlicher Winkel um
+    // die Querachse bewegt den ganzen Körper einschließlich der Fußziele.
+    poseFreiflug(dreh,rest,vorLandung,tempo) {
+      const B=knochen, U=WELT_HOCH, winkel=root.rotation.y;
+      const F=new THREE.Vector3(Math.sin(winkel),0,Math.cos(winkel));
+      const L=U.clone().cross(F);
+      const glatt=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+      const t=dreh ? clamp(1-rest/dreh.dauer,0,1) : 1;
+      const eng=glatt((t-.075)/.285)*(1-glatt((t-.61)/.285));
+      const aus=glatt((t-.58)/.40);
+      const start=dreh ? 1-glatt(t/.26) : 0;
+      const schub=clamp(tempo/23,0,1);
+      const ab=clamp(-player.vel.y/30,0,1);
+      const seite=dreh?.seite || 1;
+      // Gestreckt beginnen, in der Hocke schneller drehen, Beine früh
+      // öffnen. Der Winkel durchläuft 360 Grad ohne Sprung bei 180 Grad.
+      const drehung=dreh ? 2*Math.PI*t-.68*Math.sin(2*Math.PI*t) : 0;
+      const neigung=(.14+.30*schub+.23*ab)*(1-vorLandung)*aus+.16*vorLandung;
+      const pitch=drehung+neigung-.22*start;
+      const oben=U.clone().applyAxisAngle(L,pitch), vor=F.clone().applyAxisAngle(L,pitch);
+      const achse=new THREE.Quaternion().setFromAxisAngle(L,pitch+.20*eng)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(U,winkel));
+      const z=player.pos.clone().addScaledVector(U,1.005-.117*eng-.115*vorLandung);
+      const ziel=(o,x,y,f)=>o.clone().addScaledVector(L,x).addScaledVector(oben,y).addScaledVector(vor,f);
+      const pos=b=>b.getWorldPosition(new THREE.Vector3());
+      flugBecken(z,achse);
+      const freiRumpf=(1-eng)*(1-vorLandung);
+      drehZuRuhe(B.spine,.028+.31*eng+.16*vorLandung,0,0,1);
+      drehZuRuhe(B.spine1,.21*eng+.08*vorLandung,.075*seite*freiRumpf,0,1);
+      drehZuRuhe(B.spine2,.14*eng,-.14*seite*freiRumpf,-.085*seite*freiRumpf,1);
+      drehZuRuhe(B.neck,.23*eng-.44*neigung,0,0,1);
+      drehZuRuhe(B.head,.16*eng-.32*neigung,0,0,1);
+      root.updateMatrixWorld(true);
+      for(const s of ['left','right']){
+        const i=s==='left'?1:-1, vorlauf=i*seite;
+        const bein=B[s+'upleg'], knie=B[s+'leg'], fuss=B[s+'foot'];
+        const a=B[s+'arm'], b=B[s+'forearm'], hand=B[s+'hand'];
+        drehZuRuhe(B[s+'shoulder'],0,-i*.08*eng,i*.055*(1-eng),1);
+        const huefte=pos(bein), schulter=pos(a);
+        const frei=freiRumpf;
+        const fussZiel=ziel(huefte,i*(.067+.102*frei),
+          -.69+.51*eng+(.075+.092*vorlauf)*frei,-.10+.47*eng-.22*frei+.19*vorlauf*frei);
+        // Beide Knie an die Brust, die Knöchel unter den Knien. Die
+        // nächste Stützseite geht zur Landung einen halben Schritt vor.
+        const tritt=player.pos.clone().addScaledVector(L,i*.175)
+          .addScaledVector(F,i*.235).addScaledVector(U,i>0 ? .104 : .122);
+        fussZiel.lerp(tritt,vorLandung);
+        const pol=ziel(huefte,i*.156,.34*eng,.74);
+        const landeKnie=player.pos.clone().addScaledVector(L,i>0 ? .42 : -.23)
+          .addScaledVector(U,i>0 ? .52 : -.52).addScaledVector(F,i>0 ? .62 : .23);
+        gliedZiel(bein,knie,fuss,fussZiel,pol.lerp(landeKnie,vorLandung),1);
+        drehZuRuhe(fuss,.26+.21*frei-.24*eng,0,0,1);
+        drehZuRuhe(B[s+'toebase'],.05,0,0,1);
+        if(vorLandung>0){
+          const a=i>0 ? .398 : .62;
+          setzeFuss(s,F.clone().addScaledVector(L,i*.12).applyAxisAngle(L,a),
+            U.clone().negate().applyAxisAngle(L,a),vorLandung);
+        }
+        const freierArm=ziel(schulter,i*(.50-.25*vorLandung),.075+.16*start-.41*vorLandung+.068*vorlauf,
+          -.172-.15*ab+.36*vorLandung+.09*vorlauf);
+        const schienbein=pos(knie).lerp(pos(fuss),.45).addScaledVector(L,i*.082);
+        const abstuetzen=player.pos.clone().addScaledVector(L,i*.385)
+          .addScaledVector(U,.92).addScaledVector(F,.16+i*.14);
+        const ellbogen=player.pos.clone().addScaledVector(L,i*.62)
+          .addScaledVector(U,.53).addScaledVector(F,-.18);
+        gliedZiel(a,b,hand,freierArm.lerp(schienbein,eng).lerp(abstuetzen,vorLandung),
+          ziel(schulter,i*.39,-.18,-.34).lerp(ellbogen,vorLandung),1);
+        drehZuRuhe(hand,.04,.06*i,.03,1);
+        if(vorLandung>0)
+          setzeHand(s,pos(hand).sub(pos(b)).normalize(),L.clone().multiplyScalar(-i),vorLandung);
+        krallen(s,.085+.52*eng);
+      }
+    },
+    // Beim Aufprall tragen der vordere Fuß, der hintere Ballen und
+    // bei viel Energie die rechte Faust. Erst danach hebt sich der Blick.
+    poseAufprall(a) {
+      const {t,dauer,kraft,gross,winkel,ort}=a;
+      const B=knochen, U=WELT_HOCH;
+      const F=new THREE.Vector3(Math.sin(winkel),0,Math.cos(winkel)), L=U.clone().cross(F);
+      const glatt=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+      const druck=glatt(t/(.123+.031*kraft));
+      const loesen=glatt((t/dauer-.47)/.48);
+      const tief=druck*(1-loesen), k=tief*(gross?1:.53+.27*kraft);
+      const auf=glatt((t/dauer-.19)/.36);
+      const ziel=(x,y,z)=>ort.clone().addScaledVector(L,x).addScaledVector(U,y).addScaledVector(F,z);
+      const pos=b=>b.getWorldPosition(new THREE.Vector3());
+      const hip=ziel(.052*k,.89-(.465+.048*kraft)*k+.041*auf*k,-.045*k);
+      const achse=new THREE.Quaternion().setFromAxisAngle(L,.16+.55*k)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(U,winkel));
+      flugBecken(hip,achse);
+      drehZuRuhe(B.spine,.18+.18*k,.115*k,0,1);
+      drehZuRuhe(B.spine1,.08+.17*k,.085*k,.072*k,1);
+      drehZuRuhe(B.spine2,.15*k,.20*k,.12*k,1);
+      drehZuRuhe(B.neck,-.15-.20*k-.29*auf*k,-.19*k,0,1);
+      drehZuRuhe(B.head,-.105-.23*k,-.14*k,0,1);
+      root.updateMatrixWorld(true);
+      for(const s of ['left','right']){
+        const front=s==='left', i=front ? 1 : -1;
+        const bein=B[s+'upleg'], knie=B[s+'leg'], fuss=B[s+'foot'];
+        const arm=B[s+'arm'], ell=B[s+'forearm'], hand=B[s+'hand'];
+        drehZuRuhe(B[s+'shoulder'],0,i*.16*k,-i*.08*k,1);
+        const hinten=!front ? k : 0;
+        const f=ziel(i*(.175+.079*k),front ? .104 : .122+.056*hinten,
+                     front ? .235+.054*k : -.235-.298*hinten);
+        gliedZiel(bein,knie,fuss,f,front ? ziel(.42,.52,.62) : ziel(-.23,-.52,.23),
+          1,U,ort.y+.092);
+        const kippe=front ? .398 : .62+.37*hinten;
+        setzeFuss(s,F.clone().addScaledVector(L,.18*i).applyAxisAngle(L,kippe),
+          U.clone().negate().applyAxisAngle(L,kippe),1);
+        drehZuRuhe(B[s+'toebase'],front?0:-.48*hinten,0,0,1);
+        const zielHand=ziel(i*.385,.92,.16+i*.14);
+        if(front)zielHand.lerp(ziel(.625,.75+.16*auf,-.115),k);
+        else if(gross)zielHand.lerp(ziel(-.197,.141,.465),glatt(k));
+        else zielHand.lerp(ziel(-.40,.46,.39),k);
+        gliedZiel(arm,ell,hand,zielHand,ziel(.62*i,.53,-.18),1,U,ort.y+.1);
+        const faustK=!front && gross ? glatt(k) : 0;
+        const dir=pos(hand).sub(pos(ell)).normalize().lerp(U.clone().negate(),faustK);
+        setzeHand(s,dir,L.clone().multiplyScalar(-i),1);
+        faust(s,.17+.83*faustK);
       }
     },
     poseDreiPunkt(k, seite) {
@@ -16475,7 +16618,159 @@ function updateZiehObjekte(dt) {
   }
 }
 
+// Kleine Ausbrüche im Straßenbelag. Zwei wiederverwendbare Sätze, keine
+// Kollisionsobjekte oder permanenten Änderungen an der begehbaren Stadt.
+const brueche=[];
+function bruchBauen(){
+  const T=THREE;
+  const riss=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({
+    vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2
+  }));
+  riss.name='Aufprall · Risse';
+  const brocken=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),
+    new T.MeshStandardMaterial({roughness:1,transparent:true}),24);
+  brocken.name='Aufprall · Splitter';
+  brocken.frustumCulled=false;
+  brocken.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  // THREE r128 bemisst den Farbpuffer beim ersten setColorAt nach
+  // count. Vor dem Ausblenden Platz für ALLE Fragmente anlegen.
+  brocken.setColorAt(0,new T.Color(0x606068));
+  const c=document.createElement('canvas'); c.width=c.height=64;
+  const ctx=c.getContext('2d'), g=ctx.createRadialGradient(32,32,1,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,.82)');g.addColorStop(.52,'rgba(255,255,255,.37)');
+  g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
+  const staub=new T.InstancedMesh(new T.PlaneGeometry(1,1),
+    new T.MeshBasicMaterial({map:new T.CanvasTexture(c),color:0xc2bdb5,transparent:true,
+      depthWrite:false,side:T.DoubleSide}),16);
+  staub.name='Aufprall · Staub';staub.frustumCulled=false;
+  staub.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  for(const m of [riss,brocken,staub]) {m.visible=false;scene.add(m);}
+  return {riss,brocken,staub,teil:[],hilfe:new T.Object3D(),aktiv:false};
+}
+function bruchStart(p,kraft){
+  if (EINST.effekte==='aus' || !freierBoden() || inWater(p.x,p.z) ||
+      onBridge(p.x,p.z) || p.y<-.01) return false;
+  const dach=p.y>SLAB_H+.15;
+  if (dach) {
+    const fest=collidersNear(p.x,p.z).some(c=>!c.klein && !c.dachProp &&
+      Math.abs(c.h-p.y)<.045 && p.x>=c.x0 && p.x<=c.x1 && p.z>=c.z0 && p.z<=c.z1);
+    if (!fest) return false;
+  } else if(parks.some(b=>Math.abs(p.x-b.x)<b.s/2 && Math.abs(p.z-b.z)<b.s/2)) return false;
+  let e=brueche.find(b=>!b.aktiv);
+  if(!e && brueche.length<2) {
+    e=stadtOptik(bruchBauen);
+    brueche.push(e);
+  }
+  if(!e) e=brueche[0].t>brueche[1].t ? brueche[0] : brueche[1];
+  const {riss,brocken,staub}=e;
+  const voll=EINST.effekte==='dynamisch', nass=REGEN.erlaubt && REGEN.staerke>.36;
+  const r=(.62+1.46*kraft)*(voll?1:.74);
+  e.t=0;e.kraft=kraft;e.dauer=4.4+5.6*kraft;e.aktiv=true;
+  let seed=(Math.floor(p.x*1177)+Math.floor(p.z*4321)+87227)|0;
+  const zufall=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};
+  const fest=(x,z)=>Math.abs(megaOberkante(p.x+x,p.z+z,p.y)-p.y)<.045;
+  const punkte=[],farben=[];
+  function streifen(x,z,dx,dz,b,b2,hell){
+    const l=Math.hypot(dx,dz), nx=dz/l, nz=-dx/l;
+    const punkt=(u,w)=>{
+      const s=(u?b2:b)*w;
+      punkte.push(x+dx*u+nx*s,0,z+dz*u+nz*s);
+      const c=hell ? .38 : .014;
+      farben.push(c*.91,c*.94,c);
+    };
+    const a=hell ? .88 : -1, y=hell?1.38:1;
+    punkt(0,a);punkt(1,a);punkt(1,y);punkt(1,y);punkt(0,y);punkt(0,a);
+  }
+  function ast(x,z,blick,weite,breite,n,teilen){
+    let a=blick;
+    for(let i=0;i<n;i++){
+      a=blick+(zufall()-.5)*.81;
+      const l=weite/n*(.65+.70*zufall()), dx=Math.cos(a)*l,dz=Math.sin(a)*l;
+      if(!fest(x+dx,z+dz) || !fest(x+dx*.5,z+dz*.5))break;
+      const b=breite*(1-i/n), b2=breite*(1-(i+1)/n);
+      streifen(x,z,dx,dz,b,b2,false);
+      streifen(x,z,dx,dz,b,b2,true);
+      x+=dx;z+=dz;
+      if(teilen && (i===2 || (i===4 && zufall()>.37)))
+        ast(x,z,a+(zufall()<.5?1:-1)*(.51+zufall()*.76),weite*.32,b*.49,4,false);
+    }
+  }
+  const anzahl=voll ? 7+Math.round(4*kraft) : 6;
+  for(let i=0;i<anzahl;i++){
+    const a=(i+zufall()*.48)*Math.PI*2/anzahl;
+    ast(0,0,a,r*(.56+.51*zufall()),(.013+.025*kraft)*(.6+zufall()*.6),8,true);
+  }
+  if(!punkte.length)return false;
+  const geo=riss.geometry;
+  if(!geo.attributes.position){
+    for(const k of ['position','color'])
+      geo.setAttribute(k,new THREE.BufferAttribute(new Float32Array(11*16*12*3),3).setUsage(THREE.DynamicDrawUsage));
+    geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(),5);
+  }
+  geo.attributes.position.array.set(punkte); geo.attributes.color.array.set(farben);
+  geo.attributes.position.needsUpdate=geo.attributes.color.needsUpdate=true;
+  geo.setDrawRange(0,punkte.length/3);
+  riss.position.copy(p);riss.position.y+=.019;riss.visible=true;
+  e.teil.length=0;
+  brocken.position.copy(p);staub.position.copy(p);
+  brocken.count=staub.count=0;
+  if(voll)for(let i=0;i<24;i++){
+    const a=i*2.400+.42*zufall(), x=Math.cos(a),z=Math.sin(a);
+    let weit=(.17+zufall()*.81)*r;
+    while(weit>.11 && (!fest(x*weit,z*weit)||!fest(x*weit*.5,z*weit*.5)))weit*=.63;
+    if(weit<=.11)continue;
+    const b={x:x*weit,z:z*weit,r:(.022+zufall()*.065)*(.59+kraft*.58),
+      v:(1.6+zufall()*3.4)*(.6+kraft*.49),a};
+    e.teil.push(b);
+    brocken.setColorAt(brocken.count++,new THREE.Color().setScalar(.062+zufall()*.127));
+  }
+  if(brocken.instanceColor)brocken.instanceColor.needsUpdate=true;
+  staub.count=nass?0:Math.min(16,brocken.count);
+  if(voll)SFX.bruch(kraft);
+  if(nass)kontaktSpritzer(p.x,p.y,p.z,1+r);
+  bruchBild(e);
+  return true;
+}
+function bruchBild(e){
+  const {riss,brocken,staub,t,hilfe}=e;
+  const ende=EINST.effekte==='aus' || t>=e.dauer;
+  const voll=!ende && EINST.effekte==='dynamisch';
+  e.aktiv=riss.visible=!ende;
+  brocken.visible=voll && t<2.1 && brocken.count>0;
+  staub.visible=voll && t<.69 && staub.count>0;
+  if(ende)return;
+  riss.scale.setScalar(.23+.77*(1-Math.pow(Math.max(0,1-t/.13),3)));
+  riss.material.opacity=.93*clamp((e.dauer-t)/1.4,0,1);
+  if(!brocken.visible)return;
+  brocken.material.opacity=clamp((2.1-t)*1.6,0,1);
+  staub.material.opacity=.56*Math.pow(Math.max(0,1-t/.69),1.25);
+  for(let i=0;i<e.teil.length;i++){
+    const b=e.teil[i], flug=2*b.v/22;
+    const u=Math.min(1,t/flug), sprung=clamp((t-flug)/(.31*flug),0,1);
+    const weg=.075+.816*u+.109*sprung;
+    const hoehe=.5*b.v*flug*(u*(1-u)+.096*sprung*(1-sprung));
+    hilfe.position.set(b.x*weg,.018+.54*b.r+hoehe,b.z*weg);
+    hilfe.rotation.set(2*Math.PI*u,b.a+u*5,Math.PI*sprung);
+    hilfe.scale.set(b.r,.55*b.r,.86*b.r);
+    hilfe.updateMatrix();brocken.setMatrixAt(i,hilfe.matrix);
+    if(staub.visible && i<staub.count){
+      const f=1-Math.exp(-t*7);
+      hilfe.position.set(b.x*f,.057+t*(.24+.07*b.v),b.z*f);
+      hilfe.quaternion.copy(camera.quaternion);
+      hilfe.scale.setScalar((.19+1.31*f)*(.57+.11*b.v));
+      hilfe.updateMatrix();staub.setMatrixAt(i,hilfe.matrix);
+    }
+  }
+  brocken.instanceMatrix.needsUpdate=true;
+  if(staub.visible)staub.instanceMatrix.needsUpdate=true;
+}
+function bruchUpdate(dt){
+  for(const e of brueche)if(e.aktiv){e.t+=dt;bruchBild(e);}
+}
+
 function updateEffekte(dt) {
+  bruchUpdate(dt);
   for (const r of staubRinge) {
     if (r.t <= 0) continue;
     r.t -= dt;
@@ -16570,7 +16865,8 @@ const player = {
   fadenZiel: null, fadenHand: 'R',   // wohin der Netzfaden zeigt
   ziehtObjekt: false,                // ein Gegenstand fliegt gerade heran
   combo: 0, comboTimer: 0, stufe: 0, klettertempo: 0, ziel: null, keinHaltCd: 0,
-  hartLandung: 0, saltoCd: 0, luftSalto: 0, warSchwung: 0, schrittT: 0, schrittNr: 0, standFuss: null,
+  hartLandung: 0, aufprall: null, saltoCd: 0, luftSalto: 0, luftDreh: null, warSchwung: 0,
+  schrittT: 0, schrittNr: 0, standFuss: null,
   eckT: 0, eckSperre: 0, eckBogen: null, sichtPos: null, wandStill: false, wandRuhe: 0,
   /* ---- Symbiont ----
      Kaempfen fuellt den Balken. Ist er voll, laesst sich der schwarze
@@ -16641,7 +16937,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.8.5 · Mit dem Kopf voran um die Fassade';
+const BAU_STAND = '1.8.6 · Vom Dach in den Netzschwung';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -18197,6 +18493,25 @@ function updateCamera(dt) {
      dorthin, wo es insgesamt hingeht. */
   const flugRoh = Math.atan2(player.vel.x, player.vel.z);
   if (Math.hypot(player.vel.x, player.vel.z) > 2.5) flugGlatt = dampAngle(flugGlatt, flugRoh, Math.min(0.4, dt * 2.2));
+  // Nach dem Abstoß schaut die Wandkamera noch genau in die Fassade.
+  // Einmal in eine seitliche Sicht öffnen. Die Seite bleibt über den
+  // ganzen Bogen gleich, eine Mausbewegung beendet die Hilfe sofort.
+  const ab=player.state==='swing' && player.swing?.absprungWand ? player.swing : null;
+  if (ab && ab.t<1.02 && autoStufe>=1) {
+    if (mausAktiv || mausRuhe<KAM_WAND_RUHE) ab.blickEnde=true;
+    if (!ab.blickEnde) {
+      if (!ab.blick) {
+        const d=flugRoh+Math.PI-camYaw;
+        const weg=Math.atan2(Math.sin(d),Math.cos(d));
+        ab.blick={start:camYaw,weg:Math.sign(weg)*clamp(Math.abs(weg)-1.48,0,1.34)};
+      }
+      const t=clamp((ab.t-.05)/.93,0,1);
+      const ziel=ab.blick.start+ab.blick.weg*t*t*(3-2*t);
+      const diff=ziel-camYaw;
+      camYaw+=clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-dt*2.2,dt*2.2);
+      autoKraft=0;
+    }
+  }
   if (autoKraft > 0 && mausRuhe > autoRuhe) {
     /* camYaw ist die Richtung, aus der die Kamera schaut – also gegenüber. */
     const zielYaw = flugGlatt + Math.PI;
@@ -18462,8 +18777,10 @@ function updateCamera(dt) {
   const kriecht = wand && folgen && player.state==='climb';
   const nachlauf = 1 - Math.exp(-dt * (kriecht ? 7.3 : 11));
   const seitblick = kriecht ? (.465+.14*weit) / Math.max(2.6, Math.hypot(player.vel.x,player.vel.z)) : 0;
+  const auf=player.aufprall;
+  const aufsetzen=auf ? Math.sin(Math.PI*clamp(auf.t/auf.dauer,0,1))*(.36+.44*auf.kraft) : 0;
   const hoehenBlick = kriecht ? -.218 + clamp(player.vel.y*.15,-.55,.47+.14*weit) :
-    folgen && player.sturzflug ? -.78*tauchen : 0;
+    folgen && player.sturzflug ? -.78*tauchen : -aufsetzen*bewegt;
   KAM_POSE.leadX = lerp(KAM_POSE.leadX || 0,player.vel.x*seitblick,nachlauf);
   KAM_POSE.leadZ = lerp(KAM_POSE.leadZ || 0,player.vel.z*seitblick,nachlauf);
   KAM_POSE.leadY = lerp(KAM_POSE.leadY || 0,hoehenBlick,nachlauf);
@@ -19536,6 +19853,7 @@ function wandPuffer() {
      reichen dann rund 80 cm vor den Mittelpunkt, um den die Kollision
      rechnet. Mit dem alten Puffer steckte der Oberkörper weiter in der
      Fassade, obwohl der Mittelpunkt sauber davor lag. */
+  if (player.swing?.absprungWand && player.swing.t<.09) return 0;
   const flach = player.state === 'swing' || player.gleiten;
   return clamp((v - 4) / 16, 0, 1) * (flach ? 0.55 : 0.25);
 }
@@ -19692,8 +20010,13 @@ function collideBody(body, prevY, radiusExtra) {
        auf der Straße gegen eine unsichtbare Wand laufen. */
     if (c.y0 !== undefined && p.y + 1.75 < c.y0) continue;
     if (p.x > c.x0 - r && p.x < c.x1 + r && p.z > c.z0 - r && p.z < c.z1 + r && p.y < c.h - 0.001) {
-      // Auf dem Dach landen?
-      if (prevY !== undefined && prevY >= c.h - 0.05 && body.vel.y <= 0.01) {
+      // Die Dachplatte begehbarer Häuser endet 20 cm unter dem Rand.
+      // Von innen darübersteigen, ohne die Kollision an der Fassade,
+      // an Dachaufbauten oder bei einem tieferen Anflug aufzuweichen.
+      const rand=c.attika && body===player && prevY>=c.h-KIT_ATTIKA-.01;
+      if (rand && body.vel.y>.01 && p.y>=prevY) continue;
+      const schritt=rand && body.state==='ground';
+      if (prevY!==undefined && (prevY>=c.h-.05 || schritt) && body.vel.y<=.01) {
         if (KOLL_LOG.an && body === player && KOLL_LOG.liste.length < 4000)
           KOLL_LOG.liste.push({ art: 'oben', id: c.id, dy: +(c.h - p.y).toFixed(4) });
         p.y = c.h; body.vel.y = 0; body.onGround = true; body.groundTop = c.h;
@@ -19883,10 +20206,10 @@ function spannNetz(s, pos, vel, radius) {
   return true;
 }
 
-function findAnchor() {
+function findAnchor(wand = null) {
   // Auf den Dächern am Fluss die Brücke vor niedrigen Nebenhäusern
   // wählen, falls sie im Blick liegt und die Leine freie Sicht hat.
-  if(player.pos.x>=SHORE_X0 && player.pos.y>7 && player.pos.y<34){
+  if(!wand && player.pos.x>=SHORE_X0 && player.pos.y>7 && player.pos.y<34){
     const p=player.pos, f=camForward();
     const x=PYL_X[1]+1.5,z=BRIDGE_Z+(p.z>=BRIDGE_Z?1:-1)*(BRIDGE_HW+2);
     const dist=Math.hypot(x-p.x,z-p.z);
@@ -19896,7 +20219,8 @@ function findAnchor() {
       return V3(x,PYL_TOP-.35,z);
   }
   const heliAnchor = findHeliAnchor();
-  if (heliAnchor) return heliAnchor;
+  if (heliAnchor && (!wand || (heliAnchor.x-player.pos.x)*wand.nx +
+      (heliAnchor.z-player.pos.z)*wand.nz > 3)) return heliAnchor;
   /* Guter Ankerpunkt: möglichst weit VOR dem Spieler und deutlich über ihm –
      dann entsteht ein weiter Bogen statt eines abrupten Rucks.
      Die Flugrichtung zählt mit, damit der Schwung nicht bei jedem Kameraruck
@@ -19910,6 +20234,15 @@ function findAnchor() {
     const l = Math.hypot(rx, rz) || 1; rx /= l; rz /= l;
   }
   const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
+  if (wand) {
+    // Die Kamera schaut beim Klettern ins Haus. Den Blick längs der
+    // Fassade erhalten und das Netz in den freien Straßenraum werfen.
+    const raus=rx*wand.nx+rz*wand.nz;
+    const anheben=Math.max(0,.62-raus);
+    rx+=wand.nx*anheben; rz+=wand.nz*anheben;
+    const l=Math.hypot(rx,rz);
+    rx/=l; rz/=l;
+  }
   const wunschWeite = clamp(12 + vh * 1.1, 14, 34);   // schneller = weiter greifen
   const boden = groundY(px, pz, py);
 
@@ -19939,6 +20272,7 @@ function findAnchor() {
       const dx = cx - px, dz = cz - pz;
       const dist = Math.hypot(dx, dz);
       if (dist > maxDist || dist < 3) continue;
+      if (wand && (c===wand.col || dx*wand.nx+dz*wand.nz<2.2)) continue;
       const dot = (dx * rx + dz * rz) / (dist || 1);
       if (dot < minDot) continue;
       /* Nur noch DACHKANTEN. Vorher durfte der Anker mitten auf einer
@@ -19993,7 +20327,7 @@ function unterTage() {
   return player.pos.y < SLAB_H - 1.5;
 }
 
-function startSwing() {
+function startSwing(wand = null) {
   /* Im Missionsinnenraum gibt es keinen Anker, an dem ein Netz sinnvoll
      haelt - 30 x 22 m sind keine Schwungstrecke. Dieselbe Regel wie unter
      Tage, und aus demselben Grund. Springen, Ausweichen und Kampf bleiben
@@ -20002,9 +20336,27 @@ function startSwing() {
     popupScreen('Hier ist nichts, woran ein Netz halten koennte');
     return false;
   }
-  const anchor = findAnchor();
+  const anchor = findAnchor(wand);
   if (!anchor) return false;                  // nichts zum Festmachen in Reichweite
   const abstand = anchor.distanceTo(player.pos);
+  if (wand) {
+    const n=V3(wand.nx,0,wand.nz);
+    const ziel=anchor.clone().sub(player.pos).setY(0).normalize();
+    const seit=player.vel.clone().setY(0);
+    seit.addScaledVector(n,-seit.dot(n));
+    const hoch=player.vel.y;
+    player.vel.copy(seit).multiplyScalar(.84).addScaledVector(n,7.2).addScaledVector(ziel,3.8);
+    player.vel.y=clamp(hoch*.78+3.1,3.6,11.4);
+    player.wallInfo=player.wall=player.eckBogen=null;
+    player.wandSperre=.32; player.wandHaltAlt=true;
+    player.jumps=1; player.onGround=false; player.aktivGesprungen=false;
+    player.facing=Math.atan2(player.vel.x,player.vel.z);
+  }
+  // Ein neuer Griff unterbricht einen laufenden Salto oder Wandsprung.
+  // Nur die zu dieser Bewegung gehörende Aktion darf ausblenden.
+  if (player.luftSalto>0 && !player.luftDreh && !player.attack)
+    heroVisual.brichOneShot?.(.13,heroVisual.einmalArt);
+  player.luftDreh=null; player.luftSalto=0; player.aufprall=null;
   const absprung = player.onGround && player.state === 'ground';
   if (absprung) {
     // Erst bei echtem Anker abspringen. Einen laufenden Spieler nicht
@@ -20030,7 +20382,7 @@ function startSwing() {
   // vor dem nächsten Kollisionsschritt auslösen. Keine Höhe ohne Anker,
   // kein zweiter Anstoß durch erneutes Tippen im selben Bogen.
   const luft = player.pos.y - boden;
-  const tiefstart = !absprung && !anchor.heli && luft >= -0.02 && luft < 3.65 &&
+  const tiefstart = !wand && !absprung && !anchor.heli && luft >= -0.02 && luft < 3.65 &&
     anchor.y - player.pos.y > 7 && (player.fangPause || 0) <= 0;
   if (tiefstart) {
     const vor = camForward(), hs = Math.hypot(player.vel.x,player.vel.z);
@@ -20055,10 +20407,11 @@ function startSwing() {
   const amPylon=!anchor.heli && Math.abs(anchor.z-BRIDGE_Z)<BRIDGE_HW+2.6 &&
     PYL_X.some(x=>Math.abs(x-anchor.x)<1.6) && Math.abs(anchor.y-PYL_TOP+.35)<.1;
   const einholen=amPylon ? clamp((abstand-zielLen)/1.66,9.5,23) : 0;
-  player.swing = { anchor, hand, absprung, tiefstart, einholen, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
+  player.swing = { anchor, hand, absprung, tiefstart, einholen, absprungWand:wand, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
     heli: anchor.heli || null, heliLocal: anchor.heliLocal || null, anchorVelocity: new THREE.Vector3() };
   if (anchor.heli) popupScreen('Netz an der Kufe – loslassen zum Abspringen');
   player.state = 'swing';
+  if (wand) { player.fadenZiel=anchor; player.fadenHand=hand; }
   /* Der Wurf selbst ist eine eigene kurze Bewegung: der Arm holt aus und
      schiesst den Faden. Vorher hing die Figur im ersten Bild einfach schon
      am Netz - man sah nie, wie das Netz losging. */
@@ -20080,73 +20433,39 @@ function startSwing() {
   return true;
 }
 
-/* ---- Kunststuecke im Netzschwung ---------------------------------------
-   Spider-Man fliegt nicht nur geradeaus durch die Stadt. Er dreht sich um
-   die eigene Achse, ueberschlaegt sich seitlich, kommt kopfueber aus dem
-   Bogen heraus - genau das war der "Spass", der hier gefehlt hat. Der
-   Bogen selbst war richtig gerechnet, sah aber leer aus.
-
-   Alles hier ist REINE SCHAU: es wird eine Bewegungsdatei einmal
-   abgespielt, sonst nichts. Geschwindigkeit, Schwerkraft und Flugbahn
-   bleiben unangetastet, deshalb kann ein Kunststueck nie dazu fuehren,
-   dass man einen Anker verfehlt oder woanders landet als ohne.
-
-   Drei Sperren halten es sauber:
-     - genug Luft nach unten (ein Salto, der im Boden endet, sieht kaputt
-       aus),
-     - die Dauer richtet sich nach der verbleibenden FALLZEIT, damit das
-       Kunststueck fertig ist, bevor der Boden kommt, und
-     - eine Pause danach, damit nicht ein Ueberschlag in den naechsten
-       faellt.                                                            */
-const KUNST_GROSS = ['kunst_a', 'kunst_b', 'flip_v', 'flip_h',
-                     'frontflip', 'backflip'];
-function schwungKunst(mindestHoehe) {
-  if (player.dead || player.onGround || player.state === 'climb') return 0;
-  if (player.attack || player.rollT > 0 || player.gleiten) return 0;
-  if (player.luftSalto > 0 || player.saltoCd > 0) return 0;
-  if (!heroVisual.rolleOneShot) return 0;
-  const hoch = player.pos.y - groundY(player.pos.x, player.pos.z, player.pos.y);
-  const mind = mindestHoehe === undefined ? 14 : mindestHoehe;
-  if (hoch < mind) return 0;
-  const hat = heroVisual.hatClip || (() => false);
-  /* Wie lange bleibt noch Luft? y(t) = y0 + vy·t - g/2·t². */
-  const g = Math.max(1, CFG.gravity);
-  const vy = player.vel.y;
-  const fallZeit = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * hoch))) / g;
-  /* Genommen wird nur, was in der LUFT stimmt. spin_l und spin_r standen
-     hier zuerst mit drin, weil sie "Drehung" heissen - gerendert sind es
-     aber Ausweichschritte MIT BODENKONTAKT: die Figur machte im freien
-     Flug einen Seitwaertsschritt auf nichts. Deshalb bleiben sie draussen. */
-  const moeglich = KUNST_GROSS.filter((k) => hat(k));
-  if (!moeglich.length) return 0;
-  /* Nicht zweimal dasselbe hintereinander - sonst faellt die Wiederholung
-     mehr auf als das Kunststueck selbst. */
-  const ohneLetztes = moeglich.length > 1
-    ? moeglich.filter((k) => k !== player.kunstArt) : moeglich;
-  const art = ohneLetztes[(Math.random() * ohneLetztes.length) | 0];
-  /* Das Tempo, mit dem abgespielt wird, muss zur Bewegung passen. Die
-     Dateien sind zwischen 1,7 und 4,1 Sekunden lang; eine feste Zieldauer
-     haette den kurzen Ueberschlag gedehnt und den langen mit dreifachem
-     Tempo durchgehetzt. Deshalb wird die Zieldauer aus der EIGENEN Laenge
-     der Datei bestimmt (rund doppeltes Tempo) und nur noch von der
-     Fallzeit gedeckelt. */
-  const eigen = heroVisual.clipDauer ? heroVisual.clipDauer(art) : 0;
-  /* Doppeltes Tempo war zu schnell: gemessen legte die Fussspitze dabei
-     54 Zentimeter je Bild zurueck, der Ueberschlag wurde zum Wisch. In
-     seinem eigenen Takt sind es 28. Mit dem Faktor 1,6 bleibt es zuegig,
-     aber lesbar. */
-  const ziel = clamp((eigen > 0 ? eigen / 1.6 : 0.8),
-                     0.42, Math.max(0.42, Math.min(1.45, fallZeit * 0.6)));
-  const dauer = heroVisual.rolleOneShot(ziel, art, BLEND_KUNST);
-  if (!dauer) return 0;
-  player.luftSalto = dauer;
-  player.saltoCd = dauer + rand(0.5, 1.3);
-  player.kunstArt = art;
+// Vom Netz lösen, Knie anziehen und früh genug vor dem Aufsetzen öffnen.
+// Die Drehung bewegt ausschließlich das Skelett, nie den Kollisionskörper.
+function schwungKunst(mindestHoehe=12,hand=player.fadenHand) {
+  if (player.dead || player.onGround || player.state!=='air' || player.attack ||
+      player.rollT>0 || player.gleiten || player.luftSalto>0 || player.saltoCd>0 ||
+      !heroVisual.poseFreiflug) return 0;
+  const p=player.pos, v=player.vel, g=CFG.gravity;
+  const frei=p.y-megaOberkante(p.x,p.z,p.y);
+  if (frei<mindestHoehe) return 0;
+  // Nur direkt beim Lösen zählt das aktuelle Dach. Danach entlang
+  // der Flugbahn messen. Über der Straße öffnet sich mehr Raum,
+  // die nächste Dachkante kann ihn wieder verkürzen.
+  const luft=Math.max(0,p.y-groundY(p.x,p.z,p.y));
+  const zeit=(v.y+Math.sqrt(v.y*v.y+2*g*luft))/g;
+  const tempo=Math.hypot(v.x,v.z);
+  const dauer=Math.min(zeit-.27,clamp(.99+.006*v.y-.004*(tempo-18),.84,1.10));
+  if (dauer<.81) return 0;
+  const teile=Math.max(10,Math.ceil(tempo*(dauer+.17)/1.25));
+  for(let i=1;i<=teile;i++){
+    const t=(dauer+.17)*i/teile, x=p.x+v.x*t, z=p.z+v.z*t;
+    const y=p.y+v.y*t-g*t*t*.5;
+    if(y-megaOberkante(x,z,p.y+Math.max(0,v.y*t))<1.6) return 0;
+  }
+  player.luftDreh={dauer,seite:hand==='L'?1:-1};
+  player.luftSalto=dauer;
+  player.saltoCd=dauer+.26;
+  player.kunstArt='netzsalto';
   return dauer;
 }
 
-function stopSwing(boost) {
+function stopSwing(boost, freiwillig = true) {
   if (player.state !== 'swing') return;
+  const alt=player.swing;
   player.swing = null;
   player.fadenZiel = null;
   gripStrand.visible = false;
@@ -20158,12 +20477,7 @@ function stopSwing(boost) {
     if (player.vel.y > -2) player.vel.y += 1.7;
     else player.vel.y += 0.8;
     if (vh > 6) { player.vel.x *= 1.03; player.vel.z *= 1.03; }
-    /* Wer mit Tempo aus dem Bogen geht, dreht ein Kunststueck. Vorher
-       verlangte das hier vh > 13 UND hoch > 14 UND drei Sekunden Pause -
-       gemessen kam es dadurch fast nie vor, und wenn, dann immer derselbe
-       Ueberschlag. Jetzt reicht ordentliches Tempo, und welche Bewegung
-       kommt, entscheidet die Lenkung. */
-    if (vh > 9) schwungKunst(12);
+    if (freiwillig && vh>9 && alt?.t>.16) schwungKunst(7,alt.hand);
     megaSchwungLos();            // M3: Fluss
   }
   /* Wer eben noch am Faden hing, landet mit der Abrollbewegung aus
@@ -20640,11 +20954,11 @@ function tryJump() {
     // soll den Absprung abbrechen und die Wand sofort wieder fassen.
     player.wandHaltAlt = !!(player.wandBoden && (keys['KeyZ'] || touchKleben));
     megaFluss('wandsprung');     // M3: Fluss
-    /* Der Absprung von der Wand ist eine eigene Bewegung: abstossen,
-       einmal ueberschlagen, dann in den Fall. Vorher schaltete die Figur
-       im selben Bild von der Kletterhaltung auf freien Fall um. */
-    if (heroVisual.hatClip && heroVisual.hatClip('wandsprung') && heroVisual.attackOneShot) {
-      player.luftSalto = heroVisual.attackOneShot(0, 'wandsprung', 0.75) || 0;
+    // Vom letzten Griff direkt in die Flughaltung. Auch ein sofort
+    // ausgelöstes Netz kann sie ohne einen Rest des Wandclips übernehmen.
+    player.aktivGesprungen=false;
+    if (!heroVisual.poseFreiflug && heroVisual.hatClip?.('wandsprung') && heroVisual.attackOneShot) {
+      player.luftSalto=heroVisual.attackOneShot(0,'wandsprung',.75) || 0;
     }
     SFX.swoosh();
     return;
@@ -20695,7 +21009,7 @@ function tryJump() {
        man einen Doppelsprung erwartet. Nur Schau, die Flughoehe bleibt.
        Eine kurze Zieldauer, damit der Ueberschlag noch im Steigen fertig
        wird und nicht in die Landung hineinlaeuft. */
-    if (heroVisual.rolleOneShot) {
+    if (!player.luftDreh && heroVisual.rolleOneShot) {
       const hat = heroVisual.hatClip || (() => false);
       /* Reihenfolge geaendert. 'kunst_a' stand vorn - das ist aber eine
          gespreizte Kunstfigur: nachgestellt sah der Doppelsprung damit
@@ -22823,6 +23137,14 @@ function sprintUeberTritt() {
 
 function updatePlayer(dt) {
   if (!heroVisual) return;
+  // Zip, Klettern und Kante haben eigene Pfade mit früher Rückkehr.
+  // Auch dort darf die abgebrochene Drehung später nicht wieder starten.
+  if (player.luftDreh && (player.state!=='air' || player.attack || player.gleiten || player.dead)) {
+    player.luftDreh=null;
+    player.luftSalto=0;
+  }
+  if (player.aufprall && (!player.onGround || player.state!=='ground' || player.dead))
+    player.aufprall=null;
   if (player.dead) {
     /* Auch im K.o. wirkt Schwerkraft – vorher blieb die Figur dort in der
        Luft stehen, wo sie getroffen wurde. */
@@ -23588,13 +23910,21 @@ function updatePlayer(dt) {
     } else if (player.pos.y <= groundY(player.pos.x, player.pos.z, player.pos.y) + 0.05 && up <= 0) {
       player.state = 'ground';
       player.wallInfo = null; player.eckBogen = null;
-    } else if (wantSwing && !keys['Space']) {
-      // RMT: von der Wand in den Schwung
-      player.state = 'air';
-      player.wallInfo = null; player.eckBogen = null;
-    }
-    /* Der Koerper schaut zur Flaeche, an der er haengt - an einer Fase
-       zur Fase, nicht zur Kiste (siehe hautNormaleFuehren). */
+    } else if (swingHeld && !keys['Space'] && !player.eckBogen) {
+      // Erst loslassen, wenn sich das Netz wirklich festmachen lässt.
+      // Bei leerem Himmel darf die Eingabe am Griff gehalten werden.
+      if ((steuer.netzCd||0)<=0) {
+        if (startSwing(w)) {
+          player.anim='swing';
+          updateHeroVisual(dt);
+          return;
+        }
+        steuer.netzCd=.12;
+        if (player.keinHaltCd<=0) { popupScreen('Kein Halt in Reichweite'); player.keinHaltCd=1.6; }
+      }
+      steuer.netzCd-=dt;
+    } else steuer.netzCd=0;
+
     const hn = player.hautN && player.wallInfo === w ? player.hautN : null;
     player.facing = dampAngle(player.facing, hn ? Math.atan2(-hn.x, -hn.z) : Math.atan2(-w.nx, -w.nz), dt * 14);
     /* Seitliches Hangeln hat seit mixamo-5 eine eigene Bewegung; senkrecht
@@ -23855,6 +24185,10 @@ function updatePlayer(dt) {
         player.vel.x *= b; player.vel.z *= b;
       }
       if (dir) player.facing = dampAngle(player.facing, Math.atan2(dir.x, dir.z), Math.min(1, dt * 3));
+    } else if (player.aufprall?.gross && player.aufprall.t<player.aufprall.kontakt) {
+      // Bei gehaltenem W erst das Gewicht aufnehmen. Sprung, Netz, Rolle
+      // und Angriff haben Vorrang. Die Faust bleibt am Aufsetzpunkt.
+      player.vel.x=player.vel.z=0;
     } else if (dir) {
       /* ---- Anlauf ----
          Aus dem Stand ging es bisher in einer Zehntelsekunde auf volles
@@ -24196,9 +24530,16 @@ function updatePlayer(dt) {
      Schwungs an der Wand entlang weiter. Wer will, klettert von dort
      hoch oder schiesst ein neues Netz. */
   if (player.state === 'swing' && player.wall) {
+    // Der erste Kollisionsschritt schiebt die Kletterkapsel auf den
+    // Luftradius. Nur beim Verlassen derselben Wand ist das kein Treffer.
+    const ab=player.swing?.absprungWand, w=player.wall;
+    if (ab && player.swing.t<.1 && w.col===ab.col && ab.nx===w.nx && ab.nz===w.nz &&
+        player.vel.x*w.nx+player.vel.z*w.nz>0) player.wall=null;
+  }
+  if (player.state === 'swing' && player.wall) {
     const w = player.wall;
     const rein = _vVorWand.x * w.nx + _vVorWand.z * w.nz;
-    stopSwing(true);
+    stopSwing(true,false);
     if (rein < 0) {
       /* Der Anteil laengs der Wand bleibt erhalten, der Anteil in die Wand
          wird zu einem Abstoss davon weg. So gleitet die Figur an der
@@ -24233,7 +24574,8 @@ function updatePlayer(dt) {
   }
 
   if (player.onGround) {
-    const kamVomSchwung = player.state === 'swing' || player.gleiten || player.gleitAus > 0;
+    const kamVomSchwung = player.state === 'swing' || player.gleiten ||
+      player.gleitAus > 0 || player.warSchwung > 0;
     /* ---- Landungen haben vier Staerken ----
        Bisher entschied jede Verzweigung fuer sich, was beim Aufkommen
        passiert - eine benennbare Staerke gab es nicht, und damit auch
@@ -24241,7 +24583,7 @@ function updatePlayer(dt) {
        nachzumessen, welche Landung wie oft vorkommt.
          weich   bis  6 m/s - kein Aufkommen, die Figur laeuft durch
          normal  bis 17 m/s - kurzes Abfedern
-         hart    bis 26 m/s - Abrollen oder Landehocke
+         hart    bis 32 m/s - Abrollen oder Landehocke
          episch  darueber   - dazu Staub, Wucht und Kameraschlag
        Der Schwung- und Gleitausgang zaehlt mindestens als hart: dort
        kommt die Wucht aus dem waagerechten Tempo, nicht aus der Hoehe. */
@@ -24260,7 +24602,7 @@ function updatePlayer(dt) {
     if (player.state === 'swing') stopSwing(false);
     if (!wasOnGround && player.vel.length() < 4) SFX.swoosh();
     /* Aufkommen war lautlos. Die Wucht richtet sich nach der Fallhoehe. */
-    if (!wasOnGround && SFX.landung) SFX.landung(clamp(fallTempo / 22, 0.15, 1));
+    if (!wasOnGround && SFX.landung) SFX.landung(clamp(fallTempo / 42, .16, 1));
     if (!wasOnGround && fallTempo > 7 && fallTempo <= 17 && !kamVomSchwung) {
       bodenImpuls(clamp(fallTempo / 23, 0.34, 0.68));
     }
@@ -24270,7 +24612,24 @@ function updatePlayer(dt) {
        flach und schnell ankommt, rollt die Wucht nach vorn ab; wer eher
        von oben kommt, setzt die Drei-Punkt-Landung. */
     const waagerecht = Math.hypot(player.vel.x, player.vel.z);
-    if (!wasOnGround && kamVomSchwung && (waagerecht > 9 || fallTempo > 9)) {
+    if (!wasOnGround && fallTempo>15 && waagerecht<=fallTempo*1.15 &&
+        heroVisual.poseAufprall && !player.attack && !player.dead && !player.platform) {
+      // Die senkrechte Aufprallenergie entscheidet. Nach einem abgefangenen
+      // Sturz richtet sich die Wirkung nach der verbleibenden Fallgeschwindigkeit.
+      const hoehe=fallTempo*fallTempo/(2*CFG.gravity);
+      const kraft=clamp((Math.sqrt(hoehe)-2.0)/5.8,0,1);
+      const dauer=.46+.44*kraft;
+      const gross=fallTempo>=28;
+      const kontakt=gross ? .153+.031*kraft : .09;
+      player.aufprall={t:0,dauer,kraft,gross,kontakt,winkel:player.facing,ort:player.pos.clone()};
+      player.landT=dauer; player.hartLandung=0; player.dreiPunktT=0;
+      player.warSchwung=0;
+      player.vel.x=player.vel.z=0;
+      player.landeFeder=.046+.17*kraft;
+      camShake=Math.max(camShake,.036+.135*kraft);
+      const bruch=gross && bruchStart(player.pos,kraft);
+      if (!bruch && fallTempo>17) bodenImpuls(1+1.35*kraft);
+    } else if (!wasOnGround && kamVomSchwung && (waagerecht > 9 || fallTempo > 9)) {
       if (waagerecht > fallTempo * 1.15 && heroVisual.attackOneShot) {
         /* Flach und schnell: abrollen und dabei Tempo mitnehmen. Wer
            dabei die Richtungstaste haelt, behaelt deutlich mehr Schwung -
@@ -24347,7 +24706,7 @@ function updatePlayer(dt) {
     /* Hoch ueber der Strasse gelandet? Dann gleich in die Hocke, ohne
        erst eine Sekunde still stehen zu muessen - so kommt man aus dem
        Flug direkt auf die Dachkante. */
-    if (!wasOnGround && player.pos.y - SLAB_H > 12) player.hockeT = 1.0;
+    if (!wasOnGround && !player.aufprall && player.pos.y - SLAB_H > 12) player.hockeT = 1.0;
     player.state = 'ground';
     player.jumps = 0;
     /* Solange man am Boden ist, laeuft die Kojotenzeit voll. */
@@ -24583,6 +24942,16 @@ function updatePlayer(dt) {
   player.duckMisch = lerp(player.duckMisch || 0, player.duckt ? 1 : 0,
                           Math.min(1, dt * 9));
   if (player.landT > 0) player.landT -= dt;
+  if (player.aufprall) {
+    const a=player.aufprall;
+    a.t+=dt;
+    if (a.t>=a.dauer || !player.onGround || player.state!=='ground' || player.attack ||
+        player.rollT>0 || player.dodgeT>0 || KAT.aktiv || player.dead ||
+        player.pos.distanceToSquared(a.ort)>.034 ||
+        (a.t>=a.kontakt && inputDir())) {
+      player.aufprall=null; player.landT=0;
+    }
+  }
   if (player.hartLandung > 0) player.hartLandung -= dt;
   /* Kojotenzeit laeuft nur in der Luft ab. */
   if (!player.onGround && player.bodenAb > 0) player.bodenAb -= dt;
@@ -24601,15 +24970,10 @@ function updatePlayer(dt) {
   if (player.saltoCd > 0) player.saltoCd -= dt;
   if (player.luftSalto > 0) player.luftSalto -= dt;
   if (player.warSchwung > 0) player.warSchwung -= dt;
-  /* Zwischen zwei Boegen: wer schnell und hoch durch die Stadt fliegt und
-     gerade KEIN neues Netz haelt, dreht ab und zu ein Kunststueck. Die
-     Wahrscheinlichkeit ist auf die Sekunde gerechnet, nicht auf das Bild -
-     sonst kaeme es auf einem Geraet mit 120 Bildern doppelt so oft wie auf
-     einem mit 60. Ueber Kopf muss genug Platz sein, deshalb die Hoehe. */
-  if (player.state === 'air' && !keys['Space'] && !swingHeld &&
-      Math.hypot(player.vel.x, player.vel.z) > 15 &&
-      Math.random() < 1.6 * clamp(dt, 0, 0.1)) {
-    schwungKunst(24);
+  if (player.luftDreh && (player.state!=='air' || player.attack || player.gleiten ||
+      player.dead || player.luftSalto<=0)) {
+    player.luftDreh=null;
+    player.luftSalto=0;
   }
   if (player.dreiPunktT > 0) {
     player.dreiPunktT -= dt;
@@ -25443,14 +25807,121 @@ function wandSchrittLoesen(v,dt) {
     v.root.updateMatrixWorld(true);
   }
 }
+// Übergabe der zuletzt sichtbaren Haltung. Beim Abstoß wird die Hüfte in
+// Weltachsen gemerkt, die Glieder relativ zu ihren jeweiligen Eltern.
+// So folgt der Schwerpunkt der Physik auch bei einem zweiten Netz.
+function flugWechsel(v) {
+  if (!v.poseFreiflug || !v.knochen?.hips) return;
+  const p=player, hip=v.knochen.hips;
+  const m=v.flugBild || (v.flugBild={
+    ort:p.pos.clone(), basis:hip.position.clone(), aktiv:false,
+    teile:Object.entries(v.knochen).filter(([n])=>
+      /^(hips|spine[12]?|neck|head|(left|right)(shoulder|arm|forearm|hand|upleg|leg|foot|toebase))$/.test(n))
+      .map(([,b])=>[b,new THREE.Quaternion()]),
+    versatz:new THREE.Vector3()
+  });
+  const vor=m.art;
+  let art=p.state;
+  if (p.dead || p.attack || p.haeltObjekt || p.haeltGegner || KAT.aktiv) art='aktion';
+  else if (p.aufprall && p.onGround) art='landung';
+  else if (p.gleiten) art='gleiten';
+  else if (p.state==='air' && p.luftDreh) art='salto';
+  else if (p.state==='air' && p.luftSalto<=0 && !p.zipNachT && !p.schussT &&
+           !p.gleitAus && !(KAT.nachzug>0) &&
+           (p.warSchwung>0 || p.vel.y< -4 || (!p.aktivGesprungen && (p.vel.y<=0 || p.wandSperre>0 || vor==='flug')))) art='flug';
+  if (vor!==art) {
+    const wand=vor==='climb' && (art==='air'||art==='flug'||art==='swing');
+    const netz=art==='swing' || vor==='swing';
+    const ab=vor==='salto' || vor==='flug' || vor==='landung';
+    const ziel=['air','flug','swing','salto','ground','gleiten'].includes(art);
+    m.dauer=vor && ziel && (wand || netz || ab || art==='flug' || art==='salto')
+      ? (wand ? .29 : art==='swing' ? .222 : art==='salto' ? .176 : ab ? .185 : .245) : 0;
+    if (m.ort.distanceToSquared(p.pos)>6.25) m.dauer=0;
+    if (m.dauer) {
+      hip.getWorldPosition(m.versatz).sub(m.ort);
+      for(const [b,q] of m.teile) {
+        if (b===hip) b.getWorldQuaternion(q);
+        else q.copy(b.quaternion);
+      }
+    }
+    m.wand=wand ? p.griffFlaeche : null;
+    m.zeit=0; m.art=art;
+  }
+  m.ort.copy(p.pos);
+  if (m.aktiv) hip.position.copy(m.basis);
+  m.aktiv=false;
+}
+
+function flugHaltung(v,dt) {
+  const m=v.flugBild;
+  if (!m) return;
+  const hip=v.knochen.hips, p=player, art=m.art;
+  const neu=art==='salto'||art==='flug'||art==='landung'||art==='swing';
+  m.zeit+=dt;
+  const mischen=m.zeit<m.dauer;
+  if (!neu && !mischen) return;
+  m.basis.copy(hip.position); m.aktiv=true;
+  const pose=bewegungsPose(v);
+  for (const [b] of m.teile) pose.merke(b);
+  if (art==='landung') v.poseAufprall(p.aufprall);
+  else if (art==='flug'||art==='salto') {
+    // Die Straße und die nächste Dachoberkante können viele Meter
+    // auseinanderliegen. Zeit bis zum nächsten Fußkontakt vorausrechnen.
+    const boden=megaOberkante(p.pos.x,p.pos.z,p.pos.y);
+    const luft=Math.max(0,p.pos.y-boden), vy=p.vel.y;
+    const zeit=(Math.sqrt(vy*vy+2*CFG.gravity*luft)+vy)/CFG.gravity;
+    const vor=art==='flug' && vy<0 ? clamp((.38-zeit)/.32,0,1) : 0;
+    v.poseFreiflug(p.luftDreh,p.luftSalto,vor*vor*(3-2*vor),Math.hypot(p.vel.x,p.vel.z));
+  } else if (art==='swing' && p.swing) {
+    // Die Pendelachse geht durch die Hüfte. Wechselnde Höhen der
+    // Animationsdateien dürfen die Figur nicht am Netz auf und ab versetzen.
+    const last=p.swing.spannung;
+    const oben=clamp(p.bogenGlatt || 0,0,1);
+    const ziel=p.pos.clone(); ziel.y+=.985-.066*last+.08*oben;
+    hip.position.copy(hip.parent.worldToLocal(ziel));
+  }
+  if(mischen){
+    // Pro Bild nur den noch fehlenden Anteil mischen. Das Ziel bewegt
+    // sich weiter, auch wenn eine Schulter dabei die 180°-Grenze kreuzt.
+    const glatt=x=>x*x*(3-2*x);
+    const alt=glatt((m.zeit-dt)/m.dauer);
+    const weich=(glatt(m.zeit/m.dauer)-alt)/Math.max(1e-8,1-alt);
+    const ziel=hip.getWorldPosition(new THREE.Vector3());
+    for(const [b,q] of m.teile){
+      const u=m.wand && /arm|hand/i.test(b.name) ? Math.min(1,weich*1.22) : weich;
+      if(b===hip){
+        const parent=b.parent.getWorldQuaternion(new THREE.Quaternion());
+        q.slerp(parent.clone().multiply(b.quaternion),u);
+        b.quaternion.copy(parent.invert()).multiply(q);
+      }else b.quaternion.copy(q.slerp(b.quaternion,u));
+    }
+    m.versatz.lerp(ziel.sub(p.pos),weich);
+    ziel.copy(p.pos).add(m.versatz);
+    hip.position.copy(hip.parent.worldToLocal(ziel));
+    if(m.wand){
+      const {nx,nz,fl,allgemein}=m.wand;
+      const n=new THREE.Vector3(nx,0,nz);
+      let dist=0;
+      for(const s of ['left','right'])for(const teil of ['hand','foot','toe_end']){
+        const b=v.knochen[s+teil]; if(!b)continue;
+        const tiefe=teil==='foot' ? .104 : teil==='hand' ? .064 : .025;
+        dist=Math.max(dist,(allgemein ? fl : fl*(nx||nz))+tiefe-b.getWorldPosition(ziel).dot(n));
+      }
+      if(dist>0) hip.position.copy(hip.parent.worldToLocal(hip.getWorldPosition(ziel).addScaledVector(n,dist)));
+    }
+  }
+  v.root.updateMatrixWorld(true);
+}
+
 function updateHeroVisual(dt) {
   if (!heroVisual) return;
+  flugWechsel(heroVisual);
   const wechsel=heroVisual.wandWechsel;
-  if (wechsel?.boden && wechsel.bild && (player.state==='air'||player.state==='kante')) {
+  if (wechsel?.boden && wechsel.bild && player.state==='kante') {
     const {nx,nz,fl,allgemein}=player.griffFlaeche;
     const hip=heroVisual.knochen.hips;
     heroVisual.schrittAus={
-      zustand:player.state, rest:player.state==='kante' ? .16 : .23,
+      zustand:player.state, rest:.16,
       ort:hip.getWorldPosition(new THREE.Vector3()), y:wechsel.bild.ort.y,
       n:new THREE.Vector3(nx,0,nz), ebene:allgemein ? fl : fl*(nx||nz),
       winkel:wechsel.namen.map(name=>{
@@ -25507,10 +25978,19 @@ function updateHeroVisual(dt) {
      als auch fuer die Beinhaltung. Vorher bekam die Beinhaltung den rohen
      Wert und die Knie sprangen im Takt der Zuckungen. */
   {
-    const roh = clamp(player.vel.y * 0.09, -1, 1);
+    let roh = clamp(player.vel.y * .085, -1, 1);
+    if (player.swing && player.state==='swing') {
+      const an=player.swing.anchor, n=player.swing;
+      const vor=(an.x-player.pos.x)*Math.sin(player.facing)+(an.z-player.pos.z)*Math.cos(player.facing);
+      // Auch bei langsamer Vertikalbewegung erkennt man am Seilwinkel,
+      // ob der Schwung vor oder hinter dem tiefsten Punkt liegt.
+      const pendel=clamp(-vor/Math.max(4,n.len*.56),-1,1);
+      const zug=.56*n.spannung;
+      roh=lerp(roh,pendel,zug);
+    }
     if (player.state !== 'swing') player.bogenGlatt = roh;
     else player.bogenGlatt = lerp(player.bogenGlatt === undefined ? roh : player.bogenGlatt,
-                                  roh, Math.min(1, dt * 2.6));
+                                  roh, 1-Math.exp(-dt*6.8));
   }
   if (player.state !== 'swing') player.beideAmFaden = false;
   MISCH.wunsch = null;
@@ -25550,7 +26030,7 @@ function updateHeroVisual(dt) {
       const vor = (anker.x - player.pos.x) * Math.sin(player.facing) +
                   (anker.z - player.pos.z) * Math.cos(player.facing);
       const zugwinkel = Math.atan2(vor, Math.max(2.2, anker.y - player.pos.y));
-      tilt = clamp(zugwinkel * (.312 + .381 * player.swing.spannung) + hs * .009 - .227 * player.bogenGlatt, -0.72, 0.78);
+      tilt = clamp(zugwinkel * (.312 + .381 * player.swing.spannung) + hs * .006 - .33 * player.bogenGlatt, -.84, .83);
       /* Ankerwechsel: der Netzarm zielt auf den neuen Anker, und der liegt
          beim naechsten Netz ganz woanders - gemessen sprang die Hand dabei
          bis zu 1,1 m in EINEM Bild. Die Haltung auszublenden hilft nicht
@@ -25980,7 +26460,7 @@ function updateHeroVisual(dt) {
     const sprung = clamp(player.vel.y / CFG.jumpVel,0,1);
     heroVisual.absprung(hSpeed, .78 * Math.sin(Math.PI*sprung));
   }
-  if (heroVisual.landeVorbereitung && player.state === 'air' && !player.gleiten &&
+  if (!heroVisual.poseFreiflug && heroVisual.landeVorbereitung && player.state === 'air' && !player.gleiten &&
       !player.attack && player.vel.y < -1 && player.luftSalto <= 0 &&
       (player.gleitAus > 0 || player.warSchwung > 0 || player.vel.y < -6)) {
     const luft = player.pos.y - groundY(player.pos.x,player.pos.z,player.pos.y);
@@ -26014,6 +26494,7 @@ function updateHeroVisual(dt) {
     heroVisual.laufArme(hSpeed,dt,player.neigSeit || 0);
   }
   schrittKontakt(heroVisual, hSpeed, dt);
+  flugHaltung(heroVisual, dt);
   netzUebergang(heroVisual, dt);
   player.altVelX = player.vel.x; player.altVelZ = player.vel.z;
 
@@ -26082,7 +26563,9 @@ function updateHeroVisual(dt) {
   if (player.eckT > 0) player.eckT -= dt;
   /* Reisst der Abstand doch einmal weit auf (Sturz, Umsetzen, Wiederbeleben),
      lieber hart nachsetzen als hinterherschweben. */
-  if (player.sichtPos.distanceToSquared(r.position) > 9) {
+  const flug=heroVisual.flugBild?.art;
+  if (player.aufprall || flug==='flug' || flug==='salto' || flug==='swing' ||
+      player.sichtPos.distanceToSquared(r.position)>9) {
     player.sichtPos.copy(r.position);
   } else {
     // Der äußere Bogen beschleunigt bereits weich. Eine zusätzliche
