@@ -15207,6 +15207,95 @@ function makeGlbVisual(m) {
         this.halteDeckung('right',1,w*.87);
       }
     },
+    // Nur an Aktionsgrenzen die zuletzt gezeichnete Pose übernehmen.
+    // Quaternionen allein lassen Hände bei großer Schulterdrehung über
+    // den Kopf wandern. Deshalb bekommen Hand und Fuß eigene Bahnen.
+    kampfUebernahme() {
+      const p=player, a=p.attack;
+      if(!knochen.hips || p.dead || p.platform || KAT.aktiv || p.state==='climb' ||
+          p.state==='swing' || p.haeltObjekt || p.haeltGegner || p.hitT>0) {
+        this.kampfBild=this.kampfTeil=null; return;
+      }
+      const aktiv=p.onGround && (p.rollT>0 || a?.tritt && !a.tritt.vorlauf || a?.netzSchuss || a?.zug);
+      const zustand=aktiv ? (p.rollT>0 ? p.schrittAusweich || 'rolle' : a) :
+        a?.hebt && p.duell ? p.duell : null;
+      const alt=this.kampfTeil;
+      if((alt||null)===zustand)return;
+      this.kampfTeil=zustand;
+      this.kampfBild=null;
+      if(!p.onGround && !p.duell || !aktiv && !alt || a?.kunst || p.landT>0 ||
+          p.state!=='ground' && p.state!=='air')return;
+      const gelenke=[], winkel=[];
+      for(const name of ['hips','spine','spine1','spine2','neck','head','leftshoulder','rightshoulder']){
+        const b=knochen[name];
+        if(b)winkel.push([b,b.quaternion.clone()]);
+      }
+      for(const s of ['left','right'])for(const arm of [true,false]){
+        const x=knochen[s+(arm?'arm':'upleg')], y=knochen[s+(arm?'forearm':'leg')], z=knochen[s+(arm?'hand':'foot')];
+        if(!x || !y || !z)continue;
+        for(const b of [x,y,z])winkel.push([b,b.quaternion.clone()]);
+        const pos=b=>b.getWorldPosition(new THREE.Vector3()).sub(root.position);
+        gelenke.push({x,y,z,alt:pos(z),beuge:pos(y),ziel:new THREE.Vector3(),pol:new THREE.Vector3()});
+      }
+      this.kampfBild={winkel,gelenke,hip:knochen.hips.getWorldPosition(new THREE.Vector3()).sub(root.position),
+        zeit:0,dauer:zustand==='rolle'?.083:a?.anschluss?.094:a?.tritt?.112:.126};
+    },
+    kampfMischen(dt) {
+      const f=this.kampfBild;
+      if(!f)return;
+      f.zeit+=dt;
+      if(f.zeit>=f.dauer){this.kampfBild=null;return;}
+      const m=bewegungsPose(this), hip=knochen.hips;
+      const ein=blendWert(0,f.dauer,f.zeit);
+      for(const g of f.gelenke){
+        g.z.getWorldPosition(g.ziel); g.y.getWorldPosition(g.pol);
+        g.ziel.lerp(g.alt.clone().add(root.position),1-ein);
+        g.pol.lerp(g.beuge.clone().add(root.position),1-ein);
+      }
+      if(!m.huefte){m.huefte=hip;m.ursprung.copy(hip.position);}
+      hip.position.lerp(hip.parent.worldToLocal(f.hip.clone().add(root.position)),1-ein);
+      for(const [b,q] of f.winkel){m.merke(b);b.quaternion.slerp(q,1-ein);}
+      for(const g of f.gelenke)gliedZiel(g.x,g.y,g.z,g.ziel,g.pol,1,null,0,true);
+    },
+    schrittInDeckung(s,u,boden) {
+      const hip=knochen.hips, m=bewegungsPose(this);
+      if(!hip)return;
+      const vor=new THREE.Vector3(Math.sin(player.facing),0,Math.cos(player.facing));
+      const quer=new THREE.Vector3(-vor.z,0,vor.x);
+      const weg=new THREE.Vector3(s.x,0,s.z);
+      const ort=(v,q,h)=>root.position.clone().addScaledVector(vor,v).addScaledVector(quer,q).setY(root.position.y+h);
+      const w=blendWert(0,.15,u)*blendWert(1,.68,u);
+      const duck=Math.sin(Math.PI*blendWert(0,.82,u)), auffangen=Math.sin(Math.PI*blendWert(.6,1,u));
+      const ziel=ort(.029,s.seite*.052*duck,.785-.135*duck-.083*auffangen)
+        .addScaledVector(weg,.086*duck-.058*auffangen);
+      m.huefte=hip; m.ursprung.copy(hip.position);
+      hip.position.lerp(hip.parent.worldToLocal(ziel),w); hip.updateMatrixWorld(true);
+      for(const b of [hip,knochen.spine,knochen.spine1,knochen.neck])m.merke(b);
+      drehUmWeltachse(hip,WELT_HOCH,-.14*s.seite*w);
+      drehUmWeltachse(knochen.spine,quer,-.26*duck*w);
+      drehUmWeltachse(knochen.spine1,vor,-.39*s.seite*duck*w);
+      drehUmWeltachse(knochen.spine1,WELT_HOCH,.4*s.seite*duck*w);
+      drehUmWeltachse(knochen.neck,vor,.22*s.seite*duck*w);
+      for(const name of ['left','right']){
+        const i=name==='left'?-1:1, vorn=s.rueck?i===1:i===s.seite;
+        const ob=knochen[name+'upleg'],kn=knochen[name+'leg'],f=knochen[name+'foot'];
+        const a=knochen[name+'arm'],el=knochen[name+'forearm'],hand=knochen[name+'hand'];
+        for(const b of [ob,kn,f,a,el,hand])m.merke(b);
+        const schritt=blendWert(vorn?.02:.26,vorn?.74:.97,u);
+        const ab=clamp(s.weg*(schritt-blendWert(.025,.97,u)),-.34,.34);
+        const fuss=ort(-i*.145,i*.178,0).addScaledVector(weg,ab);
+        fuss.y=boden(fuss.x,fuss.z)+.099+(vorn?.146:.108)*Math.sin(Math.PI*schritt);
+        gliedZiel(ob,kn,f,fuss,ort(.46,i*.41,.45),w,null,0,true);
+        const zehe=vor.clone().addScaledVector(quer,i*.31).normalize();
+        setzeFuss(name,zehe,new THREE.Vector3(0,-1,0).addScaledVector(zehe,-.41),w);
+        // Die führende Hand deckt die Wange. Die zweite fängt den Schwung.
+        const deckt=i===s.seite;
+        const griff=ort(deckt?.31:.28-.31*duck,i*(.21+(deckt?.12:.35)*duck),
+          deckt ? 1.31-.16*duck : 1.23-.39*duck);
+        gliedZiel(a,el,hand,griff,ort(-.1,i*.58,.74),w,null,0,true);
+        drehZuRuhe(hand,0,0,0,w); faust(name,w);
+      }
+    },
     netzZugStand(a, boden) {
       const z=a.zug || a.stand, hip=knochen.hips;
       if (!hip) return;
@@ -15224,7 +15313,7 @@ function makeGlbVisual(m) {
       const last=punkt(.02-.135*u,.026*zug,.795-.09*u);
       hip.position.lerp(hip.parent.worldToLocal(last),lastW);
       hip.updateMatrixWorld(true);
-      const twist=a.zug ? zug*(.19-.53*u-.35*schwenk)*w : 0;
+      const twist=a.zug ? zug*(.19-.53*u-.35*schwenk)*w : a.anschluss ? zug*(.24-.12*a.t)*w : 0;
       m.merke(knochen.spine1); m.merke(knochen.neck);
       drehUmWeltachse(knochen.spine1,WELT_HOCH,twist);
       drehUmWeltachse(knochen.neck,WELT_HOCH,-twist*.78);
@@ -15233,16 +15322,24 @@ function makeGlbVisual(m) {
         const ob=knochen[s+'upleg'], kn=knochen[s+'leg'], fuss=knochen[s+'foot'];
         if (ob && kn && fuss) {
           m.merke(ob); m.merke(kn); m.merke(fuss);
-          const stand=punkt(aktiv ? -.32 : .26,i*.195,.1);
+          const stand=a.anschluss ? punkt(i<0?.235:-.2,i*.155,.1) : punkt(aktiv ? -.32 : .26,i*.195,.1);
           stand.y=boden(stand.x,stand.z)+.1;
           gliedZiel(ob,kn,fuss,stand,punkt(.57,i*.34,.45),lastW,null,0,true);
           const zehen=vor.clone().addScaledVector(seite,i*(aktiv?.68:.16)).normalize();
           setzeFuss(s,zehen,new THREE.Vector3(0,-1,0).addScaledVector(zehen,-.41),lastW);
         }
-        if (!a.zug) continue;
+        if (!a.zug && !a.anschluss) continue;
         const arm=knochen[s+'arm'], ell=knochen[s+'forearm'], hand=knochen[s+'hand'];
         if(!arm||!ell||!hand)continue;
         m.merke(arm);m.merke(ell);m.merke(hand);
+        if (a.anschluss) {
+          const griff=aktiv ? punkt(.715-.38*weich((a.t-.49)/.4),i*(.087+.08*a.t),1.212+.034*w)
+                            : punkt(.297,i*.202,1.323);
+          gliedZiel(arm,ell,hand,griff,punkt(.19,i*.345,.89),w,null,0,true);
+          drehZuRuhe(hand,aktiv?-.32:0,0,0,w);
+          if(!aktiv)faust(s,w);
+          continue;
+        }
         const griff=aktiv ? punkt(.65-.47*u-.29*schwenk,i*(.12+.14*u+.29*schwenk),1.27-.18*u+.18*schwenk)
                           : punkt(.44-.09*u,i*(.14+.09*schwenk),1.21+.035*u);
         gliedZiel(arm,ell,hand,griff,punkt(-.32,i*.57,.76),w,null,0,true);
@@ -15275,17 +15372,25 @@ function makeGlbVisual(m) {
       pose.huefte = hip;
       pose.ursprung.copy(hip.position);
       const seitenwechsel=a.arm==='L'?-1:1;
-      const last = tritt ? -.034+.10*impuls : .032+.098*impuls-.034*laden;
-      const mitte = punkt(last, tritt ? -.095-.029*laden : seitenwechsel*(.037*laden-.017*impuls),
-        tritt ? .807-.052*laden+(a.feger ? -.097 : .029)*impuls : .803-.042*laden+(a.hebt?.061:.016)*impuls);
+      // Das hintere Bein gibt den Impuls. Die Hüfte führt vor der
+      // Schulter, der Kopf bleibt beim Nachschwingen am Gegner.
+      const druck=kurve((phase-.16)/.59)*(1-kurve((a.t-treff-.012)/.27));
+      const last = tritt ? -.034+.10*impuls : .035+.104*druck-.055*laden;
+      const mitte = punkt(last, tritt ? -.095-.029*laden : seitenwechsel*(.063*laden-.032*druck),
+        tritt ? .807-.052*laden+(a.feger ? -.097 : .029)*impuls : .796-.074*laden+(a.hebt?.069:.021)*druck);
       hip.position.lerp(hip.parent.worldToLocal(mitte), ein*aus);
       hip.updateMatrixWorld(true);
       const schlag = a.arm === 'L' ? 'left' : 'right';
       if (!tritt) {
-        const dreh = seitenwechsel*((haken?.39:.35)*impuls-(haken?.22:.13)*laden+.055*rueck);
+        const hueftDreh=seitenwechsel*(.19*druck-.145*laden-.061*rueck)*ein*aus;
+        const dreh = seitenwechsel*((haken?.35:.23)*impuls-(haken?.2:.12)*laden+.092*rueck)*ein*aus;
+        pose.merke(hip); pose.merke(knochen.spine);
         pose.merke(knochen.spine1); pose.merke(knochen.neck);
+        drehUmWeltachse(hip,WELT_HOCH,hueftDreh);
+        drehUmWeltachse(knochen.spine,seite,-(.09*laden+(a.hebt?-.07:.095)*impuls)*ein*aus);
+        drehUmWeltachse(knochen.spine,vor,seitenwechsel*(.117*laden-.085*impuls)*ein*aus);
         drehUmWeltachse(knochen.spine1, WELT_HOCH, dreh);
-        drehUmWeltachse(knochen.neck, WELT_HOCH, -dreh*.72);
+        drehUmWeltachse(knochen.neck, WELT_HOCH, -(dreh+hueftDreh)*.77);
       }
       const opfer = b.kontakt || b.ziel?.pos;
       const ausholen = !b.kontakt;
@@ -15356,7 +15461,7 @@ function makeGlbVisual(m) {
         pose.merke(arm); pose.merke(ellen); pose.merke(hand);
         const sign = s === 'left' ? -1 : 1, aktiv = s === schlag || a.schatten?.paar;
         const w = ein*aus;
-        const griff = punkt(aktiv?.33-.127*laden:.27+.033*impuls,
+        const griff = punkt(aktiv?.33-.127*laden:.27+.086*laden-.031*impuls,
           sign*(.195+(aktiv?.072*laden:0)),aktiv?1.235-.081*laden:1.28+.055*impuls);
         const pol = punkt(.1,sign*(aktiv && haken ? .68 : .43),aktiv && haken ? 1.16 : .72);
         if (aktiv) {
@@ -15368,7 +15473,10 @@ function makeGlbVisual(m) {
           }
           const bogen = ausholen ? Math.sin(Math.PI*impuls) : 0;
           if (haken) griff.addScaledVector(seite,sign*(.26*bogen-.092*rueck));
-          else griff.y+=.038*rueck;
+          else {
+            griff.y+=.061*rueck;
+            griff.addScaledVector(seite,sign*(.056*bogen-.067*rueck));
+          }
           if (a.hebt) griff.y -= .27*bogen;
         }
         gliedZiel(arm,ellen,hand,griff,pol,w,null,0,true);
@@ -17586,7 +17694,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.12.0 · Luftduell';
+const BAU_STAND = '1.13.0 · Schlagabtausch';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19115,6 +19223,71 @@ function begrenzeKamera(von, nach) {
   return anteil;
 }
 
+// Eine einzige Regie pro bestätigtem Treffer. Die normale Kamera läuft
+// parallel weiter, damit Richtung und Steuerung beim Ausblenden stimmen.
+let finale = null, finalePause = 0;
+function letzterTreffer(e, art) {
+  if (finalePause > 0 || player.dead || !e || EINST.effekte === 'aus' ||
+      player.pos.distanceToSquared(e.pos) > 49 || MISSION_INTERIOR.sperre) return;
+  const luft = art === 'luft' || art === 'meteor' || art === 'netz';
+  const lang = EINST.effekte === 'dynamisch';
+  const blick = Math.atan2(camPos.x-player.pos.x,camPos.z-player.pos.z);
+  const achse = Math.atan2(e.pos.x-player.pos.x,e.pos.z-player.pos.z);
+  const winkel = Math.atan2(Math.sin(blick-achse),Math.cos(blick-achse));
+  const seite = Math.sign(winkel) || 1;
+  const bogen = seite * clamp(1.52-Math.abs(winkel),-.95,.95);
+  finale = {e, art, luft, t:0, winkel:blick, bogen, seite,
+    tempo:1, dauer:lang ? (luft ? .34 : .29) : .15,
+    fahrt:lang && EINST.autokam!=='aus' && !kamZwang && !MISSION_INTERIOR.active && mausRuhe>.08,
+    gewicht:0, frei:1, aus:1, ziel:new THREE.Vector3(), ort:new THREE.Vector3()};
+  finalePause = 1.18;
+}
+// Nur diese Uhr folgt der echten Zeit. Trefferstopp und Zeitlupe nutzen
+// die langsamere Rate, damit der Abschluss nicht zum Standbild wird.
+function finaleTakt(dt) {
+  finalePause=Math.max(0,finalePause-dt);
+  const f=finale;
+  if (!f) return 1;
+  f.t+=dt;
+  if (f.t>.78 || player.dead || MISSION_INTERIOR.sperre || EINST.effekte==='aus') {
+    finale=null; return 1;
+  }
+  if (player.dodgeT>0 || player.hitT>0 || player.state!=='ground' && player.state!=='air' ||
+      Math.abs(mouseDX)+Math.abs(mouseDY)>1 || EINST.effekte!=='dynamisch' ||
+      EINST.autokam==='aus' || kamZwang || MISSION_INTERIOR.active) f.fahrt=false;
+  if(!f.fahrt) f.aus=Math.max(0,f.aus-dt*7);
+  const rate=EINST.effekte==='reduziert' ? .6 : f.luft ? .245 : .28;
+  f.tempo=lerp(rate,1,blendWert(f.dauer*.64,f.dauer,f.t));
+  return f.tempo;
+}
+function finaleKamera(f, anker) {
+  if(!f || (!f.fahrt && !f.gewicht))return;
+  const u=f.t, z=f.ziel, ort=f.ort, p=player.pos, g=f.e.pos;
+  const h=clamp(g.y-p.y,-4.8,1.3);
+  z.copy(g).sub(p); z.y=0;
+  const breite=Math.min(4.5,z.length());
+  z.clampLength(0,4.5).multiplyScalar(.45).add(p);
+  z.y+=1.03+.44*h;
+  const schwenk=blendWert(0,.56,u);
+  const w=f.winkel+f.bogen+f.seite*(schwenk-.55)*(f.art==='meteor'?.42:.28);
+  // Luftabschluss von schräg oben, Faust oder Tritt knapp über Hüfthöhe.
+  // Auf schmalen Bildschirmen und beim Sturz Platz für beide lassen.
+  const dist=Math.max(f.luft?3.42:2.79, (1.3+breite*.60)/Math.max(.38,camera.aspect)*1.62,
+    2.12+Math.abs(h)*.82,breite*.87) + .43*schwenk;
+  const neigung=f.luft ? .22+.24*schwenk : f.art==='wand'?.13:.075-.13*schwenk;
+  ort.set(Math.sin(w),neigung,Math.cos(w)).normalize().multiplyScalar(dist).add(z);
+  const faktor=blendWert(0,.21,u)*blendWert(.755,.37,u)*blendWert(0,1,f.aus);
+  // Auch den Weg der Kamera prüfen. Ein geparkter Lkw kann zwischen zwei
+  // freien Endpunkten stehen. Bei fehlender Sicht in der Spielkamera bleiben.
+  ort.lerp(camera.position,1-faktor);
+  const frei=Math.min(kameraFreierAnteil(anker,ort),kameraFreierAnteil(z,ort),
+    kampfFreierWeg(anker,ort,.13,.17),kampfFreierWeg(z,ort,.12,.17));
+  if(frei<.97) f.fahrt=false;
+  f.frei=Math.min(f.frei,blendWert(.58,.98,frei));
+  f.gewicht=faktor*f.frei;
+  camera.position.lerp(ort,f.frei);
+  begrenzeKamera(anker,camera.position);
+}
 function updateCamera(dt) {
   /* ---- Beim Ueberziehen behaelt die Kamera ihre Wand ----
      problem-2, K1/K2. Waehrend der Bewegung "kante" wird wallInfo auf
@@ -19462,11 +19635,13 @@ function updateCamera(dt) {
     if(player.landeFeder < .001) player.landeFeder = 0;
   }
   if (camShake > 0) {
-    camera.position.x += rand(-1, 1) * camShake * bewegt * 0.8;
-    camera.position.y += rand(-1, 1) * camShake * bewegt * 0.64;
+    const ruck=camShake*bewegt*(finale?.fahrt ? .16 : 1);
+    camera.position.x += rand(-1, 1) * ruck * .8;
+    camera.position.y += rand(-1, 1) * ruck * .64;
     camShake = Math.max(0, camShake - dt * 1.6);
     begrenzeKamera(topAktiv ? TOP.anker : target, camera.position);
   }
+  if (finale && !wand && !topAktiv) finaleKamera(finale,target);
   /* Letzte Stufe: Fade (siehe KAM_FADE). */
   if (!MISSION_INTERIOR.active)
     kamFadePruefe(camera.position, !!KAM_BLOCK.ausweichGesucht,
@@ -19511,6 +19686,7 @@ function updateCamera(dt) {
   _kamBlick.z += KAM_POSE.leadZ * freiBlick;
   _kamBlick.y += KAM_POSE.leadY * freiBlick - (player.landeFeder || 0)*bewegt;
   kamTopBlick(_kamBlick, topAktiv, dt);
+  if (finale?.gewicht && !wand && !topAktiv) _kamBlick.lerp(finale.ziel,finale.gewicht);
   KAM_POSE.zielY = target.y; KAM_POSE.blickY = _kamBlick.y;
   camera.lookAt(_kamBlick);
 
@@ -21336,7 +21512,10 @@ function netzSchussSchritt(dt) {
   s.t += dt;
   for (const z of s.ziele) {
     const {e,faden} = z;
-    if (!e.dead) faden.to.copy(e.pos).y += 1.1;
+    if (!e.dead) {
+      faden.to.copy(e.pos).y += 1.1;
+      if (z===s.ziele[0] && p.attack?.anschluss) p.schussZiel.copy(faden.to);
+    }
     if (s.t < .06) continue;
     if (p.dead || e.dead || e.gehalten || e.iFrames > 0 || !nahkampfZielFrei(e) ||
         e.pos.distanceToSquared(p.pos) > 28*28) { faden.einschlag = false; continue; }
@@ -21484,10 +21663,12 @@ function webShot() {
   /* M2: angeschlagener Gegner vor einer echten Wand - Wand-Finisher. */
   const salve = player.onGround && player.stufe===2 && player.comboTimer>0;
   if (!salve && megaWandFinisher()) return;
-  player.attack = { type: 'web', t: 0, hitDone: true, netzSchuss:true };
-  player.attackCd = 0.34;
-  const hand = wechsleNetzHand();
-  const alt = salve && player.ziel;
+  const folge=faustZumNetz();
+  if(folge) heroVisual.brichOneShot?.(.094,folge.art);
+  player.attack = { type: 'web', t: 0, hitDone: true, netzSchuss:true,anschluss:!!folge };
+  player.attackCd = folge ? .28 : .34;
+  const hand = folge ? (netzHand=folge.arm) : wechsleNetzHand();
+  const alt = folge ? folge.tritt.ziel : salve && player.ziel;
   const target = alt && !alt.dead && !alt.gehalten && !alt.anWand &&
     alt.pos.distanceToSquared(player.pos)<36 && nahkampfZielFrei(alt) ? alt : coneTargetEnemy(26, 0.55);
   const ziel = target
@@ -22097,8 +22278,16 @@ function dodge() {
              : heroVisual.hatClip && heroVisual.hatClip(wunsch) ? wunsch
              : (zurSeite && heroVisual.hatClip && heroVisual.hatClip(seit > 0 ? 'ausweichenR' : 'ausweichenL')
                  ? (seit > 0 ? 'ausweichenR' : 'ausweichenL') : 'roll');
+  // Im Nahkampf beim Rückwärts- und Seitenschritt dem Gegner zugewandt
+  // bleiben. Außerhalb des Duells und vorwärts bleiben die langen Rollen.
+  const nah=player.onGround && (konter || !ROLL_ZWANG && (zurSeite || vor<-.15));
+  const duellZiel=nah && (konter ? player.konterZiel :
+    [player.ziel,...enemies].find(e=>e && !e.dead && !e.gehalten && !e.anWand &&
+      e.pos.distanceToSquared(player.pos)<30 && nahkampfZielFrei(e)));
+  const duellSchritt=!!duellZiel;
+  if (duellSchritt) heroVisual.brichOneShot?.(.085);
   /* Beim reinen Schritt zur Seite hin und wieder der Drehausweicher. */
-  if (!konter && (welche === 'ausw_l' || welche === 'ausw_r') && Math.random() < 0.3) {
+  if (!duellSchritt && !konter && (welche === 'ausw_l' || welche === 'ausw_r') && Math.random() < 0.3) {
     const dreh = welche === 'ausw_l' ? 'spin_l' : 'spin_r';
     if (heroVisual.hatClip && heroVisual.hatClip(dreh)) welche = dreh;
   }
@@ -22106,7 +22295,7 @@ function dodge() {
      in der Luft sah es aus, als würde man frei schwebend einen Purzelbaum
      schlagen. Dort gibt es nur einen kurzen Ausweichsatz, die Figur behält
      ihre Flughaltung. */
-  const dauer = player.onGround
+  const dauer = duellSchritt ? (konter ? .32 : zurSeite ? .43 : .46) : player.onGround
     ? ((heroVisual.rolleOneShot ? heroVisual.rolleOneShot(konter ? .32 : zurSeite ? .43 : .62, welche) : 0)
        || CFG.rollDauer)
     : 0.34;
@@ -22118,7 +22307,11 @@ function dodge() {
   const tempo = konter ? 3.6 : (zurSeite ? 8.5 : (player.onGround ? 10.5 : 9));
   player.vel.x = dir.x * tempo;
   player.vel.z = dir.z * tempo;
-  if (!zurSeite) player.facing = Math.atan2(dir.x, dir.z);
+  if (!zurSeite && !duellSchritt) player.facing = Math.atan2(dir.x, dir.z);
+  player.schrittAusweich=duellSchritt ? {x:dir.x,z:dir.z,weg:konter?.77:zurSeite?2.16:2.44,
+    seite:Math.abs(seit)>.16?Math.sign(seit):-1,rueck:vor<-.5,ziel:duellZiel} : null;
+  if (duellSchritt) player.vel.x=player.vel.z=0;
+  player.schussT=0;
   /* Beim Konter bleibt der Blick auf dem Gegner. Ohne das drehte sich die
      Figur beim Ausweichen weg und der Gegenschlag fand kein Ziel mehr. */
   if (konter && player.konterZiel) {
@@ -22422,10 +22615,10 @@ function luftTreffer(a) {
     damageEnemy(e,((k.netz?21:26)+d.n*3+(d.nachstoss?3:0))*skillWert('abschluss'),'kick');
     p.vel.y=k.meteor?-13:k.netz?3:5.7;
     p.vel.x=-Math.sin(p.facing)*1.6; p.vel.z=-Math.cos(p.facing)*1.6;
-    hitstop(.088); camShake=Math.max(camShake,.16);
+    letzterTreffer(e,k.meteor?'meteor':k.netz?'netz':'luft');
+    hitstop(.054); camShake=Math.max(camShake,.16);
     megaKamImpuls(.72);
     addScore(140+p.komboZahl*15,k.name+'!',e.pos);
-    popupWorld(k.name+'!',e.pos,a.dunkel?'#ddcaff':k.netz?'#b0efff':'#ffce65');
     SFX.kick();
     MEGA.kampf.luftFinish++;
     PROG.statistik.luftFinisher=(PROG.statistik.luftFinisher||0)+1;
@@ -22460,6 +22653,7 @@ function schmetterEnde() {
   e.geworfen = 1.0;
   e.staggerT = Math.max(e.staggerT, 1.6);
   damageEnemy(e, 22, 'kick');
+  if(!(e.iFrames>0)) letzterTreffer(e,'netz');
   /* Die Figur folgt nach - sonst sieht es aus, als haette das Netz von
      allein gezogen. */
   player.vel.y = Math.min(player.vel.y, -16);
@@ -22475,7 +22669,6 @@ function schmetterEnde() {
   }
   addScore(Math.round((40 + (player.komboZahl || 1) * 10) * skillWert('kombogespuer')),
            'Schmetterer x' + (player.komboZahl || 1), e.pos);
-  popupWorld('Runter!', e.pos, '#bfe8ff');
   SFX.kick();
   /* Wer daneben steht, geht mit zu Boden. */
   for (const o of enemies) {
@@ -22547,7 +22740,7 @@ function nahkampfNachzug(e) {
 // Die Richtung gehört zum Tastendruck, das Ziel wird erst beim Start gewählt.
 function kampfPuffern(type, richtung) {
   const rest = Math.max(player.rollT || 0, player.attackCd || 0);
-  if (rest <= 0 && !(player.attack?.tritt && !player.attack.hitDone)) {
+  if ((rest<=0 || netzBereit(type)) && !(player.attack?.tritt && !player.attack.hitDone)) {
     player.attackBuffer = null;
     return false;
   }
@@ -22563,7 +22756,7 @@ function naechsterAngriff(dt) {
     player.attackBuffer = null;
     return;
   }
-  if (player.attackCd > 0 || player.rollT > 0 || (player.attack?.tritt && !player.attack.hitDone)) return;
+  if ((player.attackCd > 0 && !netzBereit(b.type)) || player.rollT > 0 || (player.attack?.tritt && !player.attack.hitDone)) return;
   player.attackBuffer = null;
   if (b.type === 'web') webShot();
   else if (b.type === 'netzZip') webZip();
@@ -22572,6 +22765,18 @@ function naechsterAngriff(dt) {
   else tryAttack(b.type, b.richtung);
 }
 
+// Erst nach bestätigtem Kontakt darf die gerade ausgestreckte Hand
+// weiterschießen. Fehlschläge und Luftketten behalten ihre Erholungszeit.
+function faustZumNetz() {
+  const a=player.attack;
+  return player.onGround && a?.tritt?.kontakt && a.hitDone && a.type==='punch' &&
+    !a.hebt && !a.finisher && !a.wucht && !player.haeltObjekt && !player.platform &&
+    !a.tritt.ziel?.dead && a.tritt.ziel && a.t<.97 ? a : null;
+}
+function netzBereit(type) {
+  const a=type==='web' && faustZumNetz();
+  return a && a.t >= (ANGRIFF_FENSTER[a.art]?.treff ?? .5)+.028;
+}
 function kampfZiel(richtung) {
   const fx = richtung ? richtung.x : Math.sin(player.facing);
   const fz = richtung ? richtung.z : Math.cos(player.facing);
@@ -22672,9 +22877,6 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
   const winkel = Math.acos(clamp(vor.x*Math.sin(player.facing) + vor.z*Math.cos(player.facing), -1, 1));
   const vorlauf = amBoden ? clamp(Math.max((abstand - reichweite - .38) / 11.6, (winkel-1.25)*.065), 0, .30) : 0;
   const dauer = vorlauf ? k.ziel : (heroVisual.attackOneShot(0, k.art, k.ziel, verkette) || k.ziel || 0.42);
-  versucheAusweichen();
-  /* Elite, Anfuehrer und Boss ueberlegen ausserdem, ob sie parieren. */
-  versuchePariere();
   const wieTritt = k.art === 'kick' || k.art === 'luftangriff' || k.art === 'knie' ||
                    k.art === 'symkombo' || k.art === 'stampfen';
   player.attack = { type: wieTritt ? 'kick' : 'punch', t: 0, arm, art: k.art,
@@ -22704,7 +22906,7 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
 /* Anlauf zum gebundenen Gegner – weich beschleunigt statt gesetzt. */
 function schlagSchritt(a, dt) {
   const b = a.tritt, z = b.ziel;
-  const hatZiel = z && !z.dead && nahkampfZielFrei(z);
+  const hatZiel = z && !b.verloren && !z.dead && nahkampfZielFrei(z);
   if (!hatZiel && z) b.ziel = null;
   let rest = 0;
   if (hatZiel) {
@@ -22984,6 +23186,7 @@ function updateGeschosse(dt) {
 /* Alles, was zu einem laufenden oder geplanten Angriff gehoert, in einem
    Zug loeschen - nach starkem Taumeln, Deckungsbruch oder Betaeubung. */
 function brichAngriffAb(e) {
+  e.antwort=e.abwehr=null;
   e.attack = null;
   e.warnT = 0;
   if (e.warn) e.warn.visible = false;
@@ -23034,28 +23237,98 @@ function paradeWerte(e) {
   if (e.elite || e.anfuehrer) return PARADE.elite;
   return null;
 }
-function versuchePariere() {
-  for (const e of enemies) {
-    const w = paradeWerte(e);
-    if (!w) continue;
-    if (e.dead || e.staggerT > 0 || e.betaeubtT > 0 || e.attack) continue;
-    if (e.webT > 0 || e.webStufe > 0) continue;
-    if ((e.paradeCd || 0) > 0 || e.paradePlan || e.paradeT > 0) continue;
-    if (e.bossUmbauT > 0) continue;
-    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 3.0 || Math.abs(e.pos.y - player.pos.y) > 2) continue;
-    /* Nur wer vor dem Helden steht, sieht den Schlag ueberhaupt kommen. */
-    const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
-    if ((dx * fx + dz * fz) / (d || 1) < 0.2) continue;
-    if (!pruefeSicht(e, 0)) continue;
-    if (Math.random() > w.chance) { e.paradeCd = rand(0.8, 1.4); continue; }
-    /* Die Reaktionszeit ist dieselbe wie beim Ausweichen - der Gegner
-       liest keine Eingaben, er sieht die Ausholbewegung. */
-    e.paradePlan = { t: (e.typ.reaktion || 0.4) * w.reaktion * rand(0.8, 1.2),
-                     fenster: w.fenster };
-    e.paradeAnzeigeT = 0.9;
+// Pro sichtbarer Ausholbewegung ist genau eine Entscheidung erlaubt.
+// Ein Wurf pro Bild hatte selbst Schläger bei 120 Hz zu Dauerblockern gemacht.
+function darfAbwehren(e) {
+  return !e.dead && !e.attack && !e.flieht && !e.dieb && !e.anWand && !e.gehalten &&
+    !(e.warnT>0 || e.webT>0 || e.webStufe>0 || e.betaeubtT>0 || e.staggerT>0 ||
+      e.inDerLuft>0 || e.geworfen>0 || e.iFrames>0 || e.bossUmbauT>0 || e.paradeFehlT>0) &&
+    !(player.konterT>0 && player.konterZiel===e) && !player.dead &&
+    trefferRichtung(e,player.pos.x,player.pos.z)==='vorn' && nahkampfZielFrei(e);
+}
+function abwehrSchritt(e,dt) {
+  const a=player.attack,b=a?.tritt;
+  if(e.abwehr && (e.abwehr.a!==a || a.hitDone || !darfAbwehren(e)))e.abwehr=null;
+  if(!b || b.ziel!==e || b.vorlauf>.05 || a.hitDone || b.verloren || !player.onGround)return;
+  if(!b.gesehen) {
+    b.gesehen=true;
+    if(!darfAbwehren(e) || e.ausweichPlan || e.paradePlan || e.paradeT>0 || e.blockT>0 ||
+        e.antwort || e.abwehrBis>elapsed || !pruefeSicht(e,0))return;
+    const t=e.typ, w=paradeWerte(e);
+    const wieder=e.letzteFaust>elapsed-1.6 && !a.hebt && a.type==='punch';
+    e.letzteFaust=a.type==='punch' && !a.hebt ? elapsed : -10;
+    const pariert=w && !(e.paradeCd>0) && !a.finisher ? w.chance : 0;
+    const weicht=e.ausweichCd<=0 ? (t.ausweichen||0)*(a.feger?.36:1) : 0;
+    const deckt=e.blockCd<=0 && t.guard && (e.guard??t.guard)>8 ?
+      (t.blockChance||0)*(a.type==='kick'?.54:1)*(wieder?1.32:1) : 0;
+    if(!(pariert+weicht+deckt))return;
+    const los=Math.random();
+    const art=los<pariert ? 'parade' : los<pariert+weicht ? 'schritt' :
+      los<Math.min(.83,pariert+weicht+deckt) ? 'block' : null;
+    if(!art)return;
+    const rest=b.vorlauf+((a.hebt?.36:ANGRIFF_FENSTER[a.art]?.treff??.5)-a.t)*a.dauer;
+    // Kurze Bewegungen aus der Deckung sind schneller als ein freier Sprung.
+    // Ein sehr schneller Haken kann die Abwehr weiterhin überholen.
+    const reaktion=(.022+.175*(t.reaktion||.4))*(wieder?.82:1)*rand(.89,1.08);
+    const vor=art==='parade' ? .074 : art==='schritt' ? .128 : .18;
+    e.abwehr={a,art,t:Math.max(reaktion,rest-vor)};
+    e.abwehrBis=elapsed+(wieder?1.43:1.04);
   }
+  const plan=e.abwehr;
+  if(!plan || (plan.t-=dt)>0)return;
+  e.abwehr=null;
+  if(plan.art==='schritt'){
+    const v=b.vor, seite=Math.random()<.5?-1:1;
+    for(const i of [seite,-seite]){
+      const qx=-v.z*i,qz=v.x*i;
+      const nach=e.pos.clone(); nach.x+=qx*1.22; nach.z+=qz*1.22;
+      if(kampfFreierWeg(e.pos,nach,e.radius,1.72)<1 ||
+         Math.abs(groundY(nach.x,nach.z,nach.y+.45)-nach.y)>.46 ||
+         enemies.some(o=>o!==e && !o.dead && o.pos.distanceToSquared(nach)<.71))continue;
+      e.ausweichCd=rand(1.7,2.7);
+      e.ausweichPlan={qx,qz,seite:-i,t:0,duell:true};
+      // Die Faust verfolgt einen sauberen Seitenschritt nicht um die Ecke.
+      b.verloren=true;
+      fuehreAusweichenAus(e,0);
+      return;
+    }
+    return;
+  }
+  if(plan.art==='parade'){
+    e.paradeT=paradeWerte(e)?.fenster||.15;
+    e.paradeAnzeigeT=.46;
+  } else {
+    e.blockT=rand(.48,.71);
+    e.blockStart=elapsed;
+  }
+  e.attackCd=Math.max(e.attackCd,.24);
+}
+function antwortMerken(e, art) {
+  if(e.boss || e.dead || e.typ.art==='werfer' || e.antwortBis>elapsed || e.webT>0 ||
+      e.flieht || e.mut<MUT_ANGRIFF || e.attack || e.warnT>0)return;
+  const chance=art==='parade'?1:e.typ.art==='duellant'?.89:e.typ.art==='waechter'?.72:
+    e.typ.art==='flink'?.64:e.typ.art==='brecher'?.49:.32;
+  if(Math.random()>=chance)return;
+  const ab=elapsed+(art==='block'?.105:art==='schritt'?.245:0);
+  e.antwort={ab,bis:ab+.24,art};
+  e.antwortBis=elapsed+2.35;
+}
+function antwortPruefen(e,d) {
+  const r=e.antwort;
+  if(!r || r.ab>elapsed)return;
+  if(r.bis<elapsed || e.attack || e.dead || e.webT>0 || e.webStufe>0 ||
+      e.staggerT>0 || e.betaeubtT>0 || e.warnT>0 || e.gehalten || e.flieht ||
+      e.target!=='player' || player.dead || d>2.31 || Math.abs(player.pos.y-e.pos.y)>.85 ||
+      !nahkampfZielFrei(e)) { e.antwort=null; return; }
+  if(!darfAusholen(e) || kampfAndereNah(e)>=KAMPF_GLEICHZEITIG)return;
+  e.antwort=null;
+  e.blockT=0; e.blockCd=rand(1.75,2.8);
+  e.komboRest=0; e.finte=false; e.wurfGeplant=false;
+  const m=GANOVEN_SCHLAEGE[d>1.61?2:r.art==='schritt'?1:0];
+  e.schlagPlan={m,konter:r.art,blick:null};
+  e.warnT=e.warnMax=clamp(.47*kampfWert(e,'telegraph'),.425,.62);
+  e.warnSchwer=e.warnKeinKonter=false;
+  meldeAngriff(e,false);
 }
 /* Der Held wird pariert: sein Schlag verpufft, er verliert die Kette und
    der Gegner darf sofort antworten - mit Vorwarnung, damit der
@@ -23078,67 +23351,19 @@ function paradeTrifft(e) {
   camShake = Math.max(camShake, 0.14);
   hitstop(0.08);
   SFX.swoosh();
-  /* Die Gelegenheit: ein schneller Gegenschlag, aber angekuendigt. */
-  e.attackCd = 0;
-  /* M2: Auch der Konter nach der Parade geht ueber die Kampfleitung -
-     schlagen schon zwei andere zu (KAMPF_GLEICHZEITIG), bleibt es bei der
-     Parade. Sonst kamen mit dem Waechter vorn gelegentlich drei Schlaege
-     auf einmal (gemessen in tools/pruef/mega-kampf.js, Teil rollen). */
-  if (!MEGA_KAMPF_ALT && !e.boss && kampfAndereNah(e) >= KAMPF_GLEICHZEITIG) { updateHUD(); return; }
-  /* Der Boss antwortet mit einem Schlag aus seinem eigenen Buch, nicht
-     mit einem Ganoven-Standardschlag. */
-  if (e.boss) e.bossAngriff = bossProfil(e).angriffe[0];
-  e.warnT = 0.34 * kampfWert(e, 'telegraph');
-  e.warnMax = e.warnT;
-  e.warnSchwer = false;
-  e.warnKeinKonter = false;
-  meldeAngriff(e, false);
+  // Der Boss behält sein eigenes Angriffsbuch.
+  if(e.boss) {
+    e.bossAngriff=bossProfil(e).angriffe[0];
+    e.warnT=e.warnMax=.43*kampfWert(e,'telegraph');
+    e.warnSchwer=e.warnKeinKonter=false;
+    meldeAngriff(e,false);
+  } else {
+    antwortMerken(e,'parade');
+    antwortPruefen(e,d);
+  }
   updateHUD();
 }
 
-function versucheAusweichen() {
-  for (const e of enemies) {
-    if (e.dead || !e.typ || !e.typ.ausweichen) continue;
-    /* Im Netz weicht niemand aus - und wer schon taumelt auch nicht. */
-    if (e.staggerT > 0 || e.betaeubtT > 0 || e.attack || e.webStufe > 0 || e.webT > 0) continue;
-    if ((e.ausweichCd || 0) > 0) continue;
-    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 3.4 || Math.abs(e.pos.y - player.pos.y) > 2) continue;
-    /* Nur wer vor dem Helden steht, sieht den Schlag kommen. */
-    const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
-    if ((dx * fx + dz * fz) / (d || 1) < 0.2) continue;
-    /* Er muss den Helden auch wirklich sehen. */
-    if (!pruefeSicht(e, 0)) continue;
-    if (Math.random() > e.typ.ausweichen) { e.ausweichCd = 0.8; continue; }
-    /* ---- Zur freien Seite ausweichen ----
-       Vorher wurde die Seite gewuerfelt - und der Gegner sprang auch
-       gegen eine Hauswand oder in ein Auto. Jetzt werden beide Seiten
-       geprueft und die freie genommen; ist keine frei, weicht er nach
-       hinten aus. */
-    let seite = Math.random() < 0.5 ? 1 : -1;
-    const frei = (s2) => {
-      const px = e.pos.x - fz * s2 * 1.6, pz = e.pos.z + fx * s2 * 1.6;
-      for (const c of collidersNear(px, pz)) {
-        if (c.klein) continue;
-        if (px > c.x0 - 0.5 && px < c.x1 + 0.5 && pz > c.z0 - 0.5 && pz < c.z1 + 0.5 &&
-            e.pos.y + 1.2 < c.h) return false;
-      }
-      return true;
-    };
-    let qx, qz;
-    if (frei(seite)) { qx = -fz * seite; qz = fx * seite; }
-    else if (frei(-seite)) { seite = -seite; qx = -fz * seite; qz = fx * seite; }
-    else { qx = dx / (d || 1); qz = dz / (d || 1); seite = 0; }
-    /* ---- Reaktionszeit ----
-       Bisher sprang er im selben Bild zur Seite, in dem der Spieler
-       ausholte - ein Reaktionsbot. Jetzt braucht er seine
-       Reaktionszeit (Art-abhaengig, 0,26 bis 0,62 s); ein schneller
-       Schlag trifft ihn deshalb trotzdem. */
-    e.ausweichPlan = { qx, qz, seite, t: (e.typ.reaktion || 0.4) * rand(0.85, 1.25) };
-    e.ausweichCd = rand(1.6, 2.6);
-  }
-}
 /* Den geplanten Ausweichsprung ausfuehren, wenn die Reaktionszeit um ist. */
 function fuehreAusweichenAus(e, dt) {
   const p = e.ausweichPlan;
@@ -23147,9 +23372,14 @@ function fuehreAusweichenAus(e, dt) {
   if (p.t > 0) return;
   e.ausweichPlan = null;
   if (e.dead || e.staggerT > 0.2 || e.betaeubtT > 0 || e.webStufe > 0) return;
+  if(p.duell) {
+    e.vel.x=e.vel.z=0;
+    e.attackCd=Math.max(e.attackCd,.32);
+    antwortMerken(e,'schritt');
+  }
   e.vel.x += p.qx * 7.5; e.vel.z += p.qz * 7.5;
   e.staggerT = Math.max(e.staggerT, 0.28);   // kurz aus dem Takt, nicht getroffen
-  e.iFrames = 0.26;
+  e.iFrames = p.duell ? .21 : .26;
   if (e.visual.attackOneShot) {
     e.visual.attackOneShot(0, p.seite > 0 ? 'ausweichenR' : 'ausweichenL', 0.45);
   }
@@ -23218,7 +23448,8 @@ function resolveAttackHit() {
   /* Deckung: Schläge prallen weitgehend ab, ein Tritt bricht sie auf.
      Dadurch lohnt es sich, zwischen Schlag und Tritt zu wechseln. */
   let geblockt = false;
-  const deckung = e.blockT > 0 && !konter;
+  const deckung = e.blockT>0 && !konter && !(e.webT>0 || e.webStufe>0 || e.betaeubtT>0) &&
+    (e.blockStart===undefined || trefferRichtung(e,player.pos.x,player.pos.z)==='vorn');
   if (deckung) {
     const tritt = a.type === 'kick' || a.finisher;
     const maxG = e.typ.guard || 50;
@@ -23254,6 +23485,11 @@ function resolveAttackHit() {
     // Ohne Deckungsbruch keine Betäubung, kein Hochwerfen, kein Punkt.
     damageEnemy(e, dmg, a.type);
     player.combo = player.stufe = player.comboTimer = 0;
+    if(!e.dead) {
+      e.blockPuls=elapsed;
+      popupWorld('Geblockt!',e.pos,'#a8defa');
+      if(a.type==='punch' && !a.hebt)antwortMerken(e,'block');
+    }
     SFX.deckung(); hitstop(.028);
     camShake = Math.max(camShake, .028);
     updateHUD();
@@ -23359,9 +23595,10 @@ function resolveAttackHit() {
     // Die kurze Zeitlupe gehört nur dem bestätigten Abschluss.
     if(a.tritt)a.tritt.abschluss=true;
     megaKamImpuls(0.65);
-    if (zeitlupe <= 0) zeitlupe = 0.09;
+    letzterTreffer(e,a.schatten?'pranke':'tritt');
   }
-  hitstop(a.wucht ? .14 : a.finisher || konter ? .095 : a.type === 'kick' ? .065 : .033);
+  if (!a.finisher && (e.dead || a.wucht)) letzterTreffer(e,a.wucht?'stampf':'ko');
+  hitstop(a.wucht ? .092 : a.finisher ? .055 : konter ? .095 : a.type === 'kick' ? .065 : .033);
   camShake = Math.max(camShake, a.wucht ? .24 : .022 + wucht * .036);
   (a.type === 'kick' ? SFX.kick : SFX.punch)();
 
@@ -23477,6 +23714,7 @@ function damagePlayer(dmg, srcPos) {
 }
 
 function respawn() {
+  finale=null; finalePause=0;
   if(player.duell || player.attack?.kunst) duellEnde(true);
   player.netzChance=player.netzSchuss=null;
   /* ---- Tod im Missionsinnenraum ----
@@ -25372,9 +25610,24 @@ function updatePlayer(dt) {
     const speed = gangTempo();
     if (player.dodgeT > 0) {
       player.dodgeT -= dt;
-      /* Die Rolle läuft aus, statt mit vollem Tempo abzubrechen. */
-      const b = Math.max(0, 1 - dt * 2.6);
-      player.vel.x *= b; player.vel.z *= b;
+      const s=player.schrittAusweich;
+      if(s && player.rollT>0) {
+        // Weg über das Zeitintervall integrieren. Erst abdrücken,
+        // dann gleiten die Füße aus der kurzen Flugphase in den Stand.
+        const u=1-player.dodgeT/player.rollGesamt;
+        if(!s.ziel.dead && u>.25){
+          const dx=s.ziel.pos.x-player.pos.x, dz=s.ziel.pos.z-player.pos.z;
+          if(dx*dx+dz*dz<42 && dx*Math.sin(player.facing)+dz*Math.cos(player.facing)>0)
+            player.facing=dampAngle(player.facing,Math.atan2(dx,dz),1-Math.exp(-dt*8));
+        }
+        const weg=s.weg*(blendWert(.025,.97,u)-blendWert(.025,.97,u-dt/player.rollGesamt));
+        const ziel=player.pos.clone(); ziel.x+=weg*s.x; ziel.z+=weg*s.z;
+        const v=weg*kampfFreierWeg(player.pos,ziel,player.radius,player.height)/Math.max(dt,.00001);
+        player.vel.x=s.x*v; player.vel.z=s.z*v;
+      } else {
+        const b = Math.max(0, 1 - dt * 2.6);
+        player.vel.x *= b; player.vel.z *= b;
+      }
     } else if (KAT.aktiv) {
       const zug = clamp(KAT.ladung / KAT_ZUG, 0, 1);
       const input = dir ? dir.x * KAT.rx + dir.z * KAT.rz : 0;
@@ -25383,7 +25636,9 @@ function updatePlayer(dt) {
       v = clamp(v, -(KAT_ZUG - KAT.ladung) / Math.max(dt, 0.001), KAT.ladung / Math.max(dt, 0.001));
       player.vel.x = KAT.rx * v; player.vel.z = KAT.rz * v;
       player.facing = dampAngle(player.facing, Math.atan2(KAT.rx, KAT.rz), 1 - Math.exp(-dt * 18));
-    } else if (player.attack?.zug) {
+    } else if (player.attack?.zug || (player.attack?.anschluss && player.attack.t<.46)) {
+      // Den letzten Schlag abfangen, bis der Faden sitzt. Auch mit W
+      // gedrückt darf der Körper nicht durch das Ziel weiterlaufen.
       player.vel.x = player.vel.z = 0;
     } else if (player.attack?.tritt) {
       schlagSchritt(player.attack, dt);
@@ -26403,7 +26658,7 @@ function updatePlayer(dt) {
      beim Wandlaufen. */
 
   if (KAT.aktiv) player.anim = hSpeed > 0.5 ? 'run' : 'idle';
-  else if (player.rollT > 0) player.anim = 'roll';
+  else if (player.rollT > 0) player.anim = player.schrittAusweich?'kampfstand':'roll';
   else if (player.hitT > 0 && player.onGround && !player.attack) player.anim = 'hit';
   else if (player.state === 'swing') {
     /* Haengt man fast bewegungslos am Faden, passt die ruhige Haenge-
@@ -26463,7 +26718,9 @@ function updatePlayer(dt) {
       ? 'kampfstand' : 'idle';
   }
 
-  if (!player.duell && !player.attack?.kunst && !player.attack?.tritt && !(player.konterT > 0) && player.anim !== 'run' &&
+  // Ein Seitenschritt hat eine eigene Blickrichtung. Das allgemeine
+  // Ausrichten an der Geschwindigkeit würde den Körper wieder wegdrehen.
+  if (!player.schrittAusweich && !player.duell && !player.attack?.kunst && !player.attack?.tritt && !(player.konterT > 0) && player.anim !== 'run' &&
       player.anim !== 'idle' && player.vel.lengthSq() > 4 && player.state !== 'climb') {
     player.facing = dampAngle(player.facing, Math.atan2(player.vel.x, player.vel.z), dt * 6);
   }
@@ -27220,6 +27477,8 @@ function updateHeroVisual(dt) {
   // Auch wenn ein Zug oder ein anderer Zustand die Schusspose überdeckt,
   // darf sie später nicht noch einmal ablaufen.
   if (player.schussT > 0) player.schussT = Math.max(0, player.schussT - dt);
+  if (player.rollT<=0) player.schrittAusweich=null;
+  heroVisual.kampfUebernahme?.();
   if (heroVisual.knochen) bewegungsPose(heroVisual).reset();
   r.position.copy(player.pos);
   /* Die Blickrichtung wurde HART gesetzt. Im Schwung dreht sie sich mit
@@ -27746,6 +28005,9 @@ function updateHeroVisual(dt) {
   if (player.onGround && (player.attack?.zug || (player.attack?.stand && hSpeed<.5 && !player.duckt))) {
     heroVisual.netzZugStand?.(player.attack,bodenHoeheFuerFuss);
   }
+  if(player.rollT>0 && player.schrittAusweich && player.onGround) {
+    heroVisual.schrittInDeckung?.(player.schrittAusweich,1-player.rollT/player.rollGesamt,bodenHoeheFuerFuss);
+  }
   bodenHaltung(heroVisual, hSpeed, dt);
   if (heroVisual.laufArme && player.anim==='run' && hSpeed>2.9 && player.onGround &&
       !player.attack && !player.duckt && !player.haeltObjekt && !player.haeltGegner &&
@@ -27760,6 +28022,7 @@ function updateHeroVisual(dt) {
     heroVisual.luftDuell?.(player.duell||a.duell,a);
     if(a?.kunst?.bein)abschlussSpur(a);
   }
+  heroVisual.kampfMischen?.(dt);
   player.altVelX = player.vel.x; player.altVelZ = player.vel.z;
 
   updateNetzFluegel(dt);
@@ -40252,6 +40515,7 @@ function damageEnemy(e, dmg, kind) {
      treffen – sonst wäre das Ausweichen reine Kosmetik. */
   if (e.iFrames > 0) return;
   e.abfangZeit=undefined;
+  e.antwort=e.abwehr=null;
   e.hp -= dmg;
   /* Jeder Treffer fuellt den Symbiontenbalken. Voll wird er nach rund
      zwanzig sauberen Schlaegen - lange genug, dass es sich verdient
@@ -40368,7 +40632,8 @@ function schattenBogen(a) {
   const kreuz=k.paar||a.finisher;
   const seite=a.arm==='R'?-1:1;
   symSpuren.visible=menge>.01;
-  symSpuren.material.opacity=clamp(2*menge,0,.98);
+  // Die Bänder geben beim Netzabschluss den Blick auf die Hände frei.
+  symSpuren.material.opacity=clamp(2*menge,0,k.netz ? lerp(.8,.26,blendWert(.52,.72,a.t)) : .98);
   symSpuren.position.copy(player.pos);
   symSpuren.rotation.y=player.facing;
   for(let i=0;i<6;i++){
@@ -40384,7 +40649,7 @@ function schattenBogen(a) {
       const y=1.2+r*.13+menge*(t*(zielY-1.2-.13*r)+
         bogen*(.23+r*(kreuz?.72:.51)+.22*Math.cos(t*6-4*u)));
       const z=-.08+menge*(spitze*(zug?lerp(-.7,ab+.02,schlag):-.87)-.58*4*t*(1-t)*(1-t));
-      const b=menge*(kreuz?.1:.073)*(1-.9*spitze);
+      const b=menge*(k.netz ? .047 : kreuz ? .1 : .073)*(1-.9*spitze);
       const n=(21*i+j)*3;
       geo.setXYZ(n,x,y-b,z);
       geo.setXYZ(n+1,x+sign*.44*b,y+.28*b,z-.65*b);
@@ -41133,7 +41398,7 @@ function starteSchlag(e) {
   e.attack={type:'thugSwing', art:m.art, t:0, hitDone:false, klinge:!!m.klinge,
     dauer,treff:clamp(treff/dauer,.25,.68),reichweite:Math.min(m.reichweite,
       m.klinge?1.88:m.art==='kick'?1.48:m.art==='knie'?1.15:1.24),
-    wucht:m.wucht, blick, vorX,vorZ,schritt, ansturm, folge:!!plan?.folge};
+    wucht:m.wucht, blick, vorX,vorZ,schritt, ansturm, folge:!!plan?.folge, konter:plan?.konter};
   e.letzterHieb=m.art;
   e.attack.start=e.pos.clone();
   e.schlagPlan=null;
@@ -41189,6 +41454,8 @@ function updateEnemies(dtBild) {
                  && !e.attack && e.warnT <= 0;
     if (fern && ((taktBild + i) % 3)) continue;
     const dt = fern ? dtBild * 3 : dtBild;
+    // Die Unverwundbarkeit läuft auch während des Ausweichschritts.
+    if (e.iFrames > 0) e.iFrames = Math.max(0,e.iFrames-dt);
     // Visual hit time must advance during stagger too, before its continue.
     if (e.kippT > 0) e.kippT = Math.max(0, e.kippT - dt);
     /* ---- In Gewahrsam ----
@@ -41315,6 +41582,7 @@ function updateEnemies(dtBild) {
 
     if (e.inDerLuft > 0) e.inDerLuft -= dt;
     if (e.geworfen > 0) e.geworfen -= dt;
+    if(e.abwehr || player.attack?.tritt?.ziel===e) abwehrSchritt(e,dt);
     if (e.staggerT > 0) {
       e.staggerT -= dt;
       /* Diese Uhren muessen auch im Taumeln weiterlaufen - sonst haengt
@@ -41467,6 +41735,7 @@ function updateEnemies(dtBild) {
        sonst blockiert ein patrouillierender Werfer den Punkt fuer alle. */
     if (e.deckung && (e.target !== 'player' || e.flieht || e.rueckzugT > 0)) deckungLoesen(e);
 
+    if(e.antwort)antwortPruefen(e,dp);
     /* Wer den Helden direkt neben sich hat, lässt den Zivilisten los.
        Vorher galt das nur beim Patrouillieren: Ganoven, die hinter einem
        Passanten herliefen, rannten an einem danebenstehenden Spider-Man
@@ -41688,7 +41957,9 @@ function updateEnemies(dtBild) {
         const ringR = darfAngreifen ? (einschwenken ? 1.86 : 1.15)
                     : (e.typ.ringNah || 3.0) + rollenNah
                       + (1 - clamp(e.mut === undefined ? 1 : e.mut, 0, 1)) * 2.5;
-        if (istWerfer) {
+        if(e.abwehr || e.antwort || e.blockT>0 || e.paradeT>0 || e.paradePlan) {
+          speed=0; anim='idle';
+        } else if (istWerfer) {
           const nah = e.typ.fern[0], weit = e.typ.fern[1];
           const raus = _v1.set(e.pos.x - tp.x, 0, e.pos.z - tp.z);
           const rl = Math.hypot(raus.x, raus.z) || 1;
@@ -42078,7 +42349,6 @@ function updateEnemies(dtBild) {
     if (e.attackCd > 0) e.attackCd -= dt;
     if (e.ausweichPlan) fuehreAusweichenAus(e, dt);
     if (e.ausweichCd > 0) e.ausweichCd -= dt;
-    if (e.iFrames > 0) e.iFrames -= dt;
 
     /* ---- Parade: Reaktionszeit, Fenster, Fehlschlag ---- */
     if (e.poiseSchutzT > 0) e.poiseSchutzT -= dt;
@@ -42138,7 +42408,7 @@ function updateEnemies(dtBild) {
            er bricht ab und schlaegt gleich danach richtig zu. Vorher war
            jede Vorwarnung ein sicherer Schlag, und Ausweichen liess sich
            blind auf das Ausrufezeichen timen. */
-        if (!e.finte && e.schlagPlan && !e.schlagPlan.folge && e.typ.art==='duellant' && e.mut>.55 &&
+        if (!e.finte && e.schlagPlan && !e.schlagPlan.konter && !e.schlagPlan.folge && e.typ.art==='duellant' && e.mut>.55 &&
             e.target === 'player' && Math.random() < .38) {
           e.schlagPlan.blick=null;
           e.finte = true;
@@ -42185,14 +42455,9 @@ function updateEnemies(dtBild) {
        ein Tritt bricht die Deckung trotzdem. */
     if (e.blockT > 0) {
       e.blockT -= dt;
-      if (e.blockT <= 0) e.blockCd = rand(1.6, 4.5);
+      if (e.blockT <= 0) { e.blockCd=rand(1.6,3.2); e.blockStart=undefined; }
     } else {
       e.blockCd -= dt;
-      /* Deckung ist eine REAKTION, kein Dauerzustand. Vorher ging der
-         Gegner in Deckung, sobald der Nachladebalken leer war – er stand
-         damit fast ein Drittel der Zeit blockend herum und kam nie zum
-         Schlagen. Jetzt blockt er nur, wenn der Spieler wirklich gerade
-         angreift und nah genug ist. */
       /* Standfestigkeit erholt sich langsam. */
       const poiseMax = e.typ.poise || 10;
       if (e.poiseRest === undefined) e.poiseRest = poiseMax;
@@ -42200,17 +42465,6 @@ function updateEnemies(dtBild) {
       /* Deckung erholt sich, solange er nicht blockt. */
       if (e.guard === undefined) e.guard = e.typ.guard || 50;
       if (e.guard < (e.typ.guard || 50)) e.guard = Math.min(e.typ.guard || 50, e.guard + dt * 14);
-      const nah = Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < 3.2;
-      const spielerSchlaegt = !!player.attack && player.attack.type !== 'web';
-      /* Ohne Deckung im Balken geht auch keine Deckung. */
-      if (e.blockCd <= 0 && nah && spielerSchlaegt && !e.attack && e.warnT <= 0 &&
-          e.webT <= 0 && e.guard > 8 && (e.typ.guard || 0) > 0 &&
-          e.paradeFehlT <= 0 && e.paradeT <= 0 && !e.paradePlan &&
-          /* Angst macht vorsichtig: wer wenig Mut hat, geht oefter in
-             Deckung statt zuzuschlagen. */
-          Math.random() < e.typ.blockChance * (1 + (1 - clamp(e.mut === undefined ? 1 : e.mut, 0, 1)) * 1.2)) {
-        e.blockT = rand(0.5, 0.9);
-      }
     }
     if (e.blockZ) e.blockZ.visible = e.blockT > 0 &&
       !(e.visual.hatClip && e.visual.hatClip('block'));
@@ -42449,7 +42703,14 @@ function updateEnemies(dtBild) {
       if (e.onGround && e.visual.zehenAusgleich)
         e.visual.zehenAusgleich(groundY(e.pos.x, e.pos.z, e.pos.y), 1);
     }
-    if (e.schlagPlan && e.warnT>0 && e.onGround) e.visual.gegnerStand?.(e,e.schlagPlan,false);
+    if ((e.blockT>0 || e.paradeT>0) && e.visual.halteDeckung && e.visual.knochen?.leftarm && e.visual.knochen.rightarm) {
+      const m=bewegungsPose(e.visual);
+      const puls=e.blockPuls===undefined ? 0 : blendWert(.19,0,elapsed-e.blockPuls);
+      const w=e.blockStart===undefined ? .93 : .57+.4*blendWert(0,.085,elapsed-e.blockStart);
+      m.dreh(e.visual.knochen.spine1,.135-.21*puls,0,.053*puls);
+      e.visual.halteDeckung('left',-1,w); e.visual.halteDeckung('right',1,w);
+    }
+    else if (e.schlagPlan && e.warnT>0 && e.onGround) e.visual.gegnerStand?.(e,e.schlagPlan,false);
     else if(e.attack?.start && e.attack.blick!=null && e.onGround && !e.boss)e.visual.gegnerHieb?.(e,e.attack);
     // HP-Balken zur Kamera & ausblenden wenn voll
     e.hpBar.g.visible = e.hp < (e.hpMax || CFG.enemyHP);
@@ -45376,7 +45637,8 @@ function megaWandAnkunft(e, dt) {
     }
     /* M6: "Sauberer Abschluss" gilt auch fuer diesen Abschluss. */
     damageEnemy(e, 30 * skillWert('abschluss'), 'kick');
-    hitstop(0.13);
+    letzterTreffer(e,'wand');
+    hitstop(.065);
     camShake = Math.max(camShake, 0.3);
     megaKamImpuls(1);
     treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.1, e.pos.z), 2.2, 0xbfe8ff);
@@ -45384,7 +45646,6 @@ function megaWandAnkunft(e, dt) {
     staubWolke(_v2.set(e.pos.x, e.pos.y, e.pos.z), 1.2);
     mutSenken(e.pos, 0.22, 12);
     addScore(150 + Math.min(player.combo || 0, 10) * 10, 'Wand-Finisher!', e.pos);
-    popupWorld('Wand-Finisher!', e.pos, '#bfe8ff');
     SFX.kick();
     MEGA.kampf.wandFinish++;
     PROG.statistik.wandFinisher = (PROG.statistik.wandFinisher || 0) + 1;
@@ -52352,6 +52613,7 @@ const comboNEl = document.getElementById('comboN');
 const kampfHinweis = document.getElementById('kampfHinweis');
 const komboZeit = document.getElementById('komboZeit');
 const kampfAktionen = {
+  antwort:   ['Gegner kontert',     '!',     '!',  '!'],
   gefahr:    ['Angriff kommt',       '!',     '!',  '!'],
   ausweg:    ['Jetzt ausweichen',    'Strg',  'B',  'Rolle'],
   konter:    ['Kontern',             'Klick', 'X',  'Schlag'],
@@ -52391,7 +52653,7 @@ function kampfAnzeige() {
                nahkampfZielFrei(ziel)) {
       aktion = 'konter'; frist = player.konterT / 1.45;
     } else if (gefahr) {
-      aktion = gefahr.schlagPlan?.ansturm ? 'ansturm' : gefahr.warnSchwer ? 'schwer' :
+      aktion = gefahr.schlagPlan?.konter ? 'antwort' : gefahr.schlagPlan?.ansturm ? 'ansturm' : gefahr.warnSchwer ? 'schwer' :
         gefahr.schlagPlan?.folge ? 'kette' : 'gefahr';
     } else if (player.duell && !player.duell.e.dead) {
       const d=player.duell;
@@ -52517,11 +52779,20 @@ function vignette(strength) {
   setTimeout(() => { vignetteEl.style.boxShadow = 'inset 0 0 140px rgba(227,33,45,0)'; }, 220);
 }
 
+const popupOrte=[];
+let popupZeit=-1;
 function popupWorld(text, worldPos, color) {
   const v = _v1.set(worldPos.x, worldPos.y + 2.2, worldPos.z).project(camera);
   if (v.z > 1) return;
   const x = (v.x * 0.5 + 0.5) * window.innerWidth;
-  const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+  let y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+  // Ein K.o. und der Name der Technik können im selben Bild eintreffen.
+  // Nur die Positionen dieses Schritts merken, ohne DOM-Layoutabfrage.
+  if(popupZeit!==elapsed){popupZeit=elapsed;popupOrte.length=0;}
+  const richtung=y<115?27:-27;
+  for(let i=0;i<3 && popupOrte.some(p=>Math.abs(p.x-x)<132 && Math.abs(p.y-y)<25);i++)
+    y+=richtung;
+  popupOrte.push({x,y});
   spawnPopup(text, x, y, color);
 }
 function popupScreen(text) {
@@ -53339,10 +53610,12 @@ function simuliere(dt) {
      nimmt das Spiel keine Eingabe an. */
   innenTakt(dt);
   if (MISSION_INTERIOR.sperre) innenEingabeSperren();
+  const bildZeit=dt, zeitFaktor=finaleTakt(dt);
   if (hitstopT > 0) { hitstopT -= dt; dt *= 0.12; }
   /* Zeitlupe nach einem geglückten Konter – der Moment soll sich groß
      anfühlen und man bekommt Zeit für den Gegenschlag. */
   if (zeitlupe > 0) { zeitlupe -= dt; dt *= 0.34; }
+  dt=Math.min(dt,bildZeit*zeitFaktor);
   elapsed += dt;
 
   /* ---- Was im Innenraum weiterlaufen MUSS und was pausiert ----
@@ -54609,7 +54882,7 @@ if (window.__WEBHERO_TEST__ === true) {
     kriechTiefe() { return KRIECH_TIEFE; },
     mausRechts(an) { swingHeld = !!an; },
     get swingObj() { return player.swing; },
-    machBoss, freieSicht, versuchePariere, versucheAusweichen, trefferRichtung,
+    machBoss, freieSicht, trefferRichtung,
     /* ---- Fussgaengernetz (fuer die Pruefskripte) ---- */
     gehNetz() {
       baueGehnetz();
@@ -54815,7 +55088,12 @@ if (window.__WEBHERO_TEST__ === true) {
     /* Kamerawinkel lesen und setzen - fuer die Nachstellung eines
        gemessenen Falls (problem-2, Fade-Pass). */
     kamWinkel() { return { gier: camYaw, neig: camPitch }; },
+    abschlussBild() {
+      const f=finale;
+      return f && {art:f.art,t:f.t,tempo:f.tempo,gewicht:f.gewicht,zeit:elapsed};
+    },
     kamStart(gier, neig) {
+      finale=null; finalePause=0;
       camYaw = gier; camPitch = neig === undefined ? 0.22 : neig;
       kamAusWahl = 0; kamAusGier = 0; kamAusNeig = 0;
       kamFrei = camDist; vorausGlatt = 0; flugGlatt = gier + Math.PI;

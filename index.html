@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.12.0</title>
+<title>City Swing 1.13.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -282,7 +282,7 @@
     .control-tabs button { flex:1 1 40%; }
   }
 </style>
-<link rel="stylesheet" href="city-ui.css?v=1110">
+<link rel="stylesheet" href="city-ui.css?v=1130">
 </head>
 <body>
 
@@ -329,7 +329,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.12.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.13.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -357,13 +357,15 @@
       <dl class="key-list">
         <div><dt><kbd>Linke Maus</kbd> / <kbd>F</kbd></dt><dd>Schlagen / treten. Nach drei Fausttreffern mit F abschließen oder bis zum sechsten Treffer weiterschlagen.</dd></div>
         <div><dt><kbd>WASD</kbd> + <kbd>Linksklick</kbd></dt><dd>In die gewünschte Richtung schlagen, um das Ziel zu wechseln. Ohne Richtung bleibt der aktuelle Gegner im Fokus.</dd></div>
-        <div><dt><kbd>Strg</kbd></dt><dd>Bei „Jetzt ausweichen“ drücken. Dann mit einem Linksklick kontern.</dd></div>
+        <div><dt><kbd>A / D / S</kbd> + <kbd>Strg</kbd></dt><dd>Im Nahkampf zur Seite oder zurück ausweichen. Dein Blick bleibt beim Gegner.</dd></div>
         <div><dt><kbd>Q</kbd></dt><dd>Netzschuss. Nach einem Treffer am Boden hast du 1,65 Sekunden für den Folgeangriff. Mit dreimal Q wickelst du den Gegner ein. Gegenstände ziehst du mit Q heran und wirfst sie mit erneutem Q.</dd></div>
         <div><dt><kbd>Q</kbd> → <kbd>Klick</kbd></dt><dd><strong>Zughaken</strong> · Zieh einen Gegner bis zu 20 Meter zu dir und schlag zu.</dd></div>
         <div><dt><kbd>Q</kbd> → <kbd>F</kbd></dt><dd><strong>Netzschleuder</strong> · Wirf den Gegner gegen einen zweiten in der Nähe oder schleudere ihn weg.</dd></div>
         <div><dt><kbd>Q</kbd> → <kbd>E</kbd></dt><dd><strong>Netzramme</strong> · Flieg zum Gegner und fessle beim Kniestoß bis zu zwei weitere.</dd></div>
         <div><dt><kbd>Q</kbd> → <kbd>R</kbd> → <kbd>F</kbd></dt><dd><strong>Luftkombo</strong> · Zieh den Gegner zum Aufwärtshaken heran und drück F in der Luft. Ab Stufe 2.</dd></div>
         <div><dt><kbd>Klick</kbd> → <kbd>F</kbd></dt><dd><strong>Beinfeger</strong> · Bring den Gegner nach dem ersten Fausttreffer aus dem Gleichgewicht. Er bleibt in Reichweite.</dd></div>
+        <div><dt><kbd>Klick</kbd> → <kbd>Q</kbd></dt><dd>Drücke Q schon beim Schlag. Beim Treffer schießt das Netz direkt aus der Schlaghand und löst die Deckung.</dd></div>
+        <div><dt><kbd>Strg</kbd> → <kbd>Klick</kbd></dt><dd>Bei „Gegner kontert“ kurz warten. Sobald „Jetzt ausweichen“ erscheint, mit Strg ausweichen und zurückschlagen.</dd></div>
         <div><dt><kbd>2 × Klick</kbd> → <kbd>Q</kbd></dt><dd><strong>Netzsalve</strong> · Triff zweimal mit der Faust und fessle dann bis zu drei Gegner auf einmal.</dd></div>
         <div><dt><kbd>E</kbd></dt><dd>Netz-Zip nach vorn oder Netzangriff auf ein Ziel</dd></div>
         <div><dt><kbd>R</kbd></dt><dd><strong>Aufwärtshaken</strong> ab Stufe 2. Du fliegst mit dem Gegner hoch. Die Leertaste gibt euch zusätzlichen Schwung.</dd></div>
@@ -552,6 +554,6 @@
 <script src="midtown.js?v=1100"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js"></script>
-<script src="game.js?v=1120"></script>
+<script src="game.js?v=1130"></script>
 </body>
 </html>

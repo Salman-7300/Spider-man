@@ -129,7 +129,7 @@ body.touch #zugHud { bottom:28%; max-width:50vw; }
 #kampfHinweis span { color:white; }
 #kampfHinweis kbd { min-width:1.9em; text-align:center; font:inherit; font-size:.86em; padding:4px 7px;
   color:#071730; background:var(--gold); border:0; text-shadow:none; border-radius:3px; }
-#kampfHinweis:is([data-aktion="gefahr"],[data-aktion="schwer"],[data-aktion="ansturm"],[data-aktion="kette"],[data-aktion="ausweg"]) { --gold:#ff8569; }
+#kampfHinweis:is([data-aktion="gefahr"],[data-aktion="antwort"],[data-aktion="schwer"],[data-aktion="ansturm"],[data-aktion="kette"],[data-aktion="ausweg"]) { --gold:#ff8569; }
 #kampfHinweis:is([data-aktion="konter"],[data-aktion="netz"],[data-aktion="salve"],[data-aktion="ramme"],[data-aktion="wand"],[data-aktion="deckung"]) { --gold:#7ee9ff; }
 @media(max-width:970px),(max-height:560px) {
   #combo { top:calc(var(--map) + 34px); right:10px; font-size:21px; gap:6px; padding:4px 8px 6px; }
