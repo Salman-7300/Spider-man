@@ -505,11 +505,13 @@ function bauen(T, o) {
     g.restore();
     art.push([x+1,y+1,206,306]);
   }
-  const pos=[],uv=[],ix=[];
+  const pos=[],uv=[],ix=[],innen=[],lichtFelder=[];
   function face(x,y,z,nx,nz,width,height,r){
     const j=pos.length/3, a=width*.5, b=height*.5;
     for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
       pos.push(x+s*nz*a,y+t*b,z-s*nx*a);
+      // Nur die Ladenfronten im Atlas erhalten bewegte Kunden.
+      innen.push((1+s)*.5,(1+t)*.5,r[0]>=1024 ? .5+hash(Math.floor(x),Math.floor(z))*31 : -1);
       uv.push((r[0]+(1+s)*r[2]*.5)/sheet.width,1-(r[1]+(1-t)*r[3]*.5)/1024);
     }
     ix.push(j,j+1,j+2,j,j+2,j+3);
@@ -532,7 +534,7 @@ function bauen(T, o) {
   const lampStart=strength.length;
   // Eine gemeinsame Lichtfläche für die warmen Kegel auf dem Asphalt.
   // Nur vor der Kamera und erst in der Dämmerung sichtbar.
-  const pools=new T.InstancedMesh(new T.PlaneGeometry(5.8,5.8),new T.ShaderMaterial({
+  const pools=new T.InstancedMesh(new T.PlaneGeometry(7.7,7.7),new T.ShaderMaterial({
     uniforms:{streetLight},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       varying vec2 p;
@@ -548,7 +550,7 @@ function bauen(T, o) {
       varying vec2 p;
       void main(){
         float pool=1.-smoothstep(.0,1.,dot(p,p));
-        gl_FragColor=vec4(1.,.58,.22,.21*pool*pool*streetLight*nearLamp);
+        gl_FragColor=vec4(1.,.64,.31,.29*pool*pool*streetLight*nearLamp);
       }`
   }),(o.laternen||[]).length);
   pools.frustumCulled=false;
@@ -593,6 +595,7 @@ function bauen(T, o) {
     }
   }
   const sides={N:[0,1],S:[0,-1],O:[1,0],W:[-1,0]};
+  const filialen=shops.map(()=>[]);
   for(let i=0;i<o.houses.length;i++){
     const house=o.houses[i],{x,z,h,w,d}=house;
     // Freistehende Häuser an derselben Avenue mit der Schauseite zur Straße.
@@ -612,7 +615,28 @@ function bauen(T, o) {
       }
       // Getrennte Sortimente auf den beiden Straßenseiten verhindern
       // identische Schaufenster direkt gegenüber.
-      const shop=2*Math.floor(hash(i,302)*(shops.length/2))+(nx+nz>0 ? 1 : 0);
+      // Jede Nachbarschaft hat ihren eigenen Mix. Pro Straßenseite
+      // vier Varianten, mit denselben Koordinaten immer reproduzierbar.
+      const ort=viertel(x,z,shore,o.opposite);
+      const mix=ort==='SoHo'||ort==='The Village' ? [6,7,2,1,4,7,6,3] :
+        ort==='Midtown'||ort==='Downtown' ? [4,5,0,1,2,5,6,3] :
+        ort==='Riverside'||ort==='East Bank' ? [0,5,4,3,6,1,0,7] : [0,7,4,3,2,1,0,3];
+      function ladenWahl(){
+        const px=x+nx*thick,pz=z+nz*thick;
+        const start=2*Math.floor(hash(i,302)*4)+(nx+nz>0?1:0);
+        // Abstand zur nächsten Filiale in Weltkoordinaten, damit auch
+        // die zwei Seiten einer Kreuzung verschiedene Schilder bekommen.
+        let shop=mix[start], beste=-1;
+        for(let l=0;l<8;l+=2){
+          const id=mix[(start+l)%8];
+          let ab=42*42;
+          for(const j of filialen[id])ab=Math.min(ab,(j.px-px)**2+(j.pz-pz)**2);
+          if(ab>beste){beste=ab;shop=id;}
+          if(ab>=42*42)break;
+        }
+        filialen[shop].push({px,pz});
+        return shop;
+      }
       const zentral=house.art==='GESCHAEFT' || house.art==='ZENTRUM' || Math.abs(avenue-25)<1;
       const chance=hash(i,306);
       // Freie Türen und begehbare Innenräume bleiben nutzbar. Neue Schaufenster
@@ -621,13 +645,25 @@ function bauen(T, o) {
         front(2.04,3.39,4.03,stoops[i%2]);
       } else if(width>6 && h>7 && (house.visual==='merged' || nx!==0) &&
           chance<(zentral ? .82 : house.art==='WOHN' ? .10 : .37)){
-        const ww=Math.min(width*.9,8.35), hh=Math.min(3.64,ww*.54);
+        const shop=ladenWahl(), ww=Math.min(width*.9,8.35), hh=Math.min(3.64,ww*.54);
         front(.07+hh*.5,ww,hh,fronts[shop]);
+        const ton=[0xffbd73,0xff8844,0xf088b7,0xa7efe2,0xffac55,0x68dffc,0xa887ff,0xffcf85][shop];
+        lichtFelder.push({x:x+nx*(thick+.12),z:z+nz*(thick+.12),nx,nz,ww,ton});
+        // Schmale auskragende Markisen mit farbigem Saum. Die begehbare
+        // Ebene und die Türen bleiben frei.
+        const tiefe=ort==='SoHo'||ort==='The Village'?.53:.34;
+        for(let sp=0;sp<9;sp++){
+          const u=(sp-4)*ww/9;
+          deco.push({w:nx?tiefe:ww/9,d:nx?ww/9:tiefe,h:.105,
+            x:x+nx*(thick+.085+tiefe*.5)+nz*u,
+            z:z+nz*(thick+.085+tiefe*.5)-nx*u,y:o.slab+.78*hh,
+            farbe:sp%2?0xeedbb3:parseInt(shops[shop][1].slice(1),16)});
+        }
         deco.push({w:nx ? .145 : ww+.12, d:nx ? ww+.12 : .145,h:.1,
           x:x+nx*(thick+.041),z:z+nz*(thick+.041),y:o.slab+hh+.1,farbe:0x372f29});
         for(const s of [-1,1])dot(x+nx*(thick+.14)+s*nz*ww*.425,hh+.01,z+nz*(thick+.14)-s*nx*ww*.425,.58);
       } else if(width>5 && h>7 && chance<(zentral ? .93 : .53)){
-        front(3.21,Math.min(width*.81,6.6),.89,shopUv[shop]);
+        front(3.21,Math.min(width*.81,6.6),.89,shopUv[ladenWahl()]);
       }
     }
     // Kräftige, schlanke Pfeiler betonen die Höhe. Die begehbare Oberkante
@@ -683,8 +719,65 @@ function bauen(T, o) {
   const signs=new T.BufferGeometry();
   signs.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   signs.setAttribute('uv',new T.Float32BufferAttribute(uv,2)); signs.setIndex(ix);
+  signs.setAttribute('laden',new T.Float32BufferAttribute(innen,3));
   const texture=new T.CanvasTexture(sheet);texture.anisotropy=4;
   const signMaterial=new T.MeshBasicMaterial({map:texture,alphaTest:.42});
+  // Bewegung hinter den Scheiben. Kopf und Schultern ziehen an
+  // Türrahmen und Regalen vorbei. Keine zusätzlichen Figuren oder Mixer.
+  signMaterial.onBeforeCompile=sh=>{
+    sh.uniforms.ladenZeit=u.time;sh.uniforms.ladenLicht=night;
+    sh.vertexShader='attribute vec3 laden; varying vec3 vLaden;\n'+
+      sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvLaden=laden;');
+    sh.fragmentShader='uniform float ladenZeit,ladenLicht; varying vec3 vLaden;\n'+
+      sh.fragmentShader.replace('#include <tonemapping_fragment>',`
+        if(vLaden.z>0.){
+          float x=vLaden.x,y=vLaden.y,seed=vLaden.z;
+          float neu=.5+.5*sin(ladenZeit*(.46+.085*fract(seed))+seed*4.);
+          float dx=x-(-.28+1.56*neu),dy=y-.465-.009*sin(ladenZeit*8.+seed);
+          float person=1.-smoothstep(.85,1.1,length(vec2(dx*38.,dy*16.)));
+          person=max(person,(1.-smoothstep(.82,1.,length(vec2(dx*17.,(dy+.21)*6.))))*
+            smoothstep(.10,.18,y));
+          float scheibe=smoothstep(.103,.118,abs(x-.5))*(1.-smoothstep(.455,.49,abs(x-.5)));
+          gl_FragColor.rgb*=1.-.72*person*scheibe;
+          gl_FragColor.rgb+=vec3(.11,.061,.019)*smoothstep(.36,.79,y)*ladenLicht;
+        }
+        #include <tonemapping_fragment>`);
+  };
+  signMaterial.customProgramCacheKey=()=>'cs-laeden-110';
+  // Farbiges Streulicht unter den Schaufenstern. Die Streifen teilen
+  // sich eine Geometrie, auch wenn mehrere Läden im Bild sind.
+  const lp=[],lf=[],lu=[],li=[];
+  for(const {x,z,nx,nz,ww,ton} of lichtFelder){
+    const c=new T.Color(ton), k=lp.length/3;
+    for(const [a,b] of [[-1,0],[1,0],[1,1],[-1,1]]){
+      const offset=a*(ww*.58+b*.87);
+      lp.push(x+nz*offset+nx*b*3.25,o.slab+.028,z-nx*offset+nz*b*3.25);
+      lu.push(a,b);lf.push(c.r,c.g,c.b);
+    }
+    li.push(k,k+1,k+2,k,k+2,k+3);
+  }
+  const bodenLicht=new T.BufferGeometry();
+  bodenLicht.setAttribute('position',new T.Float32BufferAttribute(lp,3));
+  bodenLicht.setAttribute('tint',new T.Float32BufferAttribute(lf,3));
+  bodenLicht.setAttribute('uv',new T.Float32BufferAttribute(lu,2));bodenLicht.setIndex(li);
+  const schein=new T.Mesh(bodenLicht,new T.ShaderMaterial({
+    uniforms:{night,rain:u.rain},transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      attribute vec3 tint; varying vec3 farbe;varying vec2 p;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        farbe=tint*(1.-smoothstep(42.,105.,-mv.z));p=uv;
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      varying vec3 farbe;varying vec2 p;uniform float night,rain;
+      void main(){
+        float pool=(1.-smoothstep(.47,1.,abs(p.x)))*(1.-p.y)*(1.-p.y);
+        float glas=.77+.23*cos(17.*p.x);
+        gl_FragColor=vec4(farbe,night*pool*glas*(.42+.21*rain));
+      }`
+  }));
+  schein.name='Ladenlicht';group.add(schein);
   const streetsMesh=new T.Mesh(signs,signMaterial); streetsMesh.name='Avenues';group.add(streetsMesh);
   if(deco.length)group.add(new T.Mesh(merge(deco),new T.MeshLambertMaterial({vertexColors:true})));
 
@@ -742,6 +835,7 @@ function bauen(T, o) {
     update(dt,light,dusk,rain,dir,far,blue=0,rooms=1-light,lamp=1-light){
       night.value=Math.min(1,Math.max(0,rooms*1.44+lamp*.24-.057));
       streetLight.value=lamp;
+      schein.visible=night.value>.003;
       pools.visible=lamp>.001;points.visible=night.value>.001||pools.visible;
       u.time.value+=dt; u.light.value=light; u.dusk.value=dusk;
       u.horizon.value.copy(scene.background || scene.fog.color); u.sunDir.value.copy(dir);
