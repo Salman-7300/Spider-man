@@ -14967,6 +14967,89 @@ function makeGlbVisual(m) {
        Weltpunkt weich halten und vor der Reichweitengrenze freigeben.
        Der Clip liefert weiterhin Schwungphase und Kniebeugung. Sprung,
        Klettern, Kampf und bewegte Plattformen loesen diese Kontakte. */
+    // Die Füße des Angreifers bleiben beim Ausholen stehen. Beim Feger
+    // weicht ein Bein weg, während das andere die Last aufnimmt.
+    gegnerStand(e, plan, taumelt) {
+      const hip=knochen.hips;
+      if (!hip || !knochen.leftfoot || !knochen.rightfoot) return;
+      const w=taumelt ? Math.sin(Math.PI*clamp((e.fegerBis-elapsed)/.81,0,1)) :
+        clamp(1.45*(1-e.warnT/e.warnMax),0,1);
+      const m=bewegungsPose(this), vor=V3(Math.sin(e.facing),0,Math.cos(e.facing));
+      const quer=V3(-vor.z,0,vor.x);
+      const seite=e.fegerBein==='left' ? -1 : 1;
+      const punkt=(f,x,y)=>e.pos.clone().addScaledVector(vor,f).addScaledVector(quer,x).setY(e.pos.y+y);
+      const anlauf=plan?.ansturm;
+      const tief=taumelt ? .245 : anlauf ? .125 : e.warnSchwer ? .075 : .04;
+      const schub=taumelt ? -.17 : anlauf ? .095 : -.052;
+      const hoehe=hip.getWorldPosition(new THREE.Vector3()).y-e.pos.y;
+      m.huefte=hip; m.ursprung.copy(hip.position);
+      const mitte=punkt(schub,taumelt ? -seite*.13 : 0, Math.max(.5,hoehe-tief));
+      hip.position.lerp(hip.parent.worldToLocal(mitte),w);
+      hip.updateMatrixWorld(true);
+      for (const s of ['left','right']) {
+        const i=s==='left' ? -1 : 1;
+        const ob=knochen[s+'upleg'], kn=knochen[s+'leg'], fuss=knochen[s+'foot'];
+        if (!ob || !kn || !fuss) continue;
+        m.merke(ob);m.merke(kn);m.merke(fuss);
+        const rutscht=taumelt && i===seite;
+        const ziel=punkt(rutscht ? .46 : -.2*i,i*(rutscht ? .30 : .18),rutscht ? .245 : .10);
+        if (!rutscht) ziel.y=groundY(ziel.x,ziel.z,e.pos.y+.45)+.10;
+        gliedZiel(ob,kn,fuss,ziel,punkt(.64,i*.29,.49),w,null,0,true);
+        const zehen=vor.clone().addScaledVector(quer,.25*i).normalize();
+        setzeFuss(s,zehen,V3(0,-1,0).addScaledVector(zehen,-.41),w);
+      }
+      for(const b of [knochen.spine1,knochen.spine2,knochen.head])m.merke(b);
+      drehZuRuhe(knochen.spine1,taumelt ? -.25 : anlauf ? .35 : .13,
+        plan?.m.art==='hook' ? -.32 : .17,taumelt ? .28*seite : 0,w);
+      drehZuRuhe(knochen.head,anlauf ? -.24 : -.08,0,0,w);
+      if (!taumelt && knochen.leftarm && knochen.rightarm) {
+        this.halteDeckung('left',-1,w*.89);
+        this.halteDeckung('right',1,w*.87);
+      }
+    },
+    netzZugStand(a, boden) {
+      const z=a.zug || a.stand, hip=knochen.hips;
+      if (!hip) return;
+      const weich=x=>{x=clamp(x,0,1); return x*x*(3-2*x);};
+      const u=a.zug ? weich((a.t-.15)/.57) : 0;
+      const w=weich(a.t/.22)*weich((1-a.t)/(z.wurf ? .27 : .22));
+      const lastW=a.zug ? (z.bereit ? 1 : weich(a.t/.2))*weich((1-a.t)/.17) :
+        weich(a.t/.19)*(player.attackBuffer ? 1 : weich((1-a.t)/.28));
+      const schwenk=z.wurf ? weich((a.t-.37)/.38) : 0;
+      const zug=z.hand==='R' ? 1 : -1;
+      const vor=z.vor, seite=new THREE.Vector3(-vor.z,0,vor.x);
+      const punkt=(v,q,h)=>root.position.clone().addScaledVector(vor,v).addScaledVector(seite,q).setY(root.position.y+h);
+      const m=bewegungsPose(this);
+      m.huefte=hip; m.ursprung.copy(hip.position);
+      const last=punkt(.02-.135*u,.026*zug,.795-.09*u);
+      hip.position.lerp(hip.parent.worldToLocal(last),lastW);
+      hip.updateMatrixWorld(true);
+      const twist=a.zug ? zug*(.19-.53*u-.35*schwenk)*w : 0;
+      m.merke(knochen.spine1); m.merke(knochen.neck);
+      drehUmWeltachse(knochen.spine1,WELT_HOCH,twist);
+      drehUmWeltachse(knochen.neck,WELT_HOCH,-twist*.78);
+      for (const s of ['left','right']) {
+        const i=s==='left' ? -1 : 1, aktiv=i===zug;
+        const ob=knochen[s+'upleg'], kn=knochen[s+'leg'], fuss=knochen[s+'foot'];
+        if (ob && kn && fuss) {
+          m.merke(ob); m.merke(kn); m.merke(fuss);
+          const stand=punkt(aktiv ? -.32 : .26,i*.195,.1);
+          stand.y=boden(stand.x,stand.z)+.1;
+          gliedZiel(ob,kn,fuss,stand,punkt(.57,i*.34,.45),lastW,null,0,true);
+          const zehen=vor.clone().addScaledVector(seite,i*(aktiv?.68:.16)).normalize();
+          setzeFuss(s,zehen,new THREE.Vector3(0,-1,0).addScaledVector(zehen,-.41),lastW);
+        }
+        if (!a.zug) continue;
+        const arm=knochen[s+'arm'], ell=knochen[s+'forearm'], hand=knochen[s+'hand'];
+        if(!arm||!ell||!hand)continue;
+        m.merke(arm);m.merke(ell);m.merke(hand);
+        const griff=aktiv ? punkt(.65-.47*u-.29*schwenk,i*(.12+.14*u+.29*schwenk),1.27-.18*u+.18*schwenk)
+                          : punkt(.44-.09*u,i*(.14+.09*schwenk),1.21+.035*u);
+        gliedZiel(arm,ell,hand,griff,punkt(-.32,i*.57,.76),w,null,0,true);
+        drehZuRuhe(hand,0,0,0,w);
+        faust(s,w);
+      }
+    },
     schlagStand(a, boden) {
       const b = a.tritt, hip = knochen.hips;
       if (!hip || b.vorlauf > 0) return;
@@ -14975,7 +15058,7 @@ function makeGlbVisual(m) {
       const phase = a.t/treff;
       const ein = kurve(phase/.65), aus = kurve((1-a.t)/.26);
       const tritt = a.type === 'kick', haken = a.art.startsWith('hook');
-      const rund = tritt && a.finisher;
+      const rund = tritt && (a.finisher || a.feger);
       // Gewicht zuerst auf das Standbein, dann beschleunigen. Der Haken
       // führt länger seitlich, der Abschlusstritt holt mit dem Knie aus.
       const laden = Math.sin(Math.PI*kurve(phase/.93));
@@ -14994,7 +15077,7 @@ function makeGlbVisual(m) {
       const seitenwechsel=a.arm==='L'?-1:1;
       const last = tritt ? -.034+.10*impuls : .032+.098*impuls-.034*laden;
       const mitte = punkt(last, tritt ? -.095-.029*laden : seitenwechsel*(.037*laden-.017*impuls),
-        tritt ? .807-.052*laden+.029*impuls : .803-.042*laden+(a.hebt?.061:.016)*impuls);
+        tritt ? .807-.052*laden+(a.feger ? -.097 : .029)*impuls : .803-.042*laden+(a.hebt?.061:.016)*impuls);
       hip.position.lerp(hip.parent.worldToLocal(mitte), ein*aus);
       hip.updateMatrixWorld(true);
       const schlag = a.arm === 'L' ? 'left' : 'right';
@@ -15009,6 +15092,10 @@ function makeGlbVisual(m) {
       const ziel = opfer ? opfer.clone() : punkt(b.reichweite,0,0);
       ziel.y = basis.y + clamp(ziel.y-basis.y,-.24,.24) + kontaktHoehe(a);
       ziel.addScaledVector(vor, tritt ? -.20 : -.235);
+      if (a.feger && b.ziel) {
+        const schienbein=b.beinKontakt || fegerPunkt(b);
+        if (schienbein) ziel.copy(schienbein).addScaledVector(vor,-.095);
+      }
       for (const s of ['left','right']) {
         const sign = s === 'left' ? -1 : 1;
         const ob = knochen[s+'upleg'], kn = knochen[s+'leg'], fuss = knochen[s+'foot'];
@@ -15016,12 +15103,13 @@ function makeGlbVisual(m) {
         pose.merke(ob); pose.merke(kn); pose.merke(fuss);
         if (tritt && s === 'right') {
           // Erst Knie heben, dann ausstrecken. Die Sohle zeigt zum Ziel.
-          const bein = punkt(.16+.075*laden,.17,.39+.21*laden).lerp(ziel,impuls);
+          const bein = punkt(.16+.075*laden,.17,a.feger ? .23+.077*laden : .39+.21*laden).lerp(ziel,impuls);
           bein.addScaledVector(seite,rund ? .39*laden-.155*rueck : .065*laden);
           const pol = punkt(.56,rund?.55:.27,1.37);
           gliedZiel(ob,kn,fuss,bein,pol,ein*aus,null,0,true);
-          const spitze=WELT_HOCH.clone().addScaledVector(seite,rund?.72:.12);
-          setzeFuss(s,spitze,vor,.95*impuls);
+          const spitze=a.feger ? vor.clone().addScaledVector(seite,.46) :
+            WELT_HOCH.clone().addScaledVector(seite,rund?.72:.12);
+          setzeFuss(s,spitze,a.feger ? new THREE.Vector3(0,-1,0) : vor,.95*impuls);
           continue;
         }
         // Unterschiedliche Schrittweite, aber immer der linke Fuß vorn.
@@ -16440,6 +16528,8 @@ function makeWebStrand() {
   return m;
 }
 const swingStrand = makeWebStrand();
+const zugStrand = makeWebStrand();
+zugStrand.name='Netz · Zughaken';
 const gripStrand = makeWebStrand();
 swingStrand.name='Netz · Schwung';
 gripStrand.name='Netz · Griff';
@@ -17216,6 +17306,7 @@ const player = {
   attackBuffer: null,     // gepufferte Eingabe für flüssige Ketten
   fadenZiel: null, fadenHand: 'R',   // wohin der Netzfaden zeigt
   ziehtObjekt: false,                // ein Gegenstand fliegt gerade heran
+  netzChance: null, netzSchuss: null,
   combo: 0, comboTimer: 0, stufe: 0, klettertempo: 0, ziel: null, keinHaltCd: 0,
   hartLandung: 0, aufprall: null, saltoCd: 0, luftSalto: 0, luftDreh: null, warSchwung: 0,
   netzTricks: 0, letzteNetzHand: null,
@@ -17290,7 +17381,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.10.0 · Nachtjäger';
+const BAU_STAND = '1.11.0 · Netzkunst';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -17513,7 +17604,8 @@ const PAD_TASTEN = {
   2: () => tryAttack('punch'),
   3: () => {
     if (player.state === 'air' || (player.onGround && nearestEnemy(KAMPF_NAH, -1, true))) tryAttack('kick');
-    else katapultStart();
+    if (player.state === 'air' || (player.onGround &&
+        (player.netzSchuss || netzZiel() || nearestEnemy(KAMPF_NAH, -1, true)))) tryAttack('kick');
   },
   13: () => katapultStart(),
   4: () => webShot(),
@@ -17681,7 +17773,7 @@ function baueTouch() {
       tun: () => { touchKleben = true; }, los: () => { touchKleben = false; } },
 
     { id: 'tNetz', sym: '🕸', bez: 'Netz', reihe: 2, art: 'tipp',
-      hilfe: 'Netzschuss – wickelt einen Gegner ein', tun: () => webShot() },
+      hilfe: 'Netzschuss. Direkt danach Schlag, Tritt, Zip oder Haken antippen.', tun: () => webShot() },
     { id: 'tZip', sym: '➤', bez: 'Zip', reihe: 2, art: 'tipp',
       hilfe: 'Netz-Zip nach vorn oder zu einem Gegner', tun: () => webZip() },
     { id: 'tHaken', sym: '↑✊', bez: 'Haken', reihe: 2, art: 'tipp',
@@ -20981,14 +21073,164 @@ function coneTargetEnemy(maxDist, minDot) {
     const dot = (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1);
     if (dot < minDot) continue;
     const score = dot * 3 - d / maxDist;
-    if (score > bestScore) { bestScore = score; best = e; }
+    if (score > bestScore && !e.gehalten && !e.anWand && nahkampfZielFrei(e)) { bestScore = score; best = e; }
   }
   return best;
+}
+
+// Q bindet ein konkretes Ziel. Physik und Treffer hängen nicht von der
+// Sichtbarkeit der Fäden oder der Anzahl freier Effekt-Meshes ab.
+const NETZ_FENSTER = 1.65;
+function fegerPunkt(b) {
+  const k=b.ziel.visual?.knochen;
+  if (!k || !k.leftleg || !k.rightleg || !k.leftfoot || !k.rightfoot) return null;
+  const punkt=s=>k[s+'leg'].getWorldPosition(new THREE.Vector3()).lerp(
+    k[s+'foot'].getWorldPosition(new THREE.Vector3()),.23);
+  if (!b.bein) b.bein=punkt('left').distanceToSquared(player.pos)<punkt('right').distanceToSquared(player.pos)
+    ? 'left' : 'right';
+  return punkt(b.bein);
+}
+function netzSchussStart(e, hand, faden, salve) {
+  const ziele = [{ e, faden }];
+  if (player.onGround && player.attack?.netzSchuss && !player.platform) {
+    const vor=e.pos.clone().sub(player.pos); vor.y=0;
+    if (vor.lengthSq()>.01) player.attack.stand={hand, vor:vor.normalize()};
+  }
+  if (salve) {
+    // In einem schmalen Fächer nach außen greifen. Keine Ziele im Rücken.
+    const vor = e.pos.clone().sub(player.pos).normalize();
+    const neben = enemies.filter(o => o !== e && !o.dead && !o.gehalten && !o.anWand &&
+      o.pos.distanceToSquared(e.pos) < 49 && o.pos.distanceToSquared(player.pos) <= 26*26 &&
+      o.pos.clone().sub(player.pos).normalize().dot(vor) > .05 && nahkampfZielFrei(o));
+    neben.sort((a,b) => a.pos.distanceToSquared(e.pos)-b.pos.distanceToSquared(e.pos));
+    for (const o of neben.slice(0,2)) {
+      const bis = o.pos.clone(); bis.y += 1.1;
+      ziele.push({e:o, faden:flashWebShot(heroHandPos(_v1, hand), bis, hand, true)});
+    }
+    player.stufe = 0;
+  }
+  player.netzSchuss = {ziele, hand, salve, t:0};
+}
+function netzSchussSchritt(dt) {
+  const p = player, s = p.netzSchuss;
+  if (!s) return;
+  s.t += dt;
+  for (const z of s.ziele) {
+    const {e,faden} = z;
+    if (!e.dead) faden.to.copy(e.pos).y += 1.1;
+    if (s.t < .06) continue;
+    if (p.dead || e.dead || e.gehalten || e.iFrames > 0 || !nahkampfZielFrei(e) ||
+        e.pos.distanceToSquared(p.pos) > 28*28) { faden.einschlag = false; continue; }
+    if (!e.boss) {
+      brichAngriffAb(e);
+      e.blockT = 0;
+      e.finteT = 0;
+    }
+    applyWeb(e);
+    // Bosse behalten ihre individuellen Netzregeln und Schutzphasen.
+    if (!e.boss && !e.dead) damageEnemy(e, (s.salve ? 8 : 4)*STUFEN[stufe].wucht, 'web');
+    if (z !== s.ziele[0] || e.dead || e.boss || e.anWand || e.webStufe >= 3) continue;
+    if (p.attack?.netzSchuss && p.onGround && e.webT > 0) {
+      p.netzChance = {e, hand:s.hand, rest:NETZ_FENSTER};
+    }
+    popupWorld(s.salve ? 'Netzsalve!' : 'Eingewickelt!', e.pos, '#bfe8ff');
+  }
+  if (s.t >= .06) p.netzSchuss = null;
+}
+function netzZiel() {
+  const c = player.netzChance, e = c?.e;
+  if (!e || c.rest <= 0 || e.webT <= 0 || e.dead || e.iFrames > 0 || e.anWand ||
+      e.gehalten || e.geworfen > 0 || e.webStufe >= 3 || player.haeltObjekt ||
+      !player.onGround || !enemies.includes(e) || e.pos.distanceToSquared(player.pos) > 27*27) return null;
+  return e;
+}
+function zugMoeglich(e) {
+  return !player.platform && Math.abs(e.pos.y-player.pos.y) < .72 &&
+    e.pos.distanceToSquared(player.pos) <= 20*20 && e.inDerLuft <= 0;
+}
+function beginneNetzZug(type) {
+  const p = player, e = netzZiel();
+  if (!e || !zugMoeglich(e) || !nahkampfZielFrei(e)) return false;
+  const wurf = type === 'kick';
+  const vor = e.pos.clone().sub(p.pos); vor.y = 0;
+  const d = vor.length();
+  if (d < .1) return false;
+  vor.multiplyScalar(1/d);
+  const ende = p.pos.clone().addScaledVector(vor, wurf ? clamp(d*.72,1.35,6.2) : .81);
+  if (kampfFreierWeg(e.pos, ende, e.radius, 1.72) < 1) return false;
+  const dauer = (wurf ? .42 : .22) + e.pos.distanceTo(ende)*.026;
+  const zug = {e, hand:p.netzChance.hand, type, start:e.pos.clone(), ende, vor, wurf,
+    bereit:!!p.attack?.stand && Math.hypot(p.vel.x,p.vel.z)<.5};
+  p.netzChance = null;
+  p.attack = {type:'web', art:'netzzug', t:0, hitDone:true, dauer, zug};
+  p.attackCd = dauer + .06;
+  p.facing = Math.atan2(vor.x,vor.z);
+  p.vel.x = p.vel.z = p.anlaufT = 0;
+  brichAngriffAb(e);
+  e.vel.set(0,0,0);
+  e.staggerT = Math.max(e.staggerT, dauer+.32);
+  SFX.web();
+  return true;
+}
+function netzSchleuder(z) {
+  const {e,vor} = z;
+  let ziel = null, dist = 7.5;
+  for (const o of enemies) {
+    if (o===e || o.dead || o.gehalten || o.anWand || o.iFrames>0 || Math.abs(o.pos.y-e.pos.y)>1.2) continue;
+    const d = o.pos.distanceTo(e.pos);
+    if (d<dist && d>.2 && kampfFreierWeg(e.pos,o.pos,e.radius,1.7)>=1) { ziel=o; dist=d; }
+  }
+  const v = ziel ? ziel.pos.clone().sub(e.pos) : vor.clone().applyAxisAngle(V3(0,1,0), z.hand==='L' ? -.46 : .46);
+  v.y=0; v.normalize();
+  e.vel.set(v.x*19,4.2,v.z*19);
+  e.staggerT = Math.max(e.staggerT,1.35);
+  e.geworfen = 1.15;
+  damageEnemy(e, 14*STUFEN[stufe].wucht, 'kick');
+  player.combo++; player.comboTimer=3; player.stufe=0; player.ziel=null;
+  treffEffekt(e.pos.clone().add(V3(0,1.1,0)),1.12,0xc0eaff);
+  popupWorld('Netzschleuder!', e.pos, '#bfe8ff');
+  SFX.swoosh(); hitstop(.04); updateHUD();
+}
+function netzZugSchritt(a) {
+  const p = player, z = a.zug, e = z.e;
+  if (z.geloest) return;
+  const u = clamp(a.t / (z.wurf ? .72 : 1),0,1);
+  const nach = z.start.clone().lerp(z.ende,u*u*(3-2*u));
+  const grund = groundY(nach.x,nach.z,nach.y+.45);
+  if (!p.onGround || p.dead || p.state!=='ground' || e.dead || e.iFrames>0 || e.gehalten ||
+      e.anWand || !enemies.includes(e) || Math.abs(grund-nach.y)>.46 ||
+      kampfFreierWeg(e.pos,nach,e.radius,1.72)<1 || !nahkampfZielFrei(e)) {
+    p.attack=null; p.attackCd=.08; p.attackBuffer=null;
+    return;
+  }
+  p.facing=Math.atan2(z.vor.x,z.vor.z);
+  e.pos.copy(nach); e.pos.y=grund;
+  e.vel.set(0,0,0); e.kontaktZeit=elapsed;
+  if (u<1) return;
+  z.geloest=true;
+  if (z.wurf) { netzSchleuder(z); return; }
+  p.attack=null; p.attackCd=0;
+  tryAttack(z.type,null,e);
+}
+// Erst beim bestätigten Kniekontakt werden zwei weitere Gegner kurz gebunden.
+function netzRammenTreffer(e) {
+  let n=0;
+  for (const o of enemies) {
+    if (o===e || o.dead || o.boss || o.gehalten || o.anWand || o.iFrames>0 ||
+        o.pos.distanceToSquared(e.pos)>3.4*3.4 || !nahkampfZielFrei(o) ||
+        kampfFreierWeg(e.pos,o.pos,.05,.8)<1) continue;
+    brichAngriffAb(o); applyWeb(o);
+    flashWebShot(e.pos.clone().add(V3(0,1,0)),o.pos.clone().add(V3(0,1,0)),player.fadenHand,true).abprall=true;
+    if (++n===2) break;
+  }
+  popupWorld('Netzramme!', e.pos, '#bfe8ff');
+  hitstop(.065); SFX.web();
 }
 
 function webShot() {
   if (!heroVisual || player.dead) return;
   if (kampfPuffern('web', null)) return;
+  player.netzChance = null;
   /* Haelt man schon etwas am Netz, wirft derselbe Knopf es. */
   if (player.haeltObjekt) {
     const o = player.haeltObjekt;
@@ -21015,16 +21257,19 @@ function webShot() {
       if (e.dead || e.webT > 0) continue;
       const d = Math.hypot(e.pos.x - player.pos.x, e.pos.y - player.pos.y,
                            e.pos.z - player.pos.z);
-      if (d < bestD) { bestD = d; z = e; }
+      if (d < bestD && nahkampfZielFrei(e)) { bestD = d; z = e; }
     }
     if (z) { netzSchmettern(z); return; }
   }
   /* M2: angeschlagener Gegner vor einer echten Wand - Wand-Finisher. */
-  if (megaWandFinisher()) return;
-  player.attack = { type: 'web', t: 0, hitDone: true };
+  const salve = player.onGround && player.stufe===2 && player.comboTimer>0;
+  if (!salve && megaWandFinisher()) return;
+  player.attack = { type: 'web', t: 0, hitDone: true, netzSchuss:true };
   player.attackCd = 0.34;
   const hand = wechsleNetzHand();
-  const target = coneTargetEnemy(26, 0.55);
+  const alt = salve && player.ziel;
+  const target = alt && !alt.dead && !alt.gehalten && !alt.anWand &&
+    alt.pos.distanceToSquared(player.pos)<36 && nahkampfZielFrei(alt) ? alt : coneTargetEnemy(26, 0.55);
   const ziel = target
     ? V3(target.pos.x, target.pos.y + 1.1, target.pos.z)
     : (() => { const f = camForward();
@@ -21068,10 +21313,7 @@ function webShot() {
       popupWorld('Ranziehen!', fest, '#bfe8ff');
     }
   }
-  if (target) {
-    applyWeb(target);
-    popupWorld('Eingewickelt!', target.pos, '#bfe8ff');
-  }
+  if (target) netzSchussStart(target, hand, faden, salve);
 }
 
 /* Sucht entlang der Blickrichtung die erste Hauskante, an der das Netz
@@ -21111,7 +21353,10 @@ function webZip() {
      "es zieht mich ueberall hin". Jetzt zaehlt fast der ganze vordere
      Halbraum, und wer dicht daneben steht, wird auch ohne Blickkontakt
      genommen. */
-  const enemy = coneTargetEnemy(34, 0.0) || nearestEnemy(10, -1);
+  if ((player.attack?.netzSchuss || player.attack?.zug) && kampfPuffern('netzZip',null)) return;
+  const marke = netzZiel();
+  const ramme = marke && nahkampfZielFrei(marke);
+  const enemy = ramme ? marke : coneTargetEnemy(34, 0.0) || nearestEnemy(10, -1, true);
   const target = enemy
     ? V3(enemy.pos.x, enemy.pos.y + 1.1, enemy.pos.z)
     : zipHaltepunkt();
@@ -21125,7 +21370,9 @@ function webZip() {
     if (player.keinHaltCd <= 0) { popupScreen('Kein Halt in Reichweite'); player.keinHaltCd = 1.4; }
     return;
   }
+  player.netzChance = null;
   zipZuPunkt(target, wechsleNetzHand(), enemy || null);
+  if (player.zip && ramme) player.zip.netzRamme = true;
 }
 
 /* Den Zug wirklich starten. Ausgelagert, weil ihn zwei Wege ausloesen:
@@ -21170,22 +21417,19 @@ function zipZuPunkt(target, hand, enemy, fest) {
    ihn, er verlor Leben, aber eine Bewegung war nie zu sehen. Jetzt laeuft
    der Kniestoss aus der Bewegungsdatei ab, und der Treffer kommt ueber
    dieselbe Auswertung wie jeder andere Schlag (resolveAttackHit). */
-function zipAngriff(e) {
+function zipAngriff(e, netzRamme) {
   player.ziel = e;
   const art = heroVisual.hatClip && heroVisual.hatClip('knie') ? 'knie' : 'luftangriff';
   const dauer = heroVisual.attackOneShot(0, art, 0.62) || 0.5;
   player.attack = { type: 'kick', t: 0, arm: 'R', art,
-                    hitDone: false, finisher: false, stufe: 0, dauer };
+                    hitDone: false, finisher: false, stufe: 0, dauer, zipZiel:e, netzRamme };
   player.attackCd = dauer * 0.7;
-  player.combo++; player.comboTimer = 3;
   /* Der Schwung des Zuges geht in den Stoss: die Figur bleibt am Gegner
      stehen, statt an ihm vorbeizuschiessen. */
   player.vel.multiplyScalar(0.16);
   player.vel.y = 3.4;
   player.facing = Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-  camShake = Math.max(camShake, 0.2);
-  hitstop(0.05);
-  popupWorld('Netz-Angriff!', e.pos, '#bfe8ff');
+  camShake = Math.max(camShake, 0.09);
   SFX.swoosh();
 }
 
@@ -21654,6 +21898,7 @@ function dodge() {
     player.facing = Math.atan2(player.konterZiel.pos.x - player.pos.x,
                                player.konterZiel.pos.z - player.pos.z);
   }
+  player.netzChance = null;
   player.dodgeT = dauer;
   player.rollT = player.onGround ? dauer : 0;
   player.rollGesamt = dauer;
@@ -21788,7 +22033,7 @@ function packenUndWerfen() {
   player.haeltGegner = e;
   player.griffT = 4.0;
   e.gehalten = true;
-  e.attack = null; e.warnT = 0; e.blockT = 0;
+  e.attack = null; e.warnT = 0; e.schlagPlan=null; e.blockT = 0;
   e.staggerT = Math.max(e.staggerT, 0.6);
   e.vel.set(0, 0, 0);
   damageEnemy(e, 6, 'punch');
@@ -21818,7 +22063,7 @@ function netzSchmettern(e) {
             (player.pos.z - e.pos.z) * 2.2);
   e.geworfen = 1.4;
   e.staggerT = Math.max(e.staggerT, 1.8);
-  e.attack = null; e.warnT = 0;
+  e.attack = null; e.warnT = 0; e.schlagPlan=null;
   if (heroVisual.attackOneShot) heroVisual.attackOneShot(0, 'wurf', 0.4);
   SFX.web();
   popupWorld('Am Netz!', e.pos, '#bfe8ff');
@@ -21939,6 +22184,7 @@ function naechsterAngriff(dt) {
   if (player.attackCd > 0 || player.rollT > 0 || (player.attack?.tritt && !player.attack.hitDone)) return;
   player.attackBuffer = null;
   if (b.type === 'web') webShot();
+  else if (b.type === 'netzZip') webZip();
   else if (b.type === 'uppercut') uppercut(b.richtung);
   else if (b.type === 'griff') packenUndWerfen();
   else tryAttack(b.type, b.richtung);
@@ -21964,6 +22210,7 @@ function kampfZiel(richtung) {
 }
 
 function kontaktHoehe(a) {
+  if (a.feger) return .42;
   return a.type === 'kick' ? (a.finisher ? 1.18 : 1.01) : a.hebt ? 1.38 :
     a.art === 'hook' || a.art === 'hook2' ? 1.30 : a.art==='punch3' ? 1.105 : 1.245;
 }
@@ -21979,7 +22226,7 @@ function schlagZiel(a) {
   return nahkampfZielFrei(e) ? e : null;
 }
 
-function tryAttack(type, richtung = inputDir()) {
+function tryAttack(type, richtung = inputDir(), gebunden = null) {
   if (!heroVisual || player.dead || player.state === 'climb') return;
   /* Mit jemandem in der Hand ist der Schlag ein Schmettern zu Boden. */
   if (player.haeltGegner) {
@@ -21988,7 +22235,9 @@ function tryAttack(type, richtung = inputDir()) {
     player.attackCd = 0.4;
     return;
   }
-  if (kampfPuffern(type, richtung)) return;
+  if (!gebunden && kampfPuffern(type, richtung)) return;
+  if (!gebunden && beginneNetzZug(type)) return;
+  player.netzChance=null;
   if (player.comboTimer <= 0) { player.combo = 0; player.stufe = 0; }
   const stufe = player.stufe || 0;
   /* M2: in der Luft, Luftkombo laeuft, Gegner daneben in der Luft - der
@@ -22006,6 +22255,7 @@ function tryAttack(type, richtung = inputDir()) {
                : (heroVisual.hatClip && heroVisual.hatClip('symkombo') ? 'symkombo' : null);
   const symTritt = player.symAn && type === 'kick' && player.onGround && symArt;
   const k = type === 'uppercut' ? { art: 'uppercut', ziel: .48, arm: 'R', hebt: true }
+    : gebunden ? KOMBO[1]
     : !player.onGround
     ? { art: 'luftangriff', ziel: 0.5, arm: 'R' }
     : symTritt
@@ -22019,7 +22269,7 @@ function tryAttack(type, richtung = inputDir()) {
   const verkette = amBoden && stufe > 0 && player.comboTimer > 0;
   let target;
   if (amBoden) {
-    target = kampfZiel(richtung);
+    target = gebunden || kampfZiel(richtung);
   } else {
     const alt = player.ziel;
     target = alt && !alt.dead && alt.pos.distanceTo(player.pos) <= 5.5 && nahkampfZielFrei(alt)
@@ -22043,7 +22293,8 @@ function tryAttack(type, richtung = inputDir()) {
                    k.art === 'symkombo' || k.art === 'stampfen';
   player.attack = { type: wieTritt ? 'kick' : 'punch', t: 0, arm, art: k.art,
                     hitDone: false, finisher, stufe, dauer, wucht: !!k.wucht,
-                    hebt: !!k.hebt, amBoden: player.onGround };
+                    hebt: !!k.hebt, amBoden: player.onGround, netzHaken:!!gebunden };
+  player.attack.feger = amBoden && type==='kick' && stufe===1 && !player.symAn && !target?.boss;
   if (k.hebt) SFX.swoosh();
   player.attackCd = dauer * (k.hebt || finisher ? .82 : k.art === 'punch3' ? .79 : .73);
   if (amBoden) {
@@ -22350,6 +22601,7 @@ function brichAngriffAb(e) {
   e.warnT = 0;
   if (e.warn) e.warn.visible = false;
   e.komboRest = 0;
+  e.schlagPlan = null;
   e.wurfGeplant = false;
   e.klingeGeplant = false;
   e.finte = false;
@@ -22524,11 +22776,15 @@ function resolveAttackHit() {
   /* Zuerst das gebundene Ziel prüfen – sonst zählt mitten in der Kombo
      plötzlich ein anderer Gegner als Treffer. */
   let e = a.tritt ? schlagZiel(a) : null;
-  if (!a.tritt && player.ziel && !player.ziel.dead && nahkampfZielFrei(player.ziel)) {
+  if (a.zipZiel) {
+    const z = a.zipZiel;
+    if (!z.dead && !z.gehalten && !z.anWand && !(z.iFrames>0) &&
+        z.pos.distanceToSquared(player.pos)<=range*range && nahkampfZielFrei(z)) e=z;
+  } else if (!a.tritt && player.ziel && !player.ziel.dead && nahkampfZielFrei(player.ziel)) {
     const zd = Math.hypot(player.ziel.pos.x - player.pos.x, player.ziel.pos.z - player.pos.z);
     if (zd <= range + 0.4 && Math.abs(player.ziel.pos.y - player.pos.y) <= 2.5) e = player.ziel;
   }
-  if (!a.tritt && !e) e = nearestEnemy(range, 0.05, true);
+  if (!a.tritt && !a.zipZiel && !e) e = nearestEnemy(range, 0.05, true);
   if (!e) {
     player.combo = player.stufe = player.comboTimer = 0;
     player.ziel = null;
@@ -22536,7 +22792,7 @@ function resolveAttackHit() {
     return;
   }
   if (a.tritt) a.tritt.kontakt = e.pos.clone();
-  else if (a.art!=='stampfen') nahkampfNachzug(e);
+  else if (a.art!=='stampfen' && !a.zipZiel) nahkampfNachzug(e);
   /* ---- Parade ----
      Sie kommt VOR der Deckung: ein parierter Schlag richtet gar nichts
      aus. Die Druckwelle des Symbiontenanzugs laesst sich nicht
@@ -22589,6 +22845,10 @@ function resolveAttackHit() {
   treffer.y = 0;
   treffer.normalize().multiplyScalar(geblockt ? .34 : .19).add(e.pos);
   treffer.y += a.tritt ? kontaktHoehe(a) : 1.15;
+  if (a.feger && !deckung) {
+    a.tritt.beinKontakt=fegerPunkt(a.tritt);
+    if (a.tritt.beinKontakt) treffer.copy(a.tritt.beinKontakt);
+  }
   const farbe = deckung ? 0x7ad9ff : player.symAn ? 0xabbaff : konter || a.finisher ? 0xffc457 : 0xfff6df;
   if(player.symAn && !geblockt && EINST.effekte==='dynamisch'){
     SYM_PULS.value=a.wucht || a.finisher || konter ? 1 : .38;
@@ -22668,6 +22928,9 @@ function resolveAttackHit() {
     }
     popupWorld('Symbiont!', e.pos, '#c8b0ff');
   }
+  if (a.netzRamme) netzRammenTreffer(e);
+  else if (a.zipZiel) popupWorld('Netz-Angriff!',e.pos,'#bfe8ff');
+  else if (a.netzHaken && !a.hebt) popupWorld('Zughaken!',e.pos,'#bfe8ff');
   damageEnemy(e, dmg, a.type);
   player.combo++;
   player.comboTimer = 3;
@@ -22676,6 +22939,13 @@ function resolveAttackHit() {
     player.ziel = e.dead ? null : e;
   }
   updateHUD();
+  if (a.feger) {
+    brichAngriffAb(e);
+    e.staggerT=Math.max(e.staggerT,1.18);
+    e.fegerBis=elapsed+.81;
+    e.fegerBein=a.tritt.bein;
+    popupWorld('Beinfeger!',e.pos,'#ffd9a1');
+  }
   if (a.finisher && !konter) {
     // Die kurze Zeitlupe gehört nur dem bestätigten Abschluss.
     if(a.tritt)a.tritt.abschluss=true;
@@ -22696,9 +22966,9 @@ function resolveAttackHit() {
   const bricht = a.type === 'kick' || a.finisher || konter;
   const daempfer = bricht ? 1 - fest * 0.5 : 1 - fest;
   const leicht = a.tritt && !bricht;
-  const kb = (a.hebt ? .4 : leicht ? 2.6 : a.type === 'kick' ? 8.5 : 5.5) * wucht * daempfer;
+  const kb = (a.feger ? 2.85 : a.hebt ? .4 : leicht ? 2.6 : a.type === 'kick' ? 8.5 : 5.5) * wucht * daempfer;
   e.vel.x += (dx / d) * kb; e.vel.z += (dz / d) * kb;
-  if (!leicht) e.vel.y += (a.type === 'kick' ? 4 : 2) * wucht * daempfer;
+  if (!leicht) e.vel.y += (a.feger ? 1.65 : a.type === 'kick' ? 4 : 2) * wucht * daempfer;
   /* ---- Standfestigkeit als Balken, nicht als fester Faktor ----
      Vorher wurde jeder Treffer einzeln gedaempft: ein Brecher taumelte
      beim ersten wie beim zehnten Schlag gleich wenig. Jetzt sammelt sich
@@ -22766,7 +23036,8 @@ function damagePlayer(dmg, srcPos) {
   player.hp -= dmg;
   player.combo = player.stufe = player.comboTimer = 0;
   player.ziel = player.attackBuffer = null;
-  if (player.attack?.tritt || player.attack?.art==='stampfen') {
+  player.netzChance=null;
+  if (player.attack?.tritt || player.attack?.zug || player.attack?.netzSchuss || player.attack?.art==='stampfen') {
     heroVisual?.brichOneShot?.(.09, player.attack.art);
     player.attack = null;
     player.attackCd = .14;
@@ -22795,6 +23066,7 @@ function damagePlayer(dmg, srcPos) {
 }
 
 function respawn() {
+  player.netzChance=player.netzSchuss=null;
   /* ---- Tod im Missionsinnenraum ----
      Ohne die erste Zeile setzt respawn() die Figur auf (25, 25) - mitten
      in die Stadt, waehrend die Welt noch unsichtbar und der Innenraum
@@ -23659,6 +23931,8 @@ function sprintUeberTritt() {
 }
 
 function updatePlayer(dt) {
+  if (player.netzChance && ((player.netzChance.rest -= dt) <= 0 ||
+      player.dead || !player.onGround || player.haeltGegner)) player.netzChance=null;
   if (!heroVisual) return;
   // Zip, Klettern und Kante haben eigene Pfade mit früher Rückkehr.
   // Auch dort darf die abgebrochene Drehung später nicht wieder starten.
@@ -24508,7 +24782,7 @@ function updatePlayer(dt) {
                  (z.enemy && z.enemy.dead);
     if (ende) {
       swingStrand.visible = false;
-      if (z.enemy && !z.enemy.dead && dist < 4.2) zipAngriff(z.enemy);
+      if (z.enemy && !z.enemy.dead && dist < 4.2) zipAngriff(z.enemy,z.netzRamme);
       else if (z.fest && dist < 2.2) {
         /* ---- Oben auf der Laterne ankommen ----
            Vorher flog man einfach daran vorbei. Jetzt setzt man sich
@@ -24540,7 +24814,7 @@ function updatePlayer(dt) {
          steht dahinter dicht davor, dann waere es ein Abbruch kurz vor
          dem Treffer. */
       if (player.wall) {
-        if (z.enemy && !z.enemy.dead && dist < 4.2) zipAngriff(z.enemy);
+        if (z.enemy && !z.enemy.dead && dist < 4.2) zipAngriff(z.enemy,z.netzRamme);
         player.zip = null; player.state = 'air'; swingStrand.visible = false;
         megaZipEnde(z, true);    // M3: an kletterbarer Fassade angreifen, Schwung wird Wandlauf
       }
@@ -24696,6 +24970,8 @@ function updatePlayer(dt) {
       v = clamp(v, -(KAT_ZUG - KAT.ladung) / Math.max(dt, 0.001), KAT.ladung / Math.max(dt, 0.001));
       player.vel.x = KAT.rx * v; player.vel.z = KAT.rz * v;
       player.facing = dampAngle(player.facing, Math.atan2(KAT.rx, KAT.rz), 1 - Math.exp(-dt * 18));
+    } else if (player.attack?.zug) {
+      player.vel.x = player.vel.z = 0;
     } else if (player.attack?.tritt) {
       schlagSchritt(player.attack, dt);
     } else if (player.attack?.art==='stampfen' && player.attack.t<.60) {
@@ -25479,6 +25755,7 @@ function updatePlayer(dt) {
         a.dauer = heroVisual.attackOneShot(0, a.art, a.dauer, a.tritt.verkette) || a.dauer;
       }
     } else a.t += dt / (a.dauer || 0.34);
+    if (a.zug) netzZugSchritt(a);
     /* Der Sprungangriff traf erst nach einem Drittel des langen Clips –
        da stand die Figur längst wieder am Boden. Er trifft jetzt sehr
        früh, die übrigen Schläge wie gehabt in der Mitte der Ausholphase. */
@@ -25493,7 +25770,7 @@ function updatePlayer(dt) {
     const treffPunkt = a.hebt ? .36 : fenA && fenA.treff !== undefined ? fenA.treff
                      : a.art === 'luftangriff' ? 0.3 : (a.type === 'kick' ? 0.3 : 0.33);
     if (!a.hitDone && a.t > treffPunkt) { a.hitDone = true; resolveAttackHit(); }
-    if (a.t >= 1) player.attack = null;
+    if (a.t >= 1 && player.attack===a) player.attack = null;
   }
 
   /* ---- Animation wählen ---- */
@@ -26924,6 +27201,7 @@ function updateHeroVisual(dt) {
       player.zipNachHand = player.zip.hand;
       player.zipNachT = ZIP_NACH;
     } else if (player.schussT > 0) {
+      if (player.onGround) heroVisual.bodenAusgleich(hSpeed<.5 ? 1 : dt*.6);
       // Der Auszug des Fadens beginnt schon beim Anheben der Hand.
       const ein = clamp((SCHUSS_DAUER - player.schussT) / 0.075, 0, 1);
       const aus = clamp(player.schussT / 0.14, 0, 1);
@@ -27044,7 +27322,10 @@ function updateHeroVisual(dt) {
   if(trittSpur)trittSpur.visible=false;
   if (player.onGround && player.attack?.tritt && !player.platform && heroVisual.schlagStand) {
     heroVisual.schlagStand(player.attack, bodenHoeheFuerFuss);
-    if(player.attack.tritt.abschluss)abschlussSpur(player.attack);
+    if(player.attack.tritt.abschluss || player.attack.feger)abschlussSpur(player.attack);
+  }
+  if (player.onGround && (player.attack?.zug || (player.attack?.stand && hSpeed<.5 && !player.duckt))) {
+    heroVisual.netzZugStand?.(player.attack,bodenHoeheFuerFuss);
   }
   bodenHaltung(heroVisual, hSpeed, dt);
   if (heroVisual.laufArme && player.anim==='run' && hSpeed>2.9 && player.onGround &&
@@ -40100,21 +40381,26 @@ function verteilePosten(ring,dt){
   const prioritaet=e=>e.attack || e.warnT>0 ? 0 : e.typ.art==='flink' || e.typ.art==='waechter' ? 1 :
     KAMPF_RECHT.has(e) ? 2 : 3;
   nahe.sort((a,b)=>prioritaet(a.e)-prioritaet(b.e));
+  // Ein Wächter besetzt die Front. Bei mehreren Wächtern behalten
+  // die anderen ihre eigenen Plätze. Niemals eine laufende Attacke drehen.
+  const schutz=nahe.find(o=>o.e.typ.art==='waechter' && !o.e.gehalten && !(o.e.webT>0) &&
+    !(o.e.staggerT>0) && !(o.e.rueckzugT>0))?.e;
   for(const {e,w} of nahe){
     const angreifer=KAMPF_RECHT.has(e);
     const r=angreifer ? 1.15 : clamp((e.typ.ringNah||3)+(e.rolle==='flanke'?.9:0),2.6,4.7);
     let best=w, kosten=Infinity;
     if(!e.attack && !(e.warnT>0))for(const j of [0,1,-1,2,-2,3,-3,4,-4,6,-6,8]){
-      const a=e.ringZiel+j*Math.PI/8, dx=Math.sin(a),dz=Math.cos(a);
+      const a=(e===schutz ? player.facing : e.ringZiel)+j*Math.PI/8, dx=Math.sin(a),dz=Math.cos(a);
       const x=p.x+dx*r, z=p.z+dz*r;
       if(freieStrecke(p.x,p.y,p.z,dx,dz,r,.41)<r-.02)continue;
       if(autos.some(b=>x>b.x0-.42 && x<b.x1+.42 && z>b.z0-.42 && z<b.z1+.42))continue;
-      let k=.94*Math.abs(j)*.393+.22*winkelAbstand(w,a);
+      let k=(e===schutz ? 1.85 : .94)*Math.abs(j)*.393+.22*winkelAbstand(w,a);
       // Seitenwechsel nur bei freiem Platz oder deutlich besserem Weg.
       if(e.posten!=null)k+=.28*winkelAbstand(a,e.posten);
       for(const b of besetzt)k+=Math.max(0,1.31-winkelAbstand(a,b))*2.45;
       if(k<kosten){kosten=k;best=a;}
     }
+    if (e===schutz && winkelAbstand(best,player.facing)<.72) e.schutzBis=elapsed+.24;
     e.ringZiel=e.posten=best;
     besetzt.push(best);
   }
@@ -40243,12 +40529,101 @@ function taumelAbstand(e, dt) {
   e.vel.x -= gegen*x; e.vel.z -= gegen*z;
 }
 
+// Plan vor dem Ausholen festlegen. Derselbe Plan steuert Warnung, Schritt
+// und Kontakt. Ein Folgeangriff darf keine neue Kette auswürfeln.
+function angriffsAbstand(e) {
+  if (e.boss || e.target !== 'player') return 1.25;
+  switch (e.typ.art) {
+    case 'stuermer': return 3.48;
+    case 'brecher': return 2.12;
+    case 'flink': case 'duellant': return 1.88;
+    default: return 1.58;
+  }
+}
+function planeSchlag(e, d, folge=false) {
+  const typ=e.typ.art, flink=typ==='flink', schwer=typ==='brecher';
+  const ansturm=typ==='stuermer' && d>1.75;
+  let m;
+  if (folge) {
+    m=GANOVEN_SCHLAEGE[e.letzterHieb==='kick' ? 1 : e.letzterHieb==='hook' || d>1.85 ? 2 : 1];
+  } else if (ansturm) {
+    m={...GANOVEN_SCHLAEGE[3], dauer:.70, treff:.53};
+  } else if (schwer) {
+    m=e.letzterHieb==='hook' ? GANOVEN_SCHLAEGE[2] : KLINGENHIEB;
+  } else if (flink) {
+    m=GANOVEN_SCHLAEGE[d>1.65 ? 4 : 0];
+  } else if (typ==='duellant') {
+    m=GANOVEN_SCHLAEGE[e.letzterHieb==='punch3' ? 1 : 4];
+  } else if (typ==='waechter') {
+    m=GANOVEN_SCHLAEGE[d<1.15 ? 3 : 1];
+  } else {
+    const vorher=e.letzterHieb;
+    m=vorher==='kick' ? GANOVEN_SCHLAEGE[0] :
+      vorher==='punch' ? GANOVEN_SCHLAEGE[1] :
+      vorher!=='hook' && Math.random()<.14 ? KLINGENHIEB : GANOVEN_SCHLAEGE[d>1.45 ? 2 : 0];
+  }
+  if (!folge) {
+    const max=Math.min(3,Math.max(1,Math.round(kampfWert(e,'kombo'))));
+    const kette=max>1 && !m.klinge && e.mut>.52 && (flink || Math.random()<.53*(e.typ.aggression||1));
+    e.komboRest=kette ? (max===3 && Math.random()<.48 ? 2 : 1) : 0;
+  }
+  e.schlagPlan={m,ansturm,folge,blick:null};
+  e.klingeGeplant=!!m.klinge;
+  const zeit=folge ? .38 : ansturm ? .63 : m.klinge ? .86 : schwer ? .61 : flink ? .54 : .51;
+  e.warnT=e.warnMax=Math.max(.31,zeit*kampfWert(e,'telegraph'));
+  e.warnSchwer=schwer || !!m.klinge || ansturm;
+  e.warnKeinKonter=false;
+  meldeAngriff(e,e.warnSchwer);
+}
+function starteSchlag(e) {
+  const plan=e.schlagPlan;
+  const m=plan?.m || GANOVEN_SCHLAEGE[0]; // kurze Antwort nach einer Parade
+  const ansturm=!!plan?.ansturm;
+  const blick=plan?.blick ?? e.facing;
+  const flinker=e.typ.art==='flink';
+  const dauer=m.dauer*(flinker ? .87 : 1);
+  const clip=e.visual.attackOneShot?.(0,m.art,dauer) || dauer;
+  const treff=(ANGRIFF_FENSTER[m.art]?.treff ?? m.treff)*clip;
+  const vorX=Math.sin(blick), vorZ=Math.cos(blick);
+  const abstand=(player.pos.x-e.pos.x)*vorX+(player.pos.z-e.pos.z)*vorZ;
+  const schritt=clamp(abstand-(m.art==='kick' ? 1.19 : .98),0,ansturm ? 2.62 : .94);
+  // Ein kurzer Clip behält eine Erholungspause. Der Treffpunkt folgt
+  // dabei dem tatsächlichen Clip, auch beim kürzeren Ersatzmodell.
+  e.attack={type:'thugSwing', art:m.art, t:0, hitDone:false, klinge:!!m.klinge,
+    dauer, treff:clamp(treff/dauer,.18,.76), reichweite:Math.min(m.reichweite,m.klinge ? 2.26 : m.art==='kick' ? 1.84 : 1.57),
+    wucht:m.wucht, blick, vorX,vorZ,schritt, ansturm, folge:!!plan?.folge};
+  e.letzterHieb=m.art;
+  e.schlagPlan=null;
+  e.finte=e.klingeGeplant=false;
+  e.attackCd=dauer+(e.typ.art==='brecher' ? .92 : ansturm ? .84 : flinker ? .69 : rand(.62,.95));
+  if (m.klinge || ansturm) SFX.swoosh();
+}
+function schrittZumSchlag(e,a,dt) {
+  if (a.hitDone || a.schritt<=0) return;
+  const kurve=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+  const weg=a.schritt*(kurve(a.t/a.treff)-kurve((a.t-dt/a.dauer)/a.treff));
+  const nach=e.pos.clone(); nach.x+=weg*a.vorX; nach.z+=weg*a.vorZ;
+  if (Math.abs(groundY(nach.x,nach.z,nach.y+.48)-e.pos.y)>.48) { a.schritt=0; return; }
+  const frei=kampfFreierWeg(e.pos,nach,e.radius,1.72);
+  e.pos.lerp(nach,frei);
+  if (frei<1) a.schritt=0;
+}
+function schlagErreichtHeld(e,a) {
+  if (player.dead || player.iFrames>0 || Math.abs(player.pos.y-e.pos.y)>1.55) return false;
+  const x=player.pos.x-e.pos.x,z=player.pos.z-e.pos.z,d=Math.hypot(x,z);
+  if (d>=a.reichweite || !nahkampfZielFrei(e)) return false;
+  if (a.blick==null) return true; // Boss-Angriffe haben eigene Reichweiten und Bögen.
+  const kegel=a.ansturm ? .79 : a.art==='hook' || a.art==='kick' ? .3 : .57;
+  return x*a.vorX+z*a.vorZ >= kegel*d;
+}
+
 function updateEnemies(dtBild) {
   /* Der Klingenbogen gehört immer nur zum gerade laufenden Hieb. */
   if (klingenBogen) klingenBogen.visible = false;
   verteileAngriffsrechte(dtBild);
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
+    bewegungsPosen.get(e.visual)?.reset();
     /* Im Missionsinnenraum zaehlt nur, wer zur Mission gehoert. Die
        Ambient-Ganoven der Stadt stehen unsichtbar draussen und werden
        eingefroren - nicht abgebaut. */
@@ -40439,6 +40814,8 @@ function updateEnemies(dtBild) {
           if (o === e || o.dead || o.geworfen > 0) continue;
           if (Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > 1.5) continue;
           if (Math.abs(o.pos.y - e.pos.y) > 2.0) continue;
+          if (o.iFrames>0 || o.gehalten || o.anWand || kampfFreierWeg(e.pos,o.pos,.08,1.4)<1) continue;
+          if (!o.boss) brichAngriffAb(o);
           const wucht2 = Math.hypot(e.vel.x, e.vel.z);
           damageEnemy(o, 18, 'kick');
           damageEnemy(e, 10, 'kick');
@@ -40512,6 +40889,9 @@ function updateEnemies(dtBild) {
         const schutz = clamp(.86-e.kippT*.72,.5,.86);
         e.visual.halteDeckung('left',-1,schutz);
         e.visual.halteDeckung('right',1,schutz);
+      }
+      if (!fliegt && e.fegerBis>elapsed && !e.gehalten && !(e.geworfen>0)) {
+        e.visual.gegnerStand?.(e,null,true);
       }
       /* Die Bossphase muss auch im Taumeln nachgefuehrt werden. Sonst
          friert sie ein, solange man den Boss unter Dauerbeschuss haelt -
@@ -40700,7 +41080,9 @@ function updateEnemies(dtBild) {
         const drehTempo = e.attack
           ? ((e.attack.wucht || 1) > 1.6 ? 0.45 : 1.4)
           : (e.warnT > 0 ? (e.warnSchwer ? 2.0 : 3.0) : 8);
-        e.facing = dampAngle(e.facing, Math.atan2(dx, dz), dt * drehTempo);
+        const fest = e.attack?.blick ?? e.schlagPlan?.blick;
+        e.facing = fest ?? dampAngle(e.facing, Math.atan2(dx, dz),
+          Math.min(1, dt*(e.schlagPlan ? 10 : drehTempo)));
         /* Der Ring, auf dem die Ganoven Aufstellung nehmen, hat 1,9 m
            Radius – die Schlagfreigabe lag aber bei 1,7 m. Dadurch stand
            der Gegner dauerhaft knapp außerhalb seiner eigenen Reichweite
@@ -40741,7 +41123,11 @@ function updateEnemies(dtBild) {
           bossPlan = bossWaehltAngriff(e, d);
         }
         const rollenNah = e.rolle === 'flanke' ? 0.9 : e.rolle === 'druck' ? -0.5 : 0;
-        const ringR = darfAngreifen ? 1.15
+        // Den Anlauf von der Seite erst beenden, wenn der freie Platz
+        // vor dem Helden erreicht ist. Der Bogen führt außen um ihn herum.
+        const einschwenken=e.schutzBis>elapsed && e.typ.art==='waechter' &&
+          e.target==='player' && !e.attack && !(e.warnT>0) && winkelAbstand(winkelUmHelden(e),e.posten)>.48;
+        const ringR = darfAngreifen ? (einschwenken ? 1.86 : 1.15)
                     : (e.typ.ringNah || 3.0) + rollenNah
                       + (1 - clamp(e.mut === undefined ? 1 : e.mut, 0, 1)) * 2.5;
         if (istWerfer) {
@@ -40874,13 +41260,14 @@ function updateEnemies(dtBild) {
           meldeAngriff(e, !!m.schwer);
           /* M5: ein Spezialangriff zeigt seinen Ansatz (SCHATTEN: Rauch). */
           if (m.spezial && bossProfil(e).ansatz) bossProfil(e).ansatz(e, m);
-        } else if (d > 1.25 || dy > 1.6) {
+        } else if (einschwenken || d > angriffsAbstand(e) || dy > 1.6 ||
+                   (e.target==='player' && !e.boss && !nahkampfZielFrei(e))) {
           /* Nicht alle auf denselben Punkt zulaufen – sonst stapeln sich
              die Ganoven zu einem einzigen Klumpen. Jeder steuert seinen
              eigenen Platz auf einem Ring um das Ziel an. */
           if (e.ringWinkel === undefined) e.ringWinkel = winkelUmHelden(e);
           if (e.target === 'player') e.ringWinkel = dampAngle(e.ringWinkel,
-            e.ringZiel === undefined ? e.ringWinkel : e.ringZiel, Math.min(1, dt * 3.5));
+            e.ringZiel === undefined ? e.ringWinkel : e.ringZiel, Math.min(1,dt*(einschwenken ? 6.2 : 3.5)));
           const zx = tp.x + Math.sin(e.ringWinkel) * ringR - e.pos.x;
           const zz = tp.z + Math.cos(e.ringWinkel) * ringR - e.pos.z;
           const zd = Math.hypot(zx, zz) || 1;
@@ -40890,25 +41277,8 @@ function updateEnemies(dtBild) {
           if (e.target === 'player' && dy > 3 && d < 4) { anim = 'idle'; speed = 0; } // kommt nicht hoch
         } else if (!e.boss && e.attackCd <= 0 && !e.attack && e.warnT <= 0 &&
                    e.blockT <= 0 && e.betaeubtT <= 0 && e.rueckzugT <= 0 &&
-                   darfAusholen(e)) {
-          /* Der Boss kommt hier nicht herein: er benutzt ausschliesslich
-             sein eigenes Angriffsbuch, sonst haette er ploetzlich die
-             Vorwarnzeiten eines gewoehnlichen Ganoven. */
-          /* Wer in Deckung steht, holt nicht gleichzeitig aus. */
-          /* Erst ausholen und warnen, dann schlagen. Vorher kam der Treffer
-             ohne Vorankündigung – ausweichen war reine Glückssache. */
-          /* Jeder vierte Angriff ist ein Klingenhieb – mit doppelt so
-             langer Vorwarnung, damit man ihn kontern kann. */
-          /* Der Brecher holt oefter zum schweren Schlag aus - und je
-             gefaehrlicher der Schlag, desto laenger die Vorwarnung. Das
-             ist die Fairness-Regel: was weh tut, muss man kommen sehen. */
-          e.klingeGeplant = Math.random() < 0.26 * (e.typ.art === 'brecher' ? 1.7 : 1);
-          const schwer = e.klingeGeplant || e.typ.art === 'brecher';
-          e.warnT = (e.klingeGeplant ? 0.95 : 0.55) * kampfWert(e, 'telegraph');
-          e.warnMax = e.warnT;
-          e.warnSchwer = schwer;
-          e.warnKeinKonter = false;
-          meldeAngriff(e, schwer);
+                   e.webT<=0 && darfAusholen(e)) {
+          planeSchlag(e,d);
         }
         /* ---- Der Held ist ausser Reichweite ----
            Haengt er an der Wand oder hockt auf dem Dach, standen die
@@ -41060,7 +41430,10 @@ function updateEnemies(dtBild) {
       anim = 'idle'; speed = 0;
       /* Ausfallschritt: der Gegner geht in den Schlag hinein, statt aus der
          Distanz in die Luft zu hauen. */
-      if (a.t < 0.6 && e.target === 'player' && dp > 1.0) {
+      if (a.blick!=null && e.target==='player') {
+        e.facing=a.blick;
+        schrittZumSchlag(e,a,dt);
+      } else if (a.t < 0.6 && e.target === 'player' && dp > 1.0) {
         const zx = (player.pos.x - e.pos.x) / (dp || 1), zz = (player.pos.z - e.pos.z) / (dp || 1);
         e.pos.x += zx * Math.min(2.6, (dp - 0.95)) * dt * 3.2;
         e.pos.z += zz * Math.min(2.6, (dp - 0.95)) * dt * 3.2;
@@ -41071,7 +41444,7 @@ function updateEnemies(dtBild) {
         const reich = a.reichweite;
         let getroffen = false;
         if (e.target === 'player') {
-          if (dp < reich && dpy < 2) {
+          if (schlagErreichtHeld(e,a)) {
             damagePlayer((e.typ ? e.typ.schaden : 8) * a.wucht, e.pos);
             getroffen = true;
             /* Der Aufwind des Bosses hebt den Helden aus dem Stand. */
@@ -41111,14 +41484,18 @@ function updateEnemies(dtBild) {
              Vorwarnung hineinzudraengen - genau das war die
              Angriffs-Kakophonie. */
           /* M2: und nur, solange nicht schon zwei andere zuschlagen. */
-          if (darfAusholen(e) && (MEGA_KAMPF_ALT || e.boss || kampfAndereNah(e) < KAMPF_GLEICHZEITIG)) {
+          const d=e.pos.distanceTo(player.pos);
+          const weiter=e.boss || (e.target==='player' && d<2.32 && e.webT<=0 && !player.dead &&
+            e.mut>MUT_ANGRIFF && !e.flieht && nahkampfZielFrei(e) &&
+            (MEGA_KAMPF_ALT || kampfAndereNah(e) < KAMPF_GLEICHZEITIG));
+          if (weiter && darfAusholen(e)) {
             e.komboRest--;
-            e.warnT = 0.32; e.warnMax = 0.32;
-            e.attackCd = 0;
-            /* Beim Boss ist die Fortsetzung ein leichter Schlag aus
-               seinem eigenen Buch, kein Ganoven-Standardschlag. */
-            if (e.boss) e.bossAngriff = bossProfil(e).angriffe[0];
-            meldeAngriff(e, false);
+            e.attackCd=0;
+            if (e.boss) {
+              e.warnT=e.warnMax=.32;
+              e.bossAngriff=bossProfil(e).angriffe[0];
+              meldeAngriff(e,false);
+            } else planeSchlag(e,d,true);
           } else {
             e.komboRest = 0;
           }
@@ -41169,10 +41546,14 @@ function updateEnemies(dtBild) {
       }
     }
 
-    /* Vorwarnung: Ausrufezeichen blinkt, danach folgt der Schlag. */
+    // Ein wachsendes Ausrufezeichen bleibt bis zum Schlag sichtbar.
     if (e.warnT > 0) {
       e.warnT -= dt;
-      e.warn.visible = ((elapsed * 9) % 2) < 1;
+      const rest=e.warnT/(e.warnMax || .95);
+      if (e.schlagPlan && rest<=.30 && e.schlagPlan.blick==null) e.schlagPlan.blick=e.facing;
+      e.warn.visible = true;
+      e.warn.children[0].material.color.setHex(e.warnSchwer ? 0xff912e : 0xff3b30);
+      e.warn.scale.setScalar(1 + .26*(1-clamp(rest,0,1)));
       if (e.warnT <= 0) {
         e.warn.visible = false;
         if (e.wurfGeplant) {
@@ -41194,8 +41575,9 @@ function updateEnemies(dtBild) {
            er bricht ab und schlaegt gleich danach richtig zu. Vorher war
            jede Vorwarnung ein sicherer Schlag, und Ausweichen liess sich
            blind auf das Ausrufezeichen timen. */
-        if (!e.finte && !e.klingeGeplant && e.mut > 0.55 &&
-            e.target === 'player' && Math.random() < 0.20) {
+        if (!e.finte && e.schlagPlan && !e.schlagPlan.folge && e.typ.art==='duellant' && e.mut>.55 &&
+            e.target === 'player' && Math.random() < .38) {
+          e.schlagPlan.blick=null;
           e.finte = true;
           e.warnT = rand(0.28, 0.45);
           e.warnMax = e.warnT;
@@ -41231,27 +41613,7 @@ function updateEnemies(dtBild) {
           SFX.swoosh();
           if (bossProfil(e).nachAngriff) bossProfil(e).nachAngriff(e, b);
         } else {
-          e.finte = false;
-          /* Nach längerer Vorwarnung folgt der Klingenhieb. */
-          const m = e.klingeGeplant ? KLINGENHIEB : pick(GANOVEN_SCHLAEGE);
-          e.klingeGeplant = false;
-          e.attack = { type: 'thugSwing', t: 0, hitDone: false, klinge: !!m.klinge,
-                       dauer: m.dauer, treff: m.treff, reichweite: m.reichweite, wucht: m.wucht };
-          if (m.klinge) SFX.swoosh();
-          /* Enger Abstand heißt auch: es trifft öfter. Die Pause zwischen
-             zwei Schlägen wird dafür wieder etwas länger, sonst nimmt ein
-             einzelner Ganove in zehn Sekunden fast die ganze Lebensleiste. */
-          e.attackCd = rand(1.3, 2.1);
-          /* Wie viele Schlaege haengt er noch an? Nur mit Mut, und nie mehr
-             als zwei - sonst prasselt es ohne Pause. */
-          /* Wie viele Schlaege haengt er noch an? Die Art gibt die
-             Obergrenze, der Mut die Wahrscheinlichkeit. */
-          const maxKombo = Math.max(1, Math.round(kampfWert(e, 'kombo')));
-          if (e.komboRest <= 0 && e.mut > 0.6 &&
-              Math.random() < 0.35 * e.mut * (e.typ.aggression || 1)) {
-            e.komboRest = randi(1, maxKombo - 1);
-          }
-          if (e.visual.attackOneShot) e.visual.attackOneShot(0, m.art, m.dauer * 0.85);
+          starteSchlag(e);
         }
       }
     } else if (e.warn) e.warn.visible = false;
@@ -41315,6 +41677,7 @@ function updateEnemies(dtBild) {
       }
     }
 
+    if (e.schlagPlan && e.warnT>0) { speed=0; anim='idle'; }
     if (e.webT > 0) speed *= 0.35;      // im Netz zappelnd, kaum vorwärts
     /* ---- Um das Haus herum, bevor er dagegen laeuft ----
        Vorher rannten die Ganoven stur gegen die Fassade und wichen erst
@@ -41477,6 +41840,7 @@ function updateEnemies(dtBild) {
     if ((e.paradeT > 0 || e.paradePlan || e.paradeAnzeigeT > 0) &&
         e.visual.hatClip && e.visual.hatClip('block')) ganovAnim = 'block';
     else if (e.blockT > 0 && e.visual.hatClip && e.visual.hatClip('block')) ganovAnim = 'block';
+    else if (e.schlagPlan && e.warnT>0) ganovAnim = e.visual.hatClip?.('warten') ? 'warten' : 'idle';
     else if (e.warnT > 0 && e.visual.hatClip && e.visual.hatClip('taunt')) ganovAnim = 'taunt';
     /* ---- Laeuft er rueckwaerts? Gerechnet, nicht geraten ----
        Human-Playtest: "Gegner laufen teilweise VOM Spieler weg, aber
@@ -41522,6 +41886,7 @@ function updateEnemies(dtBild) {
       if (e.onGround && e.visual.zehenAusgleich)
         e.visual.zehenAusgleich(groundY(e.pos.x, e.pos.z, e.pos.y), 1);
     }
+    if (e.schlagPlan && e.warnT>0 && e.onGround) e.visual.gegnerStand?.(e,e.schlagPlan,false);
     // HP-Balken zur Kamera & ausblenden wenn voll
     e.hpBar.g.visible = e.hp < (e.hpMax || CFG.enemyHP);
   }
@@ -50454,7 +50819,7 @@ function schattenTakt(e, dt) {
   if (S.weg > 0) {
     S.weg -= dt;
     if (e.visual && e.visual.root) e.visual.root.visible = false;
-    e.attack = null; e.warnT = 0;
+    e.attack = null; e.warnT = 0; e.schlagPlan=null;
     e.vel.set(0, 0, 0);
     e.iFrames = Math.max(e.iFrames || 0, 0.05);
     if (S.von) { e.pos.x = S.von.x; e.pos.z = S.von.z; }
@@ -51443,6 +51808,13 @@ const kampfAktionen = {
   abschluss: ['Abschlusstritt',      'F',     'Y',  'Tritt'],
   luft:      ['Luftabschluss',       'F',     'Y',  'Tritt'],
   wand:      ['An die Wand werfen',  'Q',     'LB', 'Netz'],
+  netz:      ['Zug / Schleuder',     'Klick / F','X / Y','Schlag / Tritt'],
+  ramme:     ['Netzramme',           'E',     'RB', 'Zip'],
+  feger:     ['Beinfeger',           'F',     'Y',  'Tritt'],
+  salve:     ['Netzsalve',           'Q',     'LB', 'Netz'],
+  ansturm:   ['Ansturm',             '!',     '!',  '!'],
+  schwer:    ['Schwerer Hieb',       '!',     '!',  '!'],
+  kette:     ['Folgeschlag',         '!',     '!',  '!'],
   folge:     ['Hinterherspringen',   'Leertaste', 'A', 'Sprung'],
 };
 
@@ -51453,28 +51825,39 @@ function kampfAnzeige() {
   let aktion = '', frist = 1;
   if (!player.dead && !player.haeltGegner && !KAT.aktiv &&
       (player.state === 'ground' || player.state === 'air')) {
-    const jetzt = nahendeAttacke(true);
+    const gefahr = nahendeAttacke(false);
+    const jetzt = gefahr && nahendeAttacke(true);
     const ziel = player.konterZiel;
     if (jetzt) {
       aktion = 'ausweg'; frist = jetzt.warnT / ((jetzt.warnMax || .95) * .45);
     } else if (player.konterT > 0 && ziel && !ziel.dead && ziel.pos.distanceTo(player.pos) <= 4.65 &&
                nahkampfZielFrei(ziel)) {
       aktion = 'konter'; frist = player.konterT / 1.45;
-    } else if (nahendeAttacke(false)) {
-      aktion = 'gefahr';
+    } else if (gefahr) {
+      aktion = gefahr.schlagPlan?.ansturm ? 'ansturm' : gefahr.warnSchwer ? 'schwer' :
+        gefahr.schlagPlan?.folge ? 'kette' : 'gefahr';
     } else if (player.luftFenster > 0 && player.luftZiel && !player.luftZiel.dead) {
       aktion = 'folge'; frist = player.luftFenster / .85;
     } else if (!player.onGround && player.luftKombo > 0 && luftAbschlussZiel(false)) {
       aktion = 'luft'; frist = player.luftKombo / 2.2;
     } else if (player.onGround && !player.haeltObjekt) {
       const e = player.ziel;
-      if (e && !e.dead && e.pos.distanceTo(player.pos) < 4.2 && nahkampfZielFrei(e)) {
+      const gebunden=netzZiel();
+      if (gebunden && nahkampfZielFrei(gebunden)) {
+        frist=player.netzChance.rest/NETZ_FENSTER;
+        aktion=zugMoeglich(gebunden) && frist>.30 ? 'netz' : 'ramme';
+      } else if (e && !e.dead && e.pos.distanceTo(player.pos)<4.2 && nahkampfZielFrei(e) &&
+                 !player.attack?.zug && !player.attack?.netzSchuss) {
         if (e.blockT > 0 && !player.symAn) {
           aktion = 'deckung'; frist = e.guard / (e.typ.guard || 50);
+        } else if (player.stufe===2 && player.comboTimer>0) {
+          aktion='salve'; frist=player.comboTimer/3;
         } else if (player.combo > 0 && wandAbschlussZiel(false)) {
           aktion = 'wand';
         } else if (player.stufe >= 3 && !player.symAn) {
           aktion = 'abschluss'; frist = player.comboTimer/3;
+        } else if (player.stufe===1 && !player.symAn && !e.boss) {
+          aktion='feger'; frist=player.comboTimer/3;
         }
       }
     }
@@ -51966,7 +52349,7 @@ function updateGriff(dt) {
   e.vel.set(0, 0, 0);
   e.facing = player.facing + Math.PI;
   e.staggerT = Math.max(e.staggerT, 0.3);
-  e.attack = null; e.warnT = 0; e.blockT = 0;
+  e.attack = null; e.warnT = 0; e.schlagPlan=null; e.blockT = 0;
   e.onGround = false;
   /* Ein Netz von der Faust zum Gepackten. */
   player.fadenZiel = _v4.set(e.pos.x, e.pos.y + 0.9, e.pos.z);
@@ -52485,11 +52868,19 @@ function simuliere(dt) {
   if (welt && waterMesh) waterTex.offset.x = elapsed * 0.015;
 
   // Netzschuss-Blitze ausblenden
+  netzSchussSchritt(dt);
+  const zug=player.attack?.zug;
+  if (zug && !zug.geloest && !zug.e.dead) {
+    const ziel=zug.e.pos;
+    const hand=heroHandPos(_v1,zug.hand);
+    placeStrand(zugStrand,hand,_v2.set(ziel.x,ziel.y+1.12,ziel.z),.006,1.48);
+  } else zugStrand.visible=false;
+
   for (let i = activeShots.length - 1; i >= 0; i--) {
     const s = activeShots[i];
     s.life -= dt; s.t += dt;
     /* Erst herausschießen (6 Hundertstel), dann verblassen. */
-    if (s.t <= 0.15) heroHandPos(s.from, s.hand);
+    if (s.t <= 0.15) { if (!s.abprall) heroHandPos(s.from, s.hand); }
     else s.from.lerp(s.to, Math.min(1, dt / Math.max(dt, s.life + dt)));
     if (s.einschlag && s.t >= 0.06) {
       s.einschlag = false;
