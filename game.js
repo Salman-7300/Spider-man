@@ -14969,6 +14969,206 @@ function makeGlbVisual(m) {
        Klettern, Kampf und bewegte Plattformen loesen diese Kontakte. */
     // Die Füße des Angreifers bleiben beim Ausholen stehen. Beim Feger
     // weicht ein Bein weg, während das andere die Last aufnimmt.
+    // Eine gemeinsame Grundhaltung zwischen den Schlägen. Hüfte und Stützbein
+    // bleiben angezogen, bis der letzte Angriff in den freien Fall übergeht.
+    luftDuell(d,a) {
+      const hip=knochen.hips, k=a?.kunst;
+      if(!hip)return;
+      const weich=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+      const t=k?a.t:0, u=k?t/k.treff:0;
+      const uebergang=weich((2.55-d.rest)/.14);
+      const w=uebergang*((k?.ende || !player.duell) ? weich((1-t)/.26) : 1);
+      const laden=Math.sin(Math.PI*weich(u/.91));
+      const schlag=k?weich((u-(k.wirbel?.58:.22))/(k.wirbel?.40:.76))*
+        (1-weich((t-k.treff-.044)/.25)):0;
+      const nach=k?weich((t-k.treff)/.23):0;
+      const s=k?.arm==='L'?-1:1;
+      const rot=k?.wirbel?Math.PI*2*weich((u-.04)/.93):0;
+      const blick=player.facing+rot, vor=V3(Math.sin(blick),0,Math.cos(blick));
+      const seite=V3(-vor.z,0,vor.x);
+      const punkt=(f,x,y)=>root.position.clone().addScaledVector(vor,f).addScaledVector(seite,x).setY(root.position.y+y);
+      const m=bewegungsPose(this);
+      if(!m.huefte){m.huefte=hip;m.ursprung.copy(hip.position);}
+      for(const b of [hip,knochen.spine,knochen.spine1,knochen.spine2,knochen.neck,knochen.head])m.merke(b);
+      const tritt=k?.bein, paar=k?.paar;
+      const drall=(paar?0:s)*((tritt?.44:.26)*schlag-.22*laden);
+      const neigen=tritt?-.64*schlag:k?.meteor?.61*schlag:k?.hoch?-.15*schlag:.14*schlag;
+      const basis=punkt(.025+.085*schlag,0,.91+.045*laden+(k?.hoch?.1:0)*schlag);
+      hip.position.lerp(hip.parent.worldToLocal(basis),w);
+      drehZuRuhe(hip,.11+neigen*.56,0,0,w);
+      drehUmWeltachse(hip,WELT_HOCH,rot+drall*w);
+      drehZuRuhe(knochen.spine,.105+neigen*.30,0,-.055*schlag*s,w);
+      drehZuRuhe(knochen.spine1,.08+neigen*.14,drall*.62,0,w);
+      drehZuRuhe(knochen.spine2,0,0,0,w);
+      drehZuRuhe(knochen.neck,-.16-neigen*.52,-drall*.8,0,w);
+      drehZuRuhe(knochen.head,-.04,-drall*.29,0,w);
+      hip.updateMatrixWorld(true);
+      // Der Schlag schwingt relativ zum Körper aus. Ein absoluter
+      // Kontaktpunkt würde beim Meteor die Arme über den Kopf ziehen.
+      const ziel=a?.treffVersatz ? root.position.clone().add(a.treffVersatz) : d.e.pos.clone();
+      ziel.y+=(k?.h||1.18)-(k?.meteor?.57*nach:0);
+      ziel.addScaledVector(vor,tritt?-.185:-.21);
+      for(const side of ['left','right']){
+        const i=side==='left'?-1:1, aktiv=s===i;
+        const ob=knochen[side+'upleg'],kn=knochen[side+'leg'],fuss=knochen[side+'foot'];
+        const arm=knochen[side+'arm'],ell=knochen[side+'forearm'],hand=knochen[side+'hand'];
+        for(const b of [ob,kn,fuss,arm,ell,hand])m.merke(b);
+        const aus=tritt&&aktiv;
+        const wechsel=(s===1?1:-1)*weich(u/.72)*(1-weich((t-.6)/.2));
+        const knie=clamp(.5+i*(.29-.49*wechsel),0,1);
+        const bein=punkt(-.44+.56*knie,.205*i,.23+.24*knie);
+        if(aus) {
+          bein.y+=laden*(k.ende&&!k.wirbel?.98:.31);
+          bein.addScaledVector(seite,i*laden*(k.wirbel?.42:.072));
+          bein.lerp(ziel,schlag);
+        }
+        gliedZiel(ob,kn,fuss,bein,punkt(.65,i*(.34+.1*laden),aus?1.39:.55),w,null,0,true);
+        const zehen=vor.clone().addScaledVector(seite,.27*i).setY(-.74);
+        const sohle=V3(0,-1,0).addScaledVector(vor,-.49);
+        if(aus){zehen.lerp(WELT_HOCH,schlag);sohle.lerp(vor,schlag);}
+        setzeFuss(side,zehen,sohle,w);
+        const griff=punkt(.33,i*.24,1.30);
+        if(k?.netz){
+          griff.copy(punkt(.34+.31*schlag-.47*nach,i*(.23+.085*nach),1.27+.32*laden-.42*nach));
+        } else if(k && !tritt && (aktiv||paar)){
+          const breit=k.bogen?.43:.15;
+          griff.addScaledVector(seite,i*breit*laden).addScaledVector(vor,-.37*laden);
+          griff.y+=laden*(k.meteor?.68:k.hoch?-.42:.055);
+          griff.lerp(ziel,schlag);
+          if(paar)griff.addScaledVector(seite,i*(k.bogen?.17:.12)*schlag);
+        } else if(tritt){
+          griff.addScaledVector(vor,aktiv?-.75*schlag:-.16*schlag);
+          griff.addScaledVector(seite,i*.29*schlag);
+          griff.y-=(aktiv?.28:.06)*schlag;
+        } else if(k)griff.addScaledVector(vor,-.31*schlag).addScaledVector(seite,i*.12*schlag);
+        gliedZiel(arm,ell,hand,griff,punkt(-.23,i*.54,k?.bogen?1.23:.82),w,null,0,true);
+        drehZuRuhe(hand,0,0,0,w);
+        faust(side,k?.netz?w*nach:w);
+      }
+    },
+    luftReaktion(e) {
+      const m=bewegungsPose(this), hip=knochen.hips;
+      if(!hip)return;
+      const stoss=Math.sin(Math.PI*clamp(e.kippT/.34,0,1)**2);
+      const seite=e.kippRichtung==='links'?-1:1;
+      const w=e.luftFinish?1:clamp((2.55-player.duell.rest)/.16,0,1);
+      const vor=V3(Math.sin(e.facing),0,Math.cos(e.facing)),quer=V3(-vor.z,0,vor.x);
+      const punkt=(v,x,h)=>e.pos.clone().addScaledVector(vor,v).addScaledVector(quer,x).setY(e.pos.y+h);
+      const fall=e.luftFinish?clamp((elapsed-e.luftFinish.zeit)/.112,0,1):0;
+      for(const b of [hip,knochen.spine,knochen.spine1,knochen.neck])m.merke(b);
+      drehZuRuhe(hip,-.21*stoss-.68*fall,.12*seite*stoss,0,w);
+      drehZuRuhe(knochen.spine,.085*stoss,.14*seite*stoss,.18*seite*stoss,w);
+      drehZuRuhe(knochen.spine1,.13,-.05,0,w);
+      drehZuRuhe(knochen.neck,.055,.16*seite*stoss,0,w);
+      for(const side of ['left','right']){
+        const i=side==='left'?-1:1;
+        const ob=knochen[side+'upleg'],kn=knochen[side+'leg'],fuss=knochen[side+'foot'];
+        const arm=knochen[side+'arm'],ell=knochen[side+'forearm'],hand=knochen[side+'hand'];
+        for(const b of [ob,kn,fuss,arm,ell,hand])m.merke(b);
+        gliedZiel(arm,ell,hand,punkt(.31-.49*stoss,i*(.3+.21*stoss),1.15+.15*i*seite*stoss),
+          punkt(-.36,i*.61,.92),w,null,0,true);
+        gliedZiel(ob,kn,fuss,punkt(lerp(-.05+.19*i,.56,fall),.23*i,lerp(.21+.09*i+.1*stoss,.91,fall)),
+          punkt(.71,.22*i,.74),w,null,0,true);
+        faust(side,w*.72);
+      }
+    },
+    aufschlagAbfangen(e) {
+      // Den Fall auf einem Knie und der gegenüberliegenden Hand bremsen.
+      const hip=knochen.hips;
+      if(!hip)return;
+      const weich=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+      const t=elapsed-e.abfangZeit;
+      const w=weich((.76-t)/.37);
+      const tief=(.64+.36*weich(t/.084)-.135*weich((t-.084)/.1))*w;
+      const m=bewegungsPose(this), vor=V3(Math.sin(e.facing),0,Math.cos(e.facing));
+      const quer=V3(-vor.z,0,vor.x);
+      const g=e.typ.groesse||1;
+      const punkt=(f,x,y)=>e.pos.clone().addScaledVector(vor,g*f).addScaledVector(quer,g*x).setY(e.pos.y+g*y);
+      m.huefte=hip; m.ursprung.copy(hip.position);
+      for(const b of [hip,knochen.spine,knochen.spine1,knochen.neck,knochen.head])m.merke(b);
+      hip.position.lerp(hip.parent.worldToLocal(punkt(-.065,.033,.85-.42*tief)),w);
+      drehZuRuhe(hip,.28*tief,0,0,w);
+      drehZuRuhe(knochen.spine,.39*tief,.13*tief,0,w);
+      drehZuRuhe(knochen.spine1,.30*tief,.12*tief,.12*tief,w);
+      drehZuRuhe(knochen.neck,.15*tief-.12*weich((t-.19)/.23),-.16*tief,0,w);
+      hip.updateMatrixWorld(true);
+      for(const s of ['left','right']){
+        const i=s==='left'?-1:1;
+        const ob=knochen[s+'upleg'],kn=knochen[s+'leg'],fuss=knochen[s+'foot'];
+        const arm=knochen[s+'arm'],ell=knochen[s+'forearm'],hand=knochen[s+'hand'];
+        for(const b of [ob,kn,fuss,arm,ell,hand])m.merke(b);
+        const stand=punkt(i<0?.35:-.42,.235*i,.1);
+        stand.y=groundY(stand.x,stand.z,e.pos.y+.4)+.097*g;
+        gliedZiel(ob,kn,fuss,stand,punkt(.68,i*.35,i<0?.53:.06),w,null,0,true);
+        const zehen=vor.clone().addScaledVector(quer,i*.31).normalize();
+        setzeFuss(s,zehen,V3(0,-1,0).addScaledVector(zehen,-.41),w);
+        const griff=i>0?punkt(.55,.38,.09+.49*weich((t-.33)/.31)):punkt(.37,-.24,.62);
+        gliedZiel(arm,ell,hand,griff,punkt(-.18,i*.61,.48),w,null,0,true);
+        drehZuRuhe(hand,0,0,0,w);
+      }
+    },
+    gegnerHieb(e,a) {
+      // Das Ziel steht beim Schlag fest. Nach einem Ausweichschritt
+      // zieht die Hand nicht um die Ecke hinter dem Helden her.
+      if(!knochen.hips)return;
+      const weich=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
+      const tritt=a.art==='kick', knie=a.art==='knie', haken=a.art==='hook';
+      const u=a.t/a.treff, raus=weich((a.t-a.treff-.044)/.26);
+      const druck=weich((u-.14)/.84)*(1-raus);
+      const holt=Math.sin(Math.PI*weich(u/.91));
+      const w=weich((1-a.t)/(e.komboRest?.24:.21));
+      const m=bewegungsPose(this), hip=knochen.hips;
+      const vor=V3(a.vorX,0,a.vorZ), seite=V3(-vor.z,0,vor.x);
+      const punkt=(f,x,y)=>e.pos.clone().addScaledVector(vor,f).addScaledVector(seite,x).setY(e.pos.y+y);
+      const gross=e.typ.groesse||1;
+      const links=haken && !a.klinge;
+      const vorlage=(a.ansturm?.095:-.052)*(1-druck)+
+        (tritt?.03:knie?.09:.145)*druck+(a.verfehlt?.13*raus:0);
+      m.huefte=hip;m.ursprung.copy(hip.position);
+      const mitte=punkt(vorlage,tritt?-.07*druck:0,
+        (.866-(a.ansturm?.12:.07)*holt+(knie?.08:0)*druck)*gross);
+      hip.position.lerp(hip.parent.worldToLocal(mitte),w);
+      hip.updateMatrixWorld(true);
+      for(const b of [knochen.spine1,knochen.spine2,knochen.neck,knochen.head])m.merke(b);
+      const dreh=(links?-1:1)*(.44*druck-.24*holt);
+      drehZuRuhe(knochen.spine1,tritt?-.26*druck:.12+(a.ansturm?.21:0)*holt,dreh,0,w);
+      drehZuRuhe(knochen.neck,0,-.55*dreh,0,w);
+      drehZuRuhe(knochen.head,-.07,0,0,w);
+      const ziel=punkt(tritt?.92:knie?.72:.69,0,tritt?1.06:knie?1.01:1.30);
+      if(a.kontakt){
+        ziel.copy(a.kontakt).addScaledVector(vor,-.205);
+        ziel.y+=tritt?1.05:knie?1.01:1.27;
+      }
+      for(const side of ['left','right']){
+        const i=side==='left'?-1:1, aktiv=links?i<0:i>0;
+        const ob=knochen[side+'upleg'],kn=knochen[side+'leg'],fuss=knochen[side+'foot'];
+        const arm=knochen[side+'arm'],ell=knochen[side+'forearm'],hand=knochen[side+'hand'];
+        for(const b of [ob,kn,fuss,arm,ell,hand])m.merke(b);
+        const heben=(tritt||knie)&&i>0;
+        const ab=clamp(a.start.distanceTo(e.pos),0,.48);
+        const schritt=weich((u-(i<0?.02:.47))/(i<0?.62:.5));
+        const zielF=punkt(-.2*i-ab*(1-schritt),i*.18,.1);
+        zielF.y=groundY(zielF.x,zielF.z,e.pos.y+.47)+.10+.12*Math.sin(schritt*Math.PI)*clamp(a.schritt*3,0,1);
+        if(heben){
+          zielF.y+=.36*holt;
+          zielF.lerp(knie?punkt(.085,.17,.72):ziel, druck);
+        }
+        gliedZiel(ob,kn,fuss,zielF,heben?punkt(.94,.21,1.31):punkt(.67,.28*i,.52),w,null,0,true);
+        const zehen=vor.clone().addScaledVector(seite,.21*i);
+        const sohle=V3(0,-1,0).addScaledVector(zehen,-.41);
+        if(heben && tritt){zehen.lerp(WELT_HOCH,druck);sohle.lerp(vor,druck);}
+        setzeFuss(side,zehen,sohle,w);
+        const griff=punkt(.3,i*.215,1.31*gross);
+        if(aktiv && !tritt && !knie){
+          griff.addScaledVector(vor,-.33*holt);
+          griff.addScaledVector(seite,i*(haken?.33:.1)*holt);
+          griff.lerp(ziel,druck);
+          if(a.klinge)griff.addScaledVector(vor,-.23*druck);
+        } else griff.addScaledVector(vor,-druck*(i>0?.56:.13)).addScaledVector(seite,i*.16*druck);
+        gliedZiel(arm,ell,hand,griff,punkt(-.13,.53*i,haken?1.14:.8),w,null,0,true);
+        drehZuRuhe(hand,0,0,0,w);faust(side,w);
+      }
+    },
     gegnerStand(e, plan, taumelt) {
       const hip=knochen.hips;
       if (!hip || !knochen.leftfoot || !knochen.rightfoot) return;
@@ -15154,13 +15354,18 @@ function makeGlbVisual(m) {
         const arm = knochen[s+'arm'], ellen = knochen[s+'forearm'], hand = knochen[s+'hand'];
         if (!arm || !ellen || !hand) continue;
         pose.merke(arm); pose.merke(ellen); pose.merke(hand);
-        const sign = s === 'left' ? -1 : 1, aktiv = s === schlag;
+        const sign = s === 'left' ? -1 : 1, aktiv = s === schlag || a.schatten?.paar;
         const w = ein*aus;
         const griff = punkt(aktiv?.33-.127*laden:.27+.033*impuls,
           sign*(.195+(aktiv?.072*laden:0)),aktiv?1.235-.081*laden:1.28+.055*impuls);
         const pol = punkt(.1,sign*(aktiv && haken ? .68 : .43),aktiv && haken ? 1.16 : .72);
         if (aktiv) {
           griff.lerp(ziel,impuls);
+          if(a.schatten){
+            if(a.schatten.paar)griff.addScaledVector(seite,sign*.122*impuls);
+            griff.addScaledVector(seite,sign*(a.hebt?.19:.14)*laden);
+            griff.y+=laden*(a.hebt?-.17:a.finisher?.34:.068);
+          }
           const bogen = ausholen ? Math.sin(Math.PI*impuls) : 0;
           if (haken) griff.addScaledVector(seite,sign*(.26*bogen-.092*rueck));
           else griff.y+=.038*rueck;
@@ -16680,7 +16885,7 @@ for (let i = 0; i < 30; i++) {
 // Bei Block, Fehlschlag und reduzierten Effekten bleibt er aus.
 let trittSpur=null;
 function abschlussSpur(a){
-  const fuss=heroVisual.knochen?.rightfoot;
+  const fuss=heroVisual.knochen?.[a.kunst && a.arm==='L'?'leftfoot':'rightfoot'];
   if(!fuss || EINST.effekte!=='dynamisch')return;
   if(!trittSpur)stadtOptik(()=>{
     const geo=new THREE.BufferGeometry(), idx=[];
@@ -16693,7 +16898,7 @@ function abschlussSpur(a){
     trittSpur.renderOrder=9;
     trittSpur.frustumCulled=false;trittSpur.visible=false;scene.add(trittSpur);
   });
-  const b=a.tritt;
+  const b=a.tritt || a;
   const spur=b.spur || (b.spur=[]);
   const pos=fuss.getWorldPosition(new THREE.Vector3());
   if(!spur.length || spur[spur.length-1].pos.distanceToSquared(pos)>.0001)spur.push({pos,t:elapsed});
@@ -17381,7 +17586,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.11.0 · Netzkunst';
+const BAU_STAND = '1.12.0 · Luftduell';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -17603,7 +17808,6 @@ const PAD_TASTEN = {
   1: () => dodge(),
   2: () => tryAttack('punch'),
   3: () => {
-    if (player.state === 'air' || (player.onGround && nearestEnemy(KAMPF_NAH, -1, true))) tryAttack('kick');
     if (player.state === 'air' || (player.onGround &&
         (player.netzSchuss || netzZiel() || nearestEnemy(KAMPF_NAH, -1, true)))) tryAttack('kick');
   },
@@ -17773,11 +17977,11 @@ function baueTouch() {
       tun: () => { touchKleben = true; }, los: () => { touchKleben = false; } },
 
     { id: 'tNetz', sym: '🕸', bez: 'Netz', reihe: 2, art: 'tipp',
-      hilfe: 'Netzschuss. Direkt danach Schlag, Tritt, Zip oder Haken antippen.', tun: () => webShot() },
+      hilfe: 'Netzschuss. Danach Schlag, Tritt, Zip oder Haken. Im Luftduell zieht das Netz den Gegner zu Boden.', tun: () => webShot() },
     { id: 'tZip', sym: '➤', bez: 'Zip', reihe: 2, art: 'tipp',
       hilfe: 'Netz-Zip nach vorn oder zu einem Gegner', tun: () => webZip() },
     { id: 'tHaken', sym: '↑✊', bez: 'Haken', reihe: 2, art: 'tipp',
-      hilfe: 'Aufwärtshaken – schleudert Gegner hoch (ab Stufe 2)',
+      hilfe: 'Ab Stufe 2 hochschlagen. In der Luft einmal für mehr Höhe antippen.',
       frei: () => stufeFrei('uppercut'), gesperrtText: 'Aufwärtshaken gibt es ab Stufe 2',
       tun: () => uppercut() },
     { id: 'tWurf', sym: '✊➜', bez: 'Wurf', reihe: 2, art: 'tipp',
@@ -17796,9 +18000,9 @@ function baueTouch() {
       tun: () => symbiontStart() },
 
     { id: 'tTritt', sym: '🦶', bez: 'Tritt', reihe: 3, gross: true, art: 'tipp',
-      hilfe: 'Tritt gegen Deckung oder als Abschluss nach drei Fausttreffern', tun: () => tryAttack('kick') },
+      hilfe: 'Bricht Deckung. In der Luft mit einem Tritt oder als Meteor abschließen.', tun: () => tryAttack('kick') },
     { id: 'tSchlag', sym: '👊', bez: 'Schlag', reihe: 3, gross: true, art: 'tipp',
-      hilfe: 'Schlagfolge – mit dem Stick beim Schlag das Ziel wechseln', tun: () => tryAttack('punch') },
+      hilfe: 'Am Boden mit dem Stick das Ziel wechseln. In der Luft bis zu dreimal zuschlagen oder beim vierten Mal abschließen.', tun: () => tryAttack('punch') },
     { id: 'tSprung', sym: '⤒', bez: 'Sprung', reihe: 3, gross: true, art: 'tipp',
       hilfe: 'Springen, in der Luft noch einmal für den Doppelsprung',
       tun: () => tryJump() },
@@ -19050,9 +19254,10 @@ function updateCamera(dt) {
   // Eine Schulteransicht nur für tatsächlich laufende Duelle. Die
   // Eingabeachse bleibt stabil. Die bestehende Kollisionsprüfung sieht
   // den versetzten Kamerastrahl, auch auf schmalen Bürgersteigen.
-  const duell = player.onGround && player.state === 'ground' && !player.dead &&
+  const oben=player.state==='air' && (player.duell || player.attack?.kunst);
+  const duell = (oben || (player.onGround && player.state === 'ground')) && !player.dead &&
     !MISSION_INTERIOR.active && !KAT.aktiv && !wand && autoStufe > 0 && !kamZwang &&
-    mausRuhe > .32 && (player.attack?.tritt || player.konterT > 0 || player.comboTimer > 1.8)
+    mausRuhe > .32 && (oben || player.attack?.tritt || player.konterT > 0 || player.comboTimer > 1.8)
       ? player.ziel : null;
   let seitlich = 0;
   if (duell && !duell.dead && duell.pos.distanceTo(player.pos) < 4.7) {
@@ -19065,7 +19270,7 @@ function updateCamera(dt) {
       if (duell !== KAM_POSE.duell) {
         KAM_POSE.duell = duell; KAM_POSE.seite = winkel > .04 ? -1 : 1;
       }
-      seitlich = KAM_POSE.seite * clamp(.57 + KAM_POSE.seite*winkel, 0, .60);
+      seitlich=KAM_POSE.seite*clamp((oben?.83:.57)+KAM_POSE.seite*winkel,0,oben?.83:.60);
     }
   } else KAM_POSE.duell = null;
   const altBlick = KAM_POSE.kampf || 0;
@@ -19077,14 +19282,16 @@ function updateCamera(dt) {
   player.kameraSprintZeit = wand && player.wandlauf ? (player.kameraSprintZeit || 0)+dt : 0;
   const sprint = clamp((player.kameraSprintZeit-.095)/.34,0,1);
   const weit = sprint*sprint*(3-2*sprint);
+  const abschluss=oben && duell && player.attack?.kunst?.ende;
+  const weite=abschluss && !player.attack.kunst.meteor ? bewegt : 0;
   const targetDist = kamZwang > 0 ? kamZwang
                    : MISSION_INTERIOR.active ? INNEN_KAM_DIST
                    : wand ? (player.state==='kante' ? 4.43 : 4.32 + .32*weit)
                    : (player.state === 'swing' ? 5.68 + schwungWeit * .53
-                                              : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt);
+                                              : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt + 1.17*weite);
   camDist = lerp(camDist, targetDist, 1 - Math.exp(-dt * 3));
   const tauchen = player.sturzflug ? clamp(-player.vel.y/30,0,1) : 0;
-  const targetFov = (wand ? (51.9 + 7.6*weit) : 66 - 9*nahsicht) + bewegt *
+  const targetFov = (wand ? (51.9 + 7.6*weit) : 66 - 9*nahsicht + 3*weite) + bewegt *
     (lerp(0, player.state==='swing' ? 8.5 : 7, clamp(speed/31,0,1)) + schwungWeit*1.6 + tauchen*3.2 - spannen*4.4);
   /* Gemessen aenderte sich das Sichtfeld mit bis zu 45 Grad je Sekunde -
      das ist der Zoom, den man beim Anschwingen als Ruck sieht. Mit 2,5
@@ -19268,6 +19475,18 @@ function updateCamera(dt) {
      (siehe KAM_POSE). Lage und Kollision oben bleiben unberuehrt. */
   _kamBlick.copy(target);
   _kamBlick.y += kamPoseTiefe(dt, wand) - .55*nahsicht;
+  const fokus = oben && duell && bewegt && !wand ? 1 : 0;
+  // Den Aufschlag mit im Bild behalten. Vor dem Kontakt nur leicht
+  // absenken, danach die halbe Höhendifferenz unter beiden verfolgen.
+  const sinken=abschluss && player.attack.hitDone;
+  const tiefe=sinken ? clamp(.34+.45*(player.pos.y-duell.pos.y),0,2.4) :
+    abschluss ? .38*clamp(player.attack.t/player.attack.kunst.treff,0,1) : 0;
+  const tempo=1-Math.exp(-dt*9);
+  KAM_POSE.luftTiefe=lerp(KAM_POSE.luftTiefe||0,tiefe,1-Math.exp(-dt*(sinken?16:6)));
+  KAM_POSE.luftZug=lerp(KAM_POSE.luftZug||0,fokus*.38*bewegt,tempo);
+  _kamBlick.x+=Math.sin(player.facing)*KAM_POSE.luftZug;
+  _kamBlick.z+=Math.cos(player.facing)*KAM_POSE.luftZug;
+  _kamBlick.y-=KAM_POSE.luftTiefe*bewegt;
   // Die Blickachse verschieben, nicht den Kollisionsstrahl. Dadurch
   // bleibt vor der Führhand Platz, auch an einer vorspringenden Fassade.
   const folgen = autoStufe >= 1 && mausRuhe > KAM_WAND_RUHE && !topAktiv;
@@ -21246,6 +21465,7 @@ function webShot() {
     ziehWirf(o, true);
     return;
   }
+  if (player.duell && luftSchlag('web')) return;
   /* ---- Netz-Schmetterer ----
      In der Luft, mit einem Gegner in der Naehe, der ebenfalls fliegt:
      Netz dran und mit Schwung nach unten. Der Abschluss der Luftkombo. */
@@ -21567,6 +21787,13 @@ function tryJump() {
   if (player.luftFenster > 0 && player.luftZiel && !player.luftZiel.dead) {
     const z = player.luftZiel;
     player.luftFenster = 0;
+    if (player.duell?.e===z) {
+      // Der Held folgt bereits. Ein Sprung gibt beiden zusätzlich Höhe.
+      player.vel.y=z.vel.y=Math.max(9.8,z.vel.y+1.6);
+      player.jumps=1;
+      SFX.swoosh();
+      return;
+    }
     player.vel.set((z.pos.x - player.pos.x) * 1.6, 13.5,
                    (z.pos.z - player.pos.z) * 1.6);
     player.state = 'air';
@@ -21906,6 +22133,7 @@ function dodge() {
   player.attackBuffer = null;
   player.anlaufT = 0;
   player.attack = null;                          // Angriff sauber abbrechen
+  if (player.duell) duellEnde(true);
   player.attackCd = Math.min(player.attackCd, 0.12);
   camShake = Math.max(camShake, 0.03);
   SFX.swoosh();
@@ -22052,6 +22280,160 @@ function packenUndWerfen() {
    Zwei Teile: erst reisst das Netz den Gegner zur Figur hoch, dann geht
    es mit ihm nach unten. In einem Zug sah man vom Netz nichts - der
    Gegner war schon unten, bevor der Faden ueberhaupt zu sehen war. */
+/* Luftduell. Nur ein bestätigter Aufwärtshaken öffnet die Kette.
+   n zählt Treffer, nicht Tastendrücke. Ein Nachstoß pro Flug. */
+const SCHATTEN_FOLGE = [
+  {art:'hook',   arm:'L', ziel:.31, name:'Klaue'},
+  {art:'hook2',  arm:'R', ziel:.33, name:'Gegenriss'},
+  {art:'punch2', arm:'L', ziel:.36, name:'Speer'},
+  {art:'punch3', arm:'R', ziel:.51, name:'Doppelpranke', paar:true, finisher:true},
+];
+const LUFT_FOLGE = [
+  {name:'Flugfaust',arm:'L',dauer:.32,treff:.43,h:1.28},
+  {name:'Wechselkick',arm:'R',dauer:.39,treff:.49,h:.98,bein:true},
+  {name:'Querhaken',arm:'R',dauer:.34,treff:.46,h:1.34,bogen:true},
+];
+const NACHT_FOLGE = [
+  {name:'Sichel',arm:'R',dauer:.32,treff:.44,h:1.32,bogen:true},
+  {name:'Scherenhieb',arm:'L',dauer:.37,treff:.49,h:1.16,paar:true,bogen:true},
+  {name:'Fersenschlag',arm:'L',dauer:.38,treff:.48,h:1.22,bein:true},
+];
+function luftWucht(){
+  // Auch auf der höchsten Stufe Platz für drei leichte Treffer lassen.
+  return Math.min(STUFEN[stufe].wucht,player.symAn?.98:1.34);
+}
+function luftFigur(d, type, dunkel) {
+  if(type==='web')return {name:dunkel?'Schwarzes Loch':'Netzhammer',arm:'L',
+    netz:true,paar:true,ende:true,dauer:.57,treff:.53,h:1.16};
+  if(type==='kick'||d.n>=3){
+    if(dunkel)return {name:'Meteor',arm:'R',ende:true,paar:true,meteor:true,dauer:.56,treff:.50,h:1.26};
+    const wirbel=d.n>=2;
+    return {name:wirbel?'Wirbeltritt':'Fallbeil',arm:wirbel?'L':'R',ende:true,
+      wirbel,bein:true,dauer:wirbel?.62:.5,treff:wirbel?.62:.48,h:1.22};
+  }
+  if(type==='uppercut' && !d.nachstoss)return {name:dunkel?'Nachtstoß':'Nachstoß',
+    arm:'R',paar:dunkel,hoch:true,dauer:.38,treff:.47,h:1.33};
+  return (dunkel?NACHT_FOLGE:LUFT_FOLGE)[d.n];
+}
+function duellStart(e) {
+  if(e.boss || e.dead || e.gehalten || e.anWand || e.webStufe>=3 || MEGA_KAMPF_ALT)return;
+  player.duell={e,n:0,nachstoss:false,rest:2.55};
+  player.luftKettenT=player.luftKombo=2.55;
+  player.komboZahl=1;
+  e.staggerT=Math.max(e.staggerT,1.8);
+  e.inDerLuft=1.8;
+  brichAngriffAb(e);
+  e.geworfen=0;
+  e.vel.set(0,9.9,0);
+  player.vel.set(0,9.9,0);
+  // Ein früher Klick soll nicht die Ausholbewegung abschneiden.
+  player.attack.amBoden=false;
+  player.attackCd=.19;
+}
+function duellEnde(abbruch=false) {
+  const p=player;
+  p.duell=p.luftZiel=null;
+  p.luftFenster=p.luftKettenT=p.luftKombo=p.komboZahl=0;
+  if(abbruch)p.attackBuffer=null;
+  if(abbruch && p.attack?.kunst){
+    p.attack=null;
+    p.attackCd=Math.min(.09,p.attackCd);
+  }
+}
+function duellErreichbar(d) {
+  const e=d.e, p=player;
+  return !p.dead && !p.onGround && p.state==='air' && !p.gleiten && !p.zip &&
+    !p.haeltGegner && !p.schmetter && !e.dead && !e.gehalten && !e.anWand &&
+    !e.boss && !e.luftFinish && !(e.webStufe>=3) && d.rest>0 &&
+    Math.abs(e.pos.y-p.pos.y)<1.17 && e.pos.distanceToSquared(p.pos)<7.3 && nahkampfZielFrei(e);
+}
+function luftSchritt(dt) {
+  const p=player,d=p.duell;
+  d.rest-=dt;
+  if(!duellErreichbar(d)){duellEnde(true);return;}
+  const e=d.e, x=e.pos.x-p.pos.x,z=e.pos.z-p.pos.z;
+  const r=Math.hypot(x,z)||1, a=p.attack?.kunst;
+  const ziel=a?.netz ? 1.46 : a?.bein ? 1.01 : .79;
+  const k=1-Math.exp(-dt*28);
+  const v=clamp((r-ziel)*18,-5,7);
+  const nach=p.pos.clone().addScaledVector(new THREE.Vector3(x/r,0,z/r),v*dt);
+  const frei=kampfFreierWeg(p.pos,nach,p.radius,p.height);
+  p.vel.x=lerp(p.vel.x,v*x/r,k)*frei;
+  p.vel.z=lerp(p.vel.z,v*z/r,k)*frei;
+  p.vel.y=lerp(p.vel.y,e.vel.y+clamp((e.pos.y-p.pos.y)*8,-3,3),k);
+  p.facing=dampAngle(p.facing,Math.atan2(x,z),k);
+}
+function luftSchlag(type) {
+  const p=player,d=p.duell;
+  if(!d)return false;
+  if(!duellErreichbar(d)){duellEnde(true);return false;}
+  const k=luftFigur(d,type,p.symAn);
+  const art=k.bein?'luftangriff':'knie';
+  p.ziel=d.e;
+  p.netzChance=null;
+  p.luftFenster=0;
+  p.luftZiel=null;
+  p.attack={art,arm:k.arm,kunst:k,dunkel:p.symAn,duell:d,type:k.bein?'kick':'punch',
+    t:0,dauer:k.dauer,hitDone:false,finisher:!!k.ende,amBoden:false};
+  p.attackCd=k.dauer*(k.ende ? .91 : .79);
+  if(k.netz)SFX.web();else SFX.swoosh();
+  return true;
+}
+function luftTreffer(a) {
+  const d=a.duell,e=d.e,k=a.kunst,p=player;
+  const dist=Math.hypot(e.pos.x-p.pos.x,e.pos.z-p.pos.z);
+  if(p.duell!==d || !duellErreichbar(d) || e.iFrames>0 ||
+      dist>(k.netz?2.45:k.bein?1.23:1.04) || Math.abs(e.pos.y-p.pos.y)>.53){
+    p.comboTimer=p.combo=p.stufe=0; p.ziel=null;
+    duellEnde(true); updateHUD();return;
+  }
+  a.treffVersatz=e.pos.clone().sub(p.pos);
+  const farbe=a.dunkel?0xc2a2ff:k.netz?0x9fe5ff:k.ende?0xffbe55:0xfff5df;
+  brichAngriffAb(e);
+  e.kontaktZeit=elapsed;
+  e.geworfen=0;
+  p.combo++; p.comboTimer=3; p.komboZahl++;
+  setzeTrefferReaktion(e,k.hoch?'vorn':a.arm==='L'?'rechts':'links',k.ende?1:.74);
+  if(EINST.effekte!=='aus'){
+    treffEffekt(_v1.set(e.pos.x,e.pos.y+k.h,e.pos.z).addScaledVector(
+      _v2.subVectors(p.pos,e.pos).normalize(),.18),k.ende?1.88:1,farbe,true);
+    if(a.dunkel)SYM_PULS.value=k.ende?1:.62;
+  }
+  if(!k.ende){
+    if(k.hoch)d.nachstoss=true;
+    else d.n++;
+    const vy=k.hoch?7.3:clamp(p.vel.y+1.6,3.8,5.1);
+    e.vel.set(0,vy,0);
+    p.vel.y=vy;
+    e.staggerT=Math.max(e.staggerT,1.25);
+    e.inDerLuft=1.25;
+    damageEnemy(e,(k.hoch?4.5:3.3+d.n*.55)*luftWucht(),a.type);
+    if(k.hoch)popupWorld(k.name+'!',e.pos,'#b5ebff');
+    hitstop(k.bein?.047:.031);
+    camShake=Math.max(camShake,.044);
+    (k.bein?SFX.kick:SFX.punch)();
+    if(e.dead)duellEnde();
+  } else {
+    const schub=k.netz?.6:k.meteor?1.9:k.wirbel?8.2:4.7;
+    const druck=k.netz?23:k.meteor?33:27;
+    e.vel.set(Math.sin(p.facing)*schub,-druck,Math.cos(p.facing)*schub);
+    e.inDerLuft=0; e.staggerT=Math.max(e.staggerT,2.1);
+    e.luftFinish={zeit:elapsed,farbe,zug:k.netz&&a.dunkel,stark:k.meteor||k.wirbel};
+    damageEnemy(e,((k.netz?21:26)+d.n*3+(d.nachstoss?3:0))*skillWert('abschluss'),'kick');
+    p.vel.y=k.meteor?-13:k.netz?3:5.7;
+    p.vel.x=-Math.sin(p.facing)*1.6; p.vel.z=-Math.cos(p.facing)*1.6;
+    hitstop(.088); camShake=Math.max(camShake,.16);
+    megaKamImpuls(.72);
+    addScore(140+p.komboZahl*15,k.name+'!',e.pos);
+    popupWorld(k.name+'!',e.pos,a.dunkel?'#ddcaff':k.netz?'#b0efff':'#ffce65');
+    SFX.kick();
+    MEGA.kampf.luftFinish++;
+    PROG.statistik.luftFinisher=(PROG.statistik.luftFinisher||0)+1;
+    duellEnde();
+  }
+  updateHUD();
+}
+
 function netzSchmettern(e) {
   player.attack = { type: 'web', t: 0, hitDone: true };
   player.attackCd = 0.5;
@@ -22236,6 +22618,7 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
     return;
   }
   if (!gebunden && kampfPuffern(type, richtung)) return;
+  if (!gebunden && player.duell && luftSchlag(type)) return;
   if (!gebunden && beginneNetzZug(type)) return;
   player.netzChance=null;
   if (player.comboTimer <= 0) { player.combo = 0; player.stufe = 0; }
@@ -22253,15 +22636,18 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
      Datei, bleibt es beim fliegenden Kniestoss. */
   const symArt = heroVisual.hatClip && heroVisual.hatClip('stampfen') ? 'stampfen'
                : (heroVisual.hatClip && heroVisual.hatClip('symkombo') ? 'symkombo' : null);
-  const symTritt = player.symAn && type === 'kick' && player.onGround && symArt;
+  const riss=player.symAn && player.onGround && type==='kick' && stufe>0 && stufeFrei('uppercut');
+  const symTritt = player.symAn && type === 'kick' && player.onGround && !riss && symArt;
   const k = type === 'uppercut' ? { art: 'uppercut', ziel: .48, arm: 'R', hebt: true }
     : gebunden ? KOMBO[1]
+    : riss ? {art:'uppercut',ziel:.44,arm:'R',hebt:true,name:'Schattenriss',paar:true}
     : !player.onGround
     ? { art: 'luftangriff', ziel: 0.5, arm: 'R' }
     : symTritt
       ? { art: symArt, ziel: symArt === 'stampfen' ? 1.25 : 1.70, arm: 'R', wucht: true }
       : type === 'kick'
         ? { art: 'kick', ziel: .51, arm: 'R', finisher: stufe >= 3 }
+        : player.symAn ? SCHATTEN_FOLGE[stufe % SCHATTEN_FOLGE.length]
         : KOMBO[stufe % KOMBO.length];
   const finisher = !!k.finisher;
   const arm = k.arm;
@@ -22294,6 +22680,7 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
   player.attack = { type: wieTritt ? 'kick' : 'punch', t: 0, arm, art: k.art,
                     hitDone: false, finisher, stufe, dauer, wucht: !!k.wucht,
                     hebt: !!k.hebt, amBoden: player.onGround, netzHaken:!!gebunden };
+  if (player.symAn && amBoden && !gebunden) player.attack.schatten=k;
   player.attack.feger = amBoden && type==='kick' && stufe===1 && !player.symAn && !target?.boss;
   if (k.hebt) SFX.swoosh();
   player.attackCd = dauer * (k.hebt || finisher ? .82 : k.art === 'punch3' ? .79 : .73);
@@ -22771,6 +23158,7 @@ function fuehreAusweichenAus(e, dt) {
 
 function resolveAttackHit() {
   const a = player.attack;
+  if (a.kunst) return luftTreffer(a);
   /* Reichweite passend zum neuen, engen Schlagabstand. */
   const range = a.type === 'kick' ? 2.7 : 2.4;
   /* Zuerst das gebundene Ziel prüfen – sonst zählt mitten in der Kombo
@@ -22818,6 +23206,14 @@ function resolveAttackHit() {
   }
   if (e.webT > 0) dmg *= e.boss ? 1.4 : 2;   // eingewickelte Gegner sind wehrlos
   dmg *= 1 + Math.min(player.combo, 6) * 0.06;   // Kombo steigert den Schaden
+  // Schaden auf Auftakt und Folge verteilen, damit auch normale Gegner
+  // eine Luftkette zulassen. Der Konter und der Abschluss behalten ihre Wucht.
+  if ((a.hebt || a.schatten) && !konter && !e.boss && !MEGA_KAMPF_ALT) {
+    if(a.hebt)dmg=(a.netzHaken?6.6:5.7)*luftWucht();
+    // damageEnemy multipliziert verwandelt mit 1,7. Die drei
+    // schnelleren Auftakttreffer liegen so knapp über dem Grundschaden.
+    else if(a.schatten && !a.finisher)dmg*=.62;
+  }
 
   /* Deckung: Schläge prallen weitgehend ab, ein Tritt bricht sie auf.
      Dadurch lohnt es sich, zwischen Schlag und Tritt zu wechseln. */
@@ -22880,9 +23276,10 @@ function resolveAttackHit() {
     starteLuftkombo(e);
     if (player.onGround) { player.vel.y = 9.5; player.onGround = false; player.state = 'air'; }
     player.luftKombo = 2.2;
+    if (a.tritt && e.hp>0) duellStart(e);
     if (a.folgeSprung) tryJump();
     treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.4, e.pos.z), 1.6, 0xfff0b0);
-    popupWorld('Aufwärtshaken!', e.pos, '#ffe9a8');
+    popupWorld(a.schatten?.paar?'Schattenriss!':'Aufwärtshaken!',e.pos,a.schatten?'#d9b9ff':'#ffe9a8');
   } else if (!player.onGround && e.inDerLuft > 0) {
     /* Luftkombo: jeder Treffer hält den Gegner oben. */
     e.vel.y = Math.max(e.vel.y, 3.4);
@@ -22931,11 +23328,23 @@ function resolveAttackHit() {
   if (a.netzRamme) netzRammenTreffer(e);
   else if (a.zipZiel) popupWorld('Netz-Angriff!',e.pos,'#bfe8ff');
   else if (a.netzHaken && !a.hebt) popupWorld('Zughaken!',e.pos,'#bfe8ff');
+  if (a.schatten?.paar && a.finisher) {
+    popupWorld('Doppelpranke!',e.pos,'#e0c3ff');
+    for (const o of enemies) {
+      if(o===e || o.dead || o.gehalten || o.anWand || o.iFrames>0 || o.boss)continue;
+      const v=o.pos.clone().sub(player.pos);
+      if(v.lengthSq()>7.84 || Math.abs(v.y)>.9 || v.normalize().dot(a.tritt.vor)<.22 || !nahkampfZielFrei(o))continue;
+      brichAngriffAb(o);
+      o.staggerT=Math.max(o.staggerT,.74);
+      o.vel.copy(v.multiplyScalar(7.5)); o.vel.y=3;
+      damageEnemy(o,8,'punch');
+    }
+  }
   damageEnemy(e, dmg, a.type);
   player.combo++;
   player.comboTimer = 3;
   if (a.tritt) {
-    player.stufe = a.type === 'kick' || a.hebt ? 0 : (a.stufe + 1) % KOMBO.length;
+    player.stufe = a.type === 'kick' || a.hebt || a.finisher ? 0 : (a.stufe+1) % (a.schatten ? SCHATTEN_FOLGE.length : KOMBO.length);
     player.ziel = e.dead ? null : e;
   }
   updateHUD();
@@ -23023,6 +23432,7 @@ function resolveAttackHit() {
   }
   e.staggerT = Math.max(e.staggerT, taumel);
   if (a.tritt && !e.dead) e.kontaktZeit = elapsed;
+  if (a.hebt && e.dead && player.duell?.e===e) duellEnde();
   // Die Reaktionspose des Gegners übernimmt. Ein zusätzlicher Angriff
   // hat bisher im Treffermoment einen Gegenschlag vorgespielt.
   if (!a.tritt && a.art!=='stampfen') {
@@ -23037,7 +23447,8 @@ function damagePlayer(dmg, srcPos) {
   player.combo = player.stufe = player.comboTimer = 0;
   player.ziel = player.attackBuffer = null;
   player.netzChance=null;
-  if (player.attack?.tritt || player.attack?.zug || player.attack?.netzSchuss || player.attack?.art==='stampfen') {
+  if (player.duell) duellEnde(true);
+  if (player.attack?.tritt || player.attack?.kunst || player.attack?.zug || player.attack?.netzSchuss || player.attack?.art==='stampfen') {
     heroVisual?.brichOneShot?.(.09, player.attack.art);
     player.attack = null;
     player.attackCd = .14;
@@ -23066,6 +23477,7 @@ function damagePlayer(dmg, srcPos) {
 }
 
 function respawn() {
+  if(player.duell || player.attack?.kunst) duellEnde(true);
   player.netzChance=player.netzSchuss=null;
   /* ---- Tod im Missionsinnenraum ----
      Ohne die erste Zeile setzt respawn() die Figur auf (25, 25) - mitten
@@ -24905,6 +25317,7 @@ function updatePlayer(dt) {
 
   /* ---- Physik ---- */
   let grav = player.state === 'swing' ? CFG.swingGravity : CFG.gravity;
+  if(player.duell && player.state==='air')grav=15.5;
   if (player.gleiten) {
     /* ---- Sturzflug ----
        Nase ganz nach unten (W halten) heisst nicht mehr nur "etwas
@@ -25117,6 +25530,7 @@ function updatePlayer(dt) {
   /* Der Anlauf überschreibt die normale Steuerung – er ist eine geführte
      Bewegung, kein Ergebnis der Eingabe. */
   if (!player.attack?.tritt) updateAnlauf(dt);
+  if (player.duell) luftSchritt(dt);
 
   // Plattform (Autodach) mitbewegen
   if (player.platform && player.onGround) {
@@ -25726,6 +26140,11 @@ function updatePlayer(dt) {
   if (player.wandHaltAlt && (!keys['KeyZ'] && !touchKleben || player.wandSperre<=0))
     player.wandHaltAlt=false;
   if (player.luftKombo > 0) player.luftKombo -= dt;
+  if(player.duell && (player.onGround || player.state!=='air'))duellEnde(true);
+  if(player.attack?.kunst && (player.onGround || player.state!=='air')){
+    player.attack=null;
+    player.attackCd=Math.min(player.attackCd,.1);
+  }
   if (player.konterT > 0) {
     player.konterT -= dt;
     if (player.konterZiel && !player.konterZiel.dead && player.rollT <= 0) {
@@ -25767,7 +26186,7 @@ function updatePlayer(dt) {
        die Hand ankam. Wo ein Kernfenster vermessen wurde, kommt der
        Zeitpunkt von dort. */
     const fenA = ANGRIFF_FENSTER[a.art];
-    const treffPunkt = a.hebt ? .36 : fenA && fenA.treff !== undefined ? fenA.treff
+    const treffPunkt = a.kunst ? a.kunst.treff : a.hebt ? .36 : fenA && fenA.treff !== undefined ? fenA.treff
                      : a.art === 'luftangriff' ? 0.3 : (a.type === 'kick' ? 0.3 : 0.33);
     if (!a.hitDone && a.t > treffPunkt) { a.hitDone = true; resolveAttackHit(); }
     if (a.t >= 1 && player.attack===a) player.attack = null;
@@ -26044,7 +26463,7 @@ function updatePlayer(dt) {
       ? 'kampfstand' : 'idle';
   }
 
-  if (!player.attack?.tritt && !(player.konterT > 0) && player.anim !== 'run' &&
+  if (!player.duell && !player.attack?.kunst && !player.attack?.tritt && !(player.konterT > 0) && player.anim !== 'run' &&
       player.anim !== 'idle' && player.vel.lengthSq() > 4 && player.state !== 'climb') {
     player.facing = dampAngle(player.facing, Math.atan2(player.vel.x, player.vel.z), dt * 6);
   }
@@ -27336,6 +27755,11 @@ function updateHeroVisual(dt) {
   schrittKontakt(heroVisual, hSpeed, dt);
   flugHaltung(heroVisual, dt);
   netzUebergang(heroVisual, dt);
+  if (!player.onGround && player.state==='air' && (player.duell || player.attack?.kunst)) {
+    const a=player.attack;
+    heroVisual.luftDuell?.(player.duell||a.duell,a);
+    if(a?.kunst?.bein)abschlussSpur(a);
+  }
   player.altVelX = player.vel.x; player.altVelZ = player.vel.z;
 
   updateNetzFluegel(dt);
@@ -39827,6 +40251,7 @@ function damageEnemy(e, dmg, kind) {
   /* Wer gerade zur Seite gesprungen ist, ist für einen Moment nicht zu
      treffen – sonst wäre das Ausweichen reine Kosmetik. */
   if (e.iFrames > 0) return;
+  e.abfangZeit=undefined;
   e.hp -= dmg;
   /* Jeder Treffer fuellt den Symbiontenbalken. Voll wird er nach rund
      zwanzig sauberen Schlaegen - lange genug, dass es sich verdient
@@ -39927,9 +40352,120 @@ function symFaecher() {
     scene.add(symSpuren);
   });
 }
+// Schon vorhandene sechs Bänder an den Schultern ansetzen. Die Spitzen
+// beschreiben einen Bogen und treffen paarweise mit der Hand ein.
+function schattenBogen(a) {
+  const k=a.kunst || a.schatten;
+  const treff=a.kunst?k.treff:a.hebt?.36:ANGRIFF_FENSTER[a.art]?.treff??.5;
+  const u=a.t/treff;
+  const menge=clamp(u*1.35,0,1)*clamp((1-a.t)/.26,0,1);
+  const schnapp=clamp((u-.35)/.66,0,1);
+  const schlag=schnapp*schnapp*(3-2*schnapp);
+  const ende=a.tritt?.kontakt||a.duell?.e?.pos||a.tritt?.ziel?.pos;
+  const ab=a.treffVersatz ? a.treffVersatz.length() : ende ? clamp(Math.hypot(ende.x-player.pos.x,ende.z-player.pos.z),.64,1.5) : .9;
+  const geo=symSpuren.geometry.attributes.position;
+  const h=k.h||kontaktHoehe(a);
+  const kreuz=k.paar||a.finisher;
+  const seite=a.arm==='R'?-1:1;
+  symSpuren.visible=menge>.01;
+  symSpuren.material.opacity=clamp(2*menge,0,.98);
+  symSpuren.position.copy(player.pos);
+  symSpuren.rotation.y=player.facing;
+  for(let i=0;i<6;i++){
+    const sign=i%2?1:-1,r=(i>>1)-1;
+    const zug=kreuz||sign===seite;
+    const zielX=sign*(k.bogen && k.paar?-.16:.18);
+    const zielY=h+r*.19+(k.meteor?.92*(1-schlag):0);
+    for(let j=0;j<=20;j++){
+      const t=j/20, bogen=Math.sin(Math.PI*t), spitze=t*t;
+      const aussen=zug?1.12:.7;
+      const x=sign*.15+menge*(sign*(bogen*aussen*(.75+.15*r)+.65*t*(1-schlag))+
+        (zielX-sign*.15)*schlag*spitze);
+      const y=1.2+r*.13+menge*(t*(zielY-1.2-.13*r)+
+        bogen*(.23+r*(kreuz?.72:.51)+.22*Math.cos(t*6-4*u)));
+      const z=-.08+menge*(spitze*(zug?lerp(-.7,ab+.02,schlag):-.87)-.58*4*t*(1-t)*(1-t));
+      const b=menge*(kreuz?.1:.073)*(1-.9*spitze);
+      const n=(21*i+j)*3;
+      geo.setXYZ(n,x,y-b,z);
+      geo.setXYZ(n+1,x+sign*.44*b,y+.28*b,z-.65*b);
+      geo.setXYZ(n+2,x,y+b,z);
+    }
+  }
+  geo.needsUpdate=true;
+}
+// Sechs Spiralbögen für den Sog, gemeinsames Netz für alle Aufschläge.
+let sogBild=null;
+function sogStart(ort,radius) {
+  if(!sogBild)stadtOptik(()=>{
+    const geo=new THREE.BufferGeometry(),farben=[],index=[];
+    for(let i=0;i<6;i++)for(let j=0;j<=24;j++){
+      const n=(i*25+j)*3;
+      farben.push(.32,.68,1, .10,.035,.23, .86,.66,1);
+      if(j)index.push(n-3,n-2,n, n-2,n+1,n, n-2,n-1,n+1, n-1,n+2,n+1);
+    }
+    const p=new THREE.BufferAttribute(new Float32Array(6*25*3*3),3);
+    geo.setAttribute('position',p.setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(farben,3));
+    geo.setIndex(index);
+    const mat=new THREE.MeshBasicMaterial({transparent:true,side:THREE.DoubleSide,
+      vertexColors:true,depthWrite:false});
+    sogBild=new THREE.Mesh(geo,mat);
+    sogBild.name='Luftduell · Sog';
+    sogBild.frustumCulled=false;
+    sogBild.renderOrder=8;
+    scene.add(sogBild);
+  });
+  sogBild.position.copy(ort);
+  sogBild.userData.zeit=elapsed;
+  sogBild.userData.radius=radius;
+  sogBild.visible=true;
+}
+function sogSchritt(){
+  if(!sogBild?.visible)return;
+  const u=(elapsed-sogBild.userData.zeit)/.43;
+  if(u>=1 || EINST.effekte!=='dynamisch'){sogBild.visible=false;return;}
+  const radius=sogBild.userData.radius*(1-u)**1.6;
+  sogBild.material.opacity=Math.min(.94,.42+u*5,3.8*(1-u));
+  const p=sogBild.geometry.attributes.position;
+  for(let i=0;i<6;i++)for(let j=0;j<=24;j++){
+    const t=j/24,winkel=i*Math.PI/3+u*4.4-t*1.52;
+    const r=.075+radius*(.07+.88*t),b=.125*Math.sin(t*Math.PI)*(1-u);
+    const y=.061+.33*(1-t)*(1-t)+.09*Math.sin(t*Math.PI);
+    const x=Math.cos(winkel),z=Math.sin(winkel),n=(i*25+j)*3;
+    p.setXYZ(n,x*(r-b),y,z*(r-b));
+    p.setXYZ(n+1,x*r,y+b*.76,z*r);
+    p.setXYZ(n+2,x*(r+b),y,z*(r+b));
+  }
+  p.needsUpdate=true;
+}
+let duellFaeden;
+function luftNetzBild() {
+  const a=player.attack;
+  const ziehen=a?.kunst?.netz && a.t>.09 && a.t<.774 && !player.dead &&
+    (!a.hitDone || a.duell.e.luftFinish);
+  if(!ziehen){
+    if(duellFaeden)for(const m of duellFaeden)m.visible=false;
+    return;
+  }
+  if(!duellFaeden)duellFaeden=[makeWebStrand(),makeWebStrand()];
+  const e=a.duell.e, p=player.pos, aus=clamp((a.t-.09)/.18,0,1);
+  const dx=.18*Math.cos(player.facing),dz=.18*Math.sin(player.facing);
+  for(let i=0;i<2;i++){
+    const m=duellFaeden[i], s=i===0?1:-1;
+    m.material.color.setHex(a.dunkel?0xb69bff:0xf3ffff);
+    const hand=heroHandPos(_v1,i?'R':'L');
+    const ziel=_v2.set(e.pos.x+s*dx,e.pos.y+1.16,e.pos.z-s*dz);
+    if(p.distanceToSquared(e.pos)>42){m.visible=false;continue;}
+    ziel.lerp(hand,1-aus);
+    placeStrand(m,hand,ziel,.07*(1-aus)+.008,1.64);
+  }
+}
+
 function symBild() {
   if(!symSpuren)return;
   const p=player, voll=EINST.effekte==='dynamisch';
+  if(voll && p.symAn && !p.dead && heroVisual.root.visible && p.state!=='climb' &&
+      (p.attack?.schatten || p.attack?.kunst && p.attack.dunkel))return schattenBogen(p.attack);
   const rest=p.symBlitz/(p.symAn?.62:.4);
   const impuls=Math.max(rest,p.symAn ? SYM_PULS.value*.72 : 0);
   symSpuren.visible=voll && impuls>.02 && !p.dead && heroVisual.root.visible && p.state!=='climb';
@@ -40545,7 +41081,11 @@ function planeSchlag(e, d, folge=false) {
   const ansturm=typ==='stuermer' && d>1.75;
   let m;
   if (folge) {
-    m=GANOVEN_SCHLAEGE[e.letzterHieb==='kick' ? 1 : e.letzterHieb==='hook' || d>1.85 ? 2 : 1];
+    // Distanz beim Ausholen entscheidet. Ein Seitenschritt danach bleibt wirksam.
+    const vorher=e.letzterHieb;
+    const auswahl=d>1.61 && vorher!=='kick' ? 2 : vorher==='hook' ?
+      (d<1.09 ? 3 : 2) : vorher==='kick' ? 0 : 1;
+    m=GANOVEN_SCHLAEGE[auswahl];
   } else if (ansturm) {
     m={...GANOVEN_SCHLAEGE[3], dauer:.70, treff:.53};
   } else if (schwer) {
@@ -40581,18 +41121,21 @@ function starteSchlag(e) {
   const ansturm=!!plan?.ansturm;
   const blick=plan?.blick ?? e.facing;
   const flinker=e.typ.art==='flink';
-  const dauer=m.dauer*(flinker ? .87 : 1);
+  const dauer=m.dauer*(flinker ? .87 : 1)*(plan?.folge ? .91 : 1);
   const clip=e.visual.attackOneShot?.(0,m.art,dauer) || dauer;
   const treff=(ANGRIFF_FENSTER[m.art]?.treff ?? m.treff)*clip;
   const vorX=Math.sin(blick), vorZ=Math.cos(blick);
   const abstand=(player.pos.x-e.pos.x)*vorX+(player.pos.z-e.pos.z)*vorZ;
-  const schritt=clamp(abstand-(m.art==='kick' ? 1.19 : .98),0,ansturm ? 2.62 : .94);
+  const kontakt=m.art==='kick'?1.09:m.art==='knie'?.83:m.klinge?1.17:.90;
+  const schritt=clamp(abstand-kontakt,0,ansturm?2.67:1.04);
   // Ein kurzer Clip behält eine Erholungspause. Der Treffpunkt folgt
   // dabei dem tatsächlichen Clip, auch beim kürzeren Ersatzmodell.
   e.attack={type:'thugSwing', art:m.art, t:0, hitDone:false, klinge:!!m.klinge,
-    dauer, treff:clamp(treff/dauer,.18,.76), reichweite:Math.min(m.reichweite,m.klinge ? 2.26 : m.art==='kick' ? 1.84 : 1.57),
+    dauer,treff:clamp(treff/dauer,.25,.68),reichweite:Math.min(m.reichweite,
+      m.klinge?1.88:m.art==='kick'?1.48:m.art==='knie'?1.15:1.24),
     wucht:m.wucht, blick, vorX,vorZ,schritt, ansturm, folge:!!plan?.folge};
   e.letzterHieb=m.art;
+  e.attack.start=e.pos.clone();
   e.schlagPlan=null;
   e.finte=e.klingeGeplant=false;
   e.attackCd=dauer+(e.typ.art==='brecher' ? .92 : ansturm ? .84 : flinker ? .69 : rand(.62,.95));
@@ -40609,7 +41152,7 @@ function schrittZumSchlag(e,a,dt) {
   if (frei<1) a.schritt=0;
 }
 function schlagErreichtHeld(e,a) {
-  if (player.dead || player.iFrames>0 || Math.abs(player.pos.y-e.pos.y)>1.55) return false;
+  if (player.dead || player.iFrames>0 || Math.abs(player.pos.y-e.pos.y)>(a.blick==null?1.55:.95)) return false;
   const x=player.pos.x-e.pos.x,z=player.pos.z-e.pos.z,d=Math.hypot(x,z);
   if (d>=a.reichweite || !nahkampfZielFrei(e)) return false;
   if (a.blick==null) return true; // Boss-Angriffe haben eigene Reichweiten und Bögen.
@@ -40670,8 +41213,14 @@ function updateEnemies(dtBild) {
          schweben und verschwand nach zweieinhalb Sekunden aus der Luft.
          Jetzt wirkt die Schwerkraft weiter, bis er wirklich liegt, und
          die Uhr läuft erst dann richtig los. */
-      if (!e.liegt) {
+      if (!e.liegt && !(e.luftFinish && e.kontaktZeit===elapsed)) {
         e.vel.y -= CFG.gravity * dt;
+        // Bei einem K.o. bleibt das Einschlagsziel diesseits der Fassade.
+        if(e.luftFinish && (e.vel.x || e.vel.z)){
+          const nach=e.pos.clone().addScaledVector(e.vel,dt); nach.y=e.pos.y;
+          const frei=kampfFreierWeg(e.pos,nach,e.radius,1.1);
+          e.vel.x*=frei; e.vel.z*=frei;
+        }
         e.pos.x += e.vel.x * dt;
         e.pos.y += e.vel.y * dt;
         e.pos.z += e.vel.z * dt;
@@ -40682,7 +41231,8 @@ function updateEnemies(dtBild) {
           e.pos.y = gy;
           e.vel.set(0, 0, 0);
           e.liegt = true;
-          staubWolke(e.pos, 0.8);
+          if(e.luftFinish)megaLuftAufschlag(e);
+          else staubWolke(e.pos, 0.8);
         }
         /* Sicherheitsnetz: falls er über dem Wasser oder außerhalb der
            Karte stirbt, nicht endlos fallen lassen. */
@@ -40728,8 +41278,13 @@ function updateEnemies(dtBild) {
       /* Warn- und Deckungszeichen gehören zu einem Gegner, der noch kämpft. */
       if (e.warn) e.warn.visible = false;
       if (e.blockZ) e.blockZ.visible = false;
-      e.visual.play('downed', { t: elapsed }, dt);
-      if (e.visual.legeHin) e.visual.legeHin(Math.min(1, dt * 6));
+      if(e.luftFinish) {
+        e.visual.play('air',{t:elapsed,speed:0,speed01:0,phase:e.phase},dt);
+        e.visual.luftReaktion?.(e);
+      } else {
+        e.visual.play('downed', {t:elapsed}, dt);
+        if(e.visual.legeHin)e.visual.legeHin(Math.min(1,dt*6));
+      }
       if (e.deadT <= 0) {
         scene.remove(e.visual.root);
         enemies.splice(i, 1);
@@ -40773,7 +41328,7 @@ function updateEnemies(dtBild) {
       const bremse = e.geworfen > 0 ? 1.1 : 6;
       e.vel.x = lerp(e.vel.x, 0, dt * bremse);
       e.vel.z = lerp(e.vel.z, 0, dt * bremse);
-      e.vel.y -= CFG.gravity * dt;
+      e.vel.y -= (player.duell?.e===e ? 15.5 : CFG.gravity) * dt;
       merkeVorPos(e);
       // Spieler und Gegner werden nacheinander berechnet. Den Rückstoß
       // erst nach dem gemeinsamen Kontaktbild integrieren.
@@ -40784,7 +41339,7 @@ function updateEnemies(dtBild) {
       taumelAbstand(e,dt);
       /* M2: Wand-Finisher unterwegs, Luft-Finisher beim Aufschlag. */
       if (e.wandFinish) megaWandAnkunft(e, dt);
-      if (e.luftFinish && e.pos.y <= gy + 0.05) megaLuftAufschlag(e);
+      if (e.luftFinish && e.pos.y <= gy + 0.05 && e.vel.y<=0) megaLuftAufschlag(e);
       /* Wer geworfen wurde und dabei gegen eine Wand knallt, kassiert
          zusätzlich – die Umgebung ist eine Waffe. */
       /* Der Aufprall zählt erst, wenn der Wurf wirklich unterwegs war –
@@ -40885,12 +41440,15 @@ function updateEnemies(dtBild) {
       if (e.visual.poseTreffer && e.kippT > 0) {
         e.visual.poseTreffer(Math.sqrt(clamp(1-e.kippT/.34,0,1)), e.kippRichtung, e.kippStaerke);
       }
+      if(fliegt && (player.duell?.e===e || e.luftFinish))e.visual.luftReaktion?.(e);
       if (!fliegt && !(e.iFrames > 0) && e.visual.halteDeckung && e.visual.knochen?.leftarm && e.visual.knochen.rightarm) {
         const schutz = clamp(.86-e.kippT*.72,.5,.86);
         e.visual.halteDeckung('left',-1,schutz);
         e.visual.halteDeckung('right',1,schutz);
       }
-      if (!fliegt && e.fegerBis>elapsed && !e.gehalten && !(e.geworfen>0)) {
+      if(!fliegt && e.abfangZeit!==undefined && elapsed-e.abfangZeit<.76 && !e.gehalten && !(e.geworfen>0)){
+        e.visual.aufschlagAbfangen?.(e);
+      } else if (!fliegt && e.fegerBis>elapsed && !e.gehalten && !(e.geworfen>0)) {
         e.visual.gegnerStand?.(e,null,true);
       }
       /* Die Bossphase muss auch im Taumeln nachgefuehrt werden. Sonst
@@ -41445,6 +42003,7 @@ function updateEnemies(dtBild) {
         let getroffen = false;
         if (e.target === 'player') {
           if (schlagErreichtHeld(e,a)) {
+            if(a.blick!=null)a.kontakt=player.pos.clone();
             damagePlayer((e.typ ? e.typ.schaden : 8) * a.wucht, e.pos);
             getroffen = true;
             /* Der Aufwind des Bosses hebt den Helden aus dem Stand. */
@@ -41466,10 +42025,14 @@ function updateEnemies(dtBild) {
         if (!getroffen) {
           e.attackCd = Math.max(e.attackCd, a.wucht > 1.1 ? 1.5 : 0.95);
           e.komboRest = 0;
-          e.staggerT = Math.max(e.staggerT, 0.18);
+          // Der verfehlte Hieb läuft aus. Die Kombo ist vorbei, die
+          // längere Erholung bleibt für den Gegenangriff offen.
+          if(a.blick!=null)a.verfehlt=true;
+          else e.staggerT = Math.max(e.staggerT,.18);
         }
       }
-      if (a.t >= 1) {
+      const folgeBereit=a.kontakt && e.komboRest>0 && a.t>Math.max(a.treff+.22,.83);
+      if (a.t >= 1 || folgeBereit) {
         e.attack = null;
         /* ---- Kombo ----
            Bisher war jeder Schlag fuer sich und danach kam eine Pause von
@@ -41887,6 +42450,7 @@ function updateEnemies(dtBild) {
         e.visual.zehenAusgleich(groundY(e.pos.x, e.pos.z, e.pos.y), 1);
     }
     if (e.schlagPlan && e.warnT>0 && e.onGround) e.visual.gegnerStand?.(e,e.schlagPlan,false);
+    else if(e.attack?.start && e.attack.blick!=null && e.onGround && !e.boss)e.visual.gegnerHieb?.(e,e.attack);
     // HP-Balken zur Kamera & ausblenden wenn voll
     e.hpBar.g.visible = e.hp < (e.hpMax || CFG.enemyHP);
   }
@@ -44842,12 +45406,12 @@ function luftAbschlussZiel(zaehlen) {
   if (MEGA_KAMPF_ALT || player.onGround) return null;
   let z = null, best = 3.8;
   for (const e of enemies) {
-    if (e.dead || e.boss || e.anWand || (e.webStufe || 0) >= 3) continue;
+    if (e.dead || e.gehalten || e.luftFinish || e.iFrames>0 || e.boss || e.anWand || (e.webStufe || 0) >= 3) continue;
     const boden = groundY(e.pos.x, e.pos.z, e.pos.y + 1);
     const inLuft = (e.inDerLuft || 0) > 0 || e.pos.y > boden + 0.9;
     if (!inLuft) continue;
     const dd = Math.hypot(e.pos.x - player.pos.x, e.pos.y - player.pos.y, e.pos.z - player.pos.z);
-    if (dd < best) { best = dd; z = e; }
+    if (dd < best && nahkampfZielFrei(e)) { best = dd; z = e; }
   }
   if (!z) return null;
   if (!((player.luftKombo || 0) > 0 || (player.komboZahl || 0) >= 2 || player.luftZiel === z)) {
@@ -44859,56 +45423,43 @@ function luftAbschlussZiel(zaehlen) {
 function megaLuftFinisher() {
   const z = luftAbschlussZiel(true);
   if (!z) return false;
-  const dauer = (heroVisual.attackOneShot && heroVisual.attackOneShot(0, 'luftangriff', 0.55)) || 0.55;
-  player.attack = { type: 'kick', t: 0, arm: 'R', art: 'luftangriff', hitDone: true, finisher: true,
-                    stufe: 0, dauer, amBoden: false };
-  player.attackCd = dauer * 0.8;
-  const dx = z.pos.x - player.pos.x, dz = z.pos.z - player.pos.z;
-  const d = Math.hypot(dx, dz) || 1;
-  player.facing = Math.atan2(dx, dz);
-  brichAngriffAb(z);
-  z.vel.set(dx / d * 9, -26, dz / d * 9);
-  z.geworfen = 1.0;
-  z.inDerLuft = 0;
-  z.staggerT = Math.max(z.staggerT, 2.2);
-  z.luftFinish = true;
-  damageEnemy(z, 30 * skillWert('abschluss'), 'kick');   // M6: Sauberer Abschluss
-  player.vel.y = Math.max(player.vel.y, 7);
-  player.luftKombo = 0; player.luftZiel = null; player.luftFenster = 0;
-  hitstop(0.12);
-  camShake = Math.max(camShake, 0.26);
-  megaKamImpuls(0.8);
-  treffEffekt(_v1.set(z.pos.x, z.pos.y + 1.1, z.pos.z), 2.2, 0xffd23c);
-  addScore(140 + Math.min(player.komboZahl || 0, 8) * 15, 'Luft-Finisher!', z.pos);
-  popupWorld('Luft-Finisher!', z.pos, '#ffd23c');
-  player.komboZahl = 0;
-  SFX.kick(); SFX.swoosh();
-  MEGA.kampf.luftFinish++;
-  PROG.statistik.luftFinisher = (PROG.statistik.luftFinisher || 0) + 1;
-  return true;
+  // Auch beim Hochwerfen erst am Kontakt treffen.
+  const d={e:z,n:0,nachstoss:false,rest:.68};
+  if(!duellErreichbar(d))return false;
+  player.duell=d;
+  return luftSchlag('kick');
 }
 /* Aufschlag nach dem Luft-Finisher (updateEnemies, geworfen, gelandet). */
 function megaLuftAufschlag(e) {
+  const fahrt=e.luftFinish;
+  const radius=fahrt.zug?4.7:fahrt.stark?4.15:3.5;
   e.luftFinish = false;
+  e.vel.set(0,0,0);
+  if(!e.dead)e.abfangZeit=elapsed;
+  if(fahrt.zug && EINST.effekte==='dynamisch')sogStart(e.pos,radius);
   let n = 0;
   for (const o of enemies) {
-    if (o === e || o.dead || o.anWand) continue;
+    if (o===e || o.dead || o.anWand || o.gehalten || o.iFrames>0 || o.luftFinish) continue;
     const dx = o.pos.x - e.pos.x, dz = o.pos.z - e.pos.z;
     const dd = Math.hypot(dx, dz);
-    if (dd > 3.5 || Math.abs(o.pos.y - e.pos.y) > 1.6) continue;
-    const f = 1 - dd / 3.5;
-    damageEnemy(o, 8 + 8 * f, 'kick');
-    o.vel.x += dx / (dd || 1) * (6 + 6 * f); o.vel.z += dz / (dd || 1) * (6 + 6 * f); o.vel.y += 3.5 * f;
+    if (dd>radius || Math.abs(o.pos.y-e.pos.y)>1.6 ||
+        kampfFreierWeg(e.pos,o.pos,.05,1.1)<1)continue;
+    const f=1-dd/radius;
+    damageEnemy(o,(fahrt.stark?11:8)+8*f,'kick');
+    const v=fahrt.zug && !o.boss ? -Math.min(15,Math.max(0,dd-.55)*6) : 6+6*f;
+    o.vel.set(dx/(dd||1)*v,2+3.5*f,dz/(dd||1)*v);
     o.staggerT = Math.max(o.staggerT, 0.9 + f * 0.6);
     brichAngriffAb(o);
     n++;
   }
-  staubWolke(e.pos, 1.9);
-  treffEffekt(_v1.set(e.pos.x, e.pos.y + 0.3, e.pos.z), 2.6, 0xffd23c);
+  if(EINST.effekte!=='aus'){
+    if(!fahrt.stark || !bruchStart(e.pos,.68,true))staubWolke(e.pos,1.9);
+    treffEffekt(_v1.set(e.pos.x,e.pos.y+.3,e.pos.z),2.35,fahrt.farbe);
+  }
   camShake = Math.max(camShake, 0.3);
   hitstop(0.06);
   megaKamImpuls(0.6);
-  if (n) popupWorld('Druckwelle x' + n, e.pos, '#ffd23c');
+  if(n)popupWorld((fahrt.zug?'Sog ×':'Druckwelle ×')+n,e.pos,fahrt.zug?'#dbb9ff':'#ffd23c');
   MEGA.kampf.luftWelle += n;
 }
 
@@ -51807,6 +52358,12 @@ const kampfAktionen = {
   deckung:   ['Deckung brechen',     'F',     'Y',  'Tritt'],
   abschluss: ['Abschlusstritt',      'F',     'Y',  'Tritt'],
   luft:      ['Luftabschluss',       'F',     'Y',  'Tritt'],
+  luftStart: ['Luftkombo',           'Klick', 'X', 'Schlag'],
+  luftPlus:  ['Nachstoß',            'R', 'LT', 'Haken'],
+  luftEnde:  ['Wirbel / Netz',        'F / Q','Y / LB','Tritt / Netz'],
+  schatten:  ['Schattenriss',         'F','Y','Tritt'],
+  pranke:    ['Doppelpranke',         'Klick','X','Schlag'],
+  nacht:     ['Meteor / Sog',         'F / Q','Y / LB','Tritt / Netz'],
   wand:      ['An die Wand werfen',  'Q',     'LB', 'Netz'],
   netz:      ['Zug / Schleuder',     'Klick / F','X / Y','Schlag / Tritt'],
   ramme:     ['Netzramme',           'E',     'RB', 'Zip'],
@@ -51836,6 +52393,11 @@ function kampfAnzeige() {
     } else if (gefahr) {
       aktion = gefahr.schlagPlan?.ansturm ? 'ansturm' : gefahr.warnSchwer ? 'schwer' :
         gefahr.schlagPlan?.folge ? 'kette' : 'gefahr';
+    } else if (player.duell && !player.duell.e.dead) {
+      const d=player.duell;
+      aktion=!d.n ? 'luftStart' : player.symAn ? 'nacht' :
+        d.n===1 && !d.nachstoss ? 'luftPlus' : d.n<2 ? 'luft' : 'luftEnde';
+      frist=Math.min(d.rest/2.55,clamp((player.vel.y+9)/12,0,1));
     } else if (player.luftFenster > 0 && player.luftZiel && !player.luftZiel.dead) {
       aktion = 'folge'; frist = player.luftFenster / .85;
     } else if (!player.onGround && player.luftKombo > 0 && luftAbschlussZiel(false)) {
@@ -51850,6 +52412,8 @@ function kampfAnzeige() {
                  !player.attack?.zug && !player.attack?.netzSchuss) {
         if (e.blockT > 0 && !player.symAn) {
           aktion = 'deckung'; frist = e.guard / (e.typ.guard || 50);
+        } else if(player.symAn && player.stufe>0 && player.comboTimer>0 && (player.stufe===3||stufeFrei('uppercut'))) {
+          aktion=player.stufe===3?'pranke':'schatten'; frist=player.comboTimer/3;
         } else if (player.stufe===2 && player.comboTimer>0) {
           aktion='salve'; frist=player.comboTimer/3;
         } else if (player.combo > 0 && wandAbschlussZiel(false)) {
@@ -52869,6 +53433,8 @@ function simuliere(dt) {
 
   // Netzschuss-Blitze ausblenden
   netzSchussSchritt(dt);
+  luftNetzBild();
+  sogSchritt();
   const zug=player.attack?.zug;
   if (zug && !zug.geloest && !zug.e.dead) {
     const ziel=zug.e.pos;
