@@ -1750,9 +1750,9 @@ function updateTagNacht(dt) {
   const unten = clamp((-1.0 - player.pos.y) / 3.5, 0, 1);
   const drin = imKitHaus(player.pos) ? 1 : 0;
   const lampe = Math.max(unten, drin * 0.85);
-  untenLicht.intensity = lampe * 2.2;
+  untenLicht.intensity = lampe * (2.2 - 1.19*unten);
   untenLicht.position.set(player.pos.x, player.pos.y + 3.0, player.pos.z);
-  himmel.intensity += unten * 0.9;
+  himmel.intensity = lerp(himmel.intensity,1.05,unten);
   sun.intensity *= 1 - unten * 0.7;
 
   const himmelFarbe = mischen(_mischFarbe,0x15233f,0x9ec9e9,tagAnteil);
@@ -2287,6 +2287,17 @@ const KIT_HAEUSER = [
 ];
 /* Lichte Hoehe der Tuer und Dicke der Wandscheiben. */
 const KIT_TUER_HOCH = 2.45;
+// Die Grundstücke enthalten Treppen und Dachgesimse. Zum Klettern,
+// für die Tür und den Innenraum zählt die gemessene Wand in Modellmetern.
+function kitWandmass(t) {
+  switch(t.name){
+    case 'Building_Small_1': return {...t,x0:-7,x1:5,z0:-12,z1:0};
+    case 'Building_Medium_2_001': return {...t,x0:-7,x1:7,z0:-11.96,z1:.04};
+    case 'Building_Large_2': return {...t,x0:-9,x1:11,z0:-16,z1:0};
+    default:return t;
+  }
+}
+const kitRelief = new Map();
 const KIT_WAND = 0.8;
 /* Wandabstand fuer FREISTEHENDE Innenmoebel (Tische, Stuhlgruppen).
    Anliegende Stuecke - Regal, Theke - sind davon ausgenommen. */
@@ -2350,8 +2361,9 @@ function hausTueren() {
   if (HAUS_TUEREN) return HAUS_TUEREN;
   const aus = [];
   for (const e of HAUS_STELLEN) {
-    const t = KIT_HAEUSER.find((k) => k.name === e.name);
-    if (!t || !t.tuer) continue;
+    const modell = KIT_HAEUSER.find((k) => k.name === e.name);
+    if (!modell || !modell.tuer) continue;
+    const t=kitWandmass(modell);
     /* ---- t.dreh NICHT noch einmal dazu ----
        merkeHaus() speichert die Drehung, mit der das Haus wirklich
        gesetzt wurde, und die ist beim Setzen schon "k.ry + t.dreh":
@@ -2408,7 +2420,9 @@ function merkeInnenPlatz(x, boden, z, ry, sitz) {
 }
 function kitHindernis(t, x, z, ry, kasten) {
   const vorher = _bauJetzt;
-  _bauJetzt = { kit: true, x0: kasten.x0, x1: kasten.x1, z0: kasten.z0, z1: kasten.z1,
+  t=kitWandmass(t);
+  kasten=kitKasten(t,x,z,ry);
+  _bauJetzt = { kit: true, typ:t.name, ox:x, oz:z, co:Math.round(Math.cos(ry)), si:Math.round(Math.sin(ry)), x0: kasten.x0, x1: kasten.x1, z0: kasten.z0, z1: kasten.z1,
                 y0: -1.0, h: SLAB_H + t.h };
   try { kitHindernisScheiben(t, x, z, ry, kasten); } finally { _bauJetzt = vorher; }
 }
@@ -2447,21 +2461,14 @@ function kitHindernisScheiben(t, x, z, ry, kasten) {
   if (t.hoch) {
     KIT_HOCH.push(innen);
     kitBoxDazu(innen);
-    /* Treppe vor der Tuer: drei Tritte vom Gehweg auf das Hochparterre.
-       Sie sind BODEN, keine Sperren. Eine Sperre waere fuer die Figur eine
-       Wand: sie laeuft dagegen und beginnt zu klettern, statt hinaufzu-
-       steigen (gemessen: y 0,25 -> 7,17 an der Fassade hoch). Wie beim
-       U-Bahn-Abgang liefert deshalb groundY die Stufenhoehe.
-       Der oberste Tritt reicht bis unter die Tuerlaibung, sonst faellt man
-       auf der Schwelle einen Meter tief. */
-    const n = 3, sh = t.hoch / n;
-    for (let i = 0; i < n; i++) {
-      const y = SLAB_H + sh * (i + 1);
-      const a = i === n - 1 ? t.z1 - W - 0.05 : t.z1 + (n - 1 - i) * 0.34;
-      const b2 = t.z1 + (n - i) * 0.34;
-      const r2 = kitRechteck(x, z, ry, t.tuer.x0 - 0.35, t.tuer.x1 + 0.35, a, b2);
-      deko(r2.x1 - r2.x0, sh + 0.12, r2.z1 - r2.z0,
-           (r2.x0 + r2.x1) / 2, y - sh / 2 - 0.06, (r2.z0 + r2.z1) / 2, 0x6f6a62);
+    // Die Stufen sind im GLB enthalten. Die Gehfläche endet auf
+    // der Schwelle, ohne eine zweite Treppe auf dem Gehweg.
+    const n=6, sh=t.hoch/n, lauf=1.99/n;
+    for(let i=0;i<n;i++){
+      const y=SLAB_H+sh*(i+1);
+      const a=i===n-1 ? t.z1-W-.05 : t.z1+(n-1-i)*lauf;
+      const b2=t.z1+(n-i)*lauf;
+      const r2=kitRechteck(x,z,ry,Math.max(-1,t.tuer.x0-.22),Math.min(1,t.tuer.x1+.22),a,b2);
       KIT_STUFEN.push({ x0: r2.x0, x1: r2.x1, z0: r2.z0, z1: r2.z1, y });
       kitBoxDazu(r2);
     }
@@ -2960,8 +2967,10 @@ const UB_LINIEN = [
   { dz: 100,  statX: [-100, 0, 100] },
 ];
 for (const l of UB_LINIEN) {
-  l.x0 = l.statX[0] - UB_HALLE_X / 2;
-  l.x1 = l.statX[l.statX.length - 1] + UB_HALLE_X / 2;
+  // 54,3 m Zuglänge. Die Stirnwand braucht jenseits der Haltemitte
+  // auch am Endbahnhof Platz für den letzten Wagen.
+  l.x0 = l.statX[0] - 30;
+  l.x1 = l.statX[l.statX.length - 1] + 30;
 }
 /* Versatz der Linie, die GERADE GEBAUT wird. Zur Laufzeit ist er null -
    dort steht der Versatz an jeder Station (UBAHNEN) und an jedem Zug. */
@@ -3064,6 +3073,7 @@ function baueUBahnMesh() {
   if (!ubDekoTeile.length) return;
   ubahnMesh = new THREE.Mesh(verschmelzeBoxen(ubDekoTeile),
                              new THREE.MeshLambertMaterial({ vertexColors: true }));
+  window.CITY_VIERTEL?.bahnLicht(THREE,ubahnMesh.material);
   ubahnMesh.receiveShadow = true;
   ubahnMesh.frustumCulled = false;
   cityGroup.add(ubahnMesh);
@@ -3076,6 +3086,7 @@ const ubSchilder = new THREE.Group();
 const ubSchildMaterial = new Map();
 function ubLinienNummer() { return UB_LINIEN.findIndex(l => l.dz === UB_DZ) + 1; }
 function ubStationsname(x) {
+  if(window.CITY_VIERTEL)return window.CITY_VIERTEL.stationsname(ubLinienNummer(),x);
   const names = ['Westend', 'Riverside', 'City West', 'Central', 'City Ost', 'Park Avenue', 'Eastend'];
   return names[clamp(Math.round((x + 150) / 50), 0, names.length - 1)];
 }
@@ -5545,7 +5556,7 @@ function baueUBahn(x) {
         const count = Math.max(1, Math.ceil(bw / 1.2)), tw = bw / count;
         for (let col = 0; col < count; col++) ubDeko(tw - 0.025, 0.43, 0.10,
           bx - bw / 2 + (col + 0.5) * tw, UB_TIEF + 0.45 + row * 0.46,
-          wz + inward * 0.3, row === 3 ? 0x326e79 : 0xc9c9b9);
+          wz + inward * 0.3, row === 3 ? [0x2367af,0xe47719,0x098060][ubLinienNummer()-1] : 0xc9c9b9);
       }
       ubDeko(bw, 0.12, 0.10, bx, UB_TIEF + 3.7, wz + inward * 0.3, 0x8ea5a3);
       ubCollider({ x0: bx - bw / 2, x1: bx + bw / 2, z0: wz - 0.25, z1: wz + 0.25,
@@ -5580,6 +5591,8 @@ function baueUBahn(x) {
        einem weissen Loch darin - aus zwei Metern Entfernung fuellte es
        die halbe Wand. Jetzt eine flache Namenstafel im selben Blau wie
        oben am Eingang, mit U-Zeichen davor. */
+    if(window.CITY_VIERTEL)stadtOptik(()=>window.CITY_VIERTEL.bahnsteig(THREE,ubSchilder,ubDeko,
+      x,UB_DZ,ubLinienNummer(),rueck,zm,zw,rueck>0?UB_STEIG_Z0:UB_STEIG2_Z1,UB_TIEF,UB_DECKE));
     const sz = zw - rueck * 0.35;
     ubDeko(3.8, 0.72, 0.12, x, UB_TIEF + 2.65, sz, 0x173448);
     ubSchild('U' + ubLinienNummer() + ' · ' + ubStationsname(x),
@@ -5644,7 +5657,13 @@ function baueUBahn(x) {
         ubDeko(0.12, 0.09, bt + 0.12, dx + s3 * 1.31, H + 0.29, dz, 0x8b939c);
       }
       /* Beschriftete Stirnseite - von der Strasse aus lesbar. */
-      ubDeko(0.12, 0.42, bt - 0.5, dx - zur * 1.26, H - 0.28, dz, 0x1b3fa0);
+      const band=[0x2367af,0xd86019,0x098060][ubLinienNummer()-1];
+      ubDeko(0.12, 0.42, bt - 0.5, dx - zur * 1.26, H - 0.28, dz, band);
+      for(const s of [-1,1]){
+        ubDeko(2.5,.165,.135,dx,H+.12,dz+s*bt/2,band);
+        ubDeko(.29,.34,.29,dx,SLAB_H+.17,dz+s*(bt/2-.16),0x203537);
+      }
+      ubDeko(.026,.05,bt-1,dx-zur*1.325,H-.53,dz,band);
       ubSchild('U' + ubLinienNummer() + ' · ' + ubStationsname(x), 'Bahnsteige · Tickets',
         dx - zur * 1.33, H - 0.28, dz, -zur * Math.PI / 2, bt - 0.7, 0.38);
       ubCollider({ x0: dx - 1.25, x1: dx + 1.25, z0: dz - bt / 2, z1: dz + bt / 2,
@@ -5680,7 +5699,7 @@ function baueUBahnLinie(linie) {
   const steigB = (UB_STEIG2_Z0 + UB_STEIG2_Z1) / 2, steigBT = UB_STEIG2_Z1 - UB_STEIG2_Z0;
   const gleisM = (UB_GLEIS_Z0 + UB_GLEIS_Z1) / 2, gleisT = UB_GLEIS_Z1 - UB_GLEIS_Z0;
 
-  const abschnitte = [];
+  const abschnitte = [[UB_X0,statX[0]-UB_HALLE_X/2],[statX[statX.length-1]+UB_HALLE_X/2,UB_X1]];
   for (let i = 0; i + 1 < statX.length; i++) {
     abschnitte.push([statX[i] + UB_HALLE_X / 2, statX[i + 1] - UB_HALLE_X / 2]);
   }
@@ -5777,7 +5796,7 @@ function baueUBahnLinie(linie) {
 const ZUEGE = [];
 const ZUG_WAGEN = 3;                        // Wagen je Zug
 const ZUG_WLANG = 17.5, ZUG_LUECKE = 0.9;   // Laenge eines Wagens, Abstand
-const ZUG_LANG = ZUG_WAGEN * ZUG_WLANG + (ZUG_WAGEN - 1) * ZUG_LUECKE;   // 53,3 m
+const ZUG_LANG = ZUG_WAGEN * ZUG_WLANG + (ZUG_WAGEN - 1) * ZUG_LUECKE;   // 54,3 m
 const ZUG_BREIT = 2.6, ZUG_HOCH = 3.5;
 /* Wagenboden auf Bahnsteighoehe - so steigt man eben ein, statt einen
    Dreivierteilmeter hinunterzuklettern. Gemessen vom Gleisbett aus. */
@@ -5973,13 +5992,13 @@ function baueZuege() {
   for (const linie of UB_LINIEN) {
     for (let i = 0; i < 2; i++) {
       ZUEGE.push({
-        mesh: baueZug(i === 0 ? 0xb8352f : 0x2f5fb8),
+        mesh: baueZug([0x2367af,0xe47719,0x098060][UB_LINIEN.indexOf(linie)]),
         z: ZUG_Z[i] + linie.dz,
         x: i === 0 ? linie.statX[0] : linie.statX[linie.statX.length - 1],
         linie,
         richtung: i === 0 ? 1 : -1,
         tempo: 19 + i * 3,
-        warten: 2 + i * 5 + linie.dz * 0.01,
+        warten: 4 + i * 2 + linie.dz * 0.01,
         haltCd: 0,
         haelt: true,
         tuer: 0,          // 0 = zu, 1 = ganz offen
@@ -6036,7 +6055,8 @@ function updateZug(dt) {
     /* Nur der Zug der Linie, unter der man gerade steht - die anderen
        sind ohnehin hinter einer Tunnelwand. */
     t.mesh.visible = untenDrin && Math.abs(player.pos.z - (UB_Z + t.linie.dz)) < 70;
-    if (t.warten > 0) {
+    if(window.CITY_VIERTEL)window.CITY_VIERTEL.weiter(t,dt,ZUG_HALT);
+    else if (t.warten > 0) {
       t.warten -= dt;
       t.haelt = true;
       if (t.warten <= 0) t.haelt = false;
@@ -6053,6 +6073,7 @@ function updateZug(dt) {
       if (t.x > t.linie.x1 - ZUG_LANG / 2) { t.x = t.linie.x1 - ZUG_LANG / 2; t.richtung = -1; t.warten = 4; }
       if (t.x < t.linie.x0 + ZUG_LANG / 2) { t.x = t.linie.x0 + ZUG_LANG / 2; t.richtung = 1; t.warten = 4; }
     }
+    t.weg=t.x-vorherX;
     t.mesh.position.set(t.x, UB_GLEIS_TIEF, t.z);
     if (CITY_LOOK) CITY_LOOK.updateTrain(t.mesh, dt > 0 ? (t.x - vorherX) / dt : 0, dt, t.richtung);
     /* Tueren: im Halt gehen sie auf, vor der Abfahrt wieder zu. Die
@@ -6067,12 +6088,14 @@ function updateZug(dt) {
     /* Wer am Bahnsteig wartet, steigt bei offener Tuer ein. */
     if (t.haelt && t.tuer > 0.7) {
       for (const c of civilians) {
-        if (c.bahnsteig === undefined || c.eingestiegen > 0) continue;
+        if (c.bahnsteig === undefined || c.eingestiegen > 0 || c.ausstiegZug===t) continue;
+        if(t.warten<=.9)continue;
         if (c.pos.y > UB_TIEF + 1) continue;               // gerade auf der Treppe
         if (Math.abs(c.pos.x - t.x) > ZUG_LANG / 2) continue;
         if (Math.abs(c.pos.z - t.z) > 4.5) continue;
         if (Math.random() > dt * 0.9) continue;        // nach und nach
-        c.eingestiegen = rand(14, 30);
+        c.eingestiegen = rand(9, 21);
+        c.fahrgastZug=t;
         /* Einen freien Platz im Wagen suchen. Gibt es keinen, faehrt die
            Figur wie bisher unsichtbar mit - stehen im Gang waere zwar
            realistisch, aber die Figuren haben dafuer keine Haltung. */
@@ -6096,24 +6119,25 @@ function updateZug(dt) {
     if (!untenDrin) continue;
 
     const dx = Math.abs(player.pos.x - t.x);
-    naehe = Math.max(naehe, clamp(1 - (dx - ZUG_LANG / 2) / 45, 0, 1));
+    if(t.mesh.visible)naehe = Math.max(naehe, clamp(1 - (dx - ZUG_LANG / 2) / 45, 0, 1));
     /* Mitfahren: wer beim Losfahren im Wagen steht, faehrt mit. */
     const imWagen = dx < ZUG_LANG / 2 - 0.4 &&
                     Math.abs(player.pos.z - t.z) < ZUG_BREIT / 2 &&
                     player.pos.y > UB_TIEF - 0.5 && player.pos.y < UB_TIEF + 3.2;
-    if (imWagen && player.zug !== t) {
+    if (imWagen && player.onGround && player.zug !== t) {
       player.zug = t;
       popupScreen('🚇 Mitfahren – springen zum Aussteigen');
     }
     /* Treffer nur, wenn man neben dem Zug im Trog steht. */
-    const imTrog = player.pos.z > UB_GLEIS_Z0 && player.pos.z < UB_GLEIS_Z1 &&
+    const imTrog = player.pos.z-t.linie.dz > UB_GLEIS_Z0 && player.pos.z-t.linie.dz < UB_GLEIS_Z1 &&
                    player.pos.y < UB_TIEF - 0.2 && player.pos.y > UB_GLEIS_TIEF - 1;
     if (!t.haelt && player.zug !== t && imTrog && dx < ZUG_LANG / 2 + 0.8 &&
         Math.abs(player.pos.z - t.z) < ZUG_BREIT / 2 + 0.6) {
       /* Auf den Bahnsteig schieben statt zu ueberfahren. */
-      player.pos.z = UB_STEIG_Z0 + 1.4;
+      const nord=t.z-t.linie.dz>UB_Z;
+      player.pos.z = t.linie.dz+(nord ? UB_STEIG_Z0+1.4 : UB_STEIG2_Z1-1.4);
       player.pos.y = UB_TIEF + 0.1;
-      player.vel.set(t.richtung * 6, 4, 3);
+      player.vel.set(t.richtung * 6, 4, nord ? 3 : -3);
       damagePlayer(8, null);
       camShake = Math.max(camShake, 0.3);
       popupScreen('🚇 Weg vom Gleis!');
@@ -6126,7 +6150,11 @@ function updateZug(dt) {
                  Math.abs(player.pos.x - t.x) > ZUG_LANG / 2 ||
                  Math.abs(player.pos.z - t.z) > ZUG_BREIT / 2 + 0.6;
     if (raus) player.zug = null;
-    else if (!t.haelt) player.pos.x += t.richtung * t.tempo * dt;
+    else player.pos.x += t.weg;
+  }
+  if(window.CITY_VIERTEL){
+    window.CITY_VIERTEL.takt(dt,TAG.fenster,player.pos,ZUEGE,ZUG_HALT,TAG.zeit);
+    window.CITY_VIERTEL.linienband(player.zug,UB_LINIEN);
   }
   if (untenDrin && naehe > 0.05) {
     zugKlangCd -= dt;
@@ -9295,7 +9323,7 @@ function baueBodenRaster(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
            raster: { n: N, scheiben: S, belegt, komponenten: komp.length, quader: teile.length, ungerade, ms: +ms.toFixed(1) } };
 }
 
-function baueFassadenGitter(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
+function baueFassadenGitter(o, di, X0, X1, Z0, Z1, Y0, H, anteil, nu=FASS_NU, nv=FASS_NV) {
   const W = X1 - X0, D = Z1 - Z0, HB = H * anteil;
   if (!(W > 0) || !(D > 0) || !(HB > 0)) return null;
   const seiten = {};
@@ -9310,9 +9338,9 @@ function baueFassadenGitter(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
      inversen Transponierten der Hausskalierung (siehe hautFlaeche). */
   const normalen = {};
   for (const [nx, nz] of FASS_SEITEN) {
-    seiten[nx + ',' + nz] = new Float32Array(FASS_NU * FASS_NV).fill(FASS_LEER);
-    normalen[nx + ',' + nz] = { x: new Float32Array(FASS_NU * FASS_NV).fill(nx),
-                                z: new Float32Array(FASS_NU * FASS_NV).fill(nz) };
+    seiten[nx + ',' + nz] = new Float32Array(nu * nv).fill(FASS_LEER);
+    normalen[nx + ',' + nz] = { x: new Float32Array(nu * nv).fill(nx),
+                                z: new Float32Array(nu * nv).fill(nz) };
   }
   let nlx = 0, nlz = 0;
   const yOben = Y0 + HB;
@@ -9355,10 +9383,10 @@ function baueFassadenGitter(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
         const u0 = Math.min(uu[0], uu[1], uu[2]), u1 = Math.max(uu[0], uu[1], uu[2]);
         const v0 = Math.min(vv[0], vv[1], vv[2]), v1 = Math.max(vv[0], vv[1], vv[2]);
         if (u1 < 0 || u0 > 1 || v1 < 0 || v0 > 1) continue;
-        const ci0 = clamp(Math.floor(u0 * FASS_NU), 0, FASS_NU - 1);
-        const ci1 = clamp(Math.floor(u1 * FASS_NU), 0, FASS_NU - 1);
-        const cj0 = clamp(Math.floor(v0 * FASS_NV), 0, FASS_NV - 1);
-        const cj1 = clamp(Math.floor(v1 * FASS_NV), 0, FASS_NV - 1);
+        const ci0 = clamp(Math.floor(u0 * nu), 0, nu - 1);
+        const ci1 = clamp(Math.floor(u1 * nu), 0, nu - 1);
+        const cj0 = clamp(Math.floor(v0 * nv), 0, nv - 1);
+        const cj1 = clamp(Math.floor(v1 * nv), 0, nv - 1);
         /* Zellmitten im Dreieck - dazu immer die drei Eckzellen, damit
             ein Dreieck, das kleiner ist als eine Zelle, nicht durchfaellt. */
         for (let j = 0; j < 3; j++) {
@@ -9366,9 +9394,9 @@ function baueFassadenGitter(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
              sonst schriebe ein Kronendreieck seine Tiefe in die oberste
              Zeile der Fassade. */
           if (uu[j] < 0 || uu[j] > 1 || vv[j] < 0 || vv[j] > 1) continue;
-          const ci = clamp(Math.floor(uu[j] * FASS_NU), 0, FASS_NU - 1);
-          const cj = clamp(Math.floor(vv[j] * FASS_NV), 0, FASS_NV - 1);
-          const q = cj * FASS_NU + ci;
+          const ci = clamp(Math.floor(uu[j] * nu), 0, nu - 1);
+          const cj = clamp(Math.floor(vv[j] * nv), 0, nv - 1);
+          const q = cj * nu + ci;
           if (tt[j] < g[q]) { g[q] = tt[j]; gn.x[q] = nlx; gn.z[q] = nlz; }
         }
         if (ci1 - ci0 + (cj1 - cj0) === 0) continue;
@@ -9377,15 +9405,15 @@ function baueFassadenGitter(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
         const det = d21u * d31v - d31u * d21v;
         if (Math.abs(det) < 1e-14) continue;
         for (let cj = cj0; cj <= cj1; cj++) {
-          const v = (cj + 0.5) / FASS_NV;
+          const v = (cj + 0.5) / nv;
           for (let ci = ci0; ci <= ci1; ci++) {
-            const u = (ci + 0.5) / FASS_NU;
+            const u = (ci + 0.5) / nu;
             const pu = u - uu[0], pv = v - vv[0];
             const l1 = (pu * d31v - d31u * pv) / det;
             const l2 = (d21u * pv - pu * d21v) / det;
             if (l1 < -0.001 || l2 < -0.001 || l1 + l2 > 1.001) continue;
             const t = tt[0] + l1 * (tt[1] - tt[0]) + l2 * (tt[2] - tt[0]);
-            const q = cj * FASS_NU + ci;
+            const q = cj * nu + ci;
             if (t < g[q]) { g[q] = t; gn.x[q] = nlx; gn.z[q] = nlz; }
           }
         }
@@ -9395,15 +9423,15 @@ function baueFassadenGitter(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
   /* Einzelne Rasterloecher schliessen. */
   for (const [nx, nz] of FASS_SEITEN) {
     const g = seiten[nx + ',' + nz], kopie = g.slice(), gn = normalen[nx + ',' + nz];
-    for (let cj = 0; cj < FASS_NV; cj++) for (let ci = 0; ci < FASS_NU; ci++) {
-      const q = cj * FASS_NU + ci;
+    for (let cj = 0; cj < nv; cj++) for (let ci = 0; ci < nu; ci++) {
+      const q = cj * nu + ci;
       if (kopie[q] < FASS_LEER) continue;
       let wand = 0, summe = 0, sx = 0, sz = 0;
       for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const ni = ci + du, nj = cj + dv;
-        if (ni < 0 || ni >= FASS_NU || nj < 0 || nj >= FASS_NV) continue;
-        const w = kopie[nj * FASS_NU + ni];
-        if (w < FASS_LEER) { wand++; summe += w; sx += gn.x[nj * FASS_NU + ni]; sz += gn.z[nj * FASS_NU + ni]; }
+        if (ni < 0 || ni >= nu || nj < 0 || nj >= nv) continue;
+        const w = kopie[nj * nu + ni];
+        if (w < FASS_LEER) { wand++; summe += w; sx += gn.x[nj * nu + ni]; sz += gn.z[nj * nu + ni]; }
       }
       if (wand >= 3) {
         g[q] = summe / wand;
@@ -9515,6 +9543,7 @@ function setzeHausModelle(szene) {
         k.material.map.needsUpdate = true;
         k.material.needsUpdate = true;
       }
+      window.CITY_VIERTEL?.fassade(THREE,k,false);
     });
   }
   /* ---- Wo hoert das Haus auf und wo faengt der Zierabschluss an? ----
@@ -9705,6 +9734,7 @@ function setzeHausModelle(szene) {
   if (fertig.length) for (const m of HAUS_FASSADEN_FALL) m.visible = false;
   /* Die Leuchtreklame von der Kiste auf die sichtbare Modellfassade */
   if (fertig.length) neonAnFassade(fertig);
+  if (fertig.length && window.CITY_VIERTEL) stadtOptik(()=>window.CITY_VIERTEL.turmuhren(THREE,fertig));
   /* Stufe 8A: Bezirksdetails - erst jetzt, sie brauchen die Tiefenkarten */
   biBauen();
 }
@@ -9729,10 +9759,23 @@ function setzeStadtteile(szene) {
   for (const e of HAUS_STELLEN) {
     const quelle = szene.getObjectByName(e.name);
     if (!quelle) continue;
+    if(!kitRelief.has(e.name)){
+      // Ein Höhenfeld je Fassadenseite und Modell, keine Strahlen pro Bild.
+      const t=kitWandmass(KIT_HAEUSER.find(k=>k.name===e.name));
+      const nu=160,nv=224;
+      quelle.updateMatrixWorld(true);
+      const g=baueFassadenGitter(quelle,new THREE.Matrix4().copy(quelle.matrixWorld).invert(),
+        t.x0,t.x1,t.z0,t.z1,0,t.h,1,nu,nv);
+      if(g)kitRelief.set(e.name,{t,nu,nv,seiten:g.seiten});
+    }
     const kopie = quelle.clone(true);
     kopie.position.set(e.x, e.y, e.z);
     kopie.rotation.y = e.ry;
-    kopie.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    kopie.traverse((o) => {
+      if(!o.isMesh)return;
+      o.castShadow = true; o.receiveShadow = true;
+      window.CITY_VIERTEL?.fassade(THREE,o,true);
+    });
     cityGroup.add(kopie);
     KIT_KOPIEN.push(kopie);
   }
@@ -14144,13 +14187,24 @@ function makeGlbVisual(m) {
           target.copy(g.stop).lerp(rest,smooth(t)).addScaledVector(N,.053*air);
           support=t===1 || (t===0 && g.traegt);
         } else g.stop=null;
-        const tiefe=g.punkt.dot(N)-plane-d;
+        let kontaktEbene=plane;
+        if(!kante && umgebung?.auflage){
+          const alt=support && g.traegt && g.n.dot(N)>.99996;
+          const wert=umgebung.auflage(alt ? g.punkt : target);
+          const ab=wert==null ? 0 : clamp(wert-plane,arm?-.169:-.177,.21);
+          const vorher=g.flaeche ?? plane;
+          kontaktEbene=vorher+clamp(plane+ab-vorher,-h*2.7,h*3.9);
+          kontaktEbene=clamp(kontaktEbene,plane-.18,plane+.215);
+          target.addScaledVector(N,kontaktEbene-plane);
+        }
+        g.flaeche=kontaktEbene;
+        const tiefe=g.punkt.dot(N)-kontaktEbene-d;
         const innen=quer>.05 && !still && !kante &&
           sign*(g.punkt.dot(across)-mitte)<(arm?.14:.04);
         if (wende) {
           support=g===pivot;
           air=support ? 0 : air*(1-.66*turn);
-          target.addScaledVector(N,plane+d+air*abheben-target.dot(N));
+          target.addScaledVector(N,kontaktEbene+d+air*abheben-target.dot(N));
         }
         // Vor- und Nachgriff gehören an die zwei realen Flächen. In der
         // Kurvenmitte lägen die Finger auf einer Tangente sonst frei in der Luft.
@@ -14198,18 +14252,18 @@ function makeGlbVisual(m) {
           // Die Geschwindigkeitsgrenze kann den nachgezogenen Griff auf
           // die Innenseite der nächsten Fassade schieben. Maßgeblich ist
           // hier die lokale Kontaktfläche, auch an der gerundeten Ecke.
-          const fl=kante ? kante.kx*kontaktN.x+kante.kz*kontaktN.z : plane;
+          const fl=kante ? kante.kx*kontaktN.x+kante.kz*kontaktN.z : kontaktEbene;
           g.punkt.addScaledVector(kontaktN,Math.max(0,fl+d-g.punkt.dot(kontaktN)));
           // Beim Richtungswechsel kann der alte Griff früher enden.
           // Einen schon fast aufliegenden Kontakt direkt übernehmen.
           const nahe=(quer>.5 || wende) && !still && !kante && support && !g.traegt &&
-            (wende || (Math.abs(g.punkt.dot(N)-plane-d)<.016 && g.punkt.distanceTo(target)<.14));
+            (wende || (Math.abs(g.punkt.dot(N)-kontaktEbene-d)<.016 && g.punkt.distanceTo(target)<.14));
           if (nahe) {
-            g.punkt.addScaledVector(N,plane+d-g.punkt.dot(N));
+            g.punkt.addScaledVector(N,kontaktEbene+d-g.punkt.dot(N));
             limitReach(g.punkt);
           }
           g.traegt=!kante && !g.traegt && support && (still || wende || p<.44) &&
-            w>.995 && Math.abs(g.punkt.dot(N)-plane-d)<.004 && (nahe || g.punkt.distanceTo(target)<.008);
+            w>.995 && Math.abs(g.punkt.dot(N)-kontaktEbene-d)<.004 && (nahe || g.punkt.distanceTo(target)<.008);
         }
         g.local=g.punkt.clone().sub(hip);
         g.n.copy(N);
@@ -15179,8 +15233,9 @@ function makeGlbVisual(m) {
       const seite=e.fegerBein==='left' ? -1 : 1;
       const punkt=(f,x,y)=>e.pos.clone().addScaledVector(vor,f).addScaledVector(quer,x).setY(e.pos.y+y);
       const anlauf=plan?.ansturm;
-      const tief=taumelt ? .245 : anlauf ? .125 : e.warnSchwer ? .075 : .04;
-      const schub=taumelt ? -.17 : anlauf ? .095 : -.052;
+      const rolle=e.typ?.art, flink=rolle==='flink',schwer=rolle==='brecher',fechter=rolle==='duellant';
+      const tief=taumelt ? .245 : anlauf ? .156 : schwer ? .11 : flink ? .105 : e.warnSchwer ? .075 : .04;
+      const schub=taumelt ? -.17 : anlauf ? .123 : fechter ? -.117 : schwer ? -.098 : -.052;
       const hoehe=hip.getWorldPosition(new THREE.Vector3()).y-e.pos.y;
       m.huefte=hip; m.ursprung.copy(hip.position);
       const mitte=punkt(schub,taumelt ? -seite*.13 : 0, Math.max(.5,hoehe-tief));
@@ -15192,7 +15247,9 @@ function makeGlbVisual(m) {
         if (!ob || !kn || !fuss) continue;
         m.merke(ob);m.merke(kn);m.merke(fuss);
         const rutscht=taumelt && i===seite;
-        const ziel=punkt(rutscht ? .46 : -.2*i,i*(rutscht ? .30 : .18),rutscht ? .245 : .10);
+        const auslage=!taumelt && (fechter || anlauf) ? .31 : .2;
+        const breite=taumelt ? .18 : schwer ? .262 : fechter ? .128 : .18;
+        const ziel=punkt(rutscht ? .46 : -auslage*i,i*(rutscht ? .30 : breite),rutscht ? .245 : .10);
         if (!rutscht) ziel.y=groundY(ziel.x,ziel.z,e.pos.y+.45)+.10;
         gliedZiel(ob,kn,fuss,ziel,punkt(.64,i*.29,.49),w,null,0,true);
         const zehen=vor.clone().addScaledVector(quer,.25*i).normalize();
@@ -15200,7 +15257,8 @@ function makeGlbVisual(m) {
       }
       for(const b of [knochen.spine1,knochen.spine2,knochen.head])m.merke(b);
       drehZuRuhe(knochen.spine1,taumelt ? -.25 : anlauf ? .35 : .13,
-        plan?.m.art==='hook' ? -.32 : .17,taumelt ? .28*seite : 0,w);
+        plan?.m.art==='hook' ? (schwer ? -.5 : -.32) : fechter ? .42 : .17,
+        taumelt ? .28*seite : flink ? .138 : anlauf ? -.147 : 0,w);
       drehZuRuhe(knochen.head,anlauf ? -.24 : -.08,0,0,w);
       if (!taumelt && knochen.leftarm && knochen.rightarm) {
         this.halteDeckung('left',-1,w*.89);
@@ -16335,7 +16393,7 @@ function makeCharacterVisual(kind, cfg) {
      verschieden aussehen, wenn ihre Ruhehaltungen abweichen. */
   v.art = kind;
   /* Welche GLB-Datei traegt diese Figur wirklich? Die Rolle allein sagt
-     das nicht: evSetzeRollen kann einem fertigen Koerper eine andere
+     das nicht: Eine Mission kann einem fertigen Koerper eine andere
      Rolle geben, und dann darf ihm nicht die Haut eines fremden Modells
      aufgezogen werden. */
   v.modell = (kind === 'thug' && cfg && cfg.model) ? cfg.model
@@ -16490,12 +16548,8 @@ for (const r in GEGNER_HAUT) {
 }
 function setzeGegnerHaut(v, art) {
   if (!v || !v.root) return false;
-  /* Die Haut gehoert zum MODELL, nicht zur Rolle. evSetzeRollen gibt
-     einem fertigen Koerper eine andere Rolle, und EV_ROLLEN kennt nur
-     die fuenf thug-Rollen: ein aus civilian4 gebauter Gegner wurde dort
-     also zum Schlaeger und bekam damit seine ZIVILE Originaltextur
-     zurueck - das minzgestreifte Polohemd, mitten in einer Gang.
-     Deshalb entscheidet bei fremdem Modell das Modell ueber die Haut. */
+  // Skripte können eine Rolle nach dem Erzeugen des Modells wechseln.
+  // Nur eine zum tatsächlichen Körper passende Textur auftragen.
   const modell = v.modell || 'thug';
   let e = GEGNER_HAUT[art];
   if (HAUT_JE_MODELL[modell] && (!e || e.modell !== modell)) {
@@ -17694,7 +17748,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.13.0 · Schlagabtausch';
+const BAU_STAND = '1.14.0 · Stadt in Bewegung';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19761,10 +19815,34 @@ function bodenHoeheFuerFuss(x, z) {
 const KANTE_ABSATZ = 0.9;
 // Optische Griffkante inklusive Gesims. Der Kollisionskörper bleibt auf
 // seiner Kletterbahn, sonst reißt an Hausnähten die Wandsteuerung ab.
+// Höhe von Fensterscheibe, Pfeiler oder Gesims relativ zum Mauerwerk.
+// Nur Außenwände benutzen. Ein tiefer Durchgang bleibt offen.
+function kitAuflage(b,nx,nz,p) {
+  const feld=kitRelief.get(b.typ);
+  if(!feld)return 0;
+  const {t,nu,nv,seiten}=feld;
+  const ax=nx*b.co-nz*b.si, az=nx*b.si+nz*b.co;
+  const z=(p.x-b.ox)*b.si+(p.z-b.oz)*b.co;
+  const x=(p.x-b.ox)*b.co-(p.z-b.oz)*b.si;
+  const u=ax ? (z-t.z0)/(t.z1-t.z0) : (x-t.x0)/(t.x1-t.x0);
+  const v=(p.y-SLAB_H)/t.h;
+  if(u<0 || u>1 || v<0 || v>1)return 0;
+  const g=seiten[ax+','+az];
+  if(!g)return 0;
+  const d=g[Math.min(nu-1,Math.floor(u*nu))+nu*Math.min(nv-1,Math.floor(v*nv))]*(ax?t.x1-t.x0:t.z1-t.z0);
+  return d>.43 || d<-.68 ? 0 : -d;
+}
 function dachGriffEbene(col, nx, nz, punkt) {
   const rand = c => nx ? (nx > 0 ? c.x1 : -c.x0) : (nz > 0 ? c.z1 : -c.z0);
   const basis = rand(col);
   let aussen = basis;
+  if(col.bau?.kit){
+    const t=KIT_HAEUSER.find(v=>v.name===col.bau.typ);
+    if(t) {
+      const r=kitKasten(t,col.bau.ox,col.bau.oz,Math.atan2(col.bau.si,col.bau.co));
+      aussen=Math.max(basis,Math.min(basis+(t.hoch?.23:.53),rand(r)));
+    }
+  }
   if (col.bau) for (const c of collidersNear(punkt.x, punkt.z)) {
     if (!c.krone || c.bau !== col.bau || Math.abs(c.h - col.h) > 0.91) continue;
     if (nx ? punkt.z < c.z0 || punkt.z > c.z1 : punkt.x < c.x0 || punkt.x > c.x1) continue;
@@ -23144,7 +23222,11 @@ function wirfGeschoss(e) {
   const zz = player.pos.z + player.vel.z * 0.25;
   const dx = zx - m.position.x, dz = zz - m.position.z;
   const weite = Math.hypot(dx, dz) || 1;
-  const flug = clamp(weite / 17, 0.4, 1.2);
+  // Nach dem hohen Bogen folgt ein flacherer, schnellerer Wurf.
+  // Jeder Wurf braucht die eigene Warnung und freie Sicht.
+  const schnell=!e.boss && e.typ?.art==='werfer' && e.flacherWurf;
+  const flug = clamp(weite / (schnell?21:16), .4, 1.2);
+  if(!e.boss && e.typ?.art==='werfer')e.flacherWurf=!schnell;
   const vy = (player.pos.y + 1.0 - m.position.y) / flug + 0.5 * CFG.gravity * flug;
   GESCHOSSE.push({ mesh: m, vel: new THREE.Vector3(dx / flug, vy, dz / flug),
                    t: 0, schaden: (e.typ ? e.typ.schaden : 7) });
@@ -23229,12 +23311,14 @@ function setzeTrefferReaktion(e, richtung, staerke) {
    Reaktionszeit, dann oeffnet sich das Fenster, und wer es verpasst,
    steht danach kurz offen. Genau deshalb bleibt die Finte sinnvoll. */
 const PARADE = {
+  duell: { chance:.21, fenster:.14, cd:[3.25,4.35], reaktion:1.04 },
   elite: { chance: 0.28, fenster: 0.15, cd: [3.0, 5.0], reaktion: 1.00 },
   boss:  { chance: 0.42, fenster: 0.20, cd: [2.2, 3.6], reaktion: 0.85 },
 };
 function paradeWerte(e) {
   if (e.boss) return PARADE.boss;
   if (e.elite || e.anfuehrer) return PARADE.elite;
+  if(e.typ.art==='duellant')return PARADE.duell;
   return null;
 }
 // Pro sichtbarer Ausholbewegung ist genau eine Entscheidung erlaubt.
@@ -24562,7 +24646,28 @@ function zeilenNachbarWand(c, w, nx, nz, y) {
 function sprintUeberTritt() {
   const p = player.pos, v = player.vel;
   if (player.state !== 'ground' || !player.onGround || v.y > 0 || p.y < -0.5) return;
+  // Beim Anlauf zur Fassade steht oft ein Wagen genau vor dem
+  // Bürgersteig. Zeit bis zur Vorderkante statt Kontakt abwarten.
+  // Nur im freien Sprint. Weder Teleport noch ausgeschaltete Kollision.
   const r = player.radius, zeit = 0.21, x = p.x + v.x * zeit, z = p.z + v.z * zeit;
+  const tempo=Math.hypot(v.x,v.z);
+  if(p.y<.46 && tempo>3.9 && !player.haeltGegner && !player.haeltObjekt){
+    const dx=v.x/tempo,dz=v.z/tempo;
+    const anlauf=Math.min(CFG.sprintSpeed,tempo+2.6)*.265;
+    const vor=collidersNear(p.x+dx*anlauf,p.z+dz*anlauf);
+    for(const c of vor){
+      if(!c.parkAuto || c.h-p.y<.78 || c.h-p.y>1.65)continue;
+      // Eintritt in die um den Spielerradius erweiterte Wagenhülle.
+      const xx=p.x+dx*anlauf,zz=p.z+dz*anlauf;
+      if(xx<c.x0-r || xx>c.x1+r || zz<c.z0-r || zz>c.z1+r)continue;
+      const frei=vor.every(k=>k===c || k.h<=p.y+1.63 || k.y0>p.y+4.1 ||
+          xx<k.x0-r || xx>k.x1+r || zz<k.z0-r || zz>k.z1+r);
+      if(!frei)break;
+      v.y=Math.sqrt(2*CFG.gravity*(c.h-p.y+.56));
+      player.onGround=false;player.state='air';return;
+    }
+  }
+  if(tempo<=7.5)return;
   const um = collidersNear(x, z);
   for (const c of um) {
     const dh = c.h - p.y;
@@ -25680,7 +25785,7 @@ function updatePlayer(dt) {
          Sprung auf der Stelle. */
       const drehRate = lerp(14, 6.5, clamp(hs / CFG.sprintSpeed, 0, 1));
       player.facing = dampAngle(player.facing, Math.atan2(dir.x, dir.z), Math.min(1, dt * drehRate));
-      if (sprintAn() && !player.attack && hs > 7.5) sprintUeberTritt();
+      if (sprintAn() && !player.attack && hs > 3.9) sprintUeberTritt();
     } else {
       /* ---- Auslauf ----
          Vorher stand die Figur nach 0,05 s still und der Rest wurde hart
@@ -28376,6 +28481,17 @@ function wandFreiraum(dt) {
   // einer neutralen Standpose mitten im Bogen reißt alle vier Glieder los.
   const bogen = player.eckBogen;
   let E = hautEbene(c, w);
+  const kit=!bogen && c.bau?.kit && !E.allgemein &&
+    Math.abs(E.fl-(w.nx ? w.nx>0 ? c.bau.x1 : c.bau.x0 : w.nz>0 ? c.bau.z1 : c.bau.z0))<.025 ? c.bau:null;
+  if(kit) {
+    const ab=kitAuflage(kit,w.nx,w.nz,{x:player.pos.x,y:player.pos.y+1,z:player.pos.z});
+    // An Rahmen und Gesimsen weicht zuerst das Becken weich aus.
+    const ziel=clamp(ab,-.083,.36);
+    if(player.reliefBau!==kit)player.reliefAbstand=ziel;
+    player.reliefBau=kit;
+    player.reliefAbstand+=(ziel-player.reliefAbstand)*(1-Math.exp(-dtWand*19));
+    E={...E,fl:E.fl+player.reliefAbstand*(w.nx||w.nz)};
+  } else player.reliefBau=null;
   if (!bogen && !E.allgemein && c.h - player.pos.y < 3.5 && c.bau && !c.fassade) {
     const f = clamp((player.pos.y + 3.5 - c.h) / 1.67, 0, 1);
     const rand = dachGriffEbene(c, w.nx, w.nz, player.pos);
@@ -28574,7 +28690,17 @@ function wandFreiraum(dt) {
              && heroVisual.poseWandKontakt && !kletternAusClip()) {
     heroVisual.poseWandKontakt(gf.nx, gf.nz, gf.fl, wandTempo, dtWand, Math.min(1, 0.45 + kraft), {
       anlegen: kraft,
-      rand: !bogen && !c.fassade && !gf.allgemein ? c : null,
+      rand: !bogen && !c.fassade && !gf.allgemein ? kit||c : null,
+      // Die Stützpunkte an ihrer eigenen Position abfragen. Das Fenster
+      // unter der Hand kann tiefer sein als der Pfeiler unter dem Fuß.
+      auflage: kit ? p=>kitAuflage(kit,w.nx,w.nz,p)+(w.nx ? w.nx>0 ? c.x1 : -c.x0 : w.nz>0 ? c.z1 : -c.z0) :
+        !bogen && c.fassade && !gf.allgemein && !(NEON_UEBER.get(c)) ? p=>{
+          const z=fassZelle(c,w.nx,w.nz,p.y,w.nx ? p.z : p.x);
+          if(!z)return null;
+          const d=fassZellTiefe(z,z.ci,z.cj);
+          if(d>HAUT_MAX)return null;
+          return (w.nx ? w.nx>0 ? c.x1 : -c.x0 : w.nz>0 ? c.z1 : -c.z0)-d;
+        } : null,
       kante: bogen && bogen.kx !== undefined ? {
         x: player.pos.x, z: player.pos.z, kx: bogen.kx, kz: bogen.kz,
         nx: bogen.nx + w.nx, nz: bogen.nz + w.nz
@@ -38546,10 +38672,16 @@ function updateCivilians(dtBild) {
        der nur bei manchen Figuren hochgezählt wird, verteilt die Bilder
        ungleich – einzelne Zivilisten kamen dann kaum noch dran und
        standen scheinbar still. */
-    /* Eingestiegen: waehrend der Fahrt unsichtbar, danach wieder am
+    if(c.ausstiegZug && !c.ausstiegZug.haelt)c.ausstiegZug=null;
+    /* Eingestiegen: mit Sitz sichtbar, danach wieder am
        Bahnsteig. So fuellt und leert sich die Station wirklich. */
     if (c.eingestiegen > 0) {
       c.eingestiegen -= dtBild;
+      const fahrt=c.fahrgastZug;
+      // Erst an einem echten Halt und erst bei offener Tür aussteigen.
+      if(fahrt && !(fahrt.haelt && fahrt.tuer>.72 && fahrt.warten>.9)){
+        c.eingestiegen=Math.max(c.eingestiegen,.001);
+      }
       /* Wer einen Sitzplatz bekommen hat, faehrt SICHTBAR mit: die Figur
          wird auf ihren Platz im fahrenden Wagen gesetzt und sitzt dort.
          Vorher verschwand sie fuer die ganze Fahrt - im Zug sassen nur
@@ -38591,9 +38723,16 @@ function updateCivilians(dtBild) {
         c.zugFahrt = null; c.sitzIdx = -1;
         c.visual.root.visible = true;
         c.visual.root.rotation.y = 0;
+        const dz=fahrt?.linie.dz || 0;
+        if(fahrt){
+          machZuFahrgast(c,fahrt.x,fahrt.z-dz>UB_Z ? 0 : 1,dz);
+          c.ausstiegZug=fahrt;c.fahrgastZug=null;
+        }
         c.wp = 2;
         const kante = c.steigSeite === 0 ? UB_STEIG_Z0 + 1.2 : UB_STEIG2_Z1 - 1.2;
-        c.pos.set(c.bahnsteig + rand(-12, 12), UB_TIEF, kante);
+        const tuer=c.pos.x<c.bahnsteig ? -4.6 : 4.6;
+        c.pos.set(c.bahnsteig+tuer+rand(-.53,.53), UB_TIEF, kante+dz);
+        c.visual.root.position.copy(c.pos);
       }
       continue;
     }
@@ -39825,29 +39964,29 @@ function makeHPBar() {
    Zwei Arten sind neu: der Waechter deckt sich und wartet auf Fehler,
    der Werfer bleibt auf Abstand und wirft. */
 const GANOVEN = [
-  { art: 'schlaeger', groesse: 1.00, hp: 34, schaden: 8,  tempo: 5.0, blockChance: 0.18,
+  { art: 'schlaeger', groesse: 1.00, hp: 54, schaden: 9,  tempo: 5.0, blockChance: 0.18,
     standfest: 0.0, ausweichen: 0.10, farbe: 0x000000, gewicht: 46,
     poise: 10, guard: 55,  reaktion: 0.42, aggression: 1.00, kombo: 2,
     telegraph: 1.00, ringNah: 3.0 },
-  { art: 'brecher',   groesse: 1.22, hp: 62, schaden: 14, tempo: 3.9, blockChance: 0.20,
+  { art: 'brecher',   groesse: 1.22, hp: 64, schaden: 14, tempo: 3.9, blockChance: 0.20,
     standfest: 0.85, ausweichen: 0.0, farbe: 0x2a1410, gewicht: 18,
     poise: 34, guard: 40,  reaktion: 0.62, aggression: 0.85, kombo: 1,
     telegraph: 1.55, ringNah: 2.6 },
-  { art: 'flink',     groesse: 0.88, hp: 22, schaden: 6,  tempo: 6.6, blockChance: 0.08,
+  { art: 'flink',     groesse: 0.88, hp: 41, schaden: 7,  tempo: 6.6, blockChance: 0.08,
     standfest: 0.0, ausweichen: 0.42, farbe: 0x101c28, gewicht: 20,
     poise: 5,  guard: 30,  reaktion: 0.26, aggression: 1.25, kombo: 3,
     telegraph: 0.80, ringNah: 3.6 },
-  { art: 'waechter',  groesse: 1.06, hp: 44, schaden: 9,  tempo: 4.4, blockChance: 0.55,
+  { art: 'waechter',  groesse: 1.06, hp: 72, schaden: 10,  tempo: 4.4, blockChance: 0.55,
     standfest: 0.35, ausweichen: 0.12, farbe: 0x14202c, gewicht: 9,
     poise: 20, guard: 95,  reaktion: 0.36, aggression: 0.55, kombo: 2,
     telegraph: 1.15, ringNah: 3.4 },
-  { art: 'duellant', model: 'civilian4', groesse: 0.98, hp: 32, schaden: 7, tempo: 5.6, blockChance: 0.42,
+  { art: 'duellant', model: 'civilian4', groesse: 0.98, hp: 53, schaden: 9, tempo: 5.6, blockChance: 0.42,
     standfest: 0.1, ausweichen: 0.32, farbe: 0x253d48, gewicht: 8,
     poise: 8, guard: 62, reaktion: 0.29, aggression: 1.05, kombo: 2, telegraph: 1.0, ringNah: 3.9 },
-  { art: 'stuermer', model: 'civilian5', groesse: 1.03, hp: 30, schaden: 10, tempo: 7.0, blockChance: 0.10,
+  { art: 'stuermer', model: 'civilian5', groesse: 1.03, hp: 51, schaden: 12, tempo: 7.0, blockChance: 0.10,
     standfest: 0.1, ausweichen: 0.18, farbe: 0x593c32, gewicht: 8,
     poise: 9, guard: 35, reaktion: 0.37, aggression: 1.4, kombo: 1, telegraph: 1.1, ringNah: 4.5 },
-  { art: 'werfer',    groesse: 0.96, hp: 26, schaden: 7,  tempo: 4.8, blockChance: 0.10,
+  { art: 'werfer',    groesse: 0.96, hp: 38, schaden: 9,  tempo: 4.8, blockChance: 0.10,
     standfest: 0.0, ausweichen: 0.20, farbe: 0x2b2410, gewicht: 7,
     poise: 6,  guard: 25,  reaktion: 0.45, aggression: 0.70, kombo: 1,
     telegraph: 1.10, ringNah: 9.0, fern: [8, 16] },
@@ -40042,11 +40181,29 @@ function freierPunkt(cx, cz, r) {
   return null;
 }
 
-function spawnGang(cx, cz, n, quelle) {
+// Jeder Trupp hat einen anderen Auftakt. Bei einer erneuten Begegnung
+// am selben Ort wechselt die Besetzung. Keine Doppelrollen in 2–6 Plätzen.
+const TRUPPS=[
+  ['waechter','werfer','duellant','schlaeger','stuermer','flink','brecher'],
+  ['stuermer','flink','schlaeger','werfer','brecher','duellant','waechter'],
+  ['brecher','duellant','werfer','flink','waechter','schlaeger','stuermer'],
+  ['flink','duellant','stuermer','waechter','schlaeger','werfer','brecher']
+];
+let truppFolge=0;
+function truppFuer(cx,cz){
+  return TRUPPS[(Math.floor(cx/70)+Math.floor(cz/50)*3+(truppFolge++))&3];
+}
+function spawnGang(cx, cz, n, quelle, rollen=null) {
+  if(!rollen && n>1 && (!quelle || quelle==='ambient'))rollen=truppFuer(cx,cz);
+  const trupp=rollen && n>=3 && (quelle==='ambient'||!quelle||quelle==='event');
   const gang = { enemies: [], home: V3(cx, 0, cz), cleared: false,
                  quelle: quelle || 'ambient' };
   for (let i = 0; i < n; i++) {
-    const typ = waehleGanov();
+    const wurf = waehleGanov();
+    const typ = rollen?.length ? GANOVEN.find(g=>g.art===rollen[i%rollen.length])||wurf : wurf;
+    // Ein schwerer Frontkämpfer hält im Trupp eine weitere Kombo aus.
+    // Aufträge mit festem Skript behalten ihre eigenen Lebenswerte.
+    const leben=typ.hp+(trupp ? typ.art==='brecher'?36:typ.art==='waechter'?13:typ.art==='werfer'?3:7 : 0);
     const visual = makeCharacterVisual('thug', {
       thug: true, model: typ.model,
       shirt: pick(['#3a3f4a', '#54303a', '#2e4038', '#463a2e']),
@@ -40074,8 +40231,8 @@ function spawnGang(cx, cz, n, quelle) {
       umwegT: 0, umwegSeite: 1, blockiertT: 0,
       inDerLuft: 0, geworfen: 0, betaeubtT: 0, dieb: false, bewacht: null,
       ausweichCd: 0, iFrames: 0,
-      hp: typ.hp, hpMax: typ.hp,
-      blockT: 0, blockCd: rand(1, 4), warnT: 0,
+      hp: leben, hpMax: leben,
+      blockT: 0, blockCd: typ.art==='waechter' ? rand(.18,.65) : rand(.7,2.4), warnT: 0,
       /* Mut: 1 = voll bei der Sache, 0 = am Ende. Der Brecher ist von
          Haus aus mutiger als der flinke Typ. */
       mut: MUT_BASIS[typ.art] === undefined ? 0.8 : MUT_BASIS[typ.art],
@@ -40122,7 +40279,7 @@ function spawnGang(cx, cz, n, quelle) {
        zur Zeit auf der ganzen Karte, und erst ab einer Gang mit vier
        Mann. Damit bleibt die normale Spielschleife, wie sie ist - man
        laeuft dem Boss aber irgendwann wirklich ueber den Weg. */
-    if (!bossAktiv && gang.enemies.length >= 4 && Math.random() < 0.16) {
+    if (gang.quelle==='ambient' && !bossAktiv && gang.enemies.length >= 4 && Math.random() < 0.16) {
       machBoss(chef, 'ENFORCER');
     }
   }
@@ -40149,7 +40306,7 @@ function spawnGang(cx, cz, n, quelle) {
    Verteidigung, nicht aus einer langen Lebensleiste. Er benutzt dasselbe
    thug-Modell (nur groesser und dunkler) und ausschliesslich Bewegungen,
    die es im Ordner assets/ wirklich gibt.
-   Werte im Vergleich: der Brecher hat 62 Leben, 34 Standfestigkeit und
+   Werte im Vergleich: der Brecher hat 64 bis 100 Leben, 34 Standfestigkeit und
    40 Deckung. Der Enforcer hat rund das Sechsfache an Leben - gemessen
    ergibt das einen Kampf von gut einer Minute, keinen Zehn-Minuten-
    Schwamm - und deutlich mehr Standfestigkeit und Deckung, damit sich
@@ -41101,7 +41258,7 @@ const KAMPF = {
 };
 /* Mindestabstand zwischen zwei Angriffsstarts. Bei hohem Druck ruecken
    sie enger zusammen, bei Ruhe weiter auseinander. */
-const KAMPF_STAFFEL = 0.75;
+const KAMPF_STAFFEL = 0.65;
 /* Wie viele ANDERE Nahkaempfer holen gerade aus oder schlagen zu? Der
    Werfer zaehlt nicht - er hat kein Nahkampfrecht. (M2) */
 function kampfAndereNah(e) {
@@ -41123,6 +41280,7 @@ function kampfErfolg(wieviel) {
 }
 /* Darf dieser Gegner JETZT ausholen? */
 function darfAusholen(e) {
+  if(e?.target && e.target!=='player')return elapsed-(KAMPF.zivilStart??-99)>=1.15;
   if (KAMPF.ruheT > 0) return false;
   if (!e.boss && elapsed < (KAMPF.bossBis || 0)) return false;
   /* Der Wurf aus der Distanz stoert den Rhythmus im Nahkampf kaum -
@@ -41135,6 +41293,11 @@ function darfAusholen(e) {
   return true;
 }
 function meldeAngriff(e, schwer) {
+  // Ereignisse am anderen Ende der Stadt dürfen das Konterfenster
+  // des aktuellen Duells nicht verbrauchen.
+  if(e?.target && e.target!=='player'){
+    KAMPF.zivilStart=elapsed;return;
+  }
   KAMPF.letzterStart = elapsed;
   if (schwer) KAMPF.schwerBis = elapsed + 1.6;
   /* Holt der Boss aus, halten seine Begleiter kurz still. Sonst kaeme
@@ -41235,6 +41398,7 @@ function verteileAngriffsrechte(dt) {
        mit, nahm einem Schlaeger das Angriffsrecht weg und benutzte es
        nie - der Nahkampf wurde dadurch zaeh. */
     const bereit=MEGA_KAMPF_ALT || e.boss || e.attack || e.warnT>0 ? 0 :
+      (e.absetzenBis>elapsed?3.5:0)-(e.typ.art==='stuermer' && d>2.25 && d<4.2 ? 1.4 : 0)+
       Math.min(1.35,Math.max(e.attackCd||0,e.staggerT||0,e.blockT||0))*1.65+
       (e.siehtMich===false ? 2.45 : 0)-(e.postenBis>elapsed ? .46 : 0);
     anwaerter.push({ e, w: winkelUmHelden(e), fern: e.typ.art === 'werfer',
@@ -41350,7 +41514,10 @@ function planeSchlag(e, d, folge=false) {
     const vorher=e.letzterHieb;
     const auswahl=d>1.61 && vorher!=='kick' ? 2 : vorher==='hook' ?
       (d<1.09 ? 3 : 2) : vorher==='kick' ? 0 : 1;
-    m=GANOVEN_SCHLAEGE[auswahl];
+    const ende=typ==='flink' && !e.komboRest ? 2 :
+      typ==='duellant' && d<1.38 && vorher!=='knie' ? 3 :
+      typ==='waechter' && d<1.50 ? 1 : auswahl;
+    m=GANOVEN_SCHLAEGE[ende];
   } else if (ansturm) {
     m={...GANOVEN_SCHLAEGE[3], dauer:.70, treff:.53};
   } else if (schwer) {
@@ -41369,12 +41536,12 @@ function planeSchlag(e, d, folge=false) {
   }
   if (!folge) {
     const max=Math.min(3,Math.max(1,Math.round(kampfWert(e,'kombo'))));
-    const kette=max>1 && !m.klinge && e.mut>.52 && (flink || Math.random()<.53*(e.typ.aggression||1));
+    const kette=max>1 && !m.klinge && e.mut>.48 && (flink || typ==='duellant' || Math.random()<.67*(e.typ.aggression||1));
     e.komboRest=kette ? (max===3 && Math.random()<.48 ? 2 : 1) : 0;
   }
   e.schlagPlan={m,ansturm,folge,blick:null};
   e.klingeGeplant=!!m.klinge;
-  const zeit=folge ? .38 : ansturm ? .63 : m.klinge ? .86 : schwer ? .61 : flink ? .54 : .51;
+  const zeit=folge ? .38 : ansturm ? .63 : m.klinge ? .72 : schwer ? .61 : flink ? .51 : .49;
   e.warnT=e.warnMax=Math.max(.31,zeit*kampfWert(e,'telegraph'));
   e.warnSchwer=schwer || !!m.klinge || ansturm;
   e.warnKeinKonter=false;
@@ -41403,7 +41570,7 @@ function starteSchlag(e) {
   e.attack.start=e.pos.clone();
   e.schlagPlan=null;
   e.finte=e.klingeGeplant=false;
-  e.attackCd=dauer+(e.typ.art==='brecher' ? .92 : ansturm ? .84 : flinker ? .69 : rand(.62,.95));
+  e.attackCd=dauer+(e.typ.art==='brecher' ? .76 : ansturm ? .81 : flinker ? .53 : rand(.51,.81));
   if (m.klinge || ansturm) SFX.swoosh();
 }
 function schrittZumSchlag(e,a,dt) {
@@ -41959,6 +42126,13 @@ function updateEnemies(dtBild) {
                       + (1 - clamp(e.mut === undefined ? 1 : e.mut, 0, 1)) * 2.5;
         if(e.abwehr || e.antwort || e.blockT>0 || e.paradeT>0 || e.paradePlan) {
           speed=0; anim='idle';
+        } else if(e.absetzenBis>elapsed && !e.attack && !(e.warnT>0) && e.target==='player'){
+          // Nach dem letzten Treffer macht der Flinke den Platz für den
+          // nächsten Gegner frei. Reguläre Bewegung mit Hindernisprüfung.
+          const fluegel=e.fluegel||1;
+          const rx=(e.pos.x-tp.x)/(d||1),rz=(e.pos.z-tp.z)/(d||1);
+          moveX=rx*.6-rz*.8*fluegel; moveZ=rz*.6+rx*.8*fluegel;
+          speed=4.8;anim='run';
         } else if (istWerfer) {
           const nah = e.typ.fern[0], weit = e.typ.fern[1];
           const raus = _v1.set(e.pos.x - tp.x, 0, e.pos.z - tp.z);
@@ -42334,6 +42508,11 @@ function updateEnemies(dtBild) {
             e.komboRest = 0;
           }
         }
+        if(a.kontakt && e.typ.art==='flink' && !e.schlagPlan && !e.boss && e.webT<=0){
+          e.absetzenBis=elapsed+.42;
+          e.fluegel=-(e.fluegel||1);
+          e.attackCd=Math.max(e.attackCd,.48);
+        }
       }
     }
     /* Waehrend der Finte geht er einen halben Schritt zurueck - das
@@ -42401,7 +42580,7 @@ function updateEnemies(dtBild) {
             wirfGeschoss(e);
             if (e.visual.attackOneShot) e.visual.attackOneShot(0, 'wurf', 0.5);
           }
-          e.attackCd = e.boss ? rand(1.4, 2.2) : rand(2.2, 3.8);
+          e.attackCd = e.boss ? rand(1.4, 2.2) : e.flacherWurf ? rand(1.3,1.8) : rand(2.6,3.55);
         } else
         /* ---- Finte ----
            Wer sicher auftritt, holt manchmal aus, schlaegt aber NICHT -
@@ -43040,12 +43219,11 @@ function evGangGroesse(schwere) {
 
 /* Bevorzugte Archetypen je Schwere. waehleGanov wuerfelt sonst frei -
    bei einem Taschendiebstahl stand dann schon mal ein Brecher. */
-const EV_ROLLEN = {
-  1: ['schlaeger', 'flink'],
-  2: ['schlaeger', 'schlaeger', 'waechter', 'werfer'],
-  3: ['schlaeger', 'brecher', 'flink', 'werfer', 'schlaeger'],
-  4: ['schlaeger', 'brecher', 'werfer'],
-};
+function ereignisTrupp(e) {
+  if(e.art==='enforcer')return ['brecher','duellant','werfer','waechter'];
+  if(e.schwere<=1)return (e.id&1)?['schlaeger','flink','duellant']:['schlaeger','stuermer','flink'];
+  return truppFuer(e.ort.x,e.ort.z);
+}
 
 /* ======================= Bevoelkerungshygiene =======================
    Gemessen in Phase 10: CFG.maxEnemies ist 14, nach acht Minuten aktivem
@@ -43418,32 +43596,6 @@ function bossLebenszyklus(dt) {
   }
 }
 
-/* Die Gegner eines Ereignisses auf die gewuenschten Rollen umstellen.
-   spawnGang wuerfelt die Typen selbst; hier werden sie danach passend
-   gesetzt, damit die Zusammenstellung zur Schwere passt. */
-function evSetzeRollen(gang, schwere) {
-  const wunsch = EV_ROLLEN[schwere] || EV_ROLLEN[1];
-  const lebende = gang.enemies.filter((e) => !e.dead);
-  for (let i = 0; i < lebende.length; i++) {
-    const name = wunsch[i % wunsch.length];
-    const typ = GANOVEN.find((g) => g.art === name);
-    if (!typ) continue;
-    const e = lebende[i];
-    e.typ = typ;
-    e.hp = typ.hp; e.hpMax = typ.hp;
-    e.radius = 0.4 * typ.groesse;
-    if (e.visual && e.visual.root) e.visual.root.scale.setScalar(typ.groesse);
-    /* Die Rolle wechselt hier NACH dem Bau des Aussehens. Die Groesse wird
-       schon lange nachgezogen - Ausruestung und Farbgebung fehlten. Ohne
-       das trug ein Waechter aus einem Ereignis die Farben des Werfers. */
-    if (e.visual) {
-      if (CITY_LOOK) CITY_LOOK.dressEnemy(e.visual, typ.art);
-      setzeGegnerHaut(e.visual, typ.art);
-    }
-    if (MUT_BASIS[typ.art] !== undefined) e.mut = MUT_BASIS[typ.art];
-  }
-}
-
 /* ---- Ereignis aufbauen ---- */
 function evBaue(e) {
   if (e.art === 'unfall') return evBaueUnfall(e);
@@ -43451,10 +43603,9 @@ function evBaue(e) {
   if (e.art === 'autodieb') return evBaueAutodieb(e);
   if (e.art === 'dachrettung') return evBaueDach(e);
   const n = e.art === 'enforcer' ? evGangGroesse(4) : evGangGroesse(e.schwere);
-  const gang = spawnGang(e.ort.x, e.ort.z, n, 'event');
+  const gang = spawnGang(e.ort.x, e.ort.z, n, 'event',ereignisTrupp(e));
   e.gang = gang;
   gang.ausEvent = e.id;
-  evSetzeRollen(gang, e.art === 'enforcer' ? 4 : e.schwere);
   for (const g of gang.enemies) {
     g.eventId = e.id;
     g.eventRolle = 'taeter';
@@ -44141,16 +44292,18 @@ function megaOrtFrei(x, z) {
   }
   return true;
 }
-/* Rollen einer Ereignisgang fest setzen (wie evSetzeRollen, aber mit
-   Liste statt Schwere). Laeuft innerhalb der Zufallsklammer. */
+/* Skriptrollen für bereits vorhandene Figuren. */
 function megaRollen(gang, rollen) {
   for (let i = 0; i < gang.enemies.length; i++) {
     const typ = GANOVEN.find((g) => g.art === rollen[i % rollen.length]);
     if (!typ) continue;
     const e = gang.enemies[i];
-    e.typ = typ; e.hp = typ.hp; e.hpMax = typ.hp;
+    if(e.boss)continue;
+    e.typ = typ;
+    if(e.elite)eliteWerte(e);
+    e.hp = e.hpMax = Math.round(typ.hp*(e.anfuehrer ? 1.35 : 1));
     e.radius = 0.4 * typ.groesse;
-    if (e.visual && e.visual.root) e.visual.root.scale.setScalar(typ.groesse);
+    if (e.visual && e.visual.root) e.visual.root.scale.setScalar(typ.groesse*(e.elite?1.04:1)*(e.anfuehrer?1.08:1));
     if (e.visual) {
       if (CITY_LOOK) CITY_LOOK.dressEnemy(e.visual, typ.art);
       setzeGegnerHaut(e.visual, typ.art);
@@ -44347,8 +44500,7 @@ function evBaueLaden(e) {
   e.ort.x = L.qx; e.ort.z = L.qz; e.ort.y = groundY(L.qx, L.qz, 2);
   e.laden = L;
   const gang = MEGA_ZUFALL.klammer(() => {
-    const g = spawnGang(L.qx, L.qz, 3, 'event');
-    megaRollen(g, ['flink', 'schlaeger', 'werfer']);
+    const g = spawnGang(L.qx, L.qz, 3, 'event', ['flink', 'schlaeger', 'werfer']);
     return g;
   });
   e.gang = gang; gang.ausEvent = e.id;
@@ -44597,8 +44749,7 @@ function evBaueAutodieb(e) {
   e.ort.x = p.x; e.ort.z = p.z; e.ort.y = groundY(p.x, p.z, 2);
   e.tuer = { x: tx, z: tz, sx, sz };
   const gang = MEGA_ZUFALL.klammer(() => {
-    const g = spawnGang(tx, tz, 2, 'event');
-    megaRollen(g, ['flink', 'schlaeger']);
+    const g = spawnGang(tx, tz, 2, 'event', ['flink', 'schlaeger']);
     return g;
   });
   e.gang = gang; gang.ausEvent = e.id;
@@ -52573,6 +52724,7 @@ function updateKarte() {
   /* Maßstab Bildschirm-Pixel je Meter. */
   const mp = W / (KARTE_SICHT * 2);
 
+  window.CITY_VIERTEL?.karte(g,cx,cy,mp,player.pos,UB_LINIEN,ZUEGE,UB_SCHAECHTE);
   /* Gegner rot, Verletzte weiß-rot, Auftragsziel gelb. */
   for (const e of enemies) {
     if (e.dead) continue;
@@ -53634,7 +53786,12 @@ function simuliere(dt) {
      einem kurzen Innenraumbesuch draussen Stunden vergangen. */
   const welt = !MISSION_INTERIOR.active;
   // Moving rope anchors and landing decks must use this frame's helicopter transform.
-  if (welt) updateHelis(dt);
+  if (welt) {
+    updateHelis(dt);
+    // Passagiere, Figur und Kamera brauchen vor der Schrittberechnung
+    // den aktuellen Wagenboden. Sonst hinken sie einen Frame hinterher.
+    updateZug(dt);
+  }
   updatePlayer(dt);
   megaFlussTakt(dt);             // M3: liest nur, schreibt keine Bewegung
   megaOrtTakt(dt);               // M4: Figuren im aktiven Ort
@@ -53675,7 +53832,6 @@ function simuliere(dt) {
     updateKlatscher(dt);
     updateUnterwelt();
     updateMoebelSicht(dt);
-    updateZug(dt);
     updateAufzuege(dt);
     updateAnkerZeichen(dt);
     updateAutoFahrer(dt);

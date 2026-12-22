@@ -624,6 +624,11 @@ vec3 irScheibe( inout float alpha ) {
     const wandStein = [0xcfc7b8, 0xe0d8c6, 0xc9b7a2, 0xd3d2cd][kind];
     const licht = [[0.92, 0.97, 1.06], [1.0, 0.96, 0.88], [1.0, 0.92, 0.8], [0.95, 0.98, 1.05]][kind];
     const turmHash = Math.floor(Math.abs(seed) * 0.6180339 + w * 1.37 + h * 0.71 + d * 2.03 + kind * 5.1) % 997;
+    // Nachts bleibt die Krone lesbar. Ein gezeichneter Stapel für alle
+    // Leuchtstreifen des Turms. Das begehbare Flachdach bleibt eben.
+    const akzent = [0x73cddc,0xffd58f,0xeeae64,0xaac6ff][kind];
+    const dunkel = [0x263e50,0x554539,0x40302d,0x273b4d][kind];
+    const rahmen = [0x58808a,0xcab993,0xb68159,0x8c9da9][kind];
     const doorW = Math.min(2.25, Math.max(w, d) * 0.24);
     for (let face = 0; face < 4; face++) {
       const width = face % 2 ? d : w, depth = face % 2 ? w : d, ry = face * Math.PI / 2;
@@ -639,8 +644,8 @@ vec3 irScheibe( inout float alpha ) {
       };
       const cols = Math.max(2, Math.floor((width - 0.5) / (kind === 1 ? 2.9 : 2.5)));
       const step = (width - 0.5) / cols;
-      const column = [0.22, 1.05, 0.66, 0.40][kind];
-      const band = [0.58, 1.05, 0.82, 1.12][kind];
+      const column = [0.19, 0.9, 0.74, 0.32][kind];
+      const band = [0.46, 0.98, 0.79, 1.06][kind];
       for (let col = 0; col < cols; col++) {
         const x = -width / 2 + 0.25 + (col + 0.5) * step;
         scheibe(step - column, lobby - 0.18, x, lobby / 2,
@@ -652,19 +657,47 @@ vec3 irScheibe( inout float alpha ) {
             seed: (turmHash * 3 + floor * 11 + col * 7 + face * 3 + kind * 17) % 997, licht });
         }
       }
+      // Profilierte Pfeiler, Glasbänder und gestaffelte Lichtkämme.
+      // Rahmen enden 1 cm innerhalb der Hülle. Das Relief belegt
+      // den freien Zentimeter und ragt nie in die Kletterbahn.
+      const stein = kind===1 || kind===2;
+      const fuss = lobby+.38;
+      const kopf = h-.12;
+      const rand = width/2-.25;
+      const leiste=(b,l,x,y,c)=>inside(lamps,b,l,.006,x,y,.003,c);
+      const feld=(b,l,x,y,c)=>bar(b,l,.008,x,y,.006,c);
+      for(let j=0;j<=cols;j++){
+        const x=-rand+j*step, a=Math.abs(2*j/cols-1);
+        const hoehe=Math.min(kopf-fuss,stein ? rise*(3.25-2.2*a) : rise*(1+(j%2)*.55));
+        const streifen=j===0||j===cols?.36:stein?column*.73:column;
+        if(stein)feld(.136,kopf-fuss-hoehe,x,(fuss+kopf-hoehe)/2,rahmen);
+        feld(streifen,hoehe,x,kopf-hoehe/2,dunkel);
+        leiste(stein?.092:.064,hoehe-.23,x,kopf-hoehe/2,akzent);
+        if(stein && a<.99){
+          for(let s of [-1,1])leiste(.045,hoehe*.69,x+s*.16,kopf-hoehe*.365,akzent);
+        }
+      }
+      for(let i=1;i<floors;i++){
+        const y=lobby+i*rise;
+        if(!stein || i%4===0){
+          feld(width-.52,stein?.09:kind===3?.30:.13,0,y,stein?dunkel:rahmen);
+        }
+      }
+      leiste(width-.36,.085,0,lobby+.04,akzent);
+      leiste(width-.28,.095,0,h-.23,akzent);
       // Columns and floor bands have depth, but stay inside the existing collision box.
       // Columns start on the plinth, so the two never share a plane.
       for (let col = 0; col <= cols; col++) {
         const x = -width / 2 + 0.25 + col * step;
         bar(col === 0 || col === cols ? Math.min(0.5, column) : column,
-          h - 0.67, 0.18, x, 0.45 + (h - 0.67) / 2, 0.09, kind === 1 || kind === 2 ? style.wall : style.trim);
+          h - 0.67, 0.18, x, 0.45 + (h - 0.67) / 2, 0.106, stein ? style.wall : rahmen);
       }
       for (let floor = 0; floor <= floors; floor++) {
         const y = lobby + floor * rise;
         bar(width - 0.2, floor === floors ? Math.min(band, 0.45) : band,
-          0.16, 0, y, 0.08, kind === 1 || kind === 2 ? style.wall : style.trim);
+          0.16, 0, y, 0.093, stein ? style.wall : dunkel);
       }
-      bar(width, 0.16, 0.12, 0, h - 0.25, 0.06, style.trim);
+      bar(width, 0.16, 0.12, 0, h - 0.25, 0.073, style.trim);
       // Stone plinth instead of the thin base trim: the lobby stands on it.
       bar(width, 0.45, 0.12, 0, 0.225, 0.06, sockel);
       /* Lobby: beleuchtete Steinwand am Kern, Lichtbaender unter der
@@ -1255,13 +1288,13 @@ vec3 irScheibe( inout float alpha ) {
      Farbstich entscheidet hier mehr als die Helligkeit. Jede Rolle
      bekommt deshalb einen getoenten, dunklen Traeger. */
   const ENEMIES = {
-    schlaeger: { color: 0x7a2823, plate: 0x1e2028, width: 0.355 },
-    brecher: { color: 0x7b4d1c, plate: 0x22201d, width: 0.40 },
-    flink: { color: 0x246e77, plate: 0x172429, width: 0.315 },
-    waechter: { color: 0x2f5680, plate: 0x1a222e, width: 0.375 },
-    werfer: { color: 0x615d24, plate: 0x1f2229, width: 0.35 },
-    duellant: { color: 0x277b77, plate: 0x162328, width: 0.315 },
-    stuermer: { color: 0x853a1d, plate: 0x261c1b, width: 0.345 },
+    schlaeger: { color: 0xcc3b27, plate: 0x1e2028, width: 0.355 },
+    brecher: { color: 0xf3a637, plate: 0x22201d, width: 0.40 },
+    flink: { color: 0x4fd5fb, plate: 0x172429, width: 0.315 },
+    waechter: { color: 0x78cd49, plate: 0x1a222e, width: 0.375 },
+    werfer: { color: 0xc783fc, plate: 0x1f2229, width: 0.35 },
+    duellant: { color: 0x25cabd, plate: 0x162328, width: 0.315 },
+    stuermer: { color: 0xfb5132, plate: 0x261c1b, width: 0.345 },
     enforcer: { color: 0x8c2e23, plate: 0x191c22, width: 0.415 },
   };
   /* ---- Rollenausruestung ----
@@ -1384,6 +1417,30 @@ vec3 irScheibe( inout float alpha ) {
       /* Rueckenplatte - ohne sie endet der Traeger an den Seiten im Nichts. */
       rigPlatte(b, w * 0.92, hoch * 0.92, y, -0.118, e.plate, 0.038);
 
+      // Erkennung aus der normalen Kampfentfernung, auch von hinten.
+      // Die farbigen Flächen sind Teil des bereits vorhandenen Rumpfmeshs.
+      if(kind==='waechter'||kind==='brecher'||kind==='stuermer'){
+        for(const s of [-1,1]){
+          b.softBox(.111,.186,.157,s*(w*.44),1.405,-.006,e.plate);
+          b.softBox(.111,.061,.17,s*(w*.45),1.454,.002,e.color);
+          b.beam([s*.152,1.426,.154],[s*.012,kind==='waechter'?1.326:1.381,.164],.045,.019,e.color);
+          b.beam([s*.14,1.406,-.15],[s*.02,1.27,-.154],.041,.02,e.color);
+        }
+      } else if(kind==='flink'){
+        for(const s of [-1,1]){
+          b.beam([s*.148,1.46,.027],[s*.078,1.16,.148],.04,.028,e.color);
+          b.beam([s*.152,1.45,-.03],[s*.042,1.19,-.172],.043,.03,e.color);
+        }
+      } else if(kind==='werfer'){
+        for(const s of [-1,1]){
+          b.softBox(.108,.32,.115,s*.077,1.349,-.179,e.plate);
+          for(const y of [1.24,1.422])b.softBox(.113,.066,.12,s*.077,y,-.18,e.color);
+          b.softBox(.065,.057,.073,s*.077,1.523,-.18,RIG_METALL);
+        }
+      } else if(kind==='schlaeger'){
+        b.beam([.174,1.44,.107],[-.153,1.175,.17],.074,.039,e.color);
+        b.beam([.17,1.46,-.08],[-.15,1.138,-.17],.083,.028,e.color);
+      }
       if (kind === 'brecher' || kind === 'enforcer') {
         /* Schulterpanzer, der wirklich AUF der Schulter sitzt und ihrer
            Rundung folgt - vorher zwei freischwebende Wuerfel neben dem
@@ -1445,6 +1502,97 @@ vec3 irScheibe( inout float alpha ) {
     }
     const geo = b.finish(); accessoryCache.set(kind, geo); return geo;
   }
+  // Der Kopfschutz folgt dem Kopfknochen. Bezugspunkt und Achsen
+  // werden in der Bindepose ermittelt, unabhängig von Körpergröße,
+  // Modell und der späteren Drehung beim Ausweichen oder Ausholen.
+  const koepfe=new Map();
+  function kopfschutz(rolle) {
+    if(koepfe.has(rolle))return koepfe.get(rolle);
+    const b=new Batch(), {plate:p,color:c}=ENEMIES[rolle];
+    const glas=0x112133,stahl=0xb2bfc8;
+    // Ellipsoide und Teilkugeln halten die Kontur auch im Profil rund.
+    function schale(x,y,z,rx,ry,rz,f,ende=Math.PI,start=0){
+      const g=new THREE.SphereGeometry(1,14,7,0,Math.PI*2,start,ende-start);
+      const h=g.index ? g.toNonIndexed():g;
+      b.geometry(h,f,new THREE.Matrix4().makeScale(rx,ry,rz).setPosition(x,y,z));
+      h.dispose(); if(h!==g)g.dispose();
+    }
+    function brille(y,farbe,hell){
+      schale(0,y,.051,.115,.038,.105,farbe);
+      for(const s of [-1,1]){
+        b.beam([s*.007,y-.002,.158],[s*.077,y+.009,.135],.014,.012,hell);
+        b.beam([s*.077,y+.009,.135],[s*.103,y+.007,.084],.012,.011,hell);
+      }
+    }
+    if(rolle==='schlaeger'){
+      // Kurze, gerippte Mütze mit umgeschlagenem Saum.
+      schale(0,.132,.011,.123,.136,.14,0x782521,1.52);
+      schale(0,.133,.011,.129,.117,.145,c,1.75,1.37);
+      b.box(.034,.031,.011,.036,.136,.148,0xffd5a5);
+    }else if(rolle==='flink'){
+      // Offenes Visier und zwei nach hinten gezogene Schläfenbügel.
+      brille(.112,glas,0x8bf6ff);
+      for(const s of [-1,1]){
+        schale(s*.106,.102,.016,.028,.052,.049,c);
+        b.beam([s*.114,.119,.022],[s*.077,.174,-.135],.036,.022,c);
+      }
+    }else if(rolle==='duellant'){
+      // Helle, spitz zulaufende Fechtmaske. Die Haare bleiben sichtbar.
+      schale(0,.079,.081,.099,.108,.094,0xe9e5d3);
+      for(const s of [-1,1]){
+        b.beam([s*.006,.096,.178],[s*.081,.127,.144],.026,.018,glas);
+        b.beam([s*.075,.079,.146],[s*.021,.014,.158],.021,.013,c);
+      }
+    }else if(rolle==='werfer'){
+      // Halbschutz mit Doppelfilter und geteilten Gläsern.
+      schale(0,.047,.084,.093,.069,.089,p);
+      for(const s of [-1,1]){
+        schale(s*.079,.032,.135,.041,.045,.045,c);
+        schale(s*.079,.032,.161,.032,.034,.029,glas);
+        schale(s*.052,.113,.113,.054,.041,.047,p);
+        schale(s*.052,.113,.128,.045,.032,.041,0xe8a7ff);
+      }
+      b.box(.056,.041,.02,0,.063,.17,stahl);
+    }else{
+      const schild=rolle==='waechter',ramme=rolle==='stuermer';
+      schale(0,.127,.014,ramme?.125:.143,ramme?.127:.141,.161,p,1.68);
+      schale(0,.129,.016,ramme?.131:.146,.145,.165,c,1.59,ramme?.61:1.32);
+      for(const s of [-1,1]){
+        schale(s*.115,.075,.011,.034,.079,.064,p);
+        schale(s*.134,.079,.02,.02,.046,.048,c);
+      }
+      if(schild){
+        b.softBox(.255,.028,.115,0,.14,.136,p);
+        schale(0,.082,.072,.121,.081,.107,glas);
+        b.box(.16,.018,.012,0,.1,.17,c);
+        b.box(.039,.10,.01,0,.053,.173,c);
+      }else if(ramme){
+        brille(.113,glas,0xffc28a);
+        schale(0,.026,.097,.109,.055,.089,c);
+        b.box(.072,.029,.015,0,.022,.18,glas);
+      }else{
+        brille(.107,glas,c);
+        schale(0,.023,.091,.11,.06,.092,p);
+        for(let i=-2;i<=2;i++)b.box(.012,.036,.014,i*.022,.028,.18-Math.abs(i)*.005,stahl);
+        b.softBox(.059,.035,.16,0,.263,.015,c);
+      }
+    }
+    const geo=b.finish();koepfe.set(rolle,geo);return geo;
+  }
+  function kopfMontieren(v,rolle) {
+    const k=v.knochen?.head;
+    if(!k)return;
+    const geo=kopfschutz(rolle);
+    if(v.kopfSchutz){v.kopfSchutz.geometry=geo;return;}
+    v.root.updateMatrixWorld(true);
+    const pos=v.root.worldToLocal(k.getWorldPosition(new THREE.Vector3()));
+    const m=new THREE.Matrix4().copy(k.matrixWorld).invert().multiply(v.root.matrixWorld)
+      .multiply(new THREE.Matrix4().makeTranslation(pos.x,pos.y,pos.z));
+    const o=new THREE.Mesh(geo,materials.figur);
+    o.name='EnemyHeadGear';
+    m.decompose(o.position,o.quaternion,o.scale);
+    k.add(o);v.kopfSchutz=o;
+  }
   function attachAtBind(v, geometry, label) {
     const bone = v.knochen && (v.knochen.spine1 || v.knochen.spine || v.knochen.hips);
     if (!bone) return null;
@@ -1490,6 +1638,7 @@ vec3 irScheibe( inout float alpha ) {
     if (v.root.userData.cityRole === key) return;
     if (!v.cityGear) v.cityGear = attachAtBind(v, accessory(key), 'EnemyRoleGear');
     else v.cityGear.geometry = accessory(key); // shared immutable geometry; no nodes accumulate on role changes
+    kopfMontieren(v,key);
     v.root.userData.cityRole = key;
   }
   /* ---- Oberflaechentextur ----

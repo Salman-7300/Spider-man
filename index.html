@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.13.0</title>
+<title>City Swing 1.14.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -329,7 +329,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.13.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.14.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -421,10 +421,36 @@
 #bossbar{height:100%;width:100%;transform-origin:left center;
   background:linear-gradient(90deg,#ff7a3c,#ffcf6a);transition:transform .18s ease-out}
 #bosswrap.phase2 #bossbarbg{border-color:rgba(255,120,90,.75)}
+#fahrplan{position:absolute;left:50%;bottom:10%;transform:translateX(-50%);box-sizing:border-box;
+  width:min(418px,88%);color:#fafbff;background:#081324f5;padding:11px 16px 13px;
+  font:700 15px Arial,sans-serif;box-shadow:0 6px 26px #0005;border-radius:7px;border-top:3px solid var(--linie)}
+#fahrplan>div{display:flex;align-items:center;gap:12px}
+#fahrplan b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--linie)}
+#fahrplan em{margin-left:auto;color:#ffcb77;font:700 13px Arial,sans-serif;font-variant-numeric:tabular-nums}
+#fahrplan .stationen{position:relative;display:flex;gap:0;align-items:start;margin-top:8px;
+  text-align:center;font-size:12px;line-height:1.2;color:#b8c5d8}
+#fahrplan .stationen span{position:relative;flex:1}
+#fahrplan .stationen span.ziel{color:white}
+#fahrplan .stationen:before,#fahrplan .stationen:after,#fahrplan .stationen span:before{content:"";display:block}
+#fahrplan .stationen:before{position:absolute;left:12.5%;right:12.5%;top:3px;height:4px;background:var(--linie)}
+#fahrplan:not([data-nr="0"]) .stationen:before{left:16.667%;right:16.667%}
+#fahrplan .stationen span:before{width:7px;height:7px;border-radius:50%;border:2px solid white;margin:0 auto 6px;background:#0b152a}
+#fahrplan .stationen:after{position:absolute;left:var(--ort);transform:translateX(-50%);top:-2px;
+  width:10px;height:10px;border-radius:50%;background:#ffcb77;border:2px solid #fff;box-shadow:0 0 8px #f7bd4c}
+@media (max-height:570px),(max-width:570px){
+  #fahrplan{padding:7px 10px 8px;bottom:12%;width:min(352px,87%);font-size:13px}
+  #fahrplan b{width:24px;height:24px}
+  #fahrplan .stationen{font-size:10px}
+  #fahrplan em{font-size:11px}
+}
 #bosswrap.phase3 #bossbarbg{border-color:rgba(255,70,70,.9)}
 #bosswrap.phase3 #bossbar{background:linear-gradient(90deg,#ff3d3d,#ff9a4a)}
 </style>
 <div id="hud">
+  <div id="fahrplan" hidden>
+    <div><b></b><strong></strong><em></em></div>
+    <div class="stationen"></div>
+  </div>
   <div id="zugHud" hidden><span>Rückwärts spannen</span><i></i></div>
   <div id="viertel"></div>
   <div id="topleft">
@@ -550,10 +576,11 @@
 </script>
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
-<script src="city-visuals.js?v=170"></script>
+<script src="city-visuals.js?v=1140"></script>
 <script src="midtown.js?v=1100"></script>
+<script src="quartiere.js?v=1140"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js"></script>
-<script src="game.js?v=1130"></script>
+<script src="game.js?v=1140"></script>
 </body>
 </html>
