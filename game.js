@@ -1097,6 +1097,10 @@ const SFX = (() => {
       tone(360, 0.22, 'square', 0.06 * w, 0, { aussen: true, pan, bei: 0.06 });
     },
     /* U-Bahn: dumpfes Rollen, das mit der Naehe lauter wird. */
+    bahnGong(schluss) {
+      tone(schluss?880:659,.16,'sine',.10,0);
+      tone(schluss?659:880,.23,'sine',.08,0,{bei:.17});
+    },
     zug(nah) {
       const v = clamp(nah, 0, 1);
       noise(0.7, 0.16 * v, 180, { aussen: true });
@@ -2893,37 +2897,38 @@ function baueBank(x, y, z, laengsZ, holz, rueck) {
   const L = 2.2;                                  // Länge
   const lx = laengsZ ? 0.62 : L, lz = laengsZ ? L : 0.62;
   const sitzY = y + 0.44;
+  const bankTeil=y>=0 ? deko : (w,h,d,x,y,z,f)=>ubDeko(w,h,d,x,y,z-UB_DZ,f);
   /* Wangen */
   for (const s2 of [-1, 1]) {
     const ox = laengsZ ? 0 : s2 * (L / 2 - 0.22);
     const oz = laengsZ ? s2 * (L / 2 - 0.22) : 0;
-    deko(laengsZ ? 0.56 : 0.1, 0.44, laengsZ ? 0.1 : 0.56,
+    bankTeil(laengsZ ? 0.56 : 0.1, 0.44, laengsZ ? 0.1 : 0.56,
          x + ox, y + 0.22, z + oz, 0x33383e);
     /* Fuß am Boden, damit sie nicht schwebt */
-    deko(laengsZ ? 0.62 : 0.16, 0.06, laengsZ ? 0.16 : 0.62,
+    bankTeil(laengsZ ? 0.62 : 0.16, 0.06, laengsZ ? 0.16 : 0.62,
          x + ox, y + 0.03, z + oz, 0x2a2e33);
   }
   /* Sitzlatten */
   for (let i = 0; i < 3; i++) {
     const o = (i - 1) * 0.2;
-    deko(laengsZ ? 0.17 : lx, 0.055, laengsZ ? lz : 0.17,
+    bankTeil(laengsZ ? 0.17 : lx, 0.055, laengsZ ? lz : 0.17,
          x + (laengsZ ? o : 0), sitzY, z + (laengsZ ? 0 : o), H);
   }
   /* Lehne: zwei Latten, leicht nach hinten versetzt */
   for (let i = 0; i < 2; i++) {
     const hy = sitzY + 0.26 + i * 0.2;
     const back = rs * (0.24 + i * 0.05);
-    deko(laengsZ ? 0.14 : lx, 0.14, laengsZ ? lz : 0.14,
+    bankTeil(laengsZ ? 0.14 : lx, 0.14, laengsZ ? lz : 0.14,
          x + (laengsZ ? back : 0), hy, z + (laengsZ ? 0 : back), H);
   }
   /* Lehnenstützen */
   for (const s2 of [-1, 1]) {
     const ox = laengsZ ? rs * 0.26 : s2 * (L / 2 - 0.22);
     const oz = laengsZ ? s2 * (L / 2 - 0.22) : rs * 0.26;
-    deko(0.09, 0.62, 0.09, x + ox, sitzY + 0.3, z + oz, 0x33383e);
+    bankTeil(0.09, 0.62, 0.09, x + ox, sitzY + 0.3, z + oz, 0x33383e);
   }
   addCollider({ x0: x - lx / 2, x1: x + lx / 2, z0: z - lz / 2, z1: z + lz / 2,
-                h: sitzY + 0.03, klein: true });
+                h: sitzY + 0.03, klein: true, y0:y-.08, keinKlettern:y<0, metro:y<0 });
 }
 
 /* ---- U-Bahn-Stationen ----
@@ -2948,7 +2953,7 @@ const UB_TIEF = -9.0;                     // Bahnsteighoehe unter der Strasse
 const UB_GLEIS_TIEF = UB_TIEF - 1.2;      // Sohle des Gleistrogs
 const UB_Z = 25;                          // die Linie folgt dieser Strassenachse
 const UB_STAT_X = [-150, -50, 50, 150];   // Stationen (Blockmitten)
-const UB_HALLE_X = 30;                    // Laenge einer Bahnsteighalle
+const UB_HALLE_X = 58;                    // Laenge einer Bahnsteighalle
 
 /* ---- Mehrere Linien ----
    Eine einzige Strecke unter EINER Strasse liess drei Viertel der Stadt
@@ -3024,7 +3029,7 @@ function baueUBahnMoebelMesh() {
     UB_ROH_MESH.set(art, m);
   }
   UB_ROH_TEILE.clear();
-  cityGroup.add(UB_MOEBEL_GRUPPE);
+  metroGruppe.add(UB_MOEBEL_GRUPPE);
 }
 /* Modellname, Hoehe (am Modell gemessen) und die gemerkten Stellen.
    Die beiden Moebeldateien kommen unabhaengig voneinander an, deshalb
@@ -3064,20 +3069,30 @@ function baueUBahnGlasMesh() {
     new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true,
                                     opacity: 0.34, depthWrite: false }));
   ubGlasMesh.frustumCulled = false;
-  cityGroup.add(ubGlasMesh);
+  metroGruppe.add(ubGlasMesh);
   ubGlasTeile.length = 0;
 }
 
 let ubahnMesh = null;
 function baueUBahnMesh() {
   if (!ubDekoTeile.length) return;
-  ubahnMesh = new THREE.Mesh(verschmelzeBoxen(ubDekoTeile),
-                             new THREE.MeshLambertMaterial({ vertexColors: true }));
-  window.CITY_VIERTEL?.bahnLicht(THREE,ubahnMesh.material);
-  ubahnMesh.receiveShadow = true;
-  ubahnMesh.frustumCulled = false;
-  cityGroup.add(ubahnMesh);
-  cityGroup.add(ubSchilder);
+  ubahnMesh=new THREE.Group();
+  const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+  window.CITY_VIERTEL?.bahnLicht(THREE,mat);
+  const felder=new Map();
+  for(const t of ubDekoTeile){
+    const dz=Math.round((t.z-UB_Z)/100)*100;
+    const id=dz+'/'+(t.w>65?'linie':Math.floor(t.x/40));
+    if(!felder.has(id))felder.set(id,{dz,teile:[]});
+    felder.get(id).teile.push(t);
+  }
+  for(const {dz,teile} of felder.values()){
+    const m=new THREE.Mesh(verschmelzeBoxen(teile),mat);
+    m.userData.achse=UB_Z+dz;m.receiveShadow=true;
+    ubahnMesh.add(m);
+  }
+  metroGruppe.add(ubahnMesh);
+  metroGruppe.add(ubSchilder);
   ubDekoTeile.length = 0;
 }
 // Station signs are actual readable text, shared per label. All new
@@ -3133,7 +3148,7 @@ function ubBodenMuster(x0, x1, z0, z1, y, dunkel, hell) {
   }
 }
 function ubCollider(c) {
-  return addCollider(Object.assign({}, c, { z0: c.z0 + UB_DZ, z1: c.z1 + UB_DZ }));
+  return addCollider(Object.assign({keinKlettern:true,metro:true}, c, { z0: c.z0 + UB_DZ, z1: c.z1 + UB_DZ }));
 }
 /* Die Schachtloecher stehen in WELTkoordinaten. Wer sie in einer Flaeche
    aussparen will, die ueber ubDeko gebaut wird, braucht sie im
@@ -3353,6 +3368,8 @@ function ubahnLoecher(art) {
          Laeden eine braune Wand. */
       if (art === 'erde') {
         const be = ubBEbene(sx, s0, dz);
+        const lift = ubAufzug(sx,s0,dz),seit = s0.xKopf>0?1:-1;
+        out.push({x0:lift.x0-.22,x1:lift.x1+.22,z0:lift.z0+(seit<0?-3:0),z1:lift.z1+(seit>0?3:0)});
         out.push({ x0: be.x0 - 0.5, x1: be.x1 + 0.5, z0: be.z0, z1: be.z1 });
         /* Auch die Schachtwaende aussparen. Sie sind 50 cm dick und
            standen bisher MITTEN im Erdblock: Wandflaeche und Erdflaeche
@@ -3431,28 +3448,24 @@ function ubahnBoden(x, z, yRef) {
       if (x <= a || x >= b) continue;
       /* In Stufen statt als Rampe - man soll Tritte sehen und spueren.
          Dazwischen liegt die ebene Zwischenebene. */
-      return abgangHoehe(Math.abs(u.x + s.xKopf - x));
+      const stufe=abgangHoehe(Math.abs(u.x + s.xKopf - x));
+      if(yRef===undefined || yRef>stufe-.85) return stufe;
     }
   }
-  /* Der Aufzugsschacht ist ebenso nach oben offen. Sein Boden liegt auf
-     Bahnsteighoehe - wer hineintritt, waehrend die Kabine oben ist,
-     faellt bis nach unten. Auf der Kabine selbst steht man ueber
-     collidePlayerAufzug, das laeuft nach dieser Abfrage. */
-  for (const u of UBAHNEN) {
-    for (const s of UB_SCHAECHTE) {
-      const a2 = ubAufzug(u.x, s, u.dz);
-      if (x > a2.x0 && x < a2.x1 && z > a2.z0 && z < a2.z1) return UB_TIEF;
+  // Nur eine tatsächlich anwesende Kabine trägt den Spieler.
+  for (const a of AUFZUEGE) {
+    if (Math.abs(x-a.x)<AUF_B/2 && Math.abs(z-a.z)<AUF_B/2) {
+      if(yRef===undefined || yRef>SLAB_H+2.55) return SLAB_H;
+      return a.y;
     }
+    if(yRef < -1.5 && yRef > -6 && imLiftGang(a,x,z))return UB_MITTE;
   }
-  /* Halle und Tunnel liegen unter der Fahrbahn. Nur wer schon unten ist,
-     steht darauf. Die Grenze liegt deutlich unter der Strasse (Fahrbahn 0,
-     Gehweg 0,25) und weit ueber der Hallendecke bei UB_DECKE. */
   if (yRef === undefined || yRef > -1.5) return null;
   /* B-Ebene: die Halle neben dem Schacht. */
   for (const u of UBAHNEN) {
     for (const s of UB_SCHAECHTE) {
       const r = ubBEbene(u.x, s, u.dz);
-      if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return UB_MITTE;
+      if (yRef > -6 && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return UB_MITTE;
     }
   }
   for (const l of UB_LINIEN) {
@@ -3460,14 +3473,20 @@ function ubahnBoden(x, z, yRef) {
     const zz = z - l.dz;
     if (zz > UB_STEIG_Z0 && zz < UB_STEIG_Z1) return UB_TIEF;
     if (zz > UB_STEIG2_Z0 && zz < UB_STEIG2_Z1) return UB_TIEF;
-    if (zz > UB_GLEIS_Z0 && zz < UB_GLEIS_Z1) return UB_GLEIS_TIEF;
+    if (zz >= UB_GLEIS_Z0 && zz <= UB_GLEIS_Z1) return UB_GLEIS_TIEF;
   }
   return null;
 }
 
 function groundY(x, z, yRef) {
+  if (yRef !== undefined && yRef < -1.25) {
+    const zug = zugBoden(x,z,yRef);
+    if (zug !== null) return zug;
+    const bahn = ubahnBoden(x,z,yRef);
+    if (bahn !== null) return bahn;
+  }
   /* Hochparterre: in diesen Haeusern liegt der Fussboden ueber dem Gehweg. */
-  if (x > KIT_BOX.x0 && x < KIT_BOX.x1 && z > KIT_BOX.z0 && z < KIT_BOX.z1) {
+  if ((yRef === undefined || yRef >= -1.25) && x > KIT_BOX.x0 && x < KIT_BOX.x1 && z > KIT_BOX.z0 && z < KIT_BOX.z1) {
   for (const st of KIT_STUFEN) {
     if (x > st.x0 && x < st.x1 && z > st.z0 && z < st.z1) return st.y;
   }
@@ -3522,6 +3541,8 @@ function groundY(x, z, yRef) {
 }
 
 const cityGroup = new THREE.Group();
+const metroGruppe=new THREE.Group();
+scene.add(metroGruppe);
 /* Wo Ampeln stehen und welche Kisten sie ersatzweise darstellen - beides
    wird gemerkt, damit ladeStadtmoebel() spaeter das richtige Modell
    daruebersetzen und die Kisten ausblenden kann. Die Liste steht HIER
@@ -4750,8 +4771,206 @@ function ubKachelwand(a0, a1, quer, dicke, u0, hoch, nach, band, laengsX) {
   }
 }
 
-/* Drehkreuz. Der Koerper ist ein gebuerstetes Stahlgehaeuse, darin drei
-   Arme. Sie stehen fest - eine Drehung waere Bewegung ohne Wirkung. */
+/* Die Schranke eines Lesers öffnet sich zur freien Spur. */
+const metroAutomaten=[],metroTore=[],metroTreppen=[],metroPlaene=new Map();
+let metroPass=false,metroLetztesTor=0,metroHinweis=null;
+function ubPlan(x,y,z,ry){
+  const n=ubLinienNummer();
+  if(!metroPlaene.has(n)){
+    const map=canvasTex(512,512,g=>{
+      g.fillStyle='#efe9d7';g.fillRect(0,0,512,512);
+      g.fillStyle='#b9dbe0';g.beginPath();g.moveTo(310,0);g.lineTo(120,512);g.lineTo(173,512);g.lineTo(363,0);g.fill();
+      g.fillStyle='#c1cdb2';g.fillRect(56,112,112,86);g.fillRect(351,284,82,120);
+      g.strokeStyle='#fff';g.lineWidth=4;
+      for(let i=0;i<20;i++){g.beginPath();g.moveTo(i*34-110,0);g.lineTo(i*34,512);g.stroke();g.beginPath();g.moveTo(0,i*38);g.lineTo(512,i*38-105);g.stroke();}
+      for(let k=0;k<3;k++){
+        const py=123+126*k;
+        g.fillStyle=UB_LINIENFARBE[k];g.fillRect(33,py-6,446,12);
+        const l=UB_LINIEN[k].statX;
+        l.forEach((v,j)=>{
+          const px=71+370*j/(l.length-1);
+          g.beginPath();g.arc(px,py,12,0,TAU);g.fillStyle='white';g.fill();g.strokeStyle='#122230';g.lineWidth=4;g.stroke();
+          g.fillStyle='#122230';g.font='800 16px Arial';g.textAlign='center';
+          g.fillText(window.CITY_VIERTEL.stationsname(k+1,v),px,py+34,114);
+        });
+      }
+      g.textAlign='left';g.fillStyle='#102236';g.fillRect(0,0,512,62);g.fillRect(0,461,512,51);
+      g.fillStyle='white';g.font='800 29px Arial';g.fillText('CITY SWING     /     SUBWAY',20,42);
+      g.font='bold 22px Arial';g.fillText('Linie U'+n+'     •     Liniennetz',20,494);
+    });
+    metroPlaene.set(n,new THREE.MeshBasicMaterial({map}));
+  }
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(1.54,1.43),metroPlaene.get(n));
+  m.position.set(x,y,z+UB_DZ);m.rotation.y=ry;m.userData.statischUnterTage=true;ubSchilder.add(m);
+}
+function metroTor(x,z,treppe,sx,s){
+  const g=new THREE.Group(),arm=new THREE.Mesh(new THREE.BoxGeometry(.61,.052,.065),
+    new THREE.MeshBasicMaterial({color:0xb6d5da}));
+  arm.position.x=.305;g.add(arm);
+  g.position.set(x-(treppe?0:.64),UB_MITTE+.96,z+UB_DZ-(treppe ? .62 : 0));
+  g.rotation.order='YXZ';g.rotation.y=treppe?-Math.PI/2:0;
+  ubSchilder.add(g);
+  metroTore.push({x,z:z+UB_DZ,g,treppe,sx,s,offen:0});
+}
+function halleDetails(sx,sch,mx,tief,s,farbe){
+  // Automaten, Bodenmarkierungen und Deckenmonitore weisen zum Ausgang.
+  for(const k of [-1,1]){
+    const x=mx+k*1.21;
+    ubDeko(.115,.015,11.25,x,UB_MITTE+.025,tief(6.26),farbe);
+    ubDeko(.27,.22,.46,mx+k*6.86,-1.28,tief(5.18),0x212f37,0,0,.24);
+    ubDeko(.29,.13,.06,mx+k*6.86,-1.23,tief(4.96),0x4faebd);
+    ubDeko(.09,.34,.1,mx+k*6.86,-.94,tief(5.18),0x3c4651);
+    ubDeko(.48,.12,.17,mx+k*5.95,-1.77,tief(20.3),0xffcf8a);
+  }
+  for(const d of [4,8.2,10.4]){
+    for(const k of [-1,1])ubDeko(.53,.018,.1,mx+k*.21,UB_MITTE+.035,tief(d),0xfff0be,s*k*.55);
+  }
+  for(let i=0;i<4;i++){
+    const x=mx-5.55+i*3.7;
+    ubDeko(3.35,.17,1.23,x,-1.16,tief(25.24),0x283544);
+    ubDeko(3.25,.04,.16,x,-1.27,tief(24.75),0xffe6a3);
+    for(let k=0;k<6;k++)ubDeko(.5,.31,.095,x-1.28+k*.51,-1.33,tief(24.68),
+      k%2===0?UB_LADEN_WAND[i]:UB_LADEN_SCHILD[i]);
+  }
+}
+function metroTreppe(sx,sch){
+  const s=Math.sign(sch.xKopf),z=(sch.z1+sch.z0)/2,x=sx+8.64*s;
+  for(const k of [-1,1])ubDrehkreuz(x,UB_MITTE,z+k*.86,false);
+  metroTor(x,z,true,sx,s);
+  const anfang=sx+s*8,mitte=sx+5*s;
+  // Eine Fahrtreppe neben dem festen Lauf. Die Stufen folgen derselben
+  // Phase wie der Mitnehmer unter den Füßen.
+  const mat=new THREE.MeshBasicMaterial({vertexColors:true});
+  const stufe=verschmelzeTeile([{geo:new THREE.BoxGeometry(.26,.205,1.19),farbe:0x485760,x:0,y:-.09,z:0},
+    {geo:new THREE.BoxGeometry(.036,.024,1.19),farbe:0xffc957,x:-.104*s,y:.021,z:0}]);
+  const m=new THREE.InstancedMesh(stufe,mat,26);m.frustumCulled=false;
+  ubSchilder.add(m);metroTreppen.push({s,x:anfang,z:z+UB_DZ,m});
+  const a=Math.atan2(4.8,6)*s;
+  for(const k of [0,1.17]){
+    ubDeko(7.7,.74,.075,mitte,-6.29,z+k*s,0x35485a,0,a);
+    ubDeko(7.7,.08,.102,mitte,-5.76,z+k*s,0x121f29,0,a);
+    ubDeko(7.7,.035,.115,mitte,-5.83,z+k*s,0x7fdfcc,0,a);
+  }
+}
+const metroMatrix=new THREE.Matrix4();
+function metroBand(dt){
+  const p=player.pos;
+  for(const a of metroTreppen){
+    const u=(a.x-p.x)*a.s,v=(p.z-a.z)*a.s;
+    a.m.visible=Math.abs(u)<34 && Math.abs(v)<32 && p.y<3;
+    if(!a.m.visible)continue;
+    const schritt=6/26;
+    for(let i=0;i<26;i++){
+      const d=(i+elapsed*.92/schritt%1)*schritt;
+      a.m.setMatrixAt(i,metroMatrix.makeTranslation(a.x-a.s*d,UB_MITTE-.8*d,a.z+.6*a.s));
+    }
+    a.m.instanceMatrix.needsUpdate=true;
+    if(player.onGround && v>.16 && v<1.17 && u>=0 && u<6 && Math.abs(p.y-(UB_MITTE-.8*u))<.38)
+      p.x-=a.s*dt*.92;
+  }
+}
+function metroKontext(){
+  const p=player.pos;
+  if(player.kabine)return {a:player.kabine};
+  if(player.zug || player.dead || p.y>1.5)return null;
+  for(const a of AUFZUEGE){
+    const n=UB_ETAGEN.findIndex(y=>Math.abs(p.y-y)<.54);
+    if(n===-1)continue;
+    const dx=(p.x-a.x)*a.s,dz=(p.z-a.z)*a.s;
+    const v=n===1?dz:dx,u=n===1?dx:dz;
+    if(v>=1.14 && v<3.42 && Math.abs(u)<1.52)return {a,n};
+  }
+  if(Math.abs(p.y-UB_MITTE)<.48 && metroAutomaten.some(t=>Math.hypot(p.x-t.x,p.z-t.z)<2.06))
+    return {pass:true};
+  return null;
+}
+function metroAktion(){
+  const k=metroKontext();
+  if(!k)return false;
+  if(k.pass){metroPass=true;SFX.bahnGong(false);popupScreen('City Pass  ·  Tageskarte gelöst');}
+  else if(k.a===player.kabine){
+    const a=k.a;
+    liftRuf(a,a.etage===1?(a.richtung>0?2:0):1);
+  }else liftRuf(k.a,k.n);
+  return true;
+}
+function metroBedienung(dt){
+  const p=player.pos;
+  for(const t of metroTore){
+    const a=p.x-t.x,b=p.z-t.z;
+    t.g.visible=Math.abs(a)<35 && Math.abs(b)<32 && p.y<1;
+    if(!t.g.visible)continue;
+    const quer=Math.abs(t.treppe?b:a),tief=Math.abs(t.treppe?a:b);
+    const nah=Math.abs(p.y-UB_MITTE)<.65 && quer<.76;
+    const durch=nah && tief<(t.aktiv ? .55 : .31);
+    if(durch && !t.aktiv){
+      metroLetztesTor++;
+      if(!metroPass){metroPass=true;popupScreen('City Pass  ·  Kostenlos eingecheckt');}
+      SFX.bahnGong(false);
+    }
+    t.aktiv=durch;
+    const frei=nah && tief<1.72 || civilians.some(c=>c.metro && Math.abs(c.pos.y-UB_MITTE)<.5 && Math.hypot(c.pos.x-t.x,c.pos.z-t.z)<1.14);
+    t.offen=clamp(t.offen+dt*(frei?8:-3.8),0,1);
+    t.g.rotation.z=-t.offen*1.54;
+  }
+  const k=metroKontext(),a=k?.a;
+  let text='';
+  if(k?.pass)text=metroPass?'City Pass  ·  gültig':'C   Tageskarte holen   ·   kostenlos';
+  else if(a){
+    const n=a.etage,akt=a.nach===n && a.offen>=.96;
+    if(!akt)text='↕   Aufzug    ·    '+(a.nach===n?'Öffnet':'Fährt')+'    ·    '+UB_NAMEN[a.nach];
+    else if(player.kabine===a){
+      const theta=Math.atan2(n===1?0:-a.s,n===1?-a.s:0)-camYaw;
+      const pfeil=Math.cos(theta)>.72?'↑':Math.cos(theta)<-.72?'↶':Math.sin(theta)>0?'←':'→';
+      text=pfeil+'   Ausgang   ·   '+UB_NAMEN[n]+(istTouch?'':'     /     0 Straße     1 Passage     2 Gleis     ·     C weiter');
+    }
+    else text=n===k.n?'↕   Aufzug geöffnet    ·    Einsteigen':'C   Aufzug rufen    ·    '+UB_NAMEN[k.n];
+  }
+  if(!text && !metroHinweis)return;
+  if(!metroHinweis){
+    metroHinweis=document.createElement('div');metroHinweis.id='transit';
+    document.getElementById('hud').appendChild(metroHinweis);
+    for(const [i,n] of UB_NAMEN.entries()){
+      const btn=document.createElement('button');btn.textContent=i+' '+n;
+      btn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(player.kabine)liftRuf(player.kabine,i);});
+      metroHinweis.appendChild(btn);
+    }
+    metroHinweis.prepend(document.createElement('span'));
+  }
+  metroHinweis.hidden=!text;
+  if(text){
+    if(metroHinweis.firstChild.textContent!==text)metroHinweis.firstChild.textContent=text;
+    metroHinweis.classList.toggle('wahl',!!player.kabine && istTouch);
+  }
+}
+
+// Derselbe Bildschirm für alle Automaten einer Linie.
+const metroTickets=new Map();
+function metroTicket(x,y,z,s){
+  const n=ubLinienNummer();
+  if(!metroTickets.has(n)){
+    const map=canvasTex(512,320,g=>{
+      g.fillStyle='#061728';g.fillRect(0,0,512,320);
+      g.fillStyle='#fff';g.font='800 61px Arial';g.fillText('City Pass',22,74);
+      g.fillStyle=UB_LINIENFARBE[n-1];g.beginPath();g.arc(449,57,38,0,TAU);g.fill();
+      g.fillStyle='#fff';g.font='800 35px Arial';g.textAlign='center';g.fillText('U'+n,449,70);
+      g.fillStyle='#bbd8ed';g.font='bold 34px Arial';g.fillText('Alle Linien  /  1 Tag',256,146);
+      g.fillStyle='#5de7ca';g.fillRect(22,196,468,94);g.fillStyle='#082a32';g.font='800 40px Arial';g.fillText('GRATIS    →',256,256);
+    });
+    map.colorSpace=THREE.SRGBColorSpace;
+    metroTickets.set(n,new THREE.MeshBasicMaterial({map}));
+  }
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(.71,.445),metroTickets.get(n));
+  screen.position.set(x-s*.459,y+1.32,z+UB_DZ);screen.rotation.y=-s*Math.PI/2;
+  screen.userData.statischUnterTage=true;ubSchilder.add(screen);
+  ubDeko(.89,.064,1.02,x,y+1.954,z,0x0d1d2c);
+  ubDeko(.86,.057,.84,x,y+1.81,z,0xfffaeb);
+  ubDeko(.845,.41,.88,x,y+.318,z,0x152635);
+  for(const yy of [.22,.29,.36])ubDeko(.036,.024,.51,x-s*.431,y+yy,z,0x49616f);
+  ubDeko(.135,.15,.15,x-s*.413,y+.88,z+s*.314,0x0e2430);
+  ubDeko(.034,.052,.09,x-s*.484,y+.88,z+s*.314,0x39e8b3);
+}
+
 function ubDrehkreuz(x, y, z, quer) {
   const [bw, bd] = quer ? [0.34, 1.05] : [1.05, 0.34];
   ubDeko(bw, 0.98, bd, x, y + 0.49, z, 0x9aa3ad);
@@ -4759,32 +4978,7 @@ function ubDrehkreuz(x, y, z, quer) {
   /* Leseflaeche mit gruener Lampe - dort haelt man die Karte hin. */
   ubDeko(bw * 0.5, 0.05, bd * 0.5, x, y + 1.04, z, 0x1d232b);
   ubDeko(bw * 0.22, 0.03, bd * 0.22, x, y + 1.07, z, 0x46d17a);
-  /* ---- Die drei Arme ----
-     Sie schwingen um eine waagerechte Achse QUER zur Gehrichtung. Beim
-     ersten Versuch lagen sie in der Gehrichtung und steckten damit
-     vollstaendig im 1,05 m langen Gehaeuse - im Bild waren die
-     Drehkreuze nackte graue Kloetze. Jede Stange geht deshalb jetzt
-     vom Nabenpunkt schraeg nach aussen, und die Nabe sitzt an der
-     Seite des Gehaeuses, wo der Fahrgast steht. */
-  /* Die Nabe sitzt am ENDE des Gehaeuses, dort wo der Fahrgast steht -
-     nicht in seiner Mitte. Bei einer Nabe in der Mitte steckten zwei der
-     drei Stangen im Gehaeuse und die dritte stand senkrecht nach oben:
-     im Bild ein weisser Pfosten, kein Drehkreuz. */
-  const nabe = y + 0.88;
-  const nx2 = quer ? 0 : -0.42, nz2 = quer ? -0.42 : 0;
-  for (const w of [0, 2.094, 4.189]) {
-    const auf = Math.sin(w) * 0.26, hin = Math.cos(w) * 0.26;
-    if (quer) {
-      /* Durchgang laengs z: die Stange liegt in der z-y-Ebene. Eine
-         Drehung um x bildet (0,0,1) auf (0,-sin,cos) ab - fuer die
-         Richtung (0,sin,cos) ist der Winkel also NEGATIV. */
-      ubDeko(0.055, 0.055, 0.50, x, nabe + auf, z + nz2 + hin, 0x9099a3, 0, 0, -w);
-    } else {
-      /* Durchgang laengs x: (1,0,0) um z gedreht ergibt (cos,sin,0). */
-      ubDeko(0.50, 0.055, 0.055, x + nx2 + hin, nabe + auf, z, 0x9099a3, 0, w, 0);
-    }
-  }
-  ubDeko(0.15, 0.15, 0.15, x + nx2, nabe, z + nz2, 0x6f7982);
+
   ubCollider({ x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2,
                 h: y + 1.0, y0: y - 0.1, klein: true });
 }
@@ -4874,7 +5068,7 @@ function baueBEbene(sx, sch) {
     const hz = tief(lz * 0.72), hb = Math.min(4.4, lx - 1);
     ubDeko(hb + 0.24, 0.80, 0.12, mx, u1 - 0.62, hz, 0x161b22);
     ubSchild('U' + ubLinienNummer() + ' · ' + ubStationsname(sx), 'Bahnsteige · Tickets · Ausgang',
-      mx, u1 - 0.62, hz - weg * 0.07, weg > 0 ? 0 : Math.PI, hb, 0.68);
+      mx, u1 - 0.62, hz - weg * 0.07, weg > 0 ? Math.PI : 0, hb, 0.68);
     for (const s2 of [-hb / 2, hb / 2])
       ubDeko(0.06, 0.40, 0.06, mx + s2, u1 - 0.16, hz, 0x8d99a6);
   }
@@ -4900,17 +5094,26 @@ function baueBEbene(sx, sch) {
                   h: u1, y0: u0 - 0.3, keinKlettern: true });
   };
   wand(lx + 0.9, 0.4, mx, vorn(-0.2), 0x77818e);                      // Aussenwand
-  wand(0.4, lz + 0.5, r.x0 - 0.2, mz, 0x77818e);                      // Stirnwaende
-  wand(0.4, lz + 0.5, r.x1 + 0.2, mz, 0x77818e);
+  // Lichter Durchgang hinter den Sperren, an beiden Stationsseiten gespiegelt.
+  for (const [px,nach] of [[r.x0,1],[r.x1,-1]]) {
+    const teile=nach===weg ? [[0,UB_LIFT_AB],[UB_LIFT_BIS,lz+.4]] : [[0,lz+.4]];
+    for (const [a,b] of teile){
+      wand(.4,b-a,px-nach*.2,tief((a+b)/2),0x77818e);
+      ubKachelwand(Math.min(tief(a),tief(b)),Math.max(tief(a),tief(b)),px,.06,
+        u0,UB_BE_HOCH,nach,bandFarbe,false);
+    }
+    if(nach===weg){
+      ubDeko(.2,.62,3.2,px,u1-.31,tief(14.4),0x162338);
+      ubSchild('↕   Aufzug', 'Straße   /   Bahnsteig',px+nach*.12,u1-.31,tief(14.4),nach*Math.PI/2,3.1,.56);
+    }
+  }
   /* ---- Kachelverkleidung ----
      Der rohe Grauton war das, was die Halle nach Spielzeug aussehen
      liess: drei nackte Flaechen ohne Massstab. Die Kacheln geben ihr
      einen - eine 30er Kachel sagt dem Auge sofort, wie gross der Raum
      ist -, und das farbige Band macht die Station wiedererkennbar. */
   ubKachelwand(r.x0, r.x1, vorn(0), 0.06, u0, UB_BE_HOCH, -weg, bandFarbe, true);
-  for (const [px, nach] of [[r.x0, 1], [r.x1, -1]])
-    ubKachelwand(Math.min(r.z0, r.z1), Math.max(r.z0, r.z1), px, 0.06,
-                 u0, UB_BE_HOCH, nach, bandFarbe, false);
+
   /* Heller Laufstreifen im Boden - er zeigt, wo es langgeht. */
   ubDeko(lx - 0.6, 0.06, 1.6, mx, u0 - 0.02, tief(lz * 0.55), 0x6f7783);
 
@@ -4964,7 +5167,7 @@ function baueBEbene(sx, sch) {
                   z0: Math.min(tz - 0.3, tz + 0.3), z1: Math.max(tz - 0.3, tz + 0.3),
                   h: u0 + 1.0, y0: u0 - 0.1, klein: true });
     /* Hinter der Theke steht jemand - mit Blick in die Halle. */
-    merkeInnenPlatz(cx, u0, vorn(1.05), weg > 0 ? Math.PI : 0);
+    merkeInnenPlatz(cx, u0, vorn(1.05)+UB_DZ, weg > 0 ? Math.PI : 0);
   }
   /* Pfeiler zwischen den Laeden - sie trennen die Fronten. */
   for (let i = 0; i <= nL; i++) {
@@ -4973,23 +5176,17 @@ function baueBEbene(sx, sch) {
   }
 
   /* ---- Fahrkartenautomaten an der Schachtwand ---- */
-  const dg = dgA;
-  const linksPlatz = dg.x0 - r.x0, rechtsPlatz = r.x1 - dg.x1;
-  const start = linksPlatz > rechtsPlatz ? dg.x0 - 1.1 : dg.x1 + 1.1;
-  const schritt = linksPlatz > rechtsPlatz ? -1.15 : 1.15;
-  for (let i = 0; i < 3; i++) {
-    const ax = start + schritt * i;
-    if (ax < r.x0 + 0.8 || ax > r.x1 - 0.8) continue;
-    const az = tief(0.55);
-    ubDeko(0.88, 1.75, 0.55, ax, u0 + 0.875, az, 0x2b3038);
-    ubDeko(0.62, 0.46, 0.10, ax, u0 + 1.34, tief(0.26), 0x9fe8ff);      // Bildschirm
-    ubDeko(0.62, 0.14, 0.10, ax, u0 + 0.94, tief(0.26), 0xd8c26a);      // Ausgabeschale
-    ubDeko(0.88, 0.12, 0.60, ax, u0 + 1.80, az, 0x1b1f25);
-    ubCollider({ x0: ax - 0.44, x1: ax + 0.44,
-                  z0: Math.min(az, tief(0.26)) - 0.14, z1: Math.max(az, tief(0.26)) + 0.14,
-                  h: u0 + 1.75, y0: u0 - 0.1, klein: true });
-    /* Vor dem mittleren Automaten loest jemand eine Fahrkarte. */
-    if (i === 1) merkeInnenPlatz(ax, u0, tief(1.25), weg > 0 ? Math.PI : 0);
+  const dg=dgA;
+  for(let i=0;i<3;i++){
+    const ax=mx+weg*7.11,az=tief(1.46+i*1.14);
+    ubDeko(.77,1.94,.97,ax,u0+.97,az,0x273b4d);
+    ubDeko(.82,.19,.95,ax,u0+1.79,az,0xf5bd50);
+    ubDeko(.12,.53,.74,ax-weg*.38,u0+1.32,az,0x1eaeaf);
+    metroTicket(ax,u0,az,weg);
+    ubDeko(.16,.095,.48,ax-weg*.39,u0+.85,az,0x141d2a);
+    ubDeko(.18,.044,.32,ax-weg*.39,u0+.79,az,0xffcb5e);
+    ubCollider({x0:ax-.4,x1:ax+.4,z0:az-.5,z1:az+.5,y0:u0-.1,h:u0+1.95,klein:true});
+    metroAutomaten.push({x:ax-weg*.5,z:az+UB_DZ});
   }
 
   /* ---- Sperrenlinie ----
@@ -5001,11 +5198,14 @@ function baueBEbene(sx, sch) {
   {
     const sz = tief(6.4);
     /* Sockelschiene, auf der die Sperren stehen. */
-    ubDeko(lx - 0.4, 0.10, 1.30, mx, u0 + 0.05, sz, 0x4a525c);
-    const anzahl = Math.max(3, Math.floor((lx - 4.6) / 1.35));
-    const breit = anzahl * 1.35;
-    const links = mx - breit / 2 + 0.675;
-    for (let i = 0; i < anzahl; i++) ubDrehkreuz(links + i * 1.35, u0 + 0.1, sz, weg > 0);
+    ubDeko(lx - 0.4, 0.038, 1.30, mx, u0 + 0.019, sz, 0x4a525c);
+    const anzahl=6, schrittTor=1.69, breit=anzahl*schrittTor;
+    const links=mx-(anzahl-1)*schrittTor/2;
+    for(let i=0;i<anzahl;i++){
+      const tx=links+i*schrittTor;
+      ubDrehkreuz(tx,u0+.04,sz,true);
+      if(i<anzahl-1)metroTor(tx+schrittTor/2,sz,false,sx,weg);
+    }
     /* Breiter Durchgang am rechten Rand, mit Gelaender abgeteilt. */
     const gx = mx + breit / 2 + 0.95;
     if (gx < r.x1 - 1.0) {
@@ -5018,16 +5218,22 @@ function baueBEbene(sx, sch) {
     const kx = mx - breit / 2 - 1.55;
     if (kx > r.x0 + 1.2) {
       const kz = tief(5.9);
-      ubDeko(2.20, 2.45, 1.90, kx, u0 + 1.225, kz, 0x5c6570);
-      ubDeko(1.86, 1.05, 0.10, kx, u0 + 1.42, tief(4.98), 0xbfe3f2);   // Scheibe
+      ubDeko(2.2,.92,1.9,kx,u0+.46,kz,0x3a5164);
+      ubDeko(2.2,.62,1.9,kx,u0+2.17,kz,0x254058);
+      ubDeko(2.18,1.16,.11,kx,u0+1.41,tief(6.78),0x6a8a95);
+      ubGlas(1.95,.96,.04,kx,u0+1.39,tief(4.99),0x88cce8);
+      for(const h of [-1,1]){
+        ubDeko(.13,1.17,1.9,kx+h*1.03,u0+1.38,kz,0x3a5164);
+        ubDeko(.04,.87,.04,kx+h*.79,u0+1.39,tief(4.955),0xb2cace);
+      }
       ubDeko(1.86, 0.10, 0.12, kx, u0 + 0.87, tief(4.96), 0x2a313a);   // Ablage
       ubDeko(2.34, 0.16, 2.04, kx, u0 + 2.53, kz, 0x323942);
       ubSchild('Aufsicht', 'Auskunft · Fundsachen', kx, u0 + 2.02,
-        tief(4.90), weg > 0 ? 0 : Math.PI, 1.9, 0.42);
+        tief(4.90), weg > 0 ? Math.PI : 0, 1.9, 0.42);
       ubCollider({ x0: kx - 1.1, x1: kx + 1.1,
                     z0: Math.min(kz - 0.95, kz + 0.95), z1: Math.max(kz - 0.95, kz + 0.95),
                     h: u0 + 2.45, y0: u0 - 0.1 });
-      merkeInnenPlatz(kx, u0, kz, weg > 0 ? 0 : Math.PI);
+      merkeInnenPlatz(kx, u0, kz+UB_DZ, weg > 0 ? Math.PI : 0);
     }
     /* Ueber der Sperre haengt das Schild mit der Linienscheibe. */
     ubDeko(lx - 1.6, 0.62, 0.14, mx, u1 - 0.75, tief(5.55), 0x161b22);
@@ -5035,8 +5241,9 @@ function baueBEbene(sx, sch) {
        12 m breites Feld zerrt sie so weit auseinander, dass ein einziges
        Wort das ganze Bild fuellt - im ersten Versuch stand da nur
        "Bahnsteigen" quer ueber die halbe Halle. Vier Meter passen. */
-    ubSchild('Zu den Bahnsteigen', 'Gleis 1 · Gleis 2 · Aufzug', mx + 0.55, u1 - 0.75,
-      tief(5.47), weg > 0 ? Math.PI : 0, 4.3, 0.46);
+    ubSchild('↑   Aufzug   /   Passage', 'Kioske   ·   Tickets   ·   Aufzug zu Gleis '+(weg>0?1:2), mx+.55,u1-.75,
+      tief(5.465),weg>0?Math.PI:0,4.32,.53);
+    ubSchild('↑   Treppe   /   Ausgang','Gleis '+(weg>0?1:2)+'   ·   Straße',mx,u1-.75,tief(5.64),weg>0?0:Math.PI,4.2,.54);
     ubLinienScheibe(ubLinienNummer(), mx - 1.95, u1 - 0.75,
       tief(5.46), weg > 0 ? Math.PI : 0, 0.46);
     for (const s2 of [-(lx - 1.6) / 2 + 0.2, (lx - 1.6) / 2 - 0.2])
@@ -5050,12 +5257,13 @@ function baueBEbene(sx, sch) {
   for (const [d, farbe] of [[3.2, 0x2f5a44], [11.6, 0x2f5a44]]) {
     for (let i = 0; i < 4; i++) {
       const px = lerp(r.x0 + 1.7, r.x1 - 1.7, i / 3);
+      if(d<5 && Math.abs(px-mx)>5.8)continue;
       ubSaeuleNY(px, u0, tief(d), UB_BE_HOCH, farbe);
     }
   }
   /* An zwei Saeulen steht ein Muelleimer. */
-  ubMuelleimer(lerp(r.x0 + 1.7, r.x1 - 1.7, 0) + 0.55, u0, tief(3.2));
-  ubMuelleimer(lerp(r.x0 + 1.7, r.x1 - 1.7, 1) - 0.55, u0, tief(11.6));
+  ubMuelleimer(mx-weg*5.36,u0,tief(17.65));
+  ubMuelleimer(mx+weg*5.49,u0,tief(11.6));
 
   /* ---- Baenke ----
      Das Modell ist 1,50 m lang und hat die Lehne auf der -z-Seite;
@@ -5069,8 +5277,9 @@ function baueBEbene(sx, sch) {
     ubRohDeko('bank', 1.50, 0.50, 0.10, px, u0 + 0.72, tief(1.86), 0x8a6a44);
     for (const s2 of [-0.64, 0.64])
       ubRohDeko('bank', 0.12, 0.44, 0.46, px + s2, u0 + 0.22, pz, 0x4a4f57);
+    ubCollider({x0:px-.74,x1:px+.74,z0:pz-.28,z1:pz+.28,y0:u0-.06,h:u0+1,klein:true});
     /* Auf jeder Bank sitzt jemand und schaut in die Halle. */
-    merkeInnenPlatz(px + 0.45, u0, pz, weg > 0 ? 0 : Math.PI, u0 + 0.51);
+    merkeInnenPlatz(px + 0.45, u0, pz+UB_DZ, weg > 0 ? 0 : Math.PI, u0 + 0.51);
   }
 
   /* ---- Auskunftskiosk und Bahnhofsuhr ----
@@ -5100,7 +5309,8 @@ function baueBEbene(sx, sch) {
   for (const px of [r.x0 + 0.06, r.x1 - 0.06]) {
     const nach = px < mx ? 1 : -1;
     ubDeko(0.12, 2.10, 1.70, px + nach * 0.06, u0 + 1.45, tief(lz * 0.45), 0x1d2128);
-    ubDeko(0.06, 1.86, 1.46, px + nach * 0.16, u0 + 1.45, tief(lz * 0.45), 0xf2e9d8);
+    ubSchild('CITY TRANSIT','U'+ubLinienNummer()+'   ·   '+ubStationsname(sx),px+nach*.14,u0+2.18,tief(lz*.45),nach*Math.PI/2,1.57,.43);
+    ubPlan(px+nach*.145,u0+1.17,tief(lz*.45),nach*Math.PI/2);
   }
 
   /* ---- Wegweiser ueber dem Durchgang ---- */
@@ -5108,10 +5318,9 @@ function baueBEbene(sx, sch) {
     const wx = (dg.x0 + dg.x1) / 2, wz = tief(1.7);
     /* Blau wie die Linie, mit Namensband und Pfeil zur Treppe. Das
        durchgehend gruene Feld sah aus wie eine aufgehaengte Plane. */
-    ubDeko(2.60, 0.50, 0.14, wx, u1 - 0.58, wz, 0x1b3fa0);
-    ubDeko(1.80, 0.12, 0.12, wx + 0.25, u1 - 0.58, tief(1.62), 0xf2f4f8);
-    ubDeko(0.26, 0.26, 0.12, wx - 0.92, u1 - 0.58, tief(1.62), 0xf2f4f8);
-    ubDeko(0.14, 0.14, 0.12, wx - 1.08, u1 - 0.58, tief(1.62), 0xf2f4f8);
+    ubDeko(3.2,.52,.14,wx,u1-.55,wz,0x101920);
+    ubSchild('B   /   Tickets','Automaten   ·   Passage   ·   Lift',wx,u1-.55,wz-weg*.08,weg>0?Math.PI:0,3.12,.5);
+    ubSchild('Treppe   /   Gleis '+(weg>0?1:2),'Ausgang zur Straße',wx,u1-.55,wz+weg*.08,weg>0?0:Math.PI,3.12,.5);
     for (const s2 of [-1.1, 1.1])
       ubDeko(0.06, 0.33, 0.06, wx + s2, u1 - 0.16, wz, 0x8d99a6);
   }
@@ -5168,173 +5377,235 @@ function baueBEbene(sx, sch) {
       bw2 - 0.7, 0.62);
     }
   }
+  halleDetails(sx,sch,mx,tief,weg,bandFarbe);
 }
 
 /* ---- U-Bahn-Eingang ----
    Treppenschacht mit Geländer und beleuchtetem Schild. */
-/* ---- Aufzug: Schacht und Kabine ----
-   Der Schacht ist ein Geruest aus vier Ecksaeulen mit Glasfeldern
-   dazwischen; zum Treppenfuss hin bleibt er offen, dort steigt man ein.
-   Die Kabine faehrt zwischen Bahnsteig und Gehweg und traegt dabei jeden
-   mit, der auf ihr steht (siehe collidePlayerAufzug). */
-const AUFZUEGE = [];
-const AUF_TEMPO = 1.5;                    // m/s
-const AUF_HALT = 2.6;                     // Sekunden Aufenthalt oben/unten
-function baueAufzug(sx, sch) {
-  /* Achtung: alles, was ueber ubDeko/ubCollider gebaut wird, rechnet im
-     Koordinatensystem der LINIE - der Versatz kommt dort erst dazu. Nur
-     die Kabine und der Eintrag in AUFZUEGE stehen in Weltkoordinaten,
-     die brauchen ihn deshalb von Hand. */
-  const a = ubAufzug(sx, sch, 0);
-  const mx = (a.x0 + a.x1) / 2, mz = (a.z0 + a.z1) / 2;
-  const mzWelt = mz + UB_DZ;
-  const unten = UB_TIEF, oben = SLAB_H;
-  /* ---- Oben nur eine Bruestung, kein Haeuschen ----
-     Zuerst stand hier ein glaesernes Haeuschen mit Dach auf dem Gehweg.
-     Das war ein Fremdkoerper auf dem Buergersteig und hat zu jedem
-     Aufzug ein gutes Dutzend Zeichenaufrufe gekostet. Jetzt ist oben nur
-     die Oeffnung mit einer Bruestung ringsum - zum Treppenfuss hin offen,
-     dort steigt man ein. Der Schacht selbst steckt in der Wand. */
-  const tuerSeite = a.richtung > 0 ? a.x0 : a.x1;
-  const rueckSeite = a.richtung > 0 ? a.x1 : a.x0;
-  /* ---- Oben ein glaeserner Aufzugsturm ----
-     Bisher war der Aufzug an der Strasse ein Loch im Gehweg mit einem
-     weissen Gelaender darum - man erkannte ihn nur am Schild daneben.
-     Ein Strassenaufzug ist aber ein glaeserner Turm: vier Ecksaeulen,
-     Glas dazwischen, ein flaches Dach und die offene Tuer zur Treppe
-     hin.
-     Das Dach liegt auf 3,3 m. Die Kabine haelt oben mit dem BODEN auf
-     Gehwegniveau und ist 2,3 m hoch - wer mitfaehrt, steht in ihr, nicht
-     auf ihr, und hat unter dem Dach mehr als drei Meter Luft. */
-  const TH = 3.30, TR = 0.16;                    // Turmhoehe, Dachstaerke
-  const bx = a.x1 - a.x0, bz = a.z1 - a.z0;      // lichte Weite
-  const xs = [a.x0 - 0.09, a.x1 + 0.09], zs = [a.z0 - 0.09, a.z1 + 0.09];
-  for (const px of xs) for (const pz of zs)
-    ubDeko(0.18, TH, 0.18, px, SLAB_H + TH / 2, pz, 0x6f7681);            // Ecksaeulen
-  /* Die drei geschlossenen Seiten: Sockelblech, Scheibe, Riegel oben. */
-  const seite = (w, d, px, pz) => {
-    ubDeko(w, 0.32, d, px, SLAB_H + 0.16, pz, 0x5c646e);                  // Sockel
-    ubGlas(w, TH - 0.72, d * 0.5, px, SLAB_H + 0.32 + (TH - 0.72) / 2, pz, 0xbcd6e4);
-    ubDeko(w, 0.20, d, px, SLAB_H + TH - 0.10, pz, 0x6f7681);             // Riegel
-    ubCollider({ x0: px - w / 2, x1: px + w / 2, z0: pz - Math.max(d, 0.16) / 2,
-                  z1: pz + Math.max(d, 0.16) / 2, h: SLAB_H + TH,
-                  y0: SLAB_H - 0.05, klein: true });
+/* Pro Eingang ein Schacht. Der Durchlader öffnet auf der B-Ebene
+   zum Verbindungsgang, sonst zur Treppe. Die Schachttüren sind von
+   der Kabine getrennt, damit ein abwesender Aufzug nie ein Loch lässt. */
+const AUFZUEGE=[],UB_ETAGEN=[SLAB_H,UB_MITTE,UB_TIEF],UB_NAMEN=['Straße','B-Ebene','Bahnsteig'];
+const UB_LIFT_AB=12.8,UB_LIFT_BIS=16;
+function imLiftGang(a,x,z){
+  const u=(x-a.x)*a.s, v=(z-a.z)*a.s-1.3;
+  return u>=-1.24 && ((u<1.24 && v>=-.15 && v<UB_LIFT_BIS) ||
+    (u<5.55 && v>=UB_LIFT_AB && v<=UB_LIFT_BIS));
+}
+function baueAufzug(sx,sch){
+  const b=ubAufzug(sx,sch,0),x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2,s=-b.richtung;
+  const X=u=>x+s*u,Z=v=>z+s*v;
+  const a={x,z:z+UB_DZ,s,sx,dz:UB_DZ,oben:SLAB_H,unten:UB_TIEF,y:UB_TIEF,ziel:UB_TIEF,
+    offen:1,etage:2,nach:2,richtung:-1,mesh:new THREE.Group(),tueren:[],w:2.26,d:2.26,
+    box:{x0:x-1.24,x1:x+1.24,z0:z+UB_DZ-1.24,z1:z+UB_DZ+1.24,y0:UB_TIEF,h:3.58}};
+  AUFZUEGE.push(a);
+  const bauteil=(u,v,w,d,y,h,f,fest=true)=>{
+    const px=X(u),pz=Z(v);
+    ubDeko(w,h,d,px,y+h/2,pz,f);
+    if(fest)ubCollider({x0:px-w/2,x1:px+w/2,z0:pz-d/2,z1:pz+d/2,y0:y,h:y+h,klein:true});
   };
-  seite(bx + 0.18, 0.10, mx, a.z0 - 0.09);
-  seite(bx + 0.18, 0.10, mx, a.z1 + 0.09);
-  seite(0.10, bz, rueckSeite + a.richtung * -0.09, mz);
-  /* Tuerseite: zwei zurueckgeschobene Fluegel, dazwischen bleibt der
-     Durchgang offen - so steht ein wartender Aufzug da, und man kommt
-     hinein. */
-  const tx = tuerSeite + a.richtung * 0.09;
-  const fl = (bz - 1.10) / 2;
-  for (const s2 of [-1, 1]) {
-    const pz = mz + s2 * (1.10 / 2 + fl / 2);
-    ubDeko(0.12, TH - 0.30, fl, tx, SLAB_H + (TH - 0.30) / 2, pz, 0x77808b);
-    /* Schmale Fuge an der Schliesskante - sonst liest man die Fluegel
-       als Wand und nicht als Tuer. */
-    ubDeko(0.14, TH - 0.30, 0.05, tx, SLAB_H + (TH - 0.30) / 2,
-           pz - s2 * (fl / 2 - 0.03), 0x4a525c);
-    ubCollider({ x0: tx - 0.09, x1: tx + 0.09, z0: pz - fl / 2, z1: pz + fl / 2,
-                  h: SLAB_H + TH, y0: SLAB_H - 0.05, klein: true });
+  const stahl=0x516071,rahmen=0x253947;
+  for(const i of [-1,1])for(const j of [-1,1])bauteil(1.24*i,1.24*j,.145,.145,-9,12.58,rahmen);
+  bauteil(-1.25,0,.1,2.4,-9,9.25,stahl);
+  bauteil(0,-1.25,2.4,.1,-9,9.25,stahl);
+  for(const [u,v,w,d] of [[-1.25,0,.1,2.4],[0,-1.25,2.4,.1],[0,1.25,2.4,.1]]){
+    ubGlas(w,2.86,d,X(u),1.96,Z(v),0x92c9dc);
+    bauteil(u,v,w,d,.25,.32,stahl);
+    bauteil(u,v,w,d,3.35,.18,stahl);
+    ubCollider({x0:X(u)-w/2,x1:X(u)+w/2,z0:Z(v)-d/2,z1:Z(v)+d/2,y0:.22,h:3.55,klein:true});
   }
-  ubDeko(0.12, 0.30, bz, tx, SLAB_H + TH - 0.25, mz, 0x6f7681);           // Sturz
-  /* Dach mit Ueberstand und Attika. */
-  ubDeko(bx + 0.6, TR, bz + 0.6, mx, SLAB_H + TH + TR / 2, mz, 0x7d858f);
-  ubDeko(bx + 0.7, 0.10, bz + 0.7, mx, SLAB_H + TH + TR + 0.05, mz, 0x9aa2ad);
-  /* Rufsaeule neben der Tuer. */
-  ubDeko(0.22, 1.15, 0.22, tx + a.richtung * 0.5, SLAB_H + 0.575, a.z0 - 0.45, 0x5c646e);
-  ubDeko(0.16, 0.22, 0.06, tx + a.richtung * 0.5, SLAB_H + 1.02, a.z0 - 0.55, 0xa8e6a0);
-  /* Ein blaues U auf einem Pfosten neben dem Eingang. */
-  ubDeko(0.09, 2.2, 0.09, tuerSeite - a.richtung * 0.6, SLAB_H + 1.1, a.z0 - 0.3, 0x6f7681);
-  ubDeko(0.6, 0.6, 0.09, tuerSeite - a.richtung * 0.6, SLAB_H + 2.1, a.z0 - 0.3, 0x1b3fa0);
-  ubDeko(0.24, 0.24, 0.11, tuerSeite - a.richtung * 0.6, SLAB_H + 2.1, a.z0 - 0.3, 0xf2f4f8);
-  /* ---- Der Schacht unter der Strasse ----
-     Drei geschlossene Waende, die vierte ist der Ausstieg. */
-  const wandH = SLAB_H - unten;
-  const schachtWand = (w, d, px, pz) => {
-    ubDeko(w, wandH, d, px, unten + wandH / 2, pz, 0x6d757f);
-    ubCollider({ x0: px - Math.max(w, 0.14) / 2, x1: px + Math.max(w, 0.14) / 2,
-                  z0: pz - Math.max(d, 0.14) / 2, z1: pz + Math.max(d, 0.14) / 2,
-                  h: SLAB_H, y0: unten, keinKlettern: true });
-  };
-  schachtWand(a.x1 - a.x0 + 0.3, 0.14, mx, a.z0 - 0.07);
-  schachtWand(a.x1 - a.x0 + 0.3, 0.14, mx, a.z1 + 0.07);
-  schachtWand(0.14, a.z1 - a.z0 + 0.3, rueckSeite + (a.richtung > 0 ? 0.07 : -0.07), mz);
-  /* Boden unten im Schacht, damit man nicht ins Leere sieht. */
-  ubDeko(a.x1 - a.x0, 0.2, a.z1 - a.z0, mx, unten - 0.1, mz, 0x3e454e);
-
-  /* ---- Die Kabine ----
-     Eigene Meshes, denn sie bewegt sich; die Deko wird zu EINER festen
-     Geometrie verschmolzen. */
-  const g = new THREE.Group();
-  const w = a.x1 - a.x0 - 0.24, d = a.z1 - a.z0 - 0.24, h = 2.3;
-  /* ---- Die Kabine als EIN Mesh ----
-     Boden, Decke und drei Waende waren fuenf einzelne Zeichenaufrufe je
-     Kabine. Mit zehn Stationen und zwei Aufzuegen je Station waeren das
-     hundert - nur fuer Fahrstuhlkabinen. Sie werden deshalb zu einer
-     Geometrie verschmolzen; die Farbe steckt danach in den Eckpunkten.
-     Nur das Leuchtfeld bleibt eigen, es braucht ein anderes Material. */
-  const teile = [
-    { geo: new THREE.BoxGeometry(w, 0.16, d), x: 0, y: -0.08, z: 0, farbe: 0x59616b },
-    { geo: new THREE.BoxGeometry(w, 0.12, d), x: 0, y: h, z: 0, farbe: 0x7f8b98 },
-    { geo: new THREE.BoxGeometry(w, h * 0.92, 0.06), x: 0, y: h * 0.46, z: -d / 2, farbe: 0x7f8b98 },
-    { geo: new THREE.BoxGeometry(w, h * 0.92, 0.06), x: 0, y: h * 0.46, z: d / 2, farbe: 0x7f8b98 },
-    { geo: new THREE.BoxGeometry(0.06, h * 0.92, d),
-      x: (a.richtung > 0 ? 1 : -1) * w / 2, y: h * 0.46, z: 0, farbe: 0x7f8b98 },
-  ];
-  const kabine = new THREE.Mesh(verschmelzeTeile(teile),
-    new THREE.MeshLambertMaterial({ vertexColors: true }));
-  kabine.receiveShadow = true; g.add(kabine);
-  const la = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.06, d * 0.5),
-    new THREE.MeshBasicMaterial({ color: 0xf6f3e4 }));
-  la.position.y = h - 0.1; g.add(la);
-  g.position.set(mx, unten, mzWelt);
-  scene.add(g);
-  AUFZUEGE.push({ mesh: g, x: mx, z: mzWelt, w, d,
-                  unten, oben, y: unten, ziel: oben, warten: AUF_HALT });
-}
-
-/* Kabinen bewegen: hoch, warten, runter, warten. */
-function updateAufzuege(dt) {
-  for (const a of AUFZUEGE) {
-    /* Weit entfernte Kabinen gar nicht zeichnen - acht Stueck in der
-       Stadt sind sonst rund vierzig Zeichenaufrufe fuer etwas, das man
-       nur an der Station sieht. */
-    const dx = a.x - player.pos.x, dz = a.z - player.pos.z;
-    a.mesh.visible = dx * dx + dz * dz < 90 * 90;
-    if (a.warten > 0) { a.warten -= dt; a.mesh.position.y = a.y; continue; }
-    const weg = a.ziel - a.y;
-    const schritt = AUF_TEMPO * dt;
-    if (Math.abs(weg) <= schritt) {
-      a.y = a.ziel;
-      a.ziel = a.ziel === a.oben ? a.unten : a.oben;
-      a.warten = AUF_HALT;
-      a.vy = 0;
-    } else {
-      a.vy = Math.sign(weg) * AUF_TEMPO;
-      a.y += a.vy * dt;
+  bauteil(0,0,2.9,2.86,3.53,.16,rahmen);
+  bauteil(0,0,2.76,2.8,3.69,.06,0x33b5b6,false);
+  bauteil(1.25,0,.1,2.4,-6.45,6.70,stahl);
+  // Ein Stück der Rückwand auf Höhe der B-Ebene bleibt offen.
+  bauteil(0,1.25,2.4,.10,-9,4.8,stahl);
+  bauteil(0,1.25,2.4,.10,-1.65,1.90,stahl);
+  // Gefliester L-Gang zum hinteren Teil der Halle.
+  const A=UB_LIFT_AB+1.3,B=UB_LIFT_BIS+1.3;
+  for(const [u,v,w,d] of [[0,(1.2+B)/2,2.4,B-1.2],[3.125,(A+B)/2,3.85,B-A]]){
+    bauteil(u,v,w,d,-4.40,.2,0x76848d,false);
+    bauteil(u,v,w,d,-.7,.18,0xc3cccc);
+    ubBodenMuster(X(u)-w/2,X(u)+w/2,Z(v)-d/2,Z(v)+d/2,UB_MITTE,0x61717a,0x64757e);
+  }
+  for(const [u,v,w,d] of [[-1.28,(1.3+B)/2,.16,B-1.3],[1.28,(1.3+A)/2,.16,A-1.3],
+    [3.15,A-.08,3.9,.16],[2.0,B+.08,6.58,.16]]){
+    bauteil(u,v,w,d,UB_MITTE,3.5,0xb7c7c7);
+    bauteil(u,v,w+.04,d+.04,-2.36,.18,0x167678,false);
+    bauteil(u,v,w+.04,d+.04,-4.2,.3,rahmen,false);
+  }
+  for(const v of [3.6,7.6,11.6,15.6]){
+    bauteil(0,v,.5,2,-.81,.1,0xfffaeb,false);
+    bauteil(-.85,v,.068,3.72,-4.18,.012,0xf4bf58,false);
+  }
+  for(const [seite,end] of [[-1,B],[1,A]]){
+    const l=Z(1.43),r=Z(end-.04);
+    ubKachelwand(Math.min(l,r),Math.max(l,r),X(1.176*seite),.034,
+      UB_MITTE,3.44,-s*seite,0x167678,false);
+    const u=X(1.092*seite),ry=-s*seite*Math.PI/2;
+    ubPlan(u,-2.61,Z(seite===1?10:4.7),ry);
+    ubSchild('B   /   '+ubStationsname(sx),'Aufzug     ·     Tickets     ·     Ausgang',u,-2.52,Z(seite===1?4.7:10),ry,3.65,.78);
+  }
+  ubSchild('B  ·  Passage','Tickets   /   Treppen   /   Kioske',x,-1.93,Z(B-.02),s>0?Math.PI:0,2.04,.55);
+  const grund=new THREE.MeshBasicMaterial({vertexColors:true});
+  const block=(w,h,d,x,y,z,farbe)=>({geo:new THREE.BoxGeometry(w,h,d),x,y,z,farbe});
+  const fluegel=new THREE.Mesh(verschmelzeTeile([
+    block(.065,2.48,.806,0,1.24,0,0x647b88),block(.09,.92,.57,0,1.52,0,0x182b37),
+    block(.097,.82,.47,0,1.52,0,0x335369),block(.1,.085,.8,0,.78,0,0xefaf48),
+    block(.1,.035,.78,0,2.22,0,0x9bdbd8)]),grund);
+  for(const [n,y] of UB_ETAGEN.entries()){
+    const seit=n===1,front=1.22;
+    const wand=(v,breite,h,dy,farbe,fest)=>bauteil(seit?v:front,seit?front:v,
+      seit?breite:.13,seit?.13:breite,y+dy,h,farbe,fest);
+    for(const k of [-1,1]){
+      wand(k*1.025,.45,2.5,0,rahmen,true);
+      const m=fluegel.clone(); if(seit)m.rotation.y=Math.PI/2;
+      m.position.set(X(seit?0:1.215),y,Z(seit?1.215:0)+UB_DZ);
+      metroGruppe.add(m);a.tueren.push({m,n,k});
     }
-    a.mesh.position.y = a.y;
+    wand(0,2.5,.57,2.5,rahmen,true);
+    const ry=seit?(s>0?0:Math.PI):s*Math.PI/2;
+    ubSchild('↕  Aufzug    '+(n?'−'+n:'0'),'Straße   /   Passage   /   Gleis '+(s>0?1:2),
+      X(seit?0:1.31),y+2.78,Z(seit?1.31:0),ry,2.34,.5);
+    bauteil(seit?-.99:1.30,seit?1.30:-.99,.16,.16,y+1,.32,0x172b37,false);
+    bauteil(seit?-.99:1.38,seit?1.38:-.99,.11,.11,y+1.1,.11,0x71ffcb,false);
+  }
+  const boden=[block(2.36,.15,2.36,0,-.076,0,0x253845),block(2.4,.1,2.4,0,2.49,0,0x243849),
+    block(1.76,.04,1.76,0,2.425,0,0xfff8de)];
+  for(const dir of [-1,1]){
+    boden.push(block(.035,.035,1.91,dir*1.04,.02,0,0xfacb64),
+      block(1.92,.035,.035,0,.02,dir*1.04,0xfacb64));
+  }
+  for(const seite of [0,1]){
+    const panel=(w,h,d,u,y,v,c)=>boden.push(block(seite?d:w,h,seite?w:d,s*(seite?v:u),y,s*(seite?u:v),c));
+    panel(.07,2.48,2.25,-1.12,1.24,0,0x3e5363);
+    for(let i=-2;i<=2;i++)panel(.05,1.95,.392,-1.07,1.32,i*.421,0x637b85);
+    panel(.065,.075,2,-1,.86,0,0xd4e3df);
+    panel(.09,.52,.98,-1.015,1.58,0,0x102430);
+
+  }
+  a.mesh.add(new THREE.Mesh(verschmelzeTeile(boden),grund));
+  a.mesh.position.set(x,a.y,a.z);
+  for(const seit of [false,true])for(const k of [-1,1]){
+    const m=fluegel.clone();if(seit)m.rotation.y=Math.PI/2;
+    m.position.set(seit?0:s*1.115,0,seit?s*1.115:0);
+    a.mesh.add(m);a.tueren.push({m,n:seit?4:3,k});
+  }
+  metroGruppe.add(a.mesh);
+  liftBild(a,true);
+}
+function liftBild(a,start){
+  const nah=!start && Math.hypot(player.pos.x-a.x,player.pos.z-a.z)<43;
+  a.mesh.visible=nah;
+  if(nah && (a.display || (Math.abs(player.pos.x-a.x)<6 && Math.abs(player.pos.z-a.z)<6 &&
+      Math.abs(player.pos.y-a.y)<2.7)))liftAnzeige(a);
+  a.mesh.position.y=a.y;
+  for(const {m,n,k} of a.tueren){
+    m.visible=n<3 ? (n===0 || (nah && player.pos.y<.27)) : true;
+    const quer=n===1 || n===4,offen=n<3?n===a.etage:quer===(a.etage===1);
+    const achse=quer?'x':'z';
+    m.position[achse]=(n<3?a[achse]:0)+k*(.4+(offen?a.offen*.82:0));
   }
 }
-
-/* Auf der Kabine stehen und mitfahren. Gleiche Rechnung wie beim
-   Hubschrauber, nur dass hier auch die HOEHE mitgenommen wird. */
-function collidePlayerAufzug(prevY) {
-  const p = player.pos, r = player.radius;
-  for (const a of AUFZUEGE) {
-    if (Math.abs(p.x - a.x) > a.w / 2 + r || Math.abs(p.z - a.z) > a.d / 2 + r) continue;
-    const top = a.y;
-    if (p.y < top + 0.25 && prevY >= top - 0.45 && player.vel.y <= 0.05) {
-      p.y = top;
-      player.vel.y = 0;
-      player.onGround = true;
-      player.platform = a;
-      a.vx = 0; a.vz = 0;
+function liftRuf(a,n){
+  if(a.nach!==a.etage || a.offen<.99)return;
+  if(n===a.etage)return;
+  // Ein Fahrgast mit einem Fuß in der Tür muss zuerst hindurch.
+  if(a.gast?.metro.art==='lift' && a.gast.metro.weg.length){
+    if(player.kabine===a)popupScreen('Bitte kurz einsteigen lassen');
+    return;
+  }
+  const p=player.pos;
+  // Nur abfahren, wenn der Spieler die Schwelle vollständig passiert hat.
+  if(player.kabine===a && Math.max(Math.abs(p.x-a.x),Math.abs(p.z-a.z))>.78){
+    popupScreen('Bitte bis zur Kabinenmitte gehen');return;
+  }
+  a.nach=n;a.ziel=UB_ETAGEN[n];a.richtung=Math.sign(n-a.etage);
+  if(player.kabine===a)SFX.bahnGong(true);
+}
+function updateAufzuege(dt){
+  for(const a of AUFZUEGE){
+    if(player.kabine===a && (Math.abs(player.pos.x-a.x)>1.55 || Math.abs(player.pos.z-a.z)>1.55 ||
+        Math.abs(player.pos.y-a.y)>.9 || player.dead))player.kabine=null;
+    if(a.nach!==a.etage){
+      if(a.offen>0)a.offen=Math.max(0,a.offen-dt*1.85);
+      else{
+        const delta=a.ziel-a.y,v=Math.min(2.48,Math.sqrt(Math.abs(delta)*6));
+        a.y+=Math.sign(delta)*Math.min(Math.abs(delta),dt*v);
+        if(Math.abs(a.y-a.ziel)<.002){
+          a.y=a.ziel;a.etage=a.nach;
+          if(Math.hypot(player.pos.x-a.x,player.pos.z-a.z)<5)SFX.bahnGong(false);
+        }
+      }
+    }else a.offen=Math.min(1,a.offen+dt*1.85);
+    if(player.kabine===a){player.pos.y=a.y;player.vel.y=0;player.onGround=true;}
+    liftBild(a);
+  }
+}
+function liftGrenze(p){
+  for(const a of AUFZUEGE){
+    if(Math.abs(p.x-a.x)>2 || Math.abs(p.z-a.z)>2)continue;
+    const drin=player.kabine===a;
+    const n=drin?a.etage:UB_ETAGEN.findIndex(y=>Math.abs(metroVorher.y-y)<.54);
+    const front=n===1?'z':'x', quer=n===1?'x':'z';
+    const u=(p[front]-a[front])*a.s,v=p[quer]-a[quer];
+    const offen=a.etage===n && a.nach===n && a.offen>.96 && Math.abs(v)<.40;
+    if(drin){
+      if(offen && u>1.16){player.kabine=null;return;}
+      p[front]=a[front]+a.s*clamp(u,-.58,offen?1.17:.66);
+      p[quer]=a[quer]+clamp(v,-.58,.62);
+      if(!offen || u<-.58)player.vel[front]=0;
+      if(Math.abs(v)>.58)player.vel[quer]=0;
+    }else{
+      if(u>1.68 || Math.abs(v)>1.68 || u<0 || metroVorher.y>3.45)continue;
+      if(!offen){
+        if(Math.abs(v)<1.29 && u>.35){p[front]=a[front]+a.s*1.68;player.vel[front]=0;}
+        continue;
+      }
+      if(u>1.16)continue;
+      player.kabine=a; metroStopp();player.vel.set(0,0,0);
+    }
+    p.y=a.y;player.vel.y=0;player.onGround=true;player.state='ground';player.wall=null;
+    return;
+  }
+}
+// Die beiden Displays sind nur im Inneren nötig und teilen eine Textur.
+function liftAnzeige(a){
+  if(!a.display){
+    const c=document.createElement('canvas');c.width=640;c.height=320;
+    const map=new THREE.CanvasTexture(c);
+    map.colorSpace=THREE.SRGBColorSpace;
+    const mat=new THREE.MeshBasicMaterial({map}),geo=new THREE.PlaneGeometry(.91,.455);
+    a.display={c,map};
+    for(const quer of [0,1]){
+      const m=new THREE.Mesh(geo,mat);
+      m.position.set(quer?0:-.944*a.s,1.58,quer?-.944*a.s:0);
+      m.rotation.y=quer?(a.s===1?0:Math.PI):a.s*Math.PI/2;
+      a.mesh.add(m);
     }
   }
+  const {c,map}=a.display;
+  const still=a.nach===a.etage,stufe=still?a.etage:a.nach;
+  const status=still?(a.offen>.96?'GEÖFFNET':'ÖFFNET'):(a.offen>0?'SCHLIESST':'IN FAHRT');
+  const id=stufe+status;
+  if(a.display.id===id)return;
+  a.display.id=id;
+  const g=c.getContext('2d');
+  g.fillStyle='#061521';g.fillRect(0,0,640,320);
+  const farbe=still?'#66ebc7':'#ffc45c';
+  g.fillStyle=farbe;g.fillRect(0,0,640,9);
+  g.font='800 29px Arial';g.fillText('CITY TRANSIT    /    AUFZUG',29,58);
+  g.font='800 100px Arial';g.fillText(still?'●':a.richtung>0?'↓':'↑',37,177);
+  g.fillStyle='#fff';g.font='800 60px Arial';g.fillText(UB_NAMEN[stufe],148,148,452);
+  g.fillStyle=farbe;g.font='bold 30px Arial';g.fillText(status,150,197);
+  g.fillStyle='#345365';g.fillRect(74,260,492,5);
+  for(const [i,n] of ['0','B','−2'].entries()){
+    const x=74+246*i;
+    g.beginPath();g.arc(x,262,36,0,TAU);g.fillStyle=i===stufe?farbe:'#304657';g.fill();
+    g.fillStyle=i===stufe?'#071723':'white';g.font='bold 35px Arial';g.textAlign='center';g.fillText(n,x,275);g.textAlign='left';
+  }
+  map.needsUpdate=true;
 }
+
 
 /* ---- Eine Station ----
    Bahnsteig, Gleistrog, Decke, Waende, dazu die Treppe im Randstreifen des
@@ -5359,11 +5630,11 @@ function baueUBahn(x) {
         const y0 = abgangHoehe(vonS + i * tT);
         const y1 = abgangHoehe(vonS + (i + 1) * tT);
         const xx = x + sch.xKopf + richtung * (vonS + (i + 0.5) * tT);
-        ubDeko(tT, 0.1, zT, xx, y1 + 0.05, zM, 0x6a7078);                 // Trittflaeche
-        if (y0 > y1) ubDeko(0.08, y0 - y1, zT, xx - richtung * tT / 2, (y0 + y1) / 2, zM, 0x3c4249);
+        ubDeko(tT, 0.1, vonS===0?zT:zT/2, xx, y1 + 0.05, vonS===0?zM:zM-weg*zT/4, 0x6a7078);                 // Trittflaeche
+        if (y0 > y1) ubDeko(0.08, y0 - y1, vonS===0?zT:zT/2, xx - richtung * tT / 2, (y0 + y1) / 2, vonS===0?zM:zM-weg*zT/4, 0x3c4249);
         /* Helle Nase auf jeder Stufe - erst dadurch liest sich der Abgang
            als Treppe und nicht als schiefe Ebene. */
-        ubDeko(0.10, 0.12, zT, xx + richtung * tT / 2, y1 + 0.06, zM, 0xc4cad2);
+        ubDeko(0.10, 0.12, vonS===0?zT:zT/2, xx + richtung * tT / 2, y1 + 0.06, vonS===0?zM:zM-weg*zT/4, 0xc4cad2);
       }
       /* ---- Handlaeufe ----
          Links und rechts ein Lauf auf 95 cm ueber den Stufen, getragen von
@@ -5392,6 +5663,7 @@ function baueUBahn(x) {
     };
     stufen(0, UB_TR_OBEN, UB_STUFEN_OBEN);
     stufen(UB_TR_OBEN + UB_HALLE_LANG, UB_ABGANG, UB_STUFEN_UNTEN);
+    metroTreppe(x,sch);
     /* ---- Zwischenebene: Boden, Decke, Waende ----
        Hier steht man nach der ersten Treppe. Sie ist so breit wie der
        Schacht und drei Meter hoch - genug, um sich umzusehen, bevor es
@@ -5550,7 +5822,7 @@ function baueUBahn(x) {
       const bw = seite < 0 ? (hx / 2 + kante) : (hx / 2 - kante);
       if (bw < 0.5) continue;
       const bx = seite < 0 ? (x - hx / 2 + bw / 2) : (x + hx / 2 - bw / 2);
-      ubDeko(bw, 5.0, 0.5, bx, UB_TIEF + 2.5, wz, 0x66707c);
+      ubDeko(bw, 4.74, 0.5, bx, UB_TIEF + 2.37, wz, 0x66707c);
       const inward = wz > UB_Z ? -1 : 1;
       for (let row = 0; row < 7; row++) {
         const count = Math.max(1, Math.ceil(bw / 1.2)), tw = bw / count;
@@ -5560,7 +5832,13 @@ function baueUBahn(x) {
       }
       ubDeko(bw, 0.12, 0.10, bx, UB_TIEF + 3.7, wz + inward * 0.3, 0x8ea5a3);
       ubCollider({ x0: bx - bw / 2, x1: bx + bw / 2, z0: wz - 0.25, z1: wz + 0.25,
-                    h: -0.12, y0: UB_TIEF - 0.4, keinKlettern: true });
+                    h: UB_MITTE-.04, y0: UB_TIEF - 0.4, keinKlettern: true });
+    }
+    const rest=hx/2-Math.abs(sch.xKopf);
+    if(rest>0){
+      const cx=x+Math.sign(sch.xKopf)*(Math.abs(sch.xKopf)+rest/2);
+      ubDeko(rest,5,.5,cx,UB_TIEF+2.5,wz,0x697980);
+      ubCollider({x0:cx-rest/2,x1:cx+rest/2,z0:wz-.25,z1:wz+.25,h:UB_DECKE,y0:UB_TIEF-.3});
     }
   }
   /* Bahnsteigkanten mit Warnstreifen, beidseitig.
@@ -5568,8 +5846,8 @@ function baueUBahn(x) {
      genau auf der Kante des Bahnsteigbodens - zwei Flaechen auf derselben
      Ebene, und die flackerten gegeneinander (gemessen 28 m2 je Kante). */
   for (const [zk, vor] of [[UB_STEIG_Z0, 1], [UB_STEIG2_Z1, -1]]) {
-    ubDeko(hx, 1.3, 0.4, x, UB_TIEF - 0.45, zk + vor * 0.16, 0x4a5058);
-    ubDeko(hx, 0.12, 0.5, x, UB_TIEF + 0.06, zk + vor * 0.3, 0xd8c24a);
+    ubDeko(hx, 1.14, 0.4, x, UB_TIEF - 0.57, zk + vor * 0.16, 0x4a5058);
+    ubDeko(hx, 0.038, 0.5, x, UB_TIEF + 0.019, zk + vor * 0.3, 0xd8c24a);
   }
 
   /* Beleuchtung, Schilder, Baenke - auf beiden Bahnsteigen. */
@@ -5614,6 +5892,7 @@ function baueUBahn(x) {
       baueBank(x + seite * abstand, UB_TIEF, zw - rueck * 1.5 + UB_DZ,
                false, undefined, rueck);
   }
+  metroStation(x);
   /* Ueber dem GLEIS haengen keine Deckenleuchten mehr. Dort faehrt der
      Zug; in einer echten Station ist ueber dem Gleistrog nichts ausser
      der Decke. Die Reihe leuchtender Felder mitten ueber den Schienen
@@ -5693,6 +5972,113 @@ function baueUSchild(mx,mz,zur) {
 /* ---- Die Tunnel zwischen den Stationen ----
    Offen und begehbar: Bahnsteighoher Gehweg neben dem Gleis, Decke darueber,
    Waende links und rechts, alle 12 m eine Lampe. */
+/* Röhren mit durchgehenden, schmaleren Fluchtwegen. Portale und
+   Wand benutzen denselben Querschnitt wie die Kollisionskörper. */
+const ubSignale=[];
+function ubTunnel(a,b){
+  const laenge=b-a,m=(a+b)/2;
+  if(laenge<=0)return;
+  for(const s of [-1,1]){
+    const kante=s===1?UB_STEIG_Z0:UB_STEIG2_Z1;
+    const Z=d=>kante+d*s;
+    const wand=Z(2.82),aussen=s>0?34.5:15.5;
+    const platte=(w,h,d,x,y,z,f,rz=0,rx=0)=>ubDeko(w,h,d,x,y,z,f,0,rz,rx);
+    const sperre=(x0,x1,z0,z1)=>ubCollider({x0,x1,z0:Math.min(z0,z1),z1:Math.max(z0,z1),
+      y0:UB_TIEF-.3,h:UB_DECKE,keinKlettern:true});
+    // Kein Spalt zwischen der Gleissohle und dem Fluchtweg.
+    platte(laenge,1.18,.28,m,UB_TIEF-.61,Z(.121),0x293641);
+    if(laenge<3){
+      const ende=aussen+.25*s;
+      platte(laenge,4.94,.5,m,-6.57,ende,0x414953);
+      sperre(a,b,aussen,ende+.25*s);
+      continue;
+    }
+    platte(laenge,4.76,.28,m,-6.62,wand,0x26323e);
+    sperre(a,b,Z(2.68),aussen);
+    platte(laenge,1.42,.22,m,-4.76,Z(2.15),0x293848,0,s*.77);
+    platte(laenge,.12,.17,m,-8.59,Z(2.61),0x8c6534);
+    platte(laenge,.08,.105,m,-8.91,Z(.29),0xefaa39);
+    for(const dy of [-7.87,-7.68,-7.41,-5.95])
+      platte(laenge,.085,.15,m,dy,Z(2.53),dy===-7.41?0x845031:0x101c27);
+    for(let i=0;i<8;i++){
+      const lx=a+laenge*(i+.5)/8;
+      platte(.24,4.85,.22,lx,-6.57,Z(2.49),0x142232);
+      platte(.24,.23,3.8,lx,-4.41,Z(.01),0x1b262f);
+      platte(.22,1.41,.2,lx,-4.93,Z(2),0x142232,0,s*.78);
+      platte(.35,.52,.2,lx,-7.7,Z(2.32),0x4f6165);
+      if(i%2===0){
+        platte(1.7,.24,.135,lx,-6.16,Z(2.45),0x171f20);
+        platte(1.54,.12,.08,lx,-6.16,Z(2.36),0xfff6d9);
+        platte(.41,.21,.08,lx,-7.05,Z(2.38),0x00b19a);
+      }
+    }
+    for(const [x,dir] of [[a,1],[b,-1]]){
+      const w=Math.abs(aussen-wand);
+      platte(.44,5,w+.29,x+dir*.22,-6.5,(aussen+wand)/2,0x374957);
+      platte(.72,.53,5.75,x+dir*.37,-4.47,Z(.18),0x182733);
+      platte(.61,4.52,.31,x+dir*.35,-6.72,Z(2.55),0x192939);
+      for(let j=0;j<7;j++)platte(.54,.18,.36,x+dir*.24,-8.78+j*.4,Z(2.56),0xf0af45);
+      platte(.23,1.24,.47,x+dir*.34,-6.15,Z(2.18),0x0c171c);
+      const lamp=new THREE.Mesh(new THREE.CircleGeometry(.15,12),new THREE.MeshBasicMaterial({color:0x48ffaf}));
+      lamp.position.set(x+dir*.2,-6.08,Z(2.18)+UB_DZ);
+      lamp.rotation.y=-dir*Math.PI/2;lamp.userData.statischUnterTage=true;ubSchilder.add(lamp);
+      ubSignale.push({lamp,x,s,dz:UB_DZ});
+      ubSchild('Kein Durchgang','Betriebsbereich',x-dir*.012,-6.89,(aussen+wand)/2,-dir*Math.PI/2,2.7,.58);
+    }
+  }
+}
+function metroStation(x){
+  const farbe=[0x2367af,0xe47719,0x098060][ubLinienNummer()-1];
+  for(const s of [-1,1]){
+    const kante=s>0?UB_STEIG_Z0:UB_STEIG2_Z1,Z=d=>kante+s*d;
+    const wand=s>0?34.5:15.5;
+    // Der Treppenschacht liegt direkt gegenüber den Wagentüren. Die
+    // Beschilderung sitzt auf der Bahnsteigseite der 50 cm starken Wand.
+    const schacht=s>0?31.33:18.67,tx=x+10*s,ry=s>0?Math.PI:0;
+    ubKachelwand(tx-8.43,tx+8.43,schacht,.042,UB_TIEF,4.78,-s,farbe,true);
+    for(const u of [4.6,13.8]){
+      const px=x+s*u;
+      ubDeko(5.43,1.15,.087,px,-7.12,schacht-s*.107,0x0d1e2b);
+      ubDeko(5.21,.062,.105,px,-6.52,schacht-s*.114,farbe);
+      ubSchild('U'+ubLinienNummer()+'   '+ubStationsname(x),'Gleis '+(s>0?1:2)+'    /    Treppe    ·    Aufzug    ·    Ausgang     →',
+        px,-7.12,schacht-s*.16,ry,5.25,1.03);
+      for(const d of [-1,1])ubDeko(.115,4.72,.10,px+d*2.83,-6.63,schacht-s*.11,0x2a434e);
+    }
+    ubPlan(x+9.13*s,-7.33,schacht-s*.126,ry);
+    for(const u of [-24.8,-18.3,-9.6,9.6,18.3,24.8]){
+      const px=x+u;
+      // Reservierter Laufweg direkt an der Innenkante und vor allen Türen.
+      ubDeko(.3,4.72,.28,px,-6.64,Z(3.12),0x213a43);
+      for(const hy of [-8.73,-4.74])ubDeko(.49,.57,.44,px,hy,Z(3.12),0x182932);
+      for(const dy of [-.16,.16])ubDeko(.38,3.93,.042,px,-6.63,Z(3.12+dy),0x38585a);
+      for(const hy of [-8.38,-6.8,-5.75])ubDeko(.42,.12,.41,px,hy,Z(3.12),hy===-6.8?farbe:0x677e7c);
+      ubCollider({x0:px-.17,x1:px+.17,z0:Z(3.12)-.17,z1:Z(3.12)+.17,y0:UB_TIEF,h:UB_DECKE});
+      if(Math.abs(u)>19){
+        ubSchild('U'+ubLinienNummer()+'    '+ubStationsname(x),'Gleis '+(s>0?1:2)+'    ·    Ausgang Mitte',px,-6.52,wand-s*.155,s>0?Math.PI:0,5.6,.94);
+        ubDeko(5.88,1.11,.065,px,-6.52,wand-s*.114,0x152939);
+      }
+    }
+    for(const tx of METRO_TUER){
+      const px=x+tx;
+      for(const k of [-1,1]){
+        ubDeko(.13,.009,1.17,px+k*1.24,UB_TIEF+.028,Z(1.24),0xf3ecd1);
+        for(const v of [-1,1])ubDeko(.29,.012,.064,px+k*1.24+v*.108,UB_TIEF+.035,Z(.78),0xffe7a3,-v*s*.72);
+      }
+      ubDeko(1.38,.009,.11,px,UB_TIEF+.028,Z(1.88),farbe);
+    }
+    const bx=x-s*16.63;
+    ubDeko(2.12,1.76,.19,bx,-7.68,wand-s*.36,0x1a3244);
+    ubPlan(bx,-7.66,wand-s*.48,s>0?Math.PI:0);
+    for(const i of [-1,1])ubDeko(.16,2.35,.17,bx+i*.99,-7.83,wand-s*.36,0x223845);
+    for(const k of [-1,1]){
+      const px=x+k*19.8;
+      ubDeko(3,.58,.135,px,-5.42,Z(2.1),0x0e1a25);
+      ubSchild(k<0?'Ausgang   →':'←   Ausgang','Treppen    /    Aufzug',px,-5.42,Z(2.02),s>0?Math.PI:0,2.96,.55);
+      for(const j of [-1,1])ubDeko(.048,1.24,.052,px+j*1.18,-4.68,Z(2.1),0x14202e);
+    }
+  }
+}
+
 function baueUBahnLinie(linie) {
   const statX = linie.statX, UB_X0 = linie.x0, UB_X1 = linie.x1;
   const steigA = (UB_STEIG_Z0 + UB_STEIG_Z1) / 2, steigAT = UB_STEIG_Z1 - UB_STEIG_Z0;
@@ -5711,39 +6097,20 @@ function baueUBahnLinie(linie) {
     ubDeko(laenge, 0.4, gleisT, mitte, UB_GLEIS_TIEF - 0.2, gleisM, 0x16191d);
     ubDeko(laenge, 0.4, UB_QUER_Z1 - UB_QUER_Z0 + 1.6, mitte, UB_DECKE,
          (UB_QUER_Z0 + UB_QUER_Z1) / 2, 0x3d434b);                            // Decke
-    for (const [wz, innen] of [[UB_STEIG_Z1 + 0.25, -1], [UB_STEIG2_Z0 - 0.25, 1]]) {
-      ubDeko(laenge, 5.6, 0.5, mitte, UB_TIEF + 2.8, wz, 0x555c66);
-      ubDeko(laenge, 1.2, 0.12, mitte, UB_TIEF + 2.0, wz + innen * 0.3, 0x8fa0ae);
-      ubCollider({ x0: a, x1: b, z0: wz - 0.25, z1: wz + 0.25,
-                    h: -0.12, y0: UB_TIEF - 0.4, keinKlettern: true });
-    }
-    /* Bahnsteigkanten. */
-    for (const [zk, vor] of [[UB_STEIG_Z0, 1], [UB_STEIG2_Z1, -1]]) {
-      ubDeko(laenge, 1.3, 0.4, mitte, UB_TIEF - 0.45, zk + vor * 0.16, 0x3e444b);
-    }
-    const n = Math.max(3, Math.round(laenge / 7));
-    for (let i = 0; i < n; i++) {
-      const lx = a + (i + 0.5) * (laenge / n);
-      /* Nur ueber den beiden Gehwegen - ueber dem Gleis nicht. */
-      for (const lz of [steigA, steigB]) {
-        ubDeko(1.6, 0.2, 0.44, lx, UB_DECKE - 0.26, lz, 0x363b42);   // Gehaeuse
-        ubDeko(1.4, 0.1, 0.3, lx, UB_DECKE - 0.4, lz, 0xf4f2e6);     // Leuchtfeld
-      }
-      if (i % 2 === 0) {
-        ubDeko(0.28, 5.4, 0.28, lx, UB_TIEF + 2.7, UB_STEIG_Z1 - 0.6, 0x3c434c);
-        ubDeko(0.28, 5.4, 0.28, lx, UB_TIEF + 2.7, UB_STEIG2_Z0 + 0.6, 0x3c434c);
-      }
-    }
+    ubTunnel(a,b);
   }
   /* Zwei Gleise ueber die ganze Linie - eins je Fahrtrichtung -, dazu
      Schwellen. */
   for (const gz of [UB_GLEIS_A, UB_GLEIS_B]) {
+    const sign=gz>UB_Z?1:-1;
+    ubDeko(UB_X1-UB_X0,.17,.13,(UB_X0+UB_X1)/2,UB_GLEIS_TIEF+.21,gz-sign*1.14,0x44484c);
+    ubDeko(UB_X1-UB_X0,.05,.22,(UB_X0+UB_X1)/2,UB_GLEIS_TIEF+.34,gz-sign*1.14,0xb88d48);
     for (const s2 of [-1, 1]) {
       ubDeko(UB_X1 - UB_X0, 0.14, 0.16, (UB_X0 + UB_X1) / 2, UB_GLEIS_TIEF + 0.07,
            gz + s2 * 0.72, 0x8a8f96);
     }
-    for (let sx = UB_X0 + 1; sx < UB_X1; sx += 2.4) {
-      ubDeko(0.3, 0.1, 2.0, sx, UB_GLEIS_TIEF + 0.02, gz, 0x3a3128);
+    for (let sx = UB_X0 + 1; sx < UB_X1; sx += .99) {
+      ubDeko(0.21, 0.13, 2.0, sx, UB_GLEIS_TIEF + 0.02, gz, 0x3a3128);
     }
   }
 
@@ -5815,7 +6182,7 @@ const ZUG_Z = [UB_GLEIS_A, UB_GLEIS_B];
    sitzenden Fahrgaeste werden zu einer Geometrie verschmolzen; nur die
    Tuerfluegel bleiben beweglich (zwei Meshes je Zug, eins je
    Schieberichtung). */
-function baueZug(farbe) {
+function baueZug(farbe, seite=1) {
   const modern = !!CITY_LOOK;
   const glasFest = [], glasL = [], glasR = [];
   const wandAbschnitte = [];
@@ -5865,7 +6232,7 @@ function baueZug(farbe) {
         kiste(fest, 0.14, 2.35, 0.14, wx + tx - ZUG_TUER_B, ZUG_BODEN + 1.18, zs, 0x8fa6bc);
         kiste(fest, 0.14, 2.35, 0.14, wx + tx + ZUG_TUER_B, ZUG_BODEN + 1.18, zs, 0x8fa6bc);
         if (modern) {
-          for (const [teile, scheiben, vorzeichen] of [[tuerL, glasL, -1], [tuerR, glasR, 1]]) {
+          for (const [teile, scheiben, vorzeichen] of (s2===seite ? [[tuerL, glasL, -1], [tuerR, glasR, 1]] : [[fest, glasFest, -1], [fest, glasFest, 1]])) {
             const dx = wx + tx + vorzeichen * ZUG_TUER_B / 2;
             kiste(teile, ZUG_TUER_B, 0.96, 0.09, dx, ZUG_BODEN + 0.48, zs, 0x879da9);
             kiste(teile, ZUG_TUER_B, 0.15, 0.1, dx, ZUG_BODEN + 0.79, zs, farbe);
@@ -5875,8 +6242,8 @@ function baueZug(farbe) {
               dx + sx * (ZUG_TUER_B / 2 - 0.04), ZUG_BODEN + 1.53, zs, 0x657d8b);
           }
         } else {
-        kiste(tuerL, ZUG_TUER_B, 2.3, 0.09, wx + tx - ZUG_TUER_B / 2, ZUG_BODEN + 1.18, zs, 0x2b3a48);
-        kiste(tuerR, ZUG_TUER_B, 2.3, 0.09, wx + tx + ZUG_TUER_B / 2, ZUG_BODEN + 1.18, zs, 0x2b3a48);
+        kiste(s2===seite?tuerL:fest, ZUG_TUER_B, 2.3, 0.09, wx + tx - ZUG_TUER_B / 2, ZUG_BODEN + 1.18, zs, 0x2b3a48);
+        kiste(s2===seite?tuerR:fest, ZUG_TUER_B, 2.3, 0.09, wx + tx + ZUG_TUER_B / 2, ZUG_BODEN + 1.18, zs, 0x2b3a48);
         }
       }
       /* Stirnwaende NUR ganz vorn und ganz hinten. Dazwischen bleibt der
@@ -5921,7 +6288,7 @@ function baueZug(farbe) {
          einer kleinen Mannschaft, die immer im naechstgelegenen Wagen
          mitfaehrt (siehe updateZugFahrgaeste). */
       for (let p = 0; p < 5; p++) {
-        const px = wx - (ZUG_WLANG - 5.0) / 2 + p * ((ZUG_WLANG - 5.0) / 4);
+        const px = wx + [-6.65,-2.36,0,2.36,6.65][p];
         const ry = s2 < 0 ? 0 : Math.PI;          // Blick zur Wagenmitte
         frei.push({ dx: px, dz: zs, ry });
       }
@@ -5992,7 +6359,8 @@ function baueZuege() {
   for (const linie of UB_LINIEN) {
     for (let i = 0; i < 2; i++) {
       ZUEGE.push({
-        mesh: baueZug([0x2367af,0xe47719,0x098060][UB_LINIEN.indexOf(linie)]),
+        mesh: baueZug([0x2367af,0xe47719,0x098060][UB_LINIEN.indexOf(linie)],i?1:-1),
+        seite: i?1:-1,
         z: ZUG_Z[i] + linie.dz,
         x: i === 0 ? linie.statX[0] : linie.statX[linie.statX.length - 1],
         linie,
@@ -6033,12 +6401,27 @@ function nahAmSchacht(x, z) {
 function updateUnterwelt() {
   const unten = player.pos.y < SLAB_H - 0.05 ||
                 nahAmSchacht(player.pos.x, player.pos.z);
-  if (ubahnMesh && ubahnMesh.visible !== unten) ubahnMesh.visible = unten;
-  if (UB_MOEBEL_GRUPPE.visible !== unten) UB_MOEBEL_GRUPPE.visible = unten;
-  ubSchilder.visible = unten;
-  for (const a of AUFZUEGE) {
-    if (a.mesh.visible !== unten) a.mesh.visible = unten;
+  // Nur im geschlossenen Bereich. Der obere Treppenlauf muss den
+  // echten Straßenzug zeigen, sobald der Blick nach draußen frei wird.
+  const p=player.pos, quer=Math.abs(p.z-25-Math.round((p.z-25)/100)*100);
+  const innen=unten && (p.y<-6.1 || (p.y<-2.9 && quer>11.6) || (p.y<-1.8 && player.kabine));
+  cityGroup.visible=!innen;
+  // Die Tagesbeleuchtung setzt Hintergrund und Nebel vor jedem Takt.
+  // Hinter der Sichtgrenze der Tunnel darf kein Tageshimmel aufblitzen.
+  if(innen){
+    scene.background.setHex(0x0b141f);
+    scene.fog.color.copy(scene.background);
+    scene.fog.near=40;scene.fog.far=89;
   }
+  if (ubahnMesh && ubahnMesh.visible !== unten) ubahnMesh.visible = unten;
+  if(unten && ubahnMesh)for(const m of ubahnMesh.children)m.visible=Math.abs(player.pos.z-m.userData.achse)<56;
+  if (UB_MOEBEL_GRUPPE.visible !== unten) UB_MOEBEL_GRUPPE.visible = unten;
+  if(unten)for(const m of ubSchilder.children){
+    if(!m.isLOD && !m.userData.statischUnterTage)continue;
+    m.visible=Math.abs(player.pos.x-m.position.x)<58 && Math.abs(player.pos.z-m.position.z)<37;
+  }
+  ubSchilder.visible = unten;
+
 }
 
 let zugKlangCd = 0;
@@ -6079,78 +6462,37 @@ function updateZug(dt) {
     /* Tueren: im Halt gehen sie auf, vor der Abfahrt wieder zu. Die
        Fluegel schieben sich dabei auseinander. */
     const tuerZiel = t.haelt && t.warten > 0.9 ? 1 : 0;
-    t.tuer = lerp(t.tuer, tuerZiel, Math.min(1, dt * 3.5));
+    // Physik, Fahrgäste, Anzeige und beide Türflügel nutzen dieselbe Öffnung.
+    const ehemals=t.tuer;
+    t.tuer=clamp(t.tuer+(tuerZiel?1:-1)*dt*2,0,1);
+    if (!t.haelt) t.tuer=0;
+    if (player.zug===t) {
+      if (ehemals===0 && t.tuer>0) SFX.bahnGong(false);
+      if (ehemals===1 && t.tuer<1) SFX.bahnGong(true);
+    }
+    ubZugAnzeige(t);
     if (t.mesh.userData.tuerL) {
       const weg = t.tuer * (ZUG_TUER_B - 0.16);
       t.mesh.userData.tuerL.position.x = -weg;
       t.mesh.userData.tuerR.position.x = weg;
     }
-    /* Wer am Bahnsteig wartet, steigt bei offener Tuer ein. */
-    if (t.haelt && t.tuer > 0.7) {
-      for (const c of civilians) {
-        if (c.bahnsteig === undefined || c.eingestiegen > 0 || c.ausstiegZug===t) continue;
-        if(t.warten<=.9)continue;
-        if (c.pos.y > UB_TIEF + 1) continue;               // gerade auf der Treppe
-        if (Math.abs(c.pos.x - t.x) > ZUG_LANG / 2) continue;
-        if (Math.abs(c.pos.z - t.z) > 4.5) continue;
-        if (Math.random() > dt * 0.9) continue;        // nach und nach
-        c.eingestiegen = rand(9, 21);
-        c.fahrgastZug=t;
-        /* Einen freien Platz im Wagen suchen. Gibt es keinen, faehrt die
-           Figur wie bisher unsichtbar mit - stehen im Gang waere zwar
-           realistisch, aber die Figuren haben dafuer keine Haltung. */
-        const plaetze = t.mesh.userData.freieSitze || [];
-        if (!t.besetzt) t.besetzt = new Set();
-        let idx = -1;
-        for (let v = 0; v < 8 && idx < 0; v++) {
-          const k = randi(0, plaetze.length - 1);
-          if (plaetze.length && !t.besetzt.has(k)) idx = k;
-        }
-        if (idx >= 0) {
-          t.besetzt.add(idx);
-          c.zugFahrt = t; c.sitzIdx = idx;
-          c.visual.root.visible = true;
-        } else {
-          c.zugFahrt = null; c.sitzIdx = -1;
-          c.visual.root.visible = false;
-        }
-      }
-    }
-    if (!untenDrin) continue;
 
+    if (!untenDrin) continue;
     const dx = Math.abs(player.pos.x - t.x);
     if(t.mesh.visible)naehe = Math.max(naehe, clamp(1 - (dx - ZUG_LANG / 2) / 45, 0, 1));
-    /* Mitfahren: wer beim Losfahren im Wagen steht, faehrt mit. */
-    const imWagen = dx < ZUG_LANG / 2 - 0.4 &&
-                    Math.abs(player.pos.z - t.z) < ZUG_BREIT / 2 &&
-                    player.pos.y > UB_TIEF - 0.5 && player.pos.y < UB_TIEF + 3.2;
-    if (imWagen && player.onGround && player.zug !== t) {
-      player.zug = t;
-      popupScreen('🚇 Mitfahren – springen zum Aussteigen');
-    }
-    /* Treffer nur, wenn man neben dem Zug im Trog steht. */
-    const imTrog = player.pos.z-t.linie.dz > UB_GLEIS_Z0 && player.pos.z-t.linie.dz < UB_GLEIS_Z1 &&
-                   player.pos.y < UB_TIEF - 0.2 && player.pos.y > UB_GLEIS_TIEF - 1;
-    if (!t.haelt && player.zug !== t && imTrog && dx < ZUG_LANG / 2 + 0.8 &&
-        Math.abs(player.pos.z - t.z) < ZUG_BREIT / 2 + 0.6) {
-      /* Auf den Bahnsteig schieben statt zu ueberfahren. */
-      const nord=t.z-t.linie.dz>UB_Z;
-      player.pos.z = t.linie.dz+(nord ? UB_STEIG_Z0+1.4 : UB_STEIG2_Z1-1.4);
-      player.pos.y = UB_TIEF + 0.1;
-      player.vel.set(t.richtung * 6, 4, nord ? 3 : -3);
-      damagePlayer(8, null);
-      camShake = Math.max(camShake, 0.3);
-      popupScreen('🚇 Weg vom Gleis!');
+
+    // Die Mitnahme bleibt auch beim Springen aktiv. Die Kabinengrenzen
+    // werden nach dem Bewegungsschritt im lokalen System geprüft.
+    if (player.zug===t) {
+      if (player.dead || dx>ZUG_LANG/2+.9 || Math.abs(player.pos.z-t.z)>1.95 ||
+          player.pos.y>UB_TIEF+3.4) player.zug=null;
+      else player.pos.x+=t.weg;
     }
   }
-  /* Mitfahrt: die Figur haengt am Wagen, bis sie springt oder aussteigt. */
-  if (player.zug) {
-    const t = player.zug;
-    const raus = !untenDrin || player.dead || !player.onGround ||
-                 Math.abs(player.pos.x - t.x) > ZUG_LANG / 2 ||
-                 Math.abs(player.pos.z - t.z) > ZUG_BREIT / 2 + 0.6;
-    if (raus) player.zug = null;
-    else player.pos.x += t.weg;
+  if(!untenDrin)player.zug=null;
+  if(untenDrin)for(const a of ubSignale){
+    const t=ZUEGE.find(z=>z.linie.dz===a.dz && z.seite===a.s);
+    a.lamp.material.color.setHex(t && Math.abs(t.x-a.x)<31?0xff4125:0x42ff9b);
   }
   if(window.CITY_VIERTEL){
     window.CITY_VIERTEL.takt(dt,TAG.fenster,player.pos,ZUEGE,ZUG_HALT,TAG.zeit);
@@ -6161,6 +6503,149 @@ function updateZug(dt) {
     if (zugKlangCd <= 0) { zugKlangCd = 0.55; SFX.zug(naehe); }
   }
 }
+/* City Transit – erst den Träger bewegen, dann die Eigenbewegung
+   relativ zur Tür testen. Die Weltkoordinaten der Kabine ändern sich
+   während der Fahrt auch bei einem Sprung. */
+const metroVorher=V3(), metroBlick=V3();
+const METRO_TUER=Array.from({length:ZUG_WAGEN},(_,w)=>
+  ZUG_TUER_X.map(x=>x+(w-(ZUG_WAGEN-1)/2)*(ZUG_WLANG+ZUG_LUECKE))).flat();
+function metroBesetzt(){
+  if(!player.zug && !player.kabine)return false;
+  if(player.keinHaltCd<=0){popupScreen('Netze erst nach dem Aussteigen');player.keinHaltCd=1.2;}
+  return true;
+}
+function metroKasten(t){
+  return {x0:t.x-ZUG_LANG/2,x1:t.x+ZUG_LANG/2,y0:UB_GLEIS_TIEF,h:UB_TIEF+ZUG_HOCH,
+    z0:t.z-ZUG_BREIT/2,z1:t.z+ZUG_BREIT/2};
+}
+function metroNetzFrei(ziel){
+  if (ziel.y>-.95 || (player.pos.y<-6 && ziel.y>UB_DECKE-.26))return false;
+  const von=player.pos.clone(); von.y+=1.36;
+  const bis=ziel.clone().lerp(von,Math.min(.4,.55/Math.max(.5,von.distanceTo(ziel))));
+  if (ZUEGE.some(t=>kameraKastenTreffer(von,ziel,metroKasten(t),.1)<1))return false;
+  if (AUFZUEGE.some(a=>kameraKastenTreffer(von,ziel,a.box,.06)<1))return false;
+  return netzWegFrei(von,bis,.045);
+}
+function metroStopp(){
+  if(player.zip || player.state==='zip'){
+    player.zip=null; player.state='air'; swingStrand.visible=false;
+  }
+}
+function metroZugGrenze(t,p,dt){
+  const r=player.radius,vor=metroVorher,b=ZUG_BREIT/2,h=ZUG_LANG/2;
+  const dx=p.x-t.x, z=(p.z-t.z)*t.seite, alt=(vor.z-t.z)*t.seite;
+  if(Math.abs(z)>b+1.7)return;
+  // Vorausschau statt Versetzen auf die andere Seite des Wagens. Im
+  // Zwischenraum darf nur das nähere Gleis die Figur in Sicherheit führen.
+  const front=dx*t.richtung-h;
+  if(!player.zug && !t.haelt && front>-1.6 && front<Math.max(4,t.tempo*.62) &&
+      alt>=-1.65 && alt<b+r && (vor.y<UB_TIEF-.3 || front>0)){
+    p.z=t.z+t.seite*Math.min(b+r+.09,alt+dt*9.5);
+    p.y=Math.max(p.y,Math.min(UB_TIEF,vor.y+dt*5.4));player.vel.z=0;
+    metroStopp();
+    if(player.gleisWarnung!==t){player.gleisWarnung=t;popupScreen('Vorsicht · Einfahrt');}
+    return;
+  }
+  if(Math.abs(dx)>h+1.5)return;
+  const tor=METRO_TUER.find(x=>Math.abs(dx-x)<.72);
+  const offen=tor!==undefined && t.haelt && t.tuer>=.84 && t.warten>.9 &&
+              p.y<=UB_TIEF+.48 && vor.y>=UB_TIEF-.42;
+  // Fremde Positions-Resets und ein Spielstand im Wagen sind erlaubt.
+  const innen=player.zug===t || (t.haelt && Math.abs(alt)<b-.14 &&
+    Math.abs(vor.x-t.x)<h-.16 && Math.abs(vor.y-UB_TIEF)<.5);
+  if(innen){
+    const limit=h-r-.13;
+    if(Math.abs(dx)>limit){p.x=t.x+Math.sign(dx)*limit;player.vel.x=0;}
+    const beiBank=METRO_TUER.every(x=>Math.abs(dx-x)>1.17);
+    const abstand=beiBank?.46:b-r-.08;
+    const ziel=clamp(z,-abstand,offen?b+1:abstand);
+    if(ziel!==z){p.z=t.z+ziel*t.seite;player.vel.z=0;}
+    if(p.y>UB_TIEF+1.04){p.y=UB_TIEF+1.04;player.vel.y=Math.min(0,player.vel.y);}
+    if(p.y<UB_TIEF){p.y=UB_TIEF;player.vel.y=0;player.onGround=true;}
+    if(offen && z>b+.08){
+      player.zug=null; p.y=UB_TIEF;player.onGround=true;
+    }else{
+      player.zug=t;metroStopp();
+    }
+    return;
+  }
+  if(Math.abs(dx)>h+r+.08)return;
+  if(offen && alt>0 && z>0 && Math.abs(vor.x-t.x-tor)<.83){
+    if(z<b+.58){
+      p.y=UB_TIEF;player.vel.y=0;player.onGround=true;
+      if(z<=b+.08){player.zug=t;metroStopp();}
+    }
+    return;
+  }
+  if(Math.abs(z)>=b+r+.03 && z*alt>=0)return;
+  metroStopp();
+  // Fahrzeugende und die vom Bahnsteig abgewandte Seite sind geschlossen.
+  if(Math.abs(dx)>h-.15 && Math.abs(vor.x-t.x)>=h && Math.abs(alt)<b+.12 && t.haelt){
+    p.x=t.x+Math.sign(dx)*(h+r+.08);player.vel.x=0;
+  }else if(alt<0){
+    p.z=t.z-t.seite*(b+r+.04);player.vel.z=0;
+  }else{
+    p.z=t.z+t.seite*(b+r+.04);player.vel.z=0;
+    if(p.y<UB_TIEF){p.y=UB_TIEF;player.vel.y=0;player.onGround=true;}
+  }
+}
+function metroGrenzen(dt){
+  const p=player.pos;
+  if(player.dead)return;
+  if(p.y<-5.1 && !player.kabine){
+    // Aus dem Gleis kommt man nur an einer freien Kante oder per Tür.
+    for(const t of ZUEGE) {
+      if(player.zug && player.zug!==t)continue;
+      metroZugGrenze(t,p,dt);
+    }
+    if(!player.zug && p.y>UB_TIEF+2.04 && metroVorher.y<UB_TIEF+2.1 &&
+      UB_LINIEN.some(l=>p.x>l.x0&&p.x<l.x1&&Math.abs(p.z-l.dz-25)<6.45)){
+      p.y=UB_TIEF+2.04;player.vel.y=Math.min(0,player.vel.y);
+    }
+  }
+  if(p.y<3.6)liftGrenze(p);
+  if(heroVisual && (player.zug || player.kabine))heroVisual.root.position.copy(p);
+}
+function ubZugAnzeige(t) {
+  if(!t.mesh.visible || Math.abs(t.x-player.pos.x)>44 || player.pos.y>-2)return;
+  const nr=UB_LINIEN.indexOf(t.linie)+1;
+  if(!t.anzeige){
+    const c=document.createElement('canvas');c.width=768;c.height=104;
+    const map=new THREE.CanvasTexture(c),mat=new THREE.MeshBasicMaterial({map});
+    t.anzeige={c,map};
+    const geo=new THREE.PlaneGeometry(3.35,.46);
+    for(const tx of METRO_TUER)for(const d of [1,-1]){
+      const m=new THREE.Mesh(geo,mat);
+      m.position.set(tx,ZUG_BODEN+2.71,d*1.185);m.rotation.y=d>0?Math.PI:0;t.mesh.add(m);
+    }
+  }
+  const ziel=window.CITY_VIERTEL.stationsname(nr,t.linie.statX[t.halt+t.richtung]);
+  const da=t.haelt,jetzt=window.CITY_VIERTEL.stationsname(nr,t.linie.statX[t.halt]);
+  const text=da ? (t.warten<=.9?'Türen schließen':jetzt+'   →   '+ziel) : 'Nächster Halt   ·   '+ziel;
+  if(da)t.haltGesagt=false;
+  if(player.zug===t && !da && !t.haltGesagt){
+    t.haltGesagt=true;
+    // Lokale Stimme ist optional. Gong und Anzeige funktionieren auch offline.
+    if(SFX.pegel()>0 && window.speechSynthesis && window.SpeechSynthesisUtterance){
+      const synth=window.speechSynthesis;
+      const stimme=synth.getVoices().find(v=>v.localService && /^de(-|_)/i.test(v.lang));
+      if(stimme && !synth.speaking && !synth.pending){
+        const ansage=new SpeechSynthesisUtterance('Nächster Halt. '+ziel+'.');
+        ansage.lang=stimme.lang;ansage.voice=stimme;ansage.volume=clamp(.65*SFX.pegel(),0,1);
+        synth.speak(ansage);
+      }
+    }
+  }
+  if(text===t.anzeige.text)return;
+  t.anzeige.text=text;
+  const g=t.anzeige.c.getContext('2d');
+  g.fillStyle='#061118';g.fillRect(0,0,768,104);
+  g.fillStyle=UB_LINIENFARBE[nr-1];g.beginPath();g.arc(54,52,40,0,TAU);g.fill();
+  g.fillStyle='#fff';g.font='800 52px Arial';g.fillText(String(nr),39,70);
+  g.fillStyle=da?'#7df1bd':'#ffce75';g.font='bold 44px Arial';g.fillText(text,117,67,628);
+  t.anzeige.map.needsUpdate=true;
+}
+
 
 /* ---- Häuser als Sammel-Mesh ----
    Vorher bekam jedes Haus eine eigene Kopie der Fassadentextur und zwei
@@ -17623,6 +18108,7 @@ let heroVisual = null; // wird nach dem Laden der GLB-Assets erzeugt
    wird - bei Anlauftempo ist das weniger als eine Fuenftelsekunde Weg. */
 const WL_VORAUS = 1.8;
 function wandVoraus(vx, vz) {
+  if (unterTage()) return null;
   const l = Math.hypot(vx, vz);
   if (l < 0.5) return null;
   const dx = vx / l, dz = vz / l;
@@ -17630,6 +18116,7 @@ function wandVoraus(vx, vz) {
     const px = player.pos.x + dx * sT, pz = player.pos.z + dz * sT;
     for (const c of collidersNear(px, pz)) {
       if (c.klein || c.keinKlettern) continue;
+      if (c.y0 !== undefined && player.pos.y+1.5 < c.y0) continue;
       if ((c.h || 0) - player.pos.y <= 6) continue;
       if (px < c.x0 || px > c.x1 || pz < c.z0 || pz > c.z1) continue;
       /* Die Normale kommt aus der LAUFRICHTUNG, nicht aus der naechsten
@@ -17748,7 +18235,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.14.0 · Stadt in Bewegung';
+const BAU_STAND = '1.15.0 · City Transit';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -17885,6 +18372,7 @@ document.addEventListener('keydown', (e) => {
   if (!isActive()) return;
   keys[e.code] = true;
   if (e.repeat) return;
+  if (player.kabine && /^(Digit|Numpad)[012]$/.test(e.code)) {liftRuf(player.kabine,+e.code.slice(-1));return;}
   switch (e.code) {
     case 'Space': tryJump(); break;
     case 'KeyF': tryAttack('kick'); break;
@@ -19342,6 +19830,87 @@ function finaleKamera(f, anker) {
   camera.position.lerp(ort,f.frei);
   begrenzeKamera(anker,camera.position);
 }
+// Im engen Innenraum bleibt der Blick am Träger. Bei einem
+// Hindernis hinter dem Rücken am Bahnsteig wird der Abstand verkürzt.
+let metroInnen=false,metroNahe=false,metroSichtweite=0;
+function metroKamera(dt){
+  const p=player.pos,t=player.zug,a=player.kabine;
+  if(metroSichtweite && (MISSION_INTERIOR.active || p.y>=-1.6 || cityGroup.visible)){
+    camera.far=metroSichtweite;metroSichtweite=0;camera.updateProjectionMatrix();
+  }
+  if(MISSION_INTERIOR.active || (p.y>-.36 && !a && !t)){
+    if(metroInnen && heroVisual)heroVisual.root.visible=true;
+    metroNahe=metroInnen=false;return false;
+  }
+  if(!a && !t && !UB_LINIEN.some(l=>p.x>l.x0-2 && p.x<l.x1+2 && Math.abs(p.z-25-l.dz)<37)){
+    if(metroInnen && heroVisual)heroVisual.root.visible=true;
+    metroNahe=metroInnen=false;return false;
+  }
+  if(!cityGroup.visible && p.y<-1.6){
+    if(!metroSichtweite)metroSichtweite=camera.far;
+    camera.far=a?32:p.y<-6.1?94:51;
+  }
+  const pitch=clamp(camPitch,-.78,.98);
+  const sx=Math.sin(camYaw),sz=Math.cos(camYaw);
+  const eng=!!(a || t);
+  let ich=eng;
+  if(!eng){
+    const anker=_kameraAnker.copy(p);anker.y+=1.17;
+    const dist=p.y>UB_TIEF+.64?3.12:4.02;
+    const neig=clamp(pitch+.095,-.08,.54);
+    const ziel=_kamBlick.set(sx*Math.cos(neig),Math.sin(neig),sz*Math.cos(neig)).multiplyScalar(dist).add(anker);
+    // Auf der ganzen Strecke auch den Rand der nahen Bildebene freihalten.
+    let f=kameraFreierAnteil(anker,ziel);
+    for(const z of ZUEGE)f=Math.min(f,kameraKastenTreffer(anker,ziel,metroKasten(z),.22));
+    for(const lift of AUFZUEGE)f=Math.min(f,kameraKastenTreffer(anker,ziel,lift.box,.20));
+    for(const c of collidersNear(p.x,p.z)){
+      if(!c.metro || c.h<anker.y-.05)continue;
+      f=Math.min(f,kameraKastenTreffer(anker,ziel,c,.19));
+    }
+    const h=p.y<=-6.42 ? -6.26 : p.y<=-3.1?-2.13:Infinity;
+    if(ziel.y>h && h>anker.y)f=Math.min(f,(h-anker.y)/(ziel.y-anker.y));
+    // Eine Treppe kann die Sichtlinie von unten schneiden.
+    for(let i=1;i<=12;i++){
+      const u=i/12;
+      if(u>f)break;
+      const x=lerp(anker.x,ziel.x,u),z=lerp(anker.z,ziel.z,u),y=lerp(anker.y,ziel.y,u);
+      const gy=ubahnBoden(x,z,p.y);
+      if(gy!=null && gy>y-.25){f=(i-1)/12;break;}
+    }
+    const grenze=Math.max(0,dist*f-.08);
+    kamFrei=metroNahe?Math.min(grenze,kamFrei+dt*6.8):grenze;
+    ich=kamFrei<(metroInnen?1.62:1.27);
+    if(!ich){
+      camPos.copy(anker).lerp(ziel,kamFrei/dist);
+      camera.position.copy(camPos);
+      metroBlick.copy(anker);metroBlick.y-=.13;
+    }
+  }
+  if(ich){
+    const bewegung=EINST.effekte==='aus'?0:1;
+    const welle=t&&!t.haelt?.015*Math.sin(t.fahrt*7.7)*bewegung:0;
+    camera.position.copy(p);
+    camera.position.y+=1.57+welle;
+    if(t){
+      camera.position.y=Math.min(camera.position.y,UB_TIEF+2.35);
+      camera.position.z=clamp(camera.position.z,t.z-.91,t.z+.91);
+      const ruck=Math.sin(Math.min(1,t.fahrt/1.65)*Math.PI);
+      camera.position.x-=ruck*.053*t.richtung*bewegung;
+    }
+    camPos.copy(camera.position);
+    metroBlick.set(-sx*Math.cos(pitch),-Math.sin(pitch),-sz*Math.cos(pitch)).add(camPos);
+  }
+  if(heroVisual && (ich||metroInnen))heroVisual.root.visible=!ich;
+  metroInnen=ich;metroNahe=true;
+  camera.fov=lerp(camera.fov,ich?82:67,1-Math.exp(-dt*10));
+  camera.updateProjectionMatrix();camera.lookAt(metroBlick);
+  if(t && !t.haelt && EINST.effekte!=='aus')camera.rotateZ(.005*Math.sin(t.fahrt*3.1));
+  sichtZiel.value.copy(p).y+=1.03;
+  camShake=Math.max(0,camShake-1.6*dt);
+  sun.position.copy(p).addScaledVector(SONNE_RICHTUNG,150);sun.target.position.copy(p);
+  return true;
+}
+
 function updateCamera(dt) {
   /* ---- Beim Ueberziehen behaelt die Kamera ihre Wand ----
      problem-2, K1/K2. Waehrend der Bewegung "kante" wird wallInfo auf
@@ -19362,6 +19931,7 @@ function updateCamera(dt) {
   camPitch = clamp(camPitch + mouseDY * emp, -1.15, 1.25);
   mouseDX = 0; mouseDY = 0;
   mausRuhe = mausAktiv ? 0 : mausRuhe + dt;
+  if(metroKamera(dt))return;
 
   const speed = player.vel.length();
 
@@ -20972,6 +21542,18 @@ function collideBody(body, prevY, radiusExtra) {
   // body: {pos, vel, radius, onGround, wall, platform}
   const p = body.pos, r = body.radius + (radiusExtra || 0);
   body.wall = null;
+  if(body===player && Math.abs(p.y-UB_MITTE)<.5){
+    for(const t of metroTore){
+      const achse=t.treppe?'x':'z',quer=t.treppe?'z':'x';
+      const d=p[achse]-t[achse],a=p[quer]-t[quer];
+      if(Math.abs(d)>1.65 || Math.abs(a)>.843 || Math.abs(body.vel[achse])<1.2 ||
+          Math.abs(body.vel[quer])>Math.abs(body.vel[achse])*.32)continue;
+      if(d*body.vel[achse]<0 || Math.abs(d)<.91){
+        p[quer]-=clamp(a,-.42,.42)*Math.min(.39,Math.abs(body.vel[achse])*.042+.07);
+        break;
+      }
+    }
+  }
   const cols = collidersNear(p.x, p.z);
   for (const c of cols) {
     if (c.boden && bodenKollision(body, c, prevY, r)) continue;
@@ -21053,7 +21635,7 @@ function collideBody(body, prevY, radiusExtra) {
       /* An manchen Wänden gibt es nichts zu klettern – etwa an den
          Innenwänden der U-Bahn-Station. Sonst zieht sich die Figur daran
          aus dem Untergeschoss ans Tageslicht. */
-      if (!c.keinKlettern) body.wall = { col: c, nx, nz };
+      if (!c.keinKlettern && !(body===player && p.y < -1.25)) body.wall = { col: c, nx, nz };
     }
   }
   // Boden
@@ -21344,6 +21926,7 @@ function startSwing(wand = null) {
      haelt - 30 x 22 m sind keine Schwungstrecke. Dieselbe Regel wie unter
      Tage, und aus demselben Grund. Springen, Ausweichen und Kampf bleiben
      unveraendert. */
+  if (metroBesetzt()) return;
   if (unterTage() || MISSION_INTERIOR.active) {
     popupScreen('Hier ist nichts, woran ein Netz halten koennte');
     return false;
@@ -21704,6 +22287,7 @@ function netzRammenTreffer(e) {
 }
 
 function webShot() {
+  if (metroBesetzt()) return;
   if (!heroVisual || player.dead) return;
   if (kampfPuffern('web', null)) return;
   player.netzChance = null;
@@ -21753,6 +22337,7 @@ function webShot() {
     ? V3(target.pos.x, target.pos.y + 1.1, target.pos.z)
     : (() => { const f = camForward();
                return V3(player.pos.x + f.x * 22, player.pos.y + 3.5, player.pos.z + f.z * 22); })();
+  if (unterTage() && !metroNetzFrei(ziel)) { player.attack=null; return; }
   // Arm zeigt ab sofort kurz auf das Ziel
   player.schussZiel.copy(ziel);
   player.schussT = SCHUSS_DAUER;
@@ -21770,6 +22355,7 @@ function webShot() {
      Bisher gab es nur den zweiten Fall; an einer Laterne passierte gar
      nichts. */
   /* M1: ein Netz auf den Fluchtwagen zaehlt als Treffer. */
+  if (unterTage() && !target) return;
   if (!target && megaNetzAmWagen()) return;
   if (!target) {
     const obj = ziehZiel(24, 0.55);
@@ -21814,6 +22400,7 @@ function zipHaltepunkt() {
       const z = player.pos.z + f.z * s + rz * seit;
       for (const c of collidersNear(x, z)) {
         if (c.klein) continue;
+        if (unterTage() && (c.y0 == null || c.y0 > y || c.h < y || !c.metro)) continue;
         if (x > c.x0 - 0.4 && x < c.x1 + 0.4 && z > c.z0 - 0.4 && z < c.z1 + 0.4) {
           // Dachkante, wenn der Strahl oben ankommt – sonst die Wand selbst
           return V3(x, Math.min(c.h - 0.3, Math.max(y, player.pos.y + 2)), z);
@@ -21825,6 +22412,7 @@ function zipHaltepunkt() {
 }
 
 function webZip() {
+  if (metroBesetzt()) return;
   if (player.dead) return;
   /* E ist der Zug ZUM GEGNER. Der Kegel war mit 0,5 nur 60 Grad breit -
      schon ein halber Schritt daneben, und statt des Gegners gewann der
@@ -21845,7 +22433,7 @@ function webZip() {
   }
   /* Unter Tage darf der Zug nicht an ein Ziel ueber der Strasse gehen -
      sonst zieht er die Figur durch die Tunneldecke. */
-  if (unterTage() && target.y > SLAB_H - 1.0) {
+  if (unterTage() && !metroNetzFrei(target)) {
     if (player.keinHaltCd <= 0) { popupScreen('Kein Halt in Reichweite'); player.keinHaltCd = 1.4; }
     return;
   }
@@ -21859,6 +22447,8 @@ function webZip() {
    (Laterne, Ampel). Beide sollen sich gleich anfuehlen - samt dem
    Absprung im richtigen Moment. */
 function zipZuPunkt(target, hand, enemy, fest) {
+  if (unterTage() && !metroNetzFrei(target)) return;
+  if (metroBesetzt()) return;
   stopSwing(false);
   player.state = 'zip';
   /* Kein harter Geschwindigkeitsstoss mehr. Vorher wurde die
@@ -22016,6 +22606,7 @@ const KOJOTE = 0.13, SPRUNG_PUFFER = 0.15, SCHWUNG_PUFFER = 0.22;
    ist im naechsten Moment da. */
 const KAMPF_NAH = 7;
 function tryJump() {
+  if (player.kabine) return;
   if (player.dead) return;
   // Während des Aufwärtshakens den Sprung bis zum Kontakt merken.
   // Auf einen Fehlschlag, Block oder eine Parade folgt kein Luftsprung.
@@ -26126,7 +26717,7 @@ function updatePlayer(dt) {
   collideBody(player, prevY, wandPuffer());
   collidePlayerCars(prevY);
   collidePlayerHelis(prevY);
-  collidePlayerAufzug(prevY);
+
 
   /* ---- Im Bogen gegen eine Wand ----
      Der Anker sitzt auf einer Dachkante, und das Pendel traegt die Figur
@@ -26355,7 +26946,7 @@ function updatePlayer(dt) {
      Jetzt trägt der Schwung: wer mit Tempo dagegen rennt, läuft ein Stück
      die Wand hinauf, wird dabei immer langsamer und geht danach ins
      normale Klettern über – so wie es aussehen soll. */
-  if (player.wall && player.onGround && player.state !== 'swing' &&
+  if (!unterTage() && player.wall && player.onGround && player.state !== 'swing' &&
       player.state !== 'zip' && player.rollT <= 0) {
     /* Zwei Bewerber: die Wand, an der die Kollision haengt, und - falls
        die nicht taugt - die Fassade ein Stueck voraus (siehe wandVoraus).
@@ -28847,6 +29438,8 @@ function katapultAnker() {
 }
 
 function katapultStart() {
+  if (unterTage()) return;
+  if (metroBesetzt()) return;
   if (KAT.aktiv || player.dead || player.state === 'swing' || player.state === 'climb') return;
   if (!player.onGround) { popupScreen('Katapult geht nur vom Boden'); return; }
   const anker = katapultAnker();
@@ -29345,8 +29938,9 @@ const _zgP = new THREE.Vector3();
 function baueZugGaeste() {
   if (ZUG_GAST.length || !actorsReady) return;
   for (let i = 0; i < ZUG_GAST_MAX; i++) {
-    const visual = makeCharacterVisual('civilian', {});
+    const visual = makeCharacterVisual('civilian', {zivi:ziviLook(552+i,stadtteilAn(0,0),0)});
     if (!visual || visual.procedural) return;
+    if(CITY_LOOK) CITY_LOOK.dressCivilian(visual,(i*5)%6,true);
     visual.root.visible = false;
     scene.add(visual.root);
     ZUG_GAST.push({ visual });
@@ -29374,6 +29968,7 @@ function updateZugGaeste(dt) {
     for (let k = 0; k < sitze.length; k++) {
       /* Plaetze, auf denen schon ein eingestiegener Zivilist sitzt,
          bleiben frei fuer ihn. */
+      if(t.seite*sitze[k].dz>0 && Math.abs(sitze[k].dx)>5 && METRO_TUER.some(x=>Math.abs(x-sitze[k].dx)<2.13))continue;
       if (t.besetzt && t.besetzt.has(k)) continue;
       const pl = sitze[k];
       /* Genau wie beim Einsteigen gerechnet: der Zug faehrt laengs der
@@ -29418,17 +30013,16 @@ function updateZugGaeste(dt) {
    Ein Platz merkt sich den Boden (darauf stehen die Fuesse) und
    wahlweise eine Sitzhoehe (darauf kommt das Becken). */
 const INNEN_LEUTE = [];
-/* Vier Figuren, nicht mehr: eine Zivilistin kostet gemessen 7 Zeichen-
-   aufrufe und 35.000 Dreiecke, und anders als auf der Strasse stehen die
-   Leute im Innenraum alle gleichzeitig im Bild. */
-const INNEN_LEUTE_MAX = 4;
-const INNEN_WEITE = 20;
+/* Feste Plätze für beide Bänke und die Mitarbeiter einer Passage. */
+const INNEN_LEUTE_MAX = 9;
+const INNEN_WEITE = 30;
 
 function baueInnenLeute() {
   if (INNEN_LEUTE.length || !actorsReady) return;
   for (let i = 0; i < INNEN_LEUTE_MAX; i++) {
-    const visual = makeCharacterVisual('civilian', {});
+    const visual = makeCharacterVisual('civilian', {zivi:ziviLook(431+i,stadtteilAn(0,0),0)});
     if (!visual || visual.procedural) return;
+    if(CITY_LOOK) CITY_LOOK.dressCivilian(visual,i%6,true);
     visual.root.visible = false;
     scene.add(visual.root);
     INNEN_LEUTE.push({ visual });
@@ -29442,14 +30036,28 @@ function updateInnenLeute(dt) {
   _innenNah.length = 0;
   for (const p of INNEN_PLAETZE) {
     const dx = p.x - player.pos.x, dz = p.z - player.pos.z, dy = p.boden - player.pos.y;
-    if (Math.abs(dy) > 14) continue;
+    if(Math.abs(dy)>14 || (player.pos.y<-2 && p.boden>=0))continue;
+    if(p.boden===UB_MITTE){
+      const gleis=25+100*Math.round((p.z-25)/100);
+      if(player.pos.y<-6 || player.pos.y>-.6 || (p.z-gleis)*(player.pos.z-gleis)<0)continue;
+    }
     const d2 = dx * dx + dz * dz;
     if (d2 > INNEN_WEITE * INNEN_WEITE) continue;
     _innenNah.push({ p, d2 });
   }
-  _innenNah.sort((a, b) => a.d2 - b.d2);
-  for (let i = 0; i < INNEN_LEUTE.length; i++) {
-    const g = INNEN_LEUTE[i], e = _innenNah[i];
+  // Figuren behalten ihren Platz, auch wenn ein Nachbar näher rückt.
+  const frei=new Set(_innenNah.map(e=>e.p));
+  for(const g of INNEN_LEUTE){
+    if(!frei.delete(g.platz))g.platz=null;
+  }
+  _innenNah.sort((a,b)=>a.d2-b.d2);
+  for (let i=0;i<INNEN_LEUTE.length;i++){
+    const g=INNEN_LEUTE[i];
+    if(!g.platz){
+      g.platz=_innenNah.find(e=>frei.has(e.p))?.p;
+      frei.delete(g.platz);
+    }
+    const e=g.platz && {p:g.platz};
     if (!e) { g.visual.root.visible = false; continue; }
     const p = e.p;
     /* ---- Nur Plaetze, die es wirklich noch gibt ----
@@ -30524,7 +31132,7 @@ let moebelTakt = 0;
    Dinge wie ein Muelleimer verschwinden frueher als eine Ampel. */
 function setzeMoebelFeld(geo, werkstoff, plaetze, wohin, anteil) {
   if (!plaetze.length) return null;
-  const netz = new THREE.InstancedMesh(geo, sichtMaterial(werkstoff), plaetze.length);
+  const netz = new THREE.InstancedMesh(geo, wohin===UB_MOEBEL_GRUPPE ? werkstoff : sichtMaterial(werkstoff), plaetze.length);
   netz.castShadow = true; netz.receiveShadow = true;
   /* Ueber die ganze Stadt verteilt - ein gemeinsamer Umkreis waere
      riesig und wuerde nie weggeschnitten. Statt Wegschneiden wird die
@@ -33808,6 +34416,7 @@ function carAABB(car) {
 
 function collidePlayerCars(prevY) {
   const p = player.pos, r = player.radius;
+  if(p.y<-.9)return;
   for (const car of cars) {
     if (car.aus) continue;
     const b = carAABB(car);
@@ -35285,65 +35894,188 @@ function ubEingangPunkt(sx, seite, dz) {
   }
   return { x: xk, y: SLAB_H, z: zm + 4.5 };
 }
-function machZuFahrgast(c, sx, seite, dz) {
-  const vz = dz || 0;
-  const sch = UB_SCHAECHTE[seite];
-  const schZ = (sch.z0 + sch.z1) / 2 + vz;
-  const zSteig = seite === 0 ? [UB_STEIG_Z0 + 1.8 + vz, UB_STEIG_Z1 - 2.4 + vz]
-                             : [UB_STEIG2_Z0 + 2.4 + vz, UB_STEIG2_Z1 - 1.8 + vz];
-  const a = sx + rand(-10, 4);
-  c.bahnsteig = sx;
-  c.steigSeite = seite;
-  const oben = ubEingangPunkt(sx, seite, vz);
-  c.loop = [
-    V3(oben.x, oben.y, oben.z),
-    V3(sx + sch.xFuss, UB_TIEF, schZ),
-    V3(a, UB_TIEF, rand(zSteig[0], zSteig[1])),
-    V3(a + rand(4, 9), UB_TIEF, rand(zSteig[0], zSteig[1])),
-  ];
-  c.wp = 2;
-  c.festT = 0; c.letzteDist = null;
+/* Haltestellengebundene Wege in Weltkoordinaten, im Zug lokale
+   Sitzplätze. Ein Platz bleibt vom Einstieg bis zum Ausstieg reserviert. */
+let metroNr=0;
+// Fahrgäste warten neben der Tür und gehen seitlich zum nächsten Sitz.
+// Die Mitte der markierten Spur bleibt für den Spieler frei.
+function metroWarteseite(tx){
+  const teilung=ZUG_WLANG+ZUG_LUECKE;
+  return Math.sign(tx-Math.round(tx/teilung)*teilung);
+}
+function metroWeg(c,art,punkte){
+  c.metro.art=art;c.metro.weg=punkte;c.metro.pause=0;
+}
+function metroLage(c){
+  const m=c.metro,s=m.s,x=c.bahnsteig,z=m.dz+25+s*8.1;
+  if(m.lage?.x===x)return m.lage;
+  const zug=ZUEGE.find(t=>t.seite===s && t.linie.dz===m.dz);
+  const kante=m.dz+(s>0?UB_STEIG_Z0:UB_STEIG2_Z1);
+  const X=u=>x+s*u,Z=v=>z+s*v;
+  const a=AUFZUEGE.find(e=>e.sx===x && e.s===s && e.dz===m.dz);
+  return m.lage={x,z,s,X,Z,kante,zug,a};
+}
+function metroZiel(c,art){
+  const m=c.metro,{x,z,s,X,Z,kante,zug,a}=metroLage(c);
+  const fuss=[X(1),Z(-.35),UB_TIEF],treppe=[X(8.7),z,UB_MITTE],
+    absatz=[X(10),z,UB_MITTE],oben=[X(18.56),z,SLAB_H];
+  const punkt=(u,v,pause=0)=>[X(u),Z(v+1.3),UB_MITTE,pause];
+  if(art==='oben'){
+    // Passanten aus dem Stadtnetz setzen ihren Weg am neuen Ort fort.
+    if(m.reise && c.knoten!==undefined){
+      const k=gehNaechster(c.pos.x,c.pos.z,9);
+      if(k>=0){
+        c.knoten=k;c.gehZustand='gehen';c.route=null;c.wegT=0;
+        delete c.bahnsteig;delete c.metro;delete c.steigSeite;
+        gehNeuesZiel(c);return;
+      }
+    }
+    // Außerhalb des Geländers bis vor den Treppenmund gehen.
+    const anlauf=c.pos.y>-.6 && Math.abs(c.pos.z-z)>1.05?[[X(18.64),c.pos.z,SLAB_H]]:[];
+    metroWeg(c,'passage',[...anlauf,oben,absatz,punkt(10,4.14),punkt(14.86,4.14),punkt(15.88,2.58,1.3),
+      punkt(14.93,4.36),punkt(10,4.45),punkt(10,8.35,.8)]);
+  }else if(art==='passage'){
+    if(m.lift && a && !a.gast && a.y===UB_TIEF && a.nach===2 &&
+       player.pos.distanceToSquared(V3(a.x,a.y,a.z))>25){
+      a.gast=c; m.lift=false;
+      metroWeg(c,'rufen',[punkt(10,9.42),punkt(10,13.07),punkt(8.7,14.4),punkt(-3.82,14.4),punkt(-3.82,1.24),punkt(-3.2,1.24)]);
+    }else{
+      metroWeg(c,'unten',[punkt(10,4.22),absatz,treppe,fuss]);
+    }
+  }else if(art==='unten'){
+    const belegt=new Set(civilians.filter(o=>o!==c && o.metro && o.bahnsteig===x &&
+      o.metro.dz===m.dz && o.metro.s===s && ['warten','bereit','ein'].includes(o.metro.art)).map(o=>o.metro.tx));
+    const optionen=[-4.6*s,4.6*s,-13.8*s,13.8*s,-23*s,23*s];
+    m.tx=optionen.find(tx=>!belegt.has(tx))??optionen[m.nr%6];
+    const w=1.08+(m.nr%3)*.16;
+    metroWeg(c,'warten',[[X(.74),kante+s*2.52,UB_TIEF],[x+m.tx+metroWarteseite(m.tx)*1.12,kante+s*w,UB_TIEF]]);
+  }else if(art==='aus'){
+    m.reise=true;c.eingestiegen=0; c.zugFahrt=null;c.sitzIdx=-1;
+    metroWeg(c,'oben',[[c.pos.x,kante+s*2.45,UB_TIEF],[X(.8),kante+s*2.45,UB_TIEF],
+      fuss,treppe,absatz,oben,[X(18.65),Z(1.71),SLAB_H,2.6]]);
+  }
+}
+function machZuFahrgast(c,sx,seite,dz){
+  c.bahnsteig=sx;c.steigSeite=seite;c.eingestiegen=0;
+  c.metro={s:seite===0?1:-1,dz:dz||0,nr:metroNr++,pause:0,weg:[],art:'oben'};
+  c.wp=0;c.festT=0;c.letzteDist=null;
+  metroZiel(c,c.pos.y< -6?'unten':c.pos.y<-1.5?'passage':'oben');
+}
+function spawnBahnsteigZivi(sx,seite,dz,i){
+  const s=seite===0?1:-1,z=dz+25+s*8.1;
+  const look=ziviLook(810+metroNr,stadtteilAn(sx,z),0);
+  const visual=makeCharacterVisual('civilian',{zivi:look});
+  if(CITY_LOOK) CITY_LOOK.dressCivilian(visual,(metroNr*5+2)%6,true);
+  ziviKugel(visual);
+  const pos=i===0?V3(sx-5.72*s,UB_TIEF,dz+(s>0?29.76:20.64)):
+    i===1?V3(sx+18.47*s,SLAB_H,z):V3(sx+10*s,UB_MITTE,z+9.65*s);
+  const c={visual,pos,vel:V3(0,0,0),radius:.33,loop:[pos.clone()],facing:s>0?Math.PI:0,
+    phase:metroNr*.71,speed:1.55+(metroNr%5)*.084,state:'walk',fleeT:0,hurtT:0,hp:20,savedCd:0,
+    onGround:true,wall:null,zugFahrt:null,sitzIdx:-1};
+  civilians.push(c);machZuFahrgast(c,sx,seite,dz);
+  if(!i){c.metro.art='bereit';c.metro.weg=[];}
+  else if(i===2){c.metro.lift=true;metroZiel(c,'passage');}
+  visual.root.position.copy(pos);
+}
+function metroGast(c,dt){
+  const m=c.metro,{x,z,s,X,Z,kante,zug:t,a}=metroLage(c);
+  let speed=0;
+  const fahren=m.art==='sitzt';
+  if(m.pause>0)m.pause-=dt;
+  else if(m.weg.length){
+    const [tx,tz,ty,pause]=m.weg[0];
+    if(m.art==='lift' && (a.nach!==1 || a.etage!==1)){
+      metroWeg(c,'rufen',[[a.x,a.z+2.42*s,UB_MITTE]]);
+      return;
+    }
+    const dx=tx-c.pos.x,dz=tz-c.pos.z,d=Math.hypot(dx,dz);
+    const wechsel=['ein','aussteigen'].includes(m.art);
+    const tempo=wechsel?2.45:c.speed;
+    const schritt=Math.min(d,dt*tempo);
+    if(d>.00001){
+      c.pos.x+=dx*schritt/d;c.pos.z+=dz*schritt/d;
+      c.facing=dampAngle(c.facing,Math.atan2(dx,dz),Math.min(1,dt*10));
+      speed=tempo;
+    }
+    const u=(c.pos.x-x)*s;
+    // Auf dem Absatz bleibt der Fuß unten, bis auch der erste Tritt
+    // erreicht ist. Das Ziel der ganzen Treppe ist kein Zwischenboden.
+    const treppe=Math.abs(c.pos.z-z)<1.17 && u>.25 && u<19 && ['oben','passage','unten'].includes(m.art);
+    const boden=treppe?abgangHoehe(18-u):ty;
+    c.pos.y+=clamp(boden-c.pos.y,-5.7*dt,5.7*dt);
+    if(d<=schritt+.0001 && Math.abs(c.pos.y-ty)<.22){m.weg.shift();m.pause=pause||0;}
+  }else if(m.art==='warten')m.art='bereit';
+  else if(m.art==='rufen'){
+    if(!a || a.gast!==c)metroZiel(c,'passage');
+    else if(!player.kabine && a.nach===a.etage && a.offen>=.99 && Math.hypot(player.pos.x-a.x,player.pos.z-a.z)>3.7){
+      if(a.etage!==1)liftRuf(a,1);
+      else metroWeg(c,'lift',[[a.x-.37*s,a.z,UB_MITTE]]);
+    }
+  }else if(m.art==='lift'){
+    if(!player.kabine && a.nach===a.etage && a.etage!==2 && a.offen>=.99)liftRuf(a,2);
+    c.pos.y=a.y;
+    if(a.etage===2 && a.offen>.96){
+      a.gast=null;metroWeg(c,'unten',[[X(-.2),z,UB_TIEF]]);
+    }
+  }else if(m.art==='bereit'){
+    c.facing=dampAngle(c.facing,s>0?Math.PI:0,dt*4);
+    if(t.haelt && t.x===x && t.tuer>.92 && t.warten>3.32 &&
+        !civilians.some(o=>o.metro && o.zugFahrt===t && o.metro.tx===m.tx && o.metro.art!=='ein')){
+      const plaetze=t.mesh.userData.freieSitze;
+      if(!t.besetzt)t.besetzt=new Set();
+      const idx=plaetze.findIndex((pl,k)=>!t.besetzt.has(k) && pl.dz*s>0 && Math.abs(pl.dx-m.tx)<2.13);
+      if(idx>=0){
+        const pl=plaetze[idx],spur=x+m.tx+.745*metroWarteseite(m.tx);
+        t.besetzt.add(idx);c.sitzIdx=idx;c.zugFahrt=t;c.eingestiegen=1;
+        metroWeg(c,'ein',[[spur,t.z+s*1.35,UB_TIEF],[spur,t.z+s*.21,UB_TIEF],
+          [x+pl.dx,t.z+s*.3,UB_TIEF],[x+pl.dx,t.z+pl.dz,UB_TIEF]]);
+      }
+    }
+  }else if(m.art==='ein'){
+    m.art='sitzt';m.start=t.halt;
+  }else if(fahren){
+    const pl=t.mesh.userData.freieSitze[c.sitzIdx];
+    c.pos.set(t.x+pl.dx,UB_TIEF,t.z+pl.dz);c.facing=pl.ry;
+    if(t.haelt && t.halt!==m.start && t.tuer>.86 && t.warten>3){
+      c.bahnsteig=t.x;
+      const rand=metroWarteseite(m.tx),spur=t.x+m.tx+rand*.745;
+      metroWeg(c,'aussteigen',[[t.x+pl.dx,t.z+s*.27,UB_TIEF],[spur,t.z+s*.26,UB_TIEF],
+        [spur,t.z+s*1.52,UB_TIEF],[t.x+m.tx+rand*1.09,kante+s*.84,UB_TIEF]]);
+    }
+  }else if(m.art==='aussteigen'){
+    t.besetzt.delete(c.sitzIdx);metroZiel(c,'aus');
+  }else metroZiel(c,m.art);
+  const root=c.visual.root;
+  root.position.copy(c.pos);root.rotation.y=c.facing;
+  const ebene=c.pos.y<-6?-2:c.pos.y<-.6?-1:0;
+  const bewegung=m.art==='oben' || m.art==='unten' || m.art==='passage';
+  root.visible=player.pos.distanceToSquared(c.pos)<43*43 &&
+    (bewegung ? Math.abs(player.pos.y-c.pos.y)<6.4 :
+      ebene===-2 ? player.pos.y< -3.2 : ebene===-1 ? player.pos.y<.2 && player.pos.y>-7 : player.pos.y>-5);
+  if(c.handy)c.handy.visible=false;
+  if(c.schirm)c.schirm.visible=false;
+  if(!root.visible)return;
+  c.phase+=dt*(4+speed*1.6);
+  if(m.art==='sitzt'){
+    const echt=c.visual.hatClip?.('sitzen');
+    c.visual.play(echt?'sitzen':'idle',{t:elapsed},dt);
+    if(!echt)c.visual.poseSitzen?.(1);
+    const mass=c.visual.sitzMasse?.();
+    if(mass)root.position.y+=Math.max(UB_TIEF+ZUG_BANK-mass.huefte,UB_TIEF-mass.fuss);
+  }else{
+    // Nur Standanimationen. Der Gesprächsclip des Modells ist sitzend.
+    const ruhe=['umschauen','warten','telefon','idle'][m.nr%4];
+    const anim=speed>0?'walk':m.art==='bereit' && c.visual.hatClip?.(ruhe)?ruhe:'idle';
+    if(anim==='telefon' && c.visual.inDieHand){
+      if(!c.handy){c.handy=makeHandy();root.add(c.handy);}
+      if(!c.handyInHand)c.handyInHand=c.visual.inDieHand('R',c.handy,
+        _v3.set(.02,.11,.015),{x:-.5,y:0,z:1.5});
+      c.handy.visible=!!c.handyInHand;
+    }
+    c.visual.play(anim,{phase:c.phase,speed,speed01:speed/5.2,t:elapsed+c.phase},dt);
+  }
 }
 
-function spawnBahnsteigZivi(sx, seite, dz) {
-  const vz = dz || 0;
-  /* Der Rundweg fuehrt ueber die Treppe bis auf den Gehweg und wieder
-     hinunter. Dadurch kommen die Leute sichtbar von oben herein und
-     verschwinden auch wieder dorthin - vorher standen sie einfach da. */
-  const sch = UB_SCHAECHTE[seite];
-  const schZ = (sch.z0 + sch.z1) / 2 + vz;
-  const zSteig = seite === 0 ? [UB_STEIG_Z0 + 1.8 + vz, UB_STEIG_Z1 - 2.4 + vz]
-                             : [UB_STEIG2_Z0 + 2.4 + vz, UB_STEIG2_Z1 - 1.8 + vz];
-  const a = sx + rand(-10, 4);
-  const oben = ubEingangPunkt(sx, seite, vz);
-  const loop = [
-    V3(oben.x, oben.y, oben.z),                                       // oben auf dem Gehweg
-    V3(sx + sch.xFuss, UB_TIEF, schZ),                                // Fuss der Treppe
-    V3(a, UB_TIEF, rand(zSteig[0], zSteig[1])),                       // Bahnsteig
-    V3(a + rand(4, 9), UB_TIEF, rand(zSteig[0], zSteig[1])),
-  ];
-  const visual = makeCharacterVisual('civilian', {});
-  ziviKugel(visual);
-  const start = loop[randi(1, 3)];
-  civilians.push({
-    visual, loop, wp: randi(0, 3), bahnsteig: sx, steigSeite: seite,
-    pos: V3(start.x, start.y, start.z),
-    vel: V3(0, 0, 0),
-    radius: 0.35,
-    facing: rand(0, TAU),
-    phase: rand(0, TAU),
-    speed: rand(1.1, 1.9),
-    state: 'walk',
-    fleeT: 0, hurtT: 0, hp: 20,
-    savedCd: 0,
-    onGround: true, wall: null,
-    /* Ein Teil ist zu Beginn "unterwegs" und kommt erst mit einem Zug. */
-    eingestiegen: Math.random() < 0.45 ? rand(4, 45) : 0,
-    zugFahrt: null, sitzIdx: -1,
-  });
-  const c = civilians[civilians.length - 1];
-  if (c.eingestiegen > 0) c.visual.root.visible = false;
-}
 
 /* ======================= CITY V2, Stufe 7A: Strassenleben =======================
    Gemessen auf 32107ff (tools/pruef/street-life.js, Abschnitt 6o in
@@ -38672,68 +39404,8 @@ function updateCivilians(dtBild) {
        der nur bei manchen Figuren hochgezählt wird, verteilt die Bilder
        ungleich – einzelne Zivilisten kamen dann kaum noch dran und
        standen scheinbar still. */
-    if(c.ausstiegZug && !c.ausstiegZug.haelt)c.ausstiegZug=null;
-    /* Eingestiegen: mit Sitz sichtbar, danach wieder am
-       Bahnsteig. So fuellt und leert sich die Station wirklich. */
-    if (c.eingestiegen > 0) {
-      c.eingestiegen -= dtBild;
-      const fahrt=c.fahrgastZug;
-      // Erst an einem echten Halt und erst bei offener Tür aussteigen.
-      if(fahrt && !(fahrt.haelt && fahrt.tuer>.72 && fahrt.warten>.9)){
-        c.eingestiegen=Math.max(c.eingestiegen,.001);
-      }
-      /* Wer einen Sitzplatz bekommen hat, faehrt SICHTBAR mit: die Figur
-         wird auf ihren Platz im fahrenden Wagen gesetzt und sitzt dort.
-         Vorher verschwand sie fuer die ganze Fahrt - im Zug sassen nur
-         die einfachen Sitzfiguren aus dem Wagenbau. */
-      if (c.zugFahrt && c.sitzIdx >= 0) {
-        const t = c.zugFahrt;
-        const p = (t.mesh.userData.freieSitze || [])[c.sitzIdx];
-        if (p) {
-          c.pos.set(t.x + p.dx, UB_TIEF, t.z + p.dz);
-          c.facing = p.ry;
-          /* Die Sitzbewegung setzt den Koerper 51 cm ueber die Wurzel -
-             gemessen am Fussknochen. Damit die Fuesse auf dem Wagenboden
-             stehen und das Becken auf der Bank sitzt, wird die Wurzel um
-             eben so viel abgesenkt. */
-          c.visual.root.position.set(c.pos.x, UB_TIEF, c.pos.z);
-          c.visual.root.rotation.y = p.ry;
-          c.visual.play('idle', { t: elapsed }, dtBild);
-          if (c.visual.poseSitzen) {
-            c.visual.poseSitzen(1);
-            /* Becken genau auf die Sitzflaeche (Wagenboden + 48 cm)
-               setzen. Gemessen statt geschaetzt: die Figuren sind
-               unterschiedlich gross, ein fester Abzug wuerde die einen
-               schweben und die anderen einsinken lassen. */
-            /* Zwei Bedingungen, und es gilt die staerkere: das Becken soll
-               auf der Bank sitzen UND die Fuesse duerfen nicht durch den
-               Wagenboden. Die Figuren sind verschieden gross - mit einem
-               festen Abzug schweben die einen und versinken die anderen. */
-            const m = c.visual.sitzMasse ? c.visual.sitzMasse() : null;
-            if (m) {
-              c.visual.root.position.y +=
-                Math.max((UB_TIEF + ZUG_BANK) - m.huefte, UB_TIEF - m.fuss);
-            }
-          }
-        }
-      }
-      if (!(c.eingestiegen > 0)) {
-        /* Aussteigen an der Bahnsteigkante, nicht irgendwo im Nichts. */
-        if (c.zugFahrt && c.zugFahrt.besetzt) c.zugFahrt.besetzt.delete(c.sitzIdx);
-        c.zugFahrt = null; c.sitzIdx = -1;
-        c.visual.root.visible = true;
-        c.visual.root.rotation.y = 0;
-        const dz=fahrt?.linie.dz || 0;
-        if(fahrt){
-          machZuFahrgast(c,fahrt.x,fahrt.z-dz>UB_Z ? 0 : 1,dz);
-          c.ausstiegZug=fahrt;c.fahrgastZug=null;
-        }
-        c.wp = 2;
-        const kante = c.steigSeite === 0 ? UB_STEIG_Z0 + 1.2 : UB_STEIG2_Z1 - 1.2;
-        const tuer=c.pos.x<c.bahnsteig ? -4.6 : 4.6;
-        c.pos.set(c.bahnsteig+tuer+rand(-.53,.53), UB_TIEF, kante+dz);
-        c.visual.root.position.copy(c.pos);
-      }
+    if(c.metro && c.state!=='hurt' && !c.geisel){
+      metroGast(c,dtBild);
       continue;
     }
     const fern = Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z) > FERN;
@@ -39323,7 +39995,7 @@ function updateCivilians(dtBild) {
 
     // von Autos erwischt? → weggestoßen
     for (const car of cars) {
-      if (car.aus) continue;
+      if (car.aus || c.pos.y<-.9) continue;
       const b = carAABB(car);
       if (c.pos.x > b.x0 && c.pos.x < b.x1 && c.pos.z > b.z0 && c.pos.z < b.z1) {
         c.pos.x += (c.pos.x - car.mesh.position.x) * 0.5;
@@ -42457,7 +43129,7 @@ function updateEnemies(dtBild) {
               player.onGround = false; player.state = 'air';
             }
           }
-        } else if (e.target && Math.hypot(e.target.pos.x - e.pos.x, e.target.pos.z - e.pos.z) < reich) {
+        } else if (e.target && Math.abs(e.target.pos.y-e.pos.y)<1.9 && Math.hypot(e.target.pos.x - e.pos.x, e.target.pos.z - e.pos.z) < reich) {
           hurtCivilian(e.target, e);
           getroffen = true;
         }
@@ -45549,6 +46221,7 @@ function megaInteraktionKandidat() {
   return null;
 }
 function interagieren() {
+  if (metroAktion()) return true;
   const k = megaInteraktionKandidat();
   if (k) { k.tun(); return true; }
   return ersteHilfe();
@@ -53074,11 +53747,7 @@ function initActors() {
   /* Zwei bis vier Wartende je U-Bahn-Station. */
   for (const u of UBAHNEN) {
     for (let seite = 0; seite < 2; seite++)
-      /* Mit zehn Stationen waeren zwei bis drei je Bahnsteigseite rund
-         fuenfzig Figuren allein unter der Erde - jede mit eigenem Modell
-         und eigenen Zeichenaufrufen. Einer bis zwei reichen; leer wirkt
-         der Bahnsteig damit nicht. */
-      for (let i = 0; i < randi(1, 2); i++) spawnBahnsteigZivi(u.x, seite, u.dz);
+      for(let i=0;i<3;i++)spawnBahnsteigZivi(u.x,seite,u.dz,i);
   }
   // Startgangs (auf Gehwegen, mit Abstand zum Startpunkt)
   spawnGangAwayFromPlayer();
@@ -53792,7 +54461,9 @@ function simuliere(dt) {
     // den aktuellen Wagenboden. Sonst hinken sie einen Frame hinterher.
     updateZug(dt);
   }
+  if(welt){updateAufzuege(dt); metroVorher.copy(player.pos); metroBand(dt);}
   updatePlayer(dt);
+  if(welt){metroGrenzen(dt);metroBedienung(dt);}
   megaFlussTakt(dt);             // M3: liest nur, schreibt keine Bewegung
   megaOrtTakt(dt);               // M4: Figuren im aktiven Ort
   nebenTakt(dt);                 // M5: Spurenmarken, Hinweis auf den Empfang
@@ -53832,7 +54503,7 @@ function simuliere(dt) {
     updateKlatscher(dt);
     updateUnterwelt();
     updateMoebelSicht(dt);
-    updateAufzuege(dt);
+
     updateAnkerZeichen(dt);
     updateAutoFahrer(dt);
     updateZugGaeste(dt);
@@ -55978,9 +56649,10 @@ if (window.__WEBHERO_TEST__ === true) {
                schwelle: HYBRID_HOCH,
                fehler: window.__hausFehler || null };
     },
+    bahnInfo(){return {pass:metroPass,innen:metroInnen,tor:metroLetztesTor,modus:metroHinweis?.innerText};},
     aufzuege() {
       return AUFZUEGE.map((z) => ({ x: +z.x.toFixed(1), z: +z.z.toFixed(1),
-        y: +z.y.toFixed(2), unten: z.unten, oben: z.oben, ziel: z.ziel }));
+        y: +z.y.toFixed(2), unten: z.unten, oben: z.oben, ziel: z.ziel, etage:z.etage,offen:z.offen }));
     },
     /* Alle Deko-Kloetze in einem Quader - zum Aufspueren von Geometrie,
        die dort steht, wo sie nicht hingehoert. */

@@ -99,10 +99,10 @@ function bahnsteig(T,gruppe,box,x,dz,nr,seite,mitte,wand,kante,boden,decke){
   for(const i of [-1,1])box(7.7,.065,.09,wx,boden+2.42+i*.85,wand-seite*.14,0x142436);
   // Farbige Träger ergeben eine Fluchtlinie, ohne die Türen zu kreuzen.
   for(const off of [.85,3.54]){
-    box(30,.27,.15,x,decke-.32,kante+seite*off,0x1e2e38);
-    box(30,.061,.18,x,decke-.468,kante+seite*off,farbe);
+    box(58,.27,.15,x,decke-.32,kante+seite*off,0x1e2e38);
+    box(58,.061,.18,x,decke-.468,kante+seite*off,farbe);
   }
-  for(let i=-2;i<=2;i++){
+  for(let i=-4;i<=4;i++){
     box(.11,.18,4.45,x+i*5.7,decke-.29,kante+seite*2.52,0x293541);
     box(1.95,.016,.12,x+i*5.7,boden+.024,kante+seite*.8,farbe);
   }
@@ -191,6 +191,14 @@ function bahnLicht(T,mat){
         float fenster=(1.-smoothstep(24.,28.,abs(vor)))*(.66+.24*cos(delta.x*2.7));
         zug+=(front*.65+fenster*.36+v.w*.13)*(1.-smoothstep(1.,6.2,abs(delta.y)))*(1.-smoothstep(41.,55.,abs(vor)));
       }
+      float versatz=abs(gleis-25.)<1.?50.:0.;
+      float abstand=abs(mod(p.x-versatz+50.,100.)-50.);
+      float roehre=smoothstep(27.,32.,abstand)*(1.-smoothstep(6.,8.4,rand));
+      float lampe=abs(fract((p.x-versatz-31.625)/10.5+.5)-.5);
+      float hof=1.-smoothstep(.01,.49,lampe);
+      float kies=fract(52.982*fract(dot(floor(p.xz*22.),vec2(.06711056,.00583715))));
+      grund*=1.+(kies-.5)*.51*(1.-smoothstep(-10.2,-10.03,p.y));
+      grund*=mix(vec3(1.),vec3(.29,.38,.48)+hof*vec3(.59,.53,.42),roehre);
       float naht=1.-smoothstep(.02,.076,abs(fract(p.x*.41667+.5)-.5));
       grund+=zug*vec3(.24,.265,.255);
       grund=mix(grund,vec3(.92,.66,.16)*(.87+.25*licht)-naht*.14,gelb);
@@ -198,7 +206,7 @@ function bahnLicht(T,mat){
       gl_FragColor.rgb=mix(gl_FragColor.rgb,grund, .86*(1.-smoothstep(-5.4,-3.6,p.y)));
       #include <tonemapping_fragment>`);
   };
-  mat.customProgramCacheKey=()=>'cs-bahn-1140';
+  mat.customProgramCacheKey=()=>'cs-bahn-1150';
 }
 function takt(dt,licht,spieler,fahrzeuge,halt,tag){
   uhr.value=tag;
@@ -391,9 +399,9 @@ function linienband(t,linienListe){
   }
   band.hidden=false;
   const neu=t.haelt?t.halt:t.halt+t.richtung;
-  const text=(t.richtung>0?'→ ':'← ')+liste[neu];
+  const text=t.haelt ? liste[neu]+' · Gleis '+(t.seite>0?1:2) : (t.richtung>0?'→ ':'← ')+liste[neu];
   const dauer=t.haelt?t.warten:fahrtDauer(t,orte[t.halt],orte[neu])-t.fahrt;
-  const info=t.haelt?(t.warten<=.9?'Türen schließen':'Abfahrt in '+Math.ceil(dauer)+' s'):'Ankunft in '+Math.ceil(dauer)+' s';
+  const info=t.haelt?(t.warten<=.9?'Türen schließen':t.tuer<.84?'Türen öffnen':'Abfahrt in '+Math.ceil(dauer)+' s'):'Ankunft in '+Math.ceil(dauer)+' s';
   const key=text+info;
   if(band.dataset.aktuell!==key){
     band.dataset.aktuell=key;
