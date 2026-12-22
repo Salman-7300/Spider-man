@@ -6171,7 +6171,7 @@ const ZUG_BODEN = UB_TIEF - UB_GLEIS_TIEF;   // 1,2 m ueber der Schiene
 /* Sitzhoehe der Baenke. 48 cm waeren normal, aber dann haengen die Fuesse
    der Figuren 14 cm durch den Wagenboden - ihre Beine sind fuer eine so
    niedrige Bank zu lang. 58 cm ist der Wert, bei dem beides passt. */
-const ZUG_BANK = 0.58;
+const ZUG_BANK = 0.475;
 const ZUG_HALT = 6.0;                        // Sekunden Aufenthalt je Station
 const ZUG_TUER_X = [-4.6, 4.6];              // Tuerpaare je Wagen
 const ZUG_TUER_B = 1.35;                     // Breite eines Tuerfluegels
@@ -11971,7 +11971,10 @@ function makeGlbVisual(m) {
       if (sohle.lengthSq() < 1e-6) continue;
       sohle.normalize();
       const quer = new THREE.Vector3().crossVectors(sohle, zehen).normalize();
-      fussBasis[seite] = { zehen, quer, sohle };
+      // Das Sprunggelenk liegt höher als der Ballen. Sein Winkel zur
+      // waagerechten Sohle ist pro Schuh und Skelett verschieden.
+      const gefaelle=Math.asin(clamp(-zehen.clone().applyQuaternion(q).y,-1,1));
+      fussBasis[seite] = { zehen, quer, sohle, gefaelle };
     }
   })();
 
@@ -11997,6 +12000,14 @@ function makeGlbVisual(m) {
     fuss.updateMatrixWorld(true);
   }
 
+  function sohleAmBoden(side,vor,links,w){
+    const basis=fussBasis[side];
+    if(!basis)return;
+    const neigung=basis.gefaelle;
+    const sohle=new THREE.Vector3(0,-1,0).applyAxisAngle(links,neigung);
+    setzeFuss(side,vor.clone().applyAxisAngle(links,neigung),sohle,w);
+    drehZuRuhe(knochen[side+'toebase'],0,0,0,w);
+  }
   // An der Wand trägt der Vorfuß. Die Strecke Knöchel–Ballen zeigt
   // schon im Stand schräg nach unten. Legt man sie parallel zur Wand
   // nach oben, klappt der Schuh bis an die Wade. In der Stützphase
@@ -15412,6 +15423,106 @@ function makeGlbVisual(m) {
        fussZiel (Stufe 7B, Bank auf der Strasse): Weltpunkt zwischen den
        Knoecheln. Ohne ihn liegen die Fuesse fest 0,53 m unter dem Becken -
        mit dem Gesaess auf einer 0,475 m hohen Bank schwebten sie dann. */
+    // Stand, Handy und Sitzkontakte beziehen sich auf das Becken.
+    // So funktionieren die gleichen Ziele auch bei gedrehten Figuren.
+    poseBereit(w,t) {
+      const B=knochen;
+      if(w<.001 || !B.hips)return;
+      const F=new THREE.Vector3(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
+      const L=new THREE.Vector3(F.z,0,-F.x), U=new THREE.Vector3(0,1,0);
+      const atem=Math.sin(2.04*t)*.012, blick=.052*Math.sin(t*.76)*Math.sin(t*.43);
+      for(const [name,x,y] of [['hips',0,.042],['spine',-.027,0],['spine1',-.025-atem,-.026],
+        ['spine2',-.02-atem,-.028],['neck',-.012,0],['head',.025+atem,blick]]){
+        drehZuRuhe(B[name],x,y,0,w);
+      }
+      for(const side of ['left','right'])drehZuRuhe(B[side+'shoulder'],0,0,0,w);
+      root.updateMatrixWorld(true);
+      const hip=B.hips.getWorldPosition(new THREE.Vector3());
+      const point=(x,y,z)=>hip.clone().addScaledVector(L,x).addScaledVector(F,z).addScaledVector(U,y);
+      for(const side of ['left','right']){
+        const s=side==='left'?1:-1;
+        // Beide Sohlen tragen Gewicht, ein Fuß steht ein wenig vor.
+        gliedZiel(B[side+'upleg'],B[side+'leg'],B[side+'foot'],
+          point(s*.191,-.868,s*.079-.046),point(s*.214,-.459,.46),w);
+        sohleAmBoden(side,F.clone().addScaledVector(L,.145*s),L,w);
+        const arm=B[side+'arm'],el=B[side+'forearm'],hand=B[side+'hand'];
+        zieleKnochen(arm,el,point(s*.261,.128,-.081),w);
+        zieleKnochen(el,hand,point(s*.256,-.136,.041+s*.022),w);
+        setzeHand(side,F.clone().multiplyScalar(.16).sub(U),L.clone().multiplyScalar(-s),w);
+        faust(side,.45*w);
+      }
+    },
+    poseAlltag(t,id,gewicht,handy,film) {
+      const B=knochen;
+      if(!B.hips)return;
+      const u=t*(.84+.043*(id%7))+id*2.39;
+      const atem=Math.sin(1.86*u), schauen=Math.sin(.71*u)*Math.sin(.339*u);
+      const F=new THREE.Vector3(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
+      const L=new THREE.Vector3(F.z,0,-F.x);
+      if(gewicht>0){
+        drehZuRuhe(B.spine2,-.019+.019*atem,.076*schauen,.021*Math.sin(u),.52*gewicht);
+        drehZuRuhe(B.neck,.012+.031*atem,.18*schauen,0,.81*gewicht);
+        drehZuRuhe(B.head,.047+.061*Math.sin(u*.87),.27*schauen,.04*Math.sin(u*.8),.83*gewicht);
+      }
+      if(handy<.001)return;
+      // Am Anfang bleibt der Ellbogen unten. Dann hebt sich die Hand
+      // zum Lesen oder, beim Filmen, knapp unter die Augen.
+      const k=handy*handy*(3-2*handy);
+      drehZuRuhe(B.neck,film?.008:.126,0,0,k);
+      drehZuRuhe(B.head,film?.012:.238+.016*atem,-.135,0,k);
+      drehZuRuhe(B.rightshoulder,0,0,0,k);
+      root.updateMatrixWorld(true);
+      const H=B.hips.getWorldPosition(new THREE.Vector3());
+      const ort=(x,y,z)=>{const a=H.clone().addScaledVector(L,x).addScaledVector(F,z);a.y+=y;return a;};
+      gliedZiel(B.rightarm,B.rightforearm,B.righthand,
+        ort(-.122,film?.497:.332+.007*atem,film?.364:.304),ort(-.327,.061,.092),k);
+      setzeHand('right',F.clone().addScaledVector(L,.47).add(new THREE.Vector3(0,1.3,0)),
+        L.clone().addScaledVector(F,-.71),k);
+      faust('right',.59*k);
+    },
+    // Körperkontakt an einer Bank oder im Fahrzeug. Der Aufrufer
+    // übergibt die absolute Beckenposition, Fußhöhe und ggf. Lenkrad.
+    sohlenHoehe(){return fussRuhe;},
+    sitzKontakt(pos,fussY,t,id,cockpit) {
+      const B=knochen;
+      if(!B.hips)return;
+      const fahrer=!!cockpit, az=root.rotation.y;
+      const F=new THREE.Vector3(Math.sin(az),0,Math.cos(az)), L=new THREE.Vector3(F.z,0,-F.x);
+      const u=t*(.82+.043*(id%7))+id*2.338, atem=Math.sin(1.83*u);
+      const schaut=Math.sin(.73*u)*Math.sin(.35*u), seite=id%2?1:-1;
+      const k=fahrer?.033:.115;
+      const beuge=fahrer?.052: [.036,.166,.079,.011][id%4];
+      for(const [name,x,y,z] of [['hips',0,0,0],['spine',beuge*.42,0,0],
+        ['spine1',beuge*.3+.011*atem,k*schaut,0],['spine2',beuge*.28+.009*atem,0,fahrer?0:.035*seite],
+        ['neck',-.03,.10*schaut,0],['head',-.03+(fahrer?0:.077*Math.sin(u*.73)),(fahrer?.08:.275)*schaut,0]]){
+        drehZuRuhe(B[name],x,y,z,1);
+      }
+      for(const side of ['left','right'])drehZuRuhe(B[side+'shoulder'],0,0,0,1);
+      root.updateMatrixWorld(true);
+      root.position.add(pos.clone().sub(B.hips.getWorldPosition(new THREE.Vector3())));
+      root.updateMatrixWorld(true);
+      const pt=(x,y,z)=>{const a=pos.clone().addScaledVector(L,x).addScaledVector(F,z);a.y+=y;return a;};
+      for(const side of ['left','right']){
+        const s=side==='left'?1:-1, breit=fahrer?.109:.122+.019*(id%3);
+        const vor=fahrer?(cockpit.sport?.654:.594):.439+.024*seite*s;
+        gliedZiel(B[side+'upleg'],B[side+'leg'],B[side+'foot'],
+          pt(s*breit,fussY-pos.y,vor),pt(s*(breit+.018),.07,.59),1);
+        sohleAmBoden(side,F.clone().addScaledVector(L,.085*s),L,1);
+        if(fahrer){
+          const {wheel,seat}=cockpit;
+          const ziel=pt(s*(wheel.r+.015),wheel.y-seat.y+.012,wheel.z-seat.z-.062);
+          gliedZiel(B[side+'arm'],B[side+'forearm'],B[side+'hand'],ziel,pt(s*.316,.045,.089),1);
+          setzeHand(side,F.clone().addScaledVector(L,-s*.235),L.clone().multiplyScalar(-s).addScaledVector(F,-.235),1);
+          faust(side,.84);
+        }else{
+          const kurz=seite===s, z=kurz?.227:.29;
+          gliedZiel(B[side+'arm'],B[side+'forearm'],B[side+'hand'],
+            pt(s*(breit-.012),.019+.004*atem+(kurz?.008:0),z),pt(s*.357,.091,.005),1);
+          setzeHand(side,F.clone().addScaledVector(L,-s*.17),new THREE.Vector3(0,-1,0),1);
+          faust(side,.116);
+        }
+      }
+    },
     poseSitzen(k, bankY, fahrer, fussZiel) {
       const w = clamp(k === undefined ? 1 : k, 0, 1);
       if (w <= 0 || !knochen.hips) return;
@@ -15442,7 +15553,8 @@ function makeGlbVisual(m) {
           : point(sign * 0.16, -0.53, fahrer ? 0.51 : 0.43);
         gliedZiel(bone, knochen[side + 'leg'], knochen[side + 'foot'],
           fussP, point(sign * 0.2, -0.05, 0.65), w);
-        setzeFuss(side, forward, new THREE.Vector3(0, -1, 0), w);
+        if(fussZiel)sohleAmBoden(side,forward,right,w);
+        else setzeFuss(side, forward, new THREE.Vector3(0, -1, 0), w);
         gliedZiel(knochen[side + 'arm'], knochen[side + 'forearm'], knochen[side + 'hand'],
           point(sign * (fahrer ? 0.22 : 0.14), fahrer ? 0.28 : 0.05, fahrer ? 0.43 : 0.37),
           point(sign * 0.32, 0.15, 0.19), w);
@@ -18235,7 +18347,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.15.0 · City Transit';
+const BAU_STAND = '1.16.0 · Stadtleben';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -27912,12 +28024,13 @@ function bodenHaltung(v, tempo, dt) {
     Math.sin(Math.PI*u)*m.stand : 0;
   const auf = clamp((u-.22)/.42,0,1), offen = auf*auf*(3-2*auf);
   const atmung = Math.sin(elapsed * (m.deckung > 0.5 ? 3.6 : 2.45)) * m.stand;
-  const gewicht = (0.052 + 0.044 * Math.sin(elapsed * 1.65)) * m.stand;
+  const standFrei=1-(player.standMix||0);
+  const gewicht = (0.052 + 0.044 * Math.sin(elapsed * 1.65)) * m.stand * standFrei;
   const sprint = clamp((tempo - 7) / 4, 0, 1);
   const tief = clamp(player.duckMisch || 0, 0, 1);
   // Der lange Zyklus enthält bereits eine Rennvorlage. Bei 7 m/s
   // die Brust aufrichten, erst beim Sprint eine stärkere Vorlage zulassen.
-  const lehne = -0.060 * m.stand + 0.115 * sprint + 0.13 * antritt - 0.29 * tief - 0.43 * m.lauf;
+  const lehne = -0.060 * m.stand * standFrei + 0.115 * sprint + 0.13 * antritt - 0.29 * tief - 0.43 * m.lauf;
   m.dreh(k.spine, lehne+wucht*(.22-.44*offen), m.brust * 0.22, gewicht - m.kurve * 0.125);
   m.dreh(k.spine1, atmung * 0.025 - m.lauf * 0.14 - tief * 0.09, m.brust * 0.18 + m.kurve * 0.13, -gewicht * 0.42);
   m.dreh(k.neck || k.head, -0.065 * m.stand - 0.085 * sprint - 0.04 * antritt - atmung * 0.015 + tief * 0.04, m.blick * 0.61, -m.kurve * 0.05);
@@ -27926,8 +28039,8 @@ function bodenHaltung(v, tempo, dt) {
     const arm = k[seite + 'arm'], unter = k[seite + 'forearm'], hand = k[seite + 'hand'];
     m.dreh(arm, 0, 0, sign * (0.085 * tief + 0.025 * atmung + 0.055 * sprint));
     if (!player.duckt && m.stand > 0.01 && m.deckung < 0.5) {
-      const freiArm = m.stand * (1 - m.deckung);
-      m.dreh(k[seite+'shoulder'], 0, sign*0.055*freiArm, sign*0.027*atmung);
+      const freiArm = m.stand * (1 - m.deckung) * standFrei;
+      m.dreh(k[seite+'shoulder'], 0, sign*0.055*freiArm, sign*0.027*atmung*standFrei);
       m.dreh(unter, 0, 0, sign * (0.105 + 0.034 * atmung) * freiArm);
     }
     if (m.deckung > 0.01 && arm && unter && hand) {
@@ -28420,6 +28533,11 @@ function updateHeroVisual(dt) {
   if ((!player.onGround || (player.attack && !player.attack.tritt?.vorlauf) || player.platform || player.perchMix > 0.015 || player.rollT > 0) && heroVisual.loeseFusskontakte) {
     heroVisual.loeseFusskontakte();
   }
+  const stehtBereit=player.onGround && player.anim==='idle' && player.state==='ground' &&
+    hSpeed<.18 && !player.dead && !player.duckt && !player.attack && !player.haeltObjekt && !player.haeltGegner &&
+    !(player.perchMix>.015 || player.rollT>0 || player.dreiPunktT>0 || player.schussT>0 || KAT.aktiv);
+  const standZeit=stehtBereit?.265:.115;
+  player.standMix=clamp((player.standMix||0)+(stehtBereit?1:-1)*dt/standZeit,0,1);
   heroVisual.play(player.anim, {
     wandKriechen: player.wandKriechen,
     wandKontakt: player.wandKriechen && !kletternAusClip(),
@@ -28591,6 +28709,14 @@ function updateHeroVisual(dt) {
       /* Beim Kriechen zuegig nachfuehren: dort ist der Unterschied zur
          Ruhehaltung gross, und mit 0,6 je Sekunde braeuchte der Ausgleich
          mehrere Sekunden - so lange schwebt die Figur sichtbar. */
+      if(player.standMix>0 && !player.attack && !player.duckt && !KAT.aktiv){
+        const m=player.standMix;
+        const ruhe=m*m*(3-2*m);
+        heroVisual.poseBereit?.(ruhe,elapsed);
+        // Sohlenkontakt am sichtbaren Mesh, die Spielfigur selbst
+        // und die Kollisionshöhe bleiben unverändert.
+        r.position.y-=.019*ruhe;
+      }
       const zaeh = player.aufrichtT > 0 ? 18 : (player.gang === 'kriechen' || player.duckt) ? 9
                  : (player.anim === 'run' || player.anim === 'walk') ? 0.6
                  : (player.anim === 'land' || player.anim === 'roll') ? 12 : 5;
@@ -29796,19 +29922,68 @@ const AUTO_FAHRER_MAX = 8;
 const AUTO_FAHRER_WEITE = 46;      // so nah muss ein Wagen sein
 const _afP = new THREE.Vector3();
 
+/* Pro Sitzgruppe eine feste Folge aller verfügbaren Körper. Die Zuordnung
+   bleibt auf der Fahrt und beim Drehen der Kamera gleich. */
+function pendlerLook(nr,teil) {
+  const look=ziviLook(nr,teil,0);
+  if(!look)return null;
+  const slots=ZIVI_SLOTS.filter(key=>glbModels[key]);
+  look.modell=slots[(nr*(slots.length===5?3:1)+Math.floor(nr/7))%slots.length];
+  if(look.modell==='civilian'){
+    look.oben=ZIVI_OBEN[(nr*7+2)%ZIVI_OBEN.length];
+    look.unten=ZIVI_UNTEN[(nr*5+1)%ZIVI_UNTEN.length];
+    look.haar=ZIVI_HAAR[nr%ZIVI_HAAR.length];
+    look.schuh=ZIVI_SCHUH[(nr*3)%ZIVI_SCHUH.length];
+  }
+  look.outfit=(nr*5+1)%6;
+  return look;
+}
+function pendlerFigur(nr,fahrer=false) {
+  const look=pendlerLook(nr,stadtteilAn(0,0));
+  const visual=makeCharacterVisual('civilian',{zivi:look});
+  if(CITY_LOOK && look) CITY_LOOK.dressCivilian(visual,look.outfit,true,fahrer?0:nr,true);
+  return visual;
+}
+function aufBank(v,x,boden,z,sitz,id) {
+  if(v.gepaeck)v.gepaeck.visible=false;
+  if(!v.sitzKontakt)return;
+  // Die an der Straßenbank ermittelten Sohlen- und Gesäßabstände
+  // werden pro Modell nur einmal aus dem verformten Mesh ermittelt.
+  const m=saSitzMasse({visual:v});
+  const hoch=m.sitz?.modell?.gesaess ?? m.gesaess;
+  const az=v.root.rotation.y, vor=.027;
+  const ziel=new THREE.Vector3(x+Math.sin(az)*vor,sitz+hoch+.003,z+Math.cos(az)*vor);
+  v.sitzKontakt(ziel,boden+(v.sohlenHoehe?.()||m.knoechel),elapsed,id,null);
+}
+function alltagsPose(c,dt,id,willHandy,still,sofortAus) {
+  const v=c.visual;
+  if(!v.poseAlltag)return;
+  if(willHandy && !c.handyInHand){
+    if(!c.handy)c.handy=makeHandy();
+    c.handyInHand=v.inDieHand('R',c.handy,_v3.set(.02,.11,.015));
+  }
+  const ziel=willHandy && c.handyInHand && !sofortAus;
+  c.handyMix=sofortAus?0:clamp((c.handyMix||0)+(ziel?2.9:-3.7)*dt,0,1);
+  c.ruheMix=sofortAus?0:clamp((c.ruheMix||0)+(still?3:-5)*dt,0,1);
+  if(c.ruheMix || c.handyMix)v.poseAlltag(elapsed,id,c.ruheMix,c.handyMix,!!c.filmt);
+  if(!c.handy)return;
+  c.handy.visible=!!c.handyInHand && c.handyMix>.19;
+  if(!c.handy.visible)return;
+  const co=Math.cos(c.facing),si=Math.sin(c.facing),vx=si,vz=co;
+  const rx = -co, rz = si; // rechts von der Figur
+  _vHalt.set(vx * 0.018 - rx * 0.049, 0.025, vz * 0.018 - rz * 0.049);
+  // Der Handballen greift das untere Drittel. Der Bildschirm ragt
+  // über die Finger hinaus und folgt dem Handgelenk beim Anheben.
+  _vHalt.y+=.073;
+  _vHalt.x+=vx*.013;
+  _vHalt.z+=vz*.013;
+  v.haltAusgerichtet(c.handy,c.facing+Math.PI,(c.filmt?.045:.28)+.79*(1-c.handyMix),_vHalt);
+}
+
 function baueAutoFahrer() {
   if (AUTO_FAHRER.length || !actorsReady) return;
   for (let i = 0; i < AUTO_FAHRER_MAX; i++) {
-    /* ---- Nicht achtmal derselbe Mensch ----
-       Alle acht Fahrer waren dasselbe Modell. Faehrt man eine Strasse
-       entlang, sitzt in jedem Wagen dieselbe Person.
-       Die fuenf Zivilistenmodelle sind fuer die Passanten ohnehin schon
-       geladen, die Vielfalt kostet also kein zusaetzliches Laden. Die
-       Wahl haengt am Platz im Pool und zieht KEINEN Zufall - ein
-       zusaetzlicher Zug wuerde den gemeinsamen Strom verschieben und
-       damit die ganze Stadt veraendern (siehe Stufe 5, Teil E). */
-    const slot = ZIVI_SLOTS[i % ZIVI_SLOTS.length];
-    const visual = makeCharacterVisual(slot, {}) || makeCharacterVisual('civilian', {});
+    const visual=pendlerFigur(245+i,true);
     if (!visual || visual.procedural) return;    // ohne Modelle bleibt alles wie es war
     visual.root.visible = false;
     scene.add(visual.root);
@@ -29855,7 +30030,11 @@ function updateAutoFahrer(dt) {
     f.visual.root.rotation.y = ry;
     f.visual.root.scale.setScalar(sitz.scale || 1);
     f.visual.play(f.visual.hatClip && f.visual.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
-    if (f.visual.poseSitzen) {
+    const cockpit=ziel.mesh.userData.cockpit;
+    if(cockpit && f.visual.sitzKontakt){
+      const hip=_afP.clone(); hip.y+=sitz.y;
+      f.visual.sitzKontakt(hip,ziel.mesh.position.y+.412+(f.visual.sohlenHoehe()||.115),elapsed,i,cockpit);
+    }else if (f.visual.poseSitzen) {
       f.visual.poseSitzen(1, undefined, true);
       const m = f.visual.sitzMasse ? f.visual.sitzMasse() : null;
       /* Becken auf die Sitzflaeche des Wagens. */
@@ -29877,7 +30056,7 @@ const _bgP = new THREE.Vector3();
 function baueBusGaeste() {
   if (BUS_GAST.length || !actorsReady) return;
   for (let i = 0; i < BUS_GAST_MAX; i++) {
-    const visual = makeCharacterVisual('civilian', {});
+    const visual=pendlerFigur(308+i,i===0);
     if (!visual || visual.procedural) return;
     visual.root.visible = false;
     scene.add(visual.root);
@@ -29913,12 +30092,18 @@ function updateBusGaeste(dt) {
     g.visual.root.position.copy(_bgP);
     g.visual.root.rotation.y = ry + pl.ry;
     g.visual.root.scale.setScalar(pl.scale || 1);
-    const echtesSitzen = g.visual.hatClip && g.visual.hatClip('sitzen');
-    g.visual.play(echtesSitzen ? 'sitzen' : 'idle', { t: elapsed }, dt);
-    {
-      if (g.visual.poseSitzen) g.visual.poseSitzen(1, undefined, !!pl.fahrer);
-      const m = g.visual.sitzMasse ? g.visual.sitzMasse() : null;
-      if (m) g.visual.root.position.y += (bester.mesh.position.y + pl.y) - m.huefte;
+    g.visual.play(g.visual.hatClip?.('sitzen')?'sitzen':'idle',{t:elapsed+i*.74},dt);
+    if(g.visual.sitzKontakt && pl.floor!==undefined){
+      const hip=_bgP.clone(),mass=saSitzMasse({visual:g.visual});
+      hip.y+=pl.y-.07+(mass.sitz?.modell?.gesaess??mass.gesaess);
+      const fussY=_bgP.y+pl.floor+(g.visual.sohlenHoehe()||.12)*(pl.scale||1);
+      const cockpit=pl.fahrer ? {seat:{y:hip.y-_bgP.y,z:pl.z},
+        wheel:{y:1.45,z:bester.typ.laenge/2-.846,r:.20}}:null;
+      g.visual.sitzKontakt(hip,fussY,elapsed,i,cockpit);
+    }else if(g.visual.poseSitzen){
+      g.visual.poseSitzen(1,undefined,!!pl.fahrer);
+      const m=g.visual.sitzMasse?.();
+      if(m)g.visual.root.position.y+=bester.mesh.position.y+pl.y-m.huefte;
     }
   }
 }
@@ -29938,9 +30123,8 @@ const _zgP = new THREE.Vector3();
 function baueZugGaeste() {
   if (ZUG_GAST.length || !actorsReady) return;
   for (let i = 0; i < ZUG_GAST_MAX; i++) {
-    const visual = makeCharacterVisual('civilian', {zivi:ziviLook(552+i,stadtteilAn(0,0),0)});
-    if (!visual || visual.procedural) return;
-    if(CITY_LOOK) CITY_LOOK.dressCivilian(visual,(i*5)%6,true);
+    const visual=pendlerFigur(552+i);
+    if(!visual || visual.procedural)return;
     visual.root.visible = false;
     scene.add(visual.root);
     ZUG_GAST.push({ visual });
@@ -29989,18 +30173,8 @@ function updateZugGaeste(dt) {
     g.visual.root.visible = true;
     g.visual.root.position.set(pl.x, UB_TIEF, pl.z);
     g.visual.root.rotation.y = pl.ry;
-    const echtesSitzen = g.visual.hatClip && g.visual.hatClip('sitzen');
-    g.visual.play(echtesSitzen ? 'sitzen' : 'idle', { t: elapsed }, dt);
-    {
-      if (!echtesSitzen && g.visual.poseSitzen) g.visual.poseSitzen(1);
-      /* Zwei Bedingungen, es gilt die staerkere: das Becken sitzt auf der
-         Bank UND die Fuesse duerfen nicht durch den Wagenboden. Nur die
-         erste zu nehmen liess die Figuren 44 cm ueber dem Boden schweben -
-         gemessen am tiefsten Fussknochen. */
-      const m = g.visual.sitzMasse ? g.visual.sitzMasse() : null;
-      if (m) g.visual.root.position.y +=
-        Math.max((UB_TIEF + ZUG_BANK) - m.huefte, UB_TIEF - m.fuss);
-    }
+    g.visual.play(g.visual.hatClip?.('sitzen')?'sitzen':'idle',{t:elapsed+i*.74},dt);
+    aufBank(g.visual,pl.x,UB_TIEF,pl.z,UB_TIEF+ZUG_BANK,i);
   }
 }
 
@@ -30020,9 +30194,8 @@ const INNEN_WEITE = 30;
 function baueInnenLeute() {
   if (INNEN_LEUTE.length || !actorsReady) return;
   for (let i = 0; i < INNEN_LEUTE_MAX; i++) {
-    const visual = makeCharacterVisual('civilian', {zivi:ziviLook(431+i,stadtteilAn(0,0),0)});
-    if (!visual || visual.procedural) return;
-    if(CITY_LOOK) CITY_LOOK.dressCivilian(visual,i%6,true);
+    const visual=pendlerFigur(431+i);
+    if(!visual || visual.procedural)return;
     visual.root.visible = false;
     scene.add(visual.root);
     INNEN_LEUTE.push({ visual });
@@ -30074,20 +30247,10 @@ function updateInnenLeute(dt) {
     g.visual.root.visible = true;
     g.visual.root.position.set(p.x, p.boden, p.z);
     g.visual.root.rotation.y = p.ry;
-    /* Der Zeitversatz sorgt dafuer, dass nicht alle im Gleichschritt
-       atmen - sonst sieht man sofort, dass es dieselbe Figur ist. */
-    /* Seit civilian-3 gibt es eine echte Sitzbewegung ("Sitting Idle").
-       Die selbstgebaute Haltung war nur der Notbehelf, solange keine da
-       war - sie bleibt als Rueckfall stehen. */
-    const sitzt = p.sitz !== undefined;
-    const echtesSitzen = sitzt && g.visual.hatClip && g.visual.hatClip('sitzen');
-    g.visual.play(echtesSitzen ? 'sitzen' : 'idle', { t: elapsed + i * 2.3 }, dt);
-    if (sitzt) {
-      if (!echtesSitzen && g.visual.poseSitzen) g.visual.poseSitzen(1);
-      const m = g.visual.sitzMasse ? g.visual.sitzMasse() : null;
-      if (m) g.visual.root.position.y +=
-        Math.max(p.sitz - m.huefte, p.boden - m.fuss);
-    }
+    const sitzt=p.sitz!==undefined;
+    g.visual.play(sitzt && g.visual.hatClip?.('sitzen')?'sitzen':'idle',{t:elapsed+i*2.3},dt);
+    if(sitzt)aufBank(g.visual,p.x,p.boden,p.z,p.sitz,i);
+    else g.visual.poseAlltag?.(elapsed,431+i,1,0,false);
   }
 }
 
@@ -30265,7 +30428,7 @@ function updateNetzFluegel(dt) {
 
 /* ======================= Autos / Verkehr ======================= */
 const cars = [];
-const CAR_COLORS = [0xc23b30, 0x3059b5, 0xd8d8d8, 0x2c2c30, 0xd5a021, 0x3b7a3f, 0x8446a8, 0x9fa8b5];
+const CAR_COLORS = [0x982e36, 0x214571, 0xe7e6da, 0x222b37, 0xb18a54, 0x17504b, 0x503455, 0x75889b, 0x424a55, 0x9eafa7, 0x192331, 0xbec5ce];
 
 /* Fahrzeugtypen. Vorher gab es nur acht Farben derselben Karosserie –
    eine Straße wirkt erst lebendig, wenn Größe und Form sich unterscheiden. */
@@ -30284,11 +30447,11 @@ function waehleFahrzeug() {
 }
 
 let PARK_SITZE = null;   // Sitze und Innenraum der geparkten Wagen (einmal gebaut)
-function makeCarMesh(color, geparkt) {
-  const modern = CITY_LOOK ? CITY_LOOK.createCar(color) : null;
+function makeCarMesh(color, geparkt, flotte) {
+  const modern = CITY_LOOK ? CITY_LOOK.createCar(color, undefined, flotte) : null;
   const g = modern || new THREE.Group();
-  g.userData.lack = color;
   if (!modern) {
+  g.userData.lack = color;
   const bodyMat = new THREE.MeshLambertMaterial({ color });
   /* Das Auto ist gewachsen. Vorher endete das Dach auf 1,57 m - in so eine
      Zelle passt kein Mensch von 1,76 m, deshalb sassen dort nur auf 0,66
@@ -30348,6 +30511,9 @@ function makeCarMesh(color, geparkt) {
      EINER Geometrie zusammen mit den Insassen, damit es beim
      Zeichenaufwand bleibt wie bisher. */
   const leute = [];
+  if (modern && geparkt) { scene.add(g); return g; }
+  // The new cars already have the complete cabin in their trim geometry.
+  if (!modern) {
   if (geparkt && PARK_SITZE) {
     g.add(new THREE.Mesh(PARK_SITZE.geo, PARK_SITZE.mat));
     scene.add(g);
@@ -30397,6 +30563,7 @@ function makeCarMesh(color, geparkt) {
     scene.add(g);
     return g;
   }
+  }
   for (const sx of [-1, 1]) {
     if (sx > 0 && Math.random() < 0.35) continue;        // mal faehrt jemand allein
     for (const t of sitzMensch(sx * 0.44, 0.96, 0.12, 0, 0.9)) leute.push(t);
@@ -30407,6 +30574,9 @@ function makeCarMesh(color, geparkt) {
   if (leute.length) {
     const im = new THREE.Mesh(verschmelzeTeile(leute),
                               new THREE.MeshLambertMaterial({ vertexColors: true }));
+    // Die alte Reservebesatzung darf auch unsichtbar nicht über
+    // das Dach ragen, sonst widersprechen sich Hülle und Landefläche.
+    if(modern)im.position.y=g.userData.cockpit.seat.y-0.96;
     im.visible = false;                      // siehe INSASSEN-REGEL
     g.add(im);
     /* Merken: sitzt ein ECHTER Zivilist in diesem Wagen, werden die
@@ -30414,7 +30584,7 @@ function makeCarMesh(color, geparkt) {
     g.userData.insassen = im;
   }
   /* Wo der Fahrer sitzt, in Wagenkoordinaten. */
-  g.userData.fahrerSitz = { x: -0.44, y: 0.96, z: 0.12 };
+  g.userData.fahrerSitz = modern ? modern.userData.cockpit.seat : { x: -0.44, y: 0.96, z: 0.12 };
   if (!modern) {
   const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 10);
   const wheelMat = new THREE.MeshLambertMaterial({ color: 0x17181c });
@@ -30671,7 +30841,7 @@ function collidePlayerHelis(prevY) {
 /* geparkt: ohne (unsichtbare) Insassen, Sitze aus einer gemeinsamen
    Geometrie - die Parkstreifen verschmelzen die Wagen ohnehin. */
 function makeFahrzeugMesh(typ, farbe, geparkt) {
-  if (typ.art === 'pkw') return makeCarMesh(farbe, geparkt);
+  if (typ.art === 'pkw') return makeCarMesh(farbe, geparkt, true);
   if (typ.art === 'bus' && CITY_LOOK && CITY_LOOK.createBus) {
     const bus = CITY_LOOK.createBus(typ, farbe), people = [];
     for (const [i, seat] of bus.userData.sitzplaetze.entries()) {
@@ -35963,9 +36133,9 @@ function machZuFahrgast(c,sx,seite,dz){
 }
 function spawnBahnsteigZivi(sx,seite,dz,i){
   const s=seite===0?1:-1,z=dz+25+s*8.1;
-  const look=ziviLook(810+metroNr,stadtteilAn(sx,z),0);
+  const look=pendlerLook(810+metroNr,stadtteilAn(sx,z));
   const visual=makeCharacterVisual('civilian',{zivi:look});
-  if(CITY_LOOK) CITY_LOOK.dressCivilian(visual,(metroNr*5+2)%6,true);
+  if(CITY_LOOK && look) CITY_LOOK.dressCivilian(visual,look.outfit,true,810+metroNr);
   ziviKugel(visual);
   const pos=i===0?V3(sx-5.72*s,UB_TIEF,dz+(s>0?29.76:20.64)):
     i===1?V3(sx+18.47*s,SLAB_H,z):V3(sx+10*s,UB_MITTE,z+9.65*s);
@@ -36059,20 +36229,17 @@ function metroGast(c,dt){
   if(m.art==='sitzt'){
     const echt=c.visual.hatClip?.('sitzen');
     c.visual.play(echt?'sitzen':'idle',{t:elapsed},dt);
-    if(!echt)c.visual.poseSitzen?.(1);
-    const mass=c.visual.sitzMasse?.();
-    if(mass)root.position.y+=Math.max(UB_TIEF+ZUG_BANK-mass.huefte,UB_TIEF-mass.fuss);
+    c.handyMix=c.ruheMix=0;
+    aufBank(c.visual,c.pos.x,UB_TIEF,c.pos.z,UB_TIEF+ZUG_BANK,m.nr);
   }else{
-    // Nur Standanimationen. Der Gesprächsclip des Modells ist sitzend.
-    const ruhe=['umschauen','warten','telefon','idle'][m.nr%4];
-    const anim=speed>0?'walk':m.art==='bereit' && c.visual.hatClip?.(ruhe)?ruhe:'idle';
-    if(anim==='telefon' && c.visual.inDieHand){
-      if(!c.handy){c.handy=makeHandy();root.add(c.handy);}
-      if(!c.handyInHand)c.handyInHand=c.visual.inDieHand('R',c.handy,
-        _v3.set(.02,.11,.015),{x:-.5,y:0,z:1.5});
-      c.handy.visible=!!c.handyInHand;
-    }
+    if(c.visual.gepaeck)c.visual.gepaeck.visible=true;
+    const wartet=m.art==='bereit' && speed<=.05;
+    const anim=speed>0?'walk':wartet && m.nr%5===3?'umschauen':'idle';
     c.visual.play(anim,{phase:c.phase,speed,speed01:speed/5.2,t:elapsed+c.phase},dt);
+    const liest=wartet && m.nr%3===0 && (elapsed+m.nr*2.3)%12<6;
+    alltagsPose(c,dt,m.nr,liest,wartet,false);
+    c.visual.bodenAusgleich?.(Math.min(1,dt*15));
+
   }
 }
 
@@ -36223,7 +36390,7 @@ function ziviEinkleiden(c, nr) {
     if (!look || !meiden.has(ziviLookSchluessel(look))) break;
   }
   const visual = makeCharacterVisual('civilian', look ? { zivi: look } : {});
-  if (CITY_LOOK) CITY_LOOK.dressCivilian(visual, look ? look.outfit : undefined, true);
+  if (CITY_LOOK) CITY_LOOK.dressCivilian(visual, look ? look.outfit : undefined, true,nr);
   ziviKugel(visual);
   visual.root.position.copy(c.pos);
   c.visual = visual; c.look = look; c.ziviNr = nr;
@@ -37070,7 +37237,7 @@ function saUntenBaender(pkt, g, unten) {
    U-Bahn-Wagen. Danach stehen alle Knochen wieder wie vorher. */
 function saSitzMasse(c) {
   const v = c.visual;
-  const sig = v.modell + '|' + (c.look ? c.look.outfit : '-');
+  const sig = v.modell + '|' + (c.look ? c.look.outfit : '-') + '|' + v.root.scale.x;
   let m = SA.mass.get(sig);
   if (m) return m;
   m = { gesaess: 0.1, ruecken: SA_RUECKEN_MAX, knoechel: 0.12, halb: 0.31, stand: 0.95, gemessen: false };
@@ -37101,7 +37268,7 @@ function saSitzMasse(c) {
         for (let p = o; p && p !== root; p = p.parent) if (p.visible === false) return;
         (o.isSkinnedMesh ? haut : starr).push(o);
       });
-      const hautSig = v.modell + '|' + haut.map((q) => q.name).join(',');
+      const hautSig = v.modell + '|' + v.root.scale.x + '|' + haut.map((q) => q.name).join(',');
       let H = SA.haut.get(hautSig) || null;
       root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
       const hp = new THREE.Vector3(), p = new THREE.Vector3();
@@ -37831,14 +37998,14 @@ function nearestThreatTo(pos, maxDist) {
 const HANDY_TEILE = {};
 function makeHandy() {
   if (!HANDY_TEILE.geo) {
-    HANDY_TEILE.geo = new THREE.BoxGeometry(0.09, 0.16, 0.02);
+    HANDY_TEILE.geo = new THREE.BoxGeometry(0.078, 0.145, 0.011);
     HANDY_TEILE.mat = new THREE.MeshBasicMaterial({ color: 0x2a2e36 });
-    HANDY_TEILE.glasGeo = new THREE.BoxGeometry(0.075, 0.13, 0.01);
+    HANDY_TEILE.glasGeo = new THREE.BoxGeometry(0.069, 0.131, 0.002);
     HANDY_TEILE.glasMat = new THREE.MeshBasicMaterial({ color: 0x9fd2e8 });
   }
   const m = new THREE.Mesh(HANDY_TEILE.geo, HANDY_TEILE.mat);
   const glas = new THREE.Mesh(HANDY_TEILE.glasGeo, HANDY_TEILE.glasMat);
-  glas.position.z = 0.015; m.add(glas);
+  glas.position.z = 0.006; m.add(glas);
   m.visible = false;
   return m;
 }
@@ -40020,90 +40187,23 @@ function updateCivilians(dtBild) {
     else if (speed > 3.2) zAnim = 'run';
     else if (speed > 0.1) zAnim = 'walk';
     else zAnim = c.ruhePose || 'idle';
+    // Mehrere mitgelieferte Clips enthalten eine Hocke, sitzende
+    // Gespräche oder Schritte. Nur der Oberkörper soll zum Handy greifen.
+    if(speed<=.1 && !saSitzt(c) &&
+        (c.handy.visible || ['telefon','tippen','warten','reden','streiten','trinken','gelangweilt'].includes(zAnim)))zAnim='idle';
+    if(c.visual.gepaeck)c.visual.gepaeck.visible=!saSitzt(c);
     c.visual.play(zAnim,
       { phase: c.phase, speed01: clamp(speed / 5.2, 0, 1), speed,
         t: elapsed + c.phase }, dt);
     if (saSitzt(c)) saSitzPose(c);
 
-    /* Beim Filmen wird der Arm mit dem Handy zum Helden gestreckt –
-       vorher hing der Arm herunter und das Handy schwebte davor. */
-    /* Die Feinarbeit an Handy und Schirm (Arm ausrichten, Faust schließen,
-       Gegenstand ausrichten) kostet je Figur rund zwanzig Knochendrehungen.
-       Auf 30 m Entfernung sieht man davon nichts mehr. */
-    /* ---- Wie stark die Feinarbeit am Handyarm greift ----
-       Vorher war das ein harter Schalter: naeher als 30 m WAAGERECHT und
-       weniger als 14 m Hoehenunterschied - dann lag das Handy am Ohr,
-       sonst schwang der Arm im Gehtakt weiter, MIT dem Handy in der Hand.
-       Genau das ist das Bild "Arm und Handy hinter dem Ruecken", und es
-       hing nicht am Zivilisten, sondern am Standort des Spielers.
-       Zwei Fehler steckten darin, beide nachgemessen:
-       1. Der Schalter blendete nicht. Beim Herangehen sprang die Hand
-          zwischen 30,00 m und 29,75 m in EINEM Bild um 0,70 m - von
-          "haengt an der Huefte, 0,65 m vom Kopf" auf "am Ohr, 0,23 m vom
-          Kopf".
-       2. Die Hoehenschranke passt nicht zu einem Spiel, in dem man
-          meistens ueber der Strasse ist. Gemessen: Spieler sechs Meter
-          neben dem Zivilisten, aber zwanzig Meter darueber - der Arm
-          haengt herunter (Hand 0,34 m unter der Brust, 0,61 m vom Kopf)
-          und das Handy pendelt sichtbar mit.
-       Jetzt zaehlt der WIRKLICHE Abstand im Raum, und die Feinarbeit
-       blendet ueber sechs Meter aus. Wo sie ganz aus ist, wird auch das
-       Handy nicht mehr gezeigt - dann bleibt ein gewoehnlicher Gehschritt
-       uebrig statt eines Gegenstands in einer schwingenden Hand. */
-    const dRaum = Math.hypot(dHeld, player.pos.y - c.pos.y);
-    const handyStark = clamp((HANDY_FERN - dRaum) / HANDY_BAND, 0, 1);
-    if (handyStark <= 0) c.handy.visible = false;
-    const nah = dHeld < 30 && Math.abs(player.pos.y - c.pos.y) < 14;
-    if (c.geisel) { c.handy.visible = false; if (c.schirm) c.schirm.visible = false; }
-    if (handyStark > 0 && c.handy.visible && !c.geisel && c.visual.poseGreifen) {
-      /* Wer filmt, haelt das Geraet vor das GESICHT und schaut darauf -
-         Ellbogen angewinkelt, Oberarm dicht am Koerper. Vorher zeigte der
-         ganze Arm ausgestreckt auf den Helden, und das Handy klebte am
-         Handgelenk statt in den Fingern zu stecken. */
-      const co = Math.cos(c.facing), si = Math.sin(c.facing);
-      const vx = si, vz = co;                    // Blickrichtung
-      /* ---- Auf welcher Seite steht der rechte Arm? ----
-         (co | -si) zeigt nach LINKS von der Figur, nicht nach rechts:
-         wer in +z schaut, hat seine rechte Hand bei -x. Die Ziele lagen
-         deshalb spiegelverkehrt, und der rechte Arm wurde quer ueber die
-         Brust auf die andere Koerperseite gezogen. Nachgemessen am
-         Skelett (Koordinaten in der Figur: rechts | hoch | vorn):
-         Schulter -0,191, Ellbogen kam auf -0,009 (also genau auf die
-         Mittellinie), Hand auf +0,093 - der Unterarm lief vor dem
-         Brustbein hoch und die Hand stand auf der falschen Seite des
-         Gesichts. */
-      const rx = -co, rz = si;                   // rechts von der Figur
-      _v3.set(c.pos.x + rx * 0.26 + vx * 0.06, c.pos.y + 1.14,
-              c.pos.z + rz * 0.26 + vz * 0.06);                 // Ellbogen
-      _v2.set(c.pos.x + rx * 0.13 + vx * 0.34, c.pos.y + 1.42,
-              c.pos.z + rz * 0.13 + vz * 0.34);                 // Hand
-      c.visual.poseGreifen(_v3, _v2, 'R', 0.9 * handyStark);
-      /* Die Finger schließen sich um das Gerät. Ohne das lag das Handy in
-         einer flachen, offenen Hand und sah aus, als würde es schweben. */
-      if (c.visual.faust) c.visual.faust('R', 0.75 * handyStark);
-      /* Das Geraet steht senkrecht in der Faust, Bildschirm zum Gesicht.
-         Der kleine Versatz nach vorn holt es aus dem Handgelenk in die
-         Finger. */
-      if (c.visual.haltAusgerichtet) {
-        /* ---- Wohin genau in der Hand ----
-           Der Versatz zaehlt vom HANDGELENK aus, und er lag nur nach vorn
-           und nach oben. Damit sass das Geraet am aeusseren Rand der
-           Faust, neben dem kleinen Finger - im Bild schwebte es neben der
-           Hand.
-           Am Skelett gemessen (Koordinaten in der Figur: rechts | hoch |
-           vorn), Faust um das Handy geschlossen:
-             Handgelenk       -0,180 | 1,273 | 0,260
-             Daumenspitze     -0,081 | 1,283 | 0,260
-             Zeigefingerwurzel-0,132 | 1,338 | 0,313
-             Handy            -0,180 | 1,318 | 0,310   <- am Rand
-           Die Hoehlung der Faust ist die Mitte aus Handgelenk,
-           Daumenspitze und Zeigefingerwurzel: -0,131 | 1,298 | 0,278.
-           Vom Handgelenk aus sind das 4,9 cm nach innen, 2,5 cm hoch und
-           1,8 cm nach vorn. */
-        _vHalt.set(vx * 0.018 - rx * 0.049, 0.025, vz * 0.018 - rz * 0.049);
-        c.visual.haltAusgerichtet(c.handy, c.facing + Math.PI, 0.20, _vHalt);
-      }
-    }
+    const dRaum=Math.hypot(dHeld,player.pos.y-c.pos.y);
+    const nah=dHeld<30 && Math.abs(player.pos.y-c.pos.y)<14;
+    const blockiert=!!(c.geisel || saSitzt(c) || c.schirm?.visible || speed>2.65 || c.fleeT>0 || c.autoWeg>0);
+    const grenze=HANDY_FERN-(c.handyMix>0?0:HANDY_BAND*.5);
+    alltagsPose(c,dt,c.ziviNr||0,c.handy.visible && dRaum<grenze,
+      nah && zAnim==='idle',blockiert);
+    if(c.geisel && c.schirm)c.schirm.visible=false;
     /* Der Schirm wird über den Kopf gehalten, nicht am Bein baumeln lassen.
        Der Stock bleibt dabei senkrecht, egal wie die Hand steht. */
     /* ---- Dieselbe weiche Grenze wie beim Handy ----
@@ -42025,12 +42125,20 @@ function verteilePosten(ring,dt){
     const angreifer=KAMPF_RECHT.has(e);
     const r=angreifer ? 1.15 : clamp((e.typ.ringNah||3)+(e.rolle==='flanke'?.9:0),2.6,4.7);
     let best=w, kosten=Infinity;
-    if(!e.attack && !(e.warnT>0))for(const j of [0,1,-1,2,-2,3,-3,4,-4,6,-6,8]){
-      const a=(e===schutz ? player.facing : e.ringZiel)+j*Math.PI/8, dx=Math.sin(a),dz=Math.cos(a);
+    const soll=e===schutz ? player.facing : e.ringZiel;
+    if(!e.attack && !(e.warnT>0))for(const j of [null,0,1,-1,2,-2,3,-3,4,-4,6,-6,8]){
+      if(j===null && e.posten==null)continue;
+      const a=j===null ? e.posten : soll+j*Math.PI/8, dx=Math.sin(a),dz=Math.cos(a);
       const x=p.x+dx*r, z=p.z+dz*r;
       if(freieStrecke(p.x,p.y,p.z,dx,dz,r,.41)<r-.02)continue;
       if(autos.some(b=>x>b.x0-.42 && x<b.x1+.42 && z>b.z0-.42 && z<b.z1+.42))continue;
-      let k=(e===schutz ? 1.85 : .94)*Math.abs(j)*.393+.22*winkelAbstand(w,a);
+      // Preis für einen Schritt quer durch die Gruppe. Der alte Platz
+      // bleibt nur dann günstig, wenn der Weg dorthin weiterhin frei ist.
+      const strecke=Math.hypot(x-e.pos.x,z-e.pos.z);
+      let k=(e===schutz ? 1.85 : .94)*winkelAbstand(soll,a)+.32*winkelAbstand(w,a);
+      if(j===null)k-=e===schutz?.17:.39;
+      if(strecke>.65 && freieStrecke(e.pos.x,e.pos.y,e.pos.z,(x-e.pos.x)/strecke,
+          (z-e.pos.z)/strecke,Math.min(2.4,strecke),e.radius||.42)<Math.min(2.4,strecke)-.04)k+=2.2;
       // Seitenwechsel nur bei freiem Platz oder deutlich besserem Weg.
       if(e.posten!=null)k+=.28*winkelAbstand(a,e.posten);
       for(const b of besetzt)k+=Math.max(0,1.31-winkelAbstand(a,b))*2.45;
@@ -42910,15 +43018,18 @@ function updateEnemies(dtBild) {
             e.ringZiel === undefined ? e.ringWinkel : e.ringZiel, Math.min(1, dt * 3.5));
           const zx = tp.x + Math.sin(e.ringWinkel) * ringR - e.pos.x;
           const zz = tp.z + Math.cos(e.ringWinkel) * ringR - e.pos.z;
-          const zd = Math.hypot(zx, zz) || 1;
-          if (zd > 0.3) {
+          const zd = Math.hypot(zx, zz);
+          // Nicht bei jeder kleinen Bewegung des Ziels neu anlaufen.
+          e.amPosten=zd<(e.amPosten?.51:.225);
+          if (!e.amPosten) {
             moveX = zx / zd; moveZ = zz / zd;
             const raus = d < ringR - 0.7;          // zu dicht dran
             /* Auf dem Weg zum eigenen Platz darf er zuegig gehen - mit
                halbem Tempo brauchte das Umstellen laenger als der ganze
                Kampf, und die Gruppe blieb auf einer Seite kleben. */
             const weitWeg = Math.hypot(zx, zz) > 1.6;
-            speed = (e.typ ? e.typ.tempo : 5) * (raus || weitWeg ? 0.9 : 0.5);
+            speed = Math.min((e.typ ? e.typ.tempo : 5) * (raus || weitWeg ? 0.9 : 0.5),
+              Math.max(.58,(zd-.16)*4.3));
             anim = raus || weitWeg ? 'run' : 'walk';
           }
         } else if (bossPlan) {
@@ -42947,7 +43058,8 @@ function updateEnemies(dtBild) {
           const zz = tp.z + Math.cos(e.ringWinkel) * ringR - e.pos.z;
           const zd = Math.hypot(zx, zz) || 1;
           moveX = zx / zd; moveZ = zz / zd;
-          speed = (e.target === 'player' ? 1 : 0.85) * (e.typ ? e.typ.tempo : 5);
+          speed = Math.min((e.target === 'player' ? 1 : 0.85) * (e.typ ? e.typ.tempo : 5),
+            Math.hypot(zx,zz)*6.8);
           anim = 'run';
           if (e.target === 'player' && dy > 3 && d < 4) { anim = 'idle'; speed = 0; } // kommt nicht hoch
         } else if (!e.boss && e.attackCd <= 0 && !e.attack && e.warnT <= 0 &&
@@ -43365,7 +43477,9 @@ function updateEnemies(dtBild) {
           const seit=moveX*z-moveZ*x;
           if(Math.abs(seit)>=1.24)continue;
           const druck=(1-Math.abs(seit)/1.24)*(1-vor/2.25);
-          const seite=seit>=0 ? 1 : -1;
+          if(!e.gasseSeite || Math.abs(seit)>.27 || (e.gasseBis||0)<elapsed)e.gasseSeite=seit>=0?1:-1;
+          e.gasseBis=elapsed+.32;
+          const seite=e.gasseSeite;
           const altX=moveX;
           moveX+=moveZ*seite*druck*2.7;
           moveZ-=altX*seite*druck*2.7;
@@ -43381,12 +43495,28 @@ function updateEnemies(dtBild) {
        ein Auto, der Spieler selbst. */
     if (e.umwegT > 0) {
       e.umwegT -= dt;
+      if (speed<=.1 || (e.umwegT<.39 && freieStrecke(e.pos.x,e.pos.y,e.pos.z,
+          moveX,moveZ,1.42,e.radius||.42)>=1.4))e.umwegT=0;
+    }
+    if(e.umwegT>0){
       const qx = -moveZ * e.umwegSeite, qz = moveX * e.umwegSeite;
       moveX = moveX * 0.35 + qx * 0.95;
       moveZ = moveZ * 0.35 + qz * 0.95;
       const l = Math.hypot(moveX, moveZ) || 1;
       moveX /= l; moveZ /= l;
     }
+    // Nur freies Anlaufen filtern. Angriffsstopps, Treffer und Ausweichen
+    // bleiben sofort wirksam. Hindernisse werden nach der Lenkung geprüft.
+    if(speed>.1 && e.state==='chase' && !e.attack && !(e.warnT>0) && !e.flieht && !e.dieb &&
+       !e.abwehr && !e.antwort && !(e.staggerT>0) && !e.gepackt && !e.boss){
+      const vx=moveX*speed, vz=moveZ*speed;
+      const ax=vx-(e.schrittX||0),az=vz-(e.schrittZ||0);
+      const r=Math.min(1,dt*39/(Math.hypot(ax,az)||1));
+      e.schrittX=(e.schrittX||0)+ax*r;
+      e.schrittZ=(e.schrittZ||0)+az*r;
+      speed=Math.hypot(e.schrittX,e.schrittZ);
+      moveX=e.schrittX/(speed||1);moveZ=e.schrittZ/(speed||1);
+    }else{e.schrittX=e.schrittZ=0;}
     e.vel.x = moveX * speed; e.vel.z = moveZ * speed;
     /* ---- Bei echter Flucht zeigt der Koerper dorthin, wo er WIRKLICH
        hinlaeuft ----
@@ -43438,7 +43568,7 @@ function updateEnemies(dtBild) {
       const echt = Math.hypot(e.pos.x - vorX, e.pos.z - vorZ);
       e.blockiertT = echt < gewollt * 0.45 ? (e.blockiertT || 0) + dt : 0;
       if (e.blockiertT > 0.35) {
-        e.umwegT = rand(1.2, 2.2);
+        e.umwegT = .61;
         /* Nicht mehr wuerfeln: die Seite nehmen, auf der mehr Platz ist.
            Die gewuerfelte war in der Haelfte der Faelle die falsche, und
            dann lief er zwei Sekunden lang in die Sackgasse hinein. */
@@ -43459,8 +43589,10 @@ function updateEnemies(dtBild) {
        Versetzen auf einen gueltigen Punkt, aber nur ausser Sicht. */
     {
       const st = festStufe(e, speed > 0.6, dt);
-      if (st === 2) { e.waypoint = null; e.waitT = 0; }
-      else if (st === 4) {
+      const neu=st!==e.letzteBlockade;
+      e.letzteBlockade=st;
+      if (neu && st === 2) { e.waypoint = null; e.waitT = 0; }
+      else if (neu && st === 4) {
         const p2 = freierPunkt(e.pos.x, e.pos.z, 12);
         if (p2) { e.waypoint = p2; e.state = 'patrol'; e.target = null; }
       } else if (st >= 7 && ausserSicht(e.pos)) {
@@ -43480,7 +43612,12 @@ function updateEnemies(dtBild) {
     if (e.pos.y - eGrund > 0.5) e.pos.y = Math.max(eGrund, e.pos.y - dt * 9.5);
     else e.pos.y = lerp(e.pos.y, eGrund, Math.min(1, dt * 12));
     e.pos.y = Math.max(e.pos.y, eGrund - 0.02);
-    if (speed > 0.1) e.phase += dt * (4 + speed * 1.7);
+    // Schrittlänge aus der wirklich zurückgelegten Strecke NACH der
+    // Kollision. Kein Rennen auf der Stelle vor Geländern und Wänden.
+    const schrittX=e.pos.x-vorX, schrittZ=e.pos.z-vorZ;
+    const istTempo=Math.min(speed,Math.hypot(schrittX,schrittZ)/Math.max(.001,dt));
+    e.gangTempo=istTempo>.02 ? lerp(e.gangTempo||0,istTempo,1-Math.exp(-dt*23)) : 0;
+    if(e.gangTempo>.1)e.phase+=dt*(4+e.gangTempo*1.7);
 
     e.visual.root.position.copy(e.pos);
     e.visual.root.rotation.x = lerp(e.visual.root.rotation.x, 0, dt * 8);
@@ -43504,41 +43641,38 @@ function updateEnemies(dtBild) {
     } else if (e.visual.root.rotation.z) {
       e.visual.root.rotation.z = lerp(e.visual.root.rotation.z, 0, Math.min(1, dt * 8));
     }
-    let ganovAnim = anim === 'run' ? 'run' : 'idle';
+    const geht=e.gangTempo>(e.geht?.16:.34) && !e.attack;
+    e.geht=geht;
+    // Auch beim Umstellen und im Rückzug laufen die Beine mit.
+    let ganovAnim=geht ? (e.gangTempo<2.58 && e.visual.hatClip?.('walk')?'walk':'run') : 'idle';
     if ((e.paradeT > 0 || e.paradePlan || e.paradeAnzeigeT > 0) &&
         e.visual.hatClip && e.visual.hatClip('block')) ganovAnim = 'block';
     else if (e.blockT > 0 && e.visual.hatClip && e.visual.hatClip('block')) ganovAnim = 'block';
     else if (e.schlagPlan && e.warnT>0) ganovAnim = e.visual.hatClip?.('warten') ? 'warten' : 'idle';
     else if (e.warnT > 0 && e.visual.hatClip && e.visual.hatClip('taunt')) ganovAnim = 'taunt';
-    /* ---- Laeuft er rueckwaerts? Gerechnet, nicht geraten ----
-       Human-Playtest: "Gegner laufen teilweise VOM Spieler weg, aber
-       Koerper und Laufanimation zeigen ZUM Spieler." Das stimmt, und es
-       ist kein Fehler der Flucht - die dreht den Koerper laengst in die
-       Laufrichtung. Es sind die Zweige, in denen ein Ganove den Helden
-       ANSEHEN SOLL und trotzdem Abstand vergroessert: Rueckzug,
-       Deckungswechsel des Werfers, Umstellen im Ring.
-
-       Statt jeden dieser Zweige einzeln zu kennzeichnen, wird hier an der
-       EINEN Stelle gerechnet, an der die Bewegung ausgewaehlt wird:
-       Skalarprodukt aus Blickrichtung und tatsaechlicher
-       Bewegungsrichtung. Das deckt auch jeden Zweig ab, den es spaeter
-       gibt, und es korrigiert sich selbst - dreht ein Zweig den Koerper
-       richtig, wird der Wert positiv und die Kennzeichnung faellt weg.
-
-       Rueckwaerts heisst: der Gang laeuft rueckwaerts ab (timeScale
-       negativ, dieselbe Mechanik, die der Held beim Spannen des
-       Katapults benutzt). Seitwaerts gibt es fuer den Ganoven keine
-       eigene Bewegungsdatei; dort bleibt der Vorwaertsschritt, wird aber
-       nicht faelschlich umgedreht. */
-    const _bx = Math.sin(e.facing), _bz = Math.cos(e.facing);
-    const _vl = Math.hypot(e.vel.x, e.vel.z);
-    let _punkt = 1;
-    if (_vl > 0.8) _punkt = (_bx * e.vel.x + _bz * e.vel.z) / _vl;
-    e.laufPunkt = _punkt;                       // fuer den Pruefstand
+    const nimmtAnlauf=ganovAnim==='walk'||ganovAnim==='run';
+    const weg=Math.hypot(schrittX,schrittZ),sin=Math.sin(e.facing),cos=Math.cos(e.facing);
+    const punkt=weg>.0001?(sin*schrittX+cos*schrittZ)/weg:1;
+    e.laufPunkt=punkt;
+    // Der logische Blick steuert weiter den Angriff. Nur die Beine drehen
+    // in Laufrichtung, der Oberkörper behält den Gegner im Blick.
+    const frei=nimmtAnlauf && !e.schlagPlan && !e.abwehr && !e.antwort && !(e.kippT>0);
+    e.gehtRueck=frei && punkt<(e.gehtRueck?-.12:-.47);
+    const seit=weg>.0001?(cos*schrittX-sin*schrittZ)/weg:0;
+    const ablauf=e.gehtRueck?-1:1;
+    const ziel=frei ? clamp(Math.atan2(ablauf*seit,ablauf*punkt),-1.48,1.48) : 0;
+    e.gangDreh=lerp(e.gangDreh||0,ziel,1-Math.exp(-dt*(frei?14:28)));
+    if(!frei && (e.attack || e.warnT>0 || e.kippT>0))e.gangDreh=0;
+    e.visual.root.rotation.y+=e.gangDreh;
     e.visual.play(ganovAnim,
-      { phase: e.phase, speed01: clamp(speed / 5, 0, 1), speed,
-        t: elapsed + e.phase,
-        rueckwaerts: _punkt < -0.35 && ganovAnim === 'run' }, dt);
+      { phase:e.phase,speed01:clamp(e.gangTempo/5,0,1),speed:e.gangTempo,
+        t:elapsed+e.phase,rueckwaerts:e.gehtRueck },dt);
+    if(Math.abs(e.gangDreh)>.015 && e.visual.knochen && !e.visual.einmalLaeuft){
+      const b=e.visual.knochen,lage=bewegungsPose(e.visual);
+      lage.dreh(b.spine1,0,-.23*e.gangDreh,0);
+      lage.dreh(b.spine2,0,-.24*e.gangDreh,0);
+      lage.dreh(b.head,0,-.30*e.gangDreh,0);
+    }
     /* M5: im Rauch nicht zu sehen (play() schaltet die Figur sonst an). */
     // Am Boden federt der Oberkörper zuerst ab. Die Füße bleiben unter
     // der reduzierten Neigung des ganzen Körpers stabiler.

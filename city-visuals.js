@@ -773,72 +773,234 @@ vec3 irScheibe( inout float alpha ) {
     }
     wheelGeometry = b.finish(); return wheelGeometry;
   }
-  function carParts(color, kind) {
-    const key = color + ':' + kind;
-    if (carCache.has(key)) return carCache.get(key);
-    const trim = new Batch(), glass = new Batch(), lights = new Batch();
-    const rearRoof = kind === 2 ? -1.48 : kind === 1 ? -1.38 : -1.3;
-    const nose = kind === 1 ? 0.99 : 0.92;
-    // Open cabin: the low tub stays below the existing seat cushions.
-    const open = new Batch();
-    loft(open, [[-2.28, 0.76, 0.4, 0.7], [-1.93, 0.94, 0.3, 0.76],
-      [1.78, 0.94, 0.3, 0.76], [2.28, 0.78, 0.42, 0.7]], color);
-    loft(open, [[1.07, 0.9, 0.75, 1.1], [1.8, 0.93, 0.68, 1.04], [2.28, 0.78, 0.6, nose]], color);
-    loft(open, [[-2.28, 0.76, 0.6, 0.86], [-1.85, 0.93, 0.7, 1.08], [-1.53, 0.9, 0.75, 1.12]], color);
-    for (const sx of [-1, 1]) {
-      open.box(0.1, 0.36, 2.62, sx * 0.88, 0.93, -0.23, color);
-      trim.box(0.025, 0.055, 2.6, sx * 0.939, 1.1, -0.22, 0x263039);
-      trim.box(0.025, 0.32, 0.021, sx * 0.94, 0.92, -0.37, 0x303b42);
-      for (const z of [0.38, -0.94]) trim.box(0.035, 0.035, 0.17, sx * 0.949, 1.02, z, 0xbcc7cb);
-      open.box(0.17, 0.11, 0.25, sx * 0.956, 1.29, 0.74, color);
-      trim.box(0.12, 0.07, 0.018, sx * 0.956, 1.29, 0.605, 0x455966);
-      const A = [sx * 0.87, 1.12, 1.08], B = [sx * 0.78, 1.88, 0.64];
-      const C = [sx * 0.78, 1.88, rearRoof], D = [sx * 0.87, 1.12, -1.55];
-      trim.beam(A, B, 0.065, 0.075, 0x28333c); trim.beam(C, D, 0.075, 0.08, 0x28333c);
-      trim.beam([sx * 0.87, 1.12, -0.39], [sx * 0.78, 1.88, -0.39], 0.06, 0.075, 0x28333c);
-      if (sx > 0) glass.quad(D, C, B, A, 0xffffff); else glass.quad(A, B, C, D, 0xffffff);
-    }
-    glass.quad([-0.87, 1.12, 1.08], [0.87, 1.12, 1.08], [0.78, 1.88, 0.64], [-0.78, 1.88, 0.64], 0xffffff);
-    glass.quad([-0.87, 1.12, -1.55], [-0.78, 1.88, rearRoof], [0.78, 1.88, rearRoof], [0.87, 1.12, -1.55], 0xffffff);
-    loft(open, [[rearRoof - 0.06, 0.76, 1.88, 1.94], [rearRoof + 0.2, 0.81, 1.88, 1.98],
-      [0.44, 0.81, 1.88, 1.98], [0.7, 0.76, 1.87, 1.94]], color);
-    for (const sz of [-1, 1]) trim.box(1.52, 0.12, 0.065, 0, 0.48, sz * 2.27, 0x202a33);
-    // Wipers follow the windshield, rather than floating across the cabin.
-    for (const sx of [-1, 1]) trim.beam([sx * 0.55, 1.155, 1.082],
-      [sx * 0.16, 1.43, 0.928], 0.018, 0.018, 0x263039);
-    if (kind !== 0) for (const sx of [-1, 1]) trim.box(0.045, 0.045, 1.56,
-      sx * 0.7, 1.954, -0.42, kind === 1 ? 0x343c41 : 0x9ca9ae);
-    trim.box(0.94, 0.17, 0.02, 0, 0.73, 2.285, 0x1c2932);
-    for (let i = 0; i < 5; i++) trim.box(0.8, 0.008, 0.025, 0, 0.67 + i * 0.026, 2.3, 0x4f5e66);
-    for (const sx of [-1, 1]) lights.box(0.4, 0.065, 0.028, sx * 0.51, 0.86, 2.285, 0xe9f5fa);
-    if (kind === 1) lights.box(0.55, 0.025, 0.029, 0, 0.86, 2.285, 0xe9f5fa);
-    const result = [open.finish(), trim.finish(), glass.finish(), lights.finish()];
-    carCache.set(key, result); return result;
+  // Three silhouettes in addition to the city fleet. Everything in metres,
+  // +z is the nose. Cockpit, driver IK and collision use the same dimensions.
+  const editions = [
+    { name:'Aster GT', roof:1.62, hip:.655, belt:.96, nose:.75, a:.28, c:-.84, tail:-1.85, width:.715, leather:0x9b5438 },
+    { name:'Regent', roof:1.72, hip:.74, belt:1.035, nose:.865, a:.43, c:-1.12, tail:-1.76, width:.752, leather:0xb49571 },
+    { name:'Summit', roof:1.87, hip:.855, belt:1.115, nose:1.005, a:.58, c:-1.46, tail:-1.78, width:.785, leather:0x69423c }
+  ];
+  const enamel = new THREE.MeshPhongMaterial({vertexColors:true, shininess:74, specular:0x93a7bd});
+  function carSpec(kind) {
+    const premium=editions[kind-3], sport=kind===3, suv=kind===5;
+    const spec=premium || {name:['Fastback','Crossover','Sportkombi'][kind],
+      roof:1.98,hip:.96,belt:1.13,nose:kind===1?.99:.91,a:.62,c:[-1,-1.23,-1.46][kind],
+      tail:-1.65,width:.78,leather:0x3b4149};
+    const seat={x:-.44,y:spec.hip,z:premium?-.065:.12};
+    const wheel={x:seat.x,y:seat.y+.276,z:seat.z+.437,r:.174,tilt:.32};
+    return {...spec,premium:!!premium,sport,suv,seat,wheel};
   }
-  function createCar(color, variant) {
-    const kind = variant === undefined ? carSerial++ % 3 : ((variant % 3) + 3) % 3;
+
+  function cabin(b, spec) {
+    const {seat, wheel:w, leather, belt, roof, sport, premium}=spec;
+    const h=seat.y, z=seat.z, dark=0x20242b, alloy=premium?0xbab4a8:0x65727c;
+    for (const x of [-.44,.44]) {
+      b.softBox(.51,.124,.515,x,h-.163,z+.085,leather);
+      b.beam([x,h-.11,z-.153],[x,h+.395,z-.216],.49,.117,leather);
+      b.softBox(.276,.189,.112,x,h+.525,z-.23,leather);
+      for (const s of [-1,1]) {
+        b.beam([x+s*.204,h-.092,z-.104],[x+s*.179,h+.34,z-.166],.074,.12,dark);
+        b.box(.017,.094,.017,x+s*.073,h+.423,z-.213,alloy);
+      }
+    }
+    b.softBox(1.48,.126,.46,0,h-.158,-1.007,leather);
+    b.softBox(1.45,sport?.361:.522,.14,0,h+.075,-1.285,leather);
+    b.softBox(.256,.165,.973,0,h-.028,z+.35,dark);
+    b.softBox(.24,.027,.342,0,h+.052,z+.227,leather);
+    b.box(.15,.021,.18,0,h+.059,z+.54,alloy);
+    b.softBox(1.69,.176,.353,0,belt-.12,.899,dark);
+    b.box(1.57,.013,.028,0,belt-.1,.714,alloy);
+    b.box(.352,.119,.052,w.x,w.y+.025,.732,0x151b26);
+    b.box(.244,.118,.043,0,belt-.067,.659,0x142230);
+    b.box(.154,.014,.006,0,belt-.068,.635,0x498ab0);
+    for(const s of [-1,1]){
+      b.box(.04,.268,1.97,s*.859,belt-.173,-.248,dark);
+      b.box(.038,.038,.61,s*.83,belt-.167,z,leather);
+    }
+    // Wheel plane tilted back toward the driver at its lower edge.
+    const rim=new THREE.TorusGeometry(w.r,.018,6,24).toNonIndexed();
+    const matrix=new THREE.Matrix4().makeRotationX(w.tilt);
+    matrix.setPosition(w.x,w.y,w.z);
+    b.geometry(rim,0x191c21,matrix);rim.dispose();
+    b.beam([w.x,w.y,w.z],[w.x,belt-.09,.823],.069,.069,dark);
+    b.softBox(.122,.091,.056,w.x,w.y,w.z,dark);
+    for(const s of [-1,1]) {
+      b.beam([w.x,w.y-.02,w.z],[w.x+s*w.r,w.y-.022,w.z-.006],.032,.037,alloy);
+      b.beam([w.x,w.y-.014,w.z],[w.x+s*.047,w.y-.149,w.z-.049],.019,.022,alloy);
+      b.box(.077,.037,.121,w.x+s*.104,.388,z+.704,0x33373f);
+    }
+    b.softBox(.194,.052,.04,0,roof-.167,spec.a+.052,dark);
+  }
+
+  function premiumWheel(kind) {
+    if (rims.has(kind)) return rims.get(kind);
+    const b=new Batch(), n=kind===4?12:kind===5?6:5;
+    const cylinder=(r,width,x,c)=>{
+      const geo=new THREE.CylinderGeometry(r,r,width,24).toNonIndexed();
+      const m=new THREE.Matrix4().makeRotationZ(Math.PI/2);
+      m.setPosition(x,0,0);b.geometry(geo,c,m);geo.dispose();
+    };
+    cylinder(.35,.235,0,0x11161d);
+    for (const s of [-1,1]) {
+      cylinder(.264,.014,s*.12,0xb5c2c9);cylinder(.243,.014,s*.129,0x232e39);
+      cylinder(.18,.012,s*.137,0x515b62);cylinder(.059,.026,s*.153,0xb2c0c6);
+      for(let j=0;j<n;j++){
+        const a=j*2*Math.PI/n;
+        const p=(angle,r)=>[s*.149,Math.sin(angle)*r,Math.cos(angle)*r];
+        b.beam(p(a,.04),p(a+.132,.247),.021,kind===4?.026:.038,0xd4e1e9);
+        if(n<10)b.beam(p(a+.07,.11),p(a-.182,.246),.017,.02,0x929fa9);
+      }
+    }
+    const geo=b.finish();rims.set(kind,geo);return geo;
+  }
+  const rims=new Map();
+  function motorhaube(b,S,c) {
+    // Smooth changes in curvature, crisp longitudinal ridges.
+    const n=S.nose, h=S.belt;
+    const rings=[[.946,.91,h-.041],[1.105,.939,h-.017],[1.36,.951,h-.03],
+      [1.71,.935,h-.032-(h-n)*.34],[1.986,.911,n+.068],[2.143,.876,n+.032],
+      [2.251,.82,n+.012],[2.284,.767,n]].map(([z,x,y])=>{
+        const f=(z-.946)/1.338;
+        const low=.268+.116*f*f*f;
+        const a=[[x-.051,low,z],[x,low+.087,z],[x,y-.134,z],[x-.027,y-.067,z],
+          [x-.09,y-.022,z],[x*.75,y+.006,z],[x*(.58-.18*f),y-.006,z],[x*.25,y+.009,z]];
+        return [...a,[0,y+.014,z],...a.slice().reverse().map(([x,y,z])=>[-x,y,z])];
+      });
+    for(let i=1;i<rings.length;i++)for(let j=0;j<rings[i].length;j++){
+      const p=rings[i-1],q=rings[i],k=(j+1)%p.length;
+      b.quad(p[j],p[k],q[k],q[j],c);
+    }
+    b.polygon(rings[0].slice().reverse(),c);
+    b.polygon(rings[rings.length-1],c);
+  }
+  function carParts(color, kind) {
+    const key=color+':'+kind;
+    if(carCache.has(key))return carCache.get(key);
+    const open=new Batch(),trim=new Batch(),glass=new Batch(),lights=new Batch();
+    const S=carSpec(kind),{premium,sport,suv,roof,belt,nose,width,tail}=S;
+    const graphite=0x151e2a, chrome=sport?0x70818e:0xc2cbd1;
+    const roofBase=roof-.079, foot=1.105, body=.942;
+    // The thin sill leaves actual footwells below the dash.
+    loft(open,[[-2.28,.738,.339,.43],[-1.91,.924,.25,.35],[1.82,.924,.25,.35],[2.28,.745,.339,.43]],color);
+    loft(open,[[-2.28,.764,.383,belt-.176],[-2.074,.916,.279,belt-.067],
+      [tail,.937,.265,belt+.016],[-1.42,.911,.27,belt-.013]],color);
+    if(premium)motorhaube(open,S,color);
+    else loft(open,[[.942,.91,.279,belt-.041],[1.12,.93,.267,belt-.017],
+      [1.525,.941,.264,belt-.067],[2.042,.912,.303,nose+.04],[2.284,.767,.39,nose]],color);
+    for(const s of [-1,1]){
+      // Sculpted rocker, waist and shoulder crease between the wheel arches.
+      const flank=[[-1.68,.928,belt-.012],[-1.36,.97,belt+.018],[-.52,.953,belt+.01],
+        [.76,.949,belt-.021],[1.35,.968,belt-.035],[1.77,.929,belt-.127]];
+      const slices=flank.map(([z,x,y])=>[[s*.852,.296,z],[s*(x-.026),.32,z],[s*(x-.011),.452,z],
+        [s*x,y-.143,z],[s*(x+.006),y-.077,z],[s*(x-.053),y,z],[s*.843,y,z]]);
+      for(let i=1;i<slices.length;i++)for(let j=0;j<6;j++){
+        const P=slices[i-1],Q=slices[i];
+        const q=[P[j],P[j+1],Q[j+1],Q[j]];
+        open.quad(...(s>0?q:q.reverse()),color);
+      }
+      trim.beam([s*.955,.327,-.967],[s*.955,.327,.974],.038,.052,graphite);
+      trim.beam([s*.958,.356,-.975],[s*.958,.356,.976],.017,.018,chrome);
+      for(const z of [-1.36,1.36]){
+        let prev;
+        for(let i=0;i<=12;i++){
+          const a=Math.PI*i/12;
+          const p=[s*.982,.345+.383*Math.sin(a),z+.387*Math.cos(a)];
+          if(prev)trim.beam(prev,p,suv?.044:.022,suv?.047:.024,suv?graphite:0x384553);
+          prev=p;
+        }
+      }
+      const A=[s*.889,belt-.018,foot], B=[s*width,roofBase,S.a],
+            C=[s*width,roofBase,S.c], D=[s*.889,belt+.008,tail];
+      trim.beam(A,B,.05,.058,graphite);open.beam(B,A,.054,.041,color);
+      trim.beam(B,C,.052,.056,graphite);trim.beam(D,A,.03,.048,graphite);
+      trim.beam([s*.898,belt+.013,tail],[s*.898,belt-.015,foot],.018,.021,chrome);
+      open.beam(C,D,sport?.141:.109,.11,color);
+      const post=sport?-.64:-.37;
+      trim.beam([s*.879,belt,post],[s*width,roofBase,post-.082],.046,.094,graphite);
+      if(s>0)glass.quad(D,C,B,A,0xffffff);else glass.quad(A,B,C,D,0xffffff);
+      for(const z of (sport?[-.362]:[-.92,.025]))trim.softBox(.021,.027,.165,s*.961,belt-.113,z,chrome);
+      trim.beam([s*.955,belt-.08,post],[s*.944,.391,post-.042],.009,.012,graphite);
+      trim.beam([s*.865,belt,.674],[s*.99,belt+.077,.624],.027,.023,graphite);
+      open.softBox(.151,.085,.187,s*.997,belt+.092,.598,color);
+      trim.box(.117,.056,.013,s*.997,belt+.092,.5,0x72889a);
+      if(suv)trim.beam([s*.64,roof-.012,-1.37],[s*.64,roof-.012,.444],.036,.025,chrome);
+      // Blade lamps turn the corner into the fender.
+      trim.softBox(.426,.129,.034,s*.553,nose-.068,2.284,graphite);
+      lights.beam([s*.357,nose-.066,2.303],[s*.739,nose-.037,2.304],.021,.029,0xe3f6ff);
+      lights.beam([s*.739,nose-.037,2.304],[s*.916,nose+.008,2.041],.022,.03,0xe3f6ff);
+      lights.beam([s*.729,nose-.038,2.303],[s*(sport?.649:.726),nose-.119,2.303],.024,.018,0xe0f3ff);
+      trim.softBox(.247,.105,.032,s*.588,.492,2.282,graphite);
+      trim.softBox(.197,.066,.028,s*.571,.431,-2.283,chrome);
+      trim.box(.167,.041,.018,s*.571,.431,-2.303,graphite);
+    }
+    glass.quad([-.889,belt-.018,foot],[.889,belt-.018,foot],[width,roofBase,S.a],[-width,roofBase,S.a],0xffffff);
+    glass.quad([-.889,belt+.008,tail],[-width,roofBase,S.c],[width,roofBase,S.c],[.889,belt+.008,tail],0xffffff);
+    loft(open,[[S.c-.084,width-.044,roofBase-.03,roof-.06],[S.c+.141,width+.021,roofBase,roof-.009],
+      [S.a-.22,width+.018,roofBase,roof],[S.a+.06,width-.021,roofBase-.027,roof-.062]],color);
+    if(premium){
+      trim.softBox(width*1.63,.028,(S.a-S.c)*.68,0,roof-.012,(S.a+S.c)*.5,0x192837);
+      trim.beam([-.66,roofBase-.014,S.a],[.66,roofBase-.014,S.a],.028,.052,graphite);
+      for(const s of [-1,1]){
+        // Side air intakes, lower doors, roof rail and c-pillar surround.
+        trim.beam([s*.763,.44,2.273],[s*.38,.44,2.294],.028,.032,chrome);
+        trim.beam([s*.678,.421,2.296],[s*.725,nose-.128,2.295],.036,.022,graphite);
+        trim.beam([s*.962,.492,-.963],[s*.962,.418,.961],.012,.013,chrome);
+        trim.beam([s*(width+.017),roofBase,S.a],[s*(width+.017),roofBase,S.c],.022,.025,chrome);
+        if(sport){
+          for(let j=0;j<3;j++)trim.beam([s*.966,.507,.734+j*.045],[s*.967,.747,.806+j*.045],.019,.032,graphite);
+        }else if(suv){
+          trim.beam([s*.889,belt,-1.07],[s*width,roofBase,-1.12],.052,.085,graphite);
+          trim.softBox(.084,.082,1.861,s*.956,.289,0,graphite);
+        }else trim.box(.017,.016,1.918,s*.964,belt-.132,.004,chrome);
+      }
+      if(sport){
+        open.softBox(1.46,.052,.118,0,belt-.034,-2.16,color);
+        trim.softBox(1.442,.035,.149,0,belt-.016,-2.214,graphite);
+      }
+    }
+    trim.softBox(.727,nose-.46,.041,0,(nose+.406)/2,2.284,graphite);
+    if(kind===4)for(let i=-9;i<=9;i++)trim.box(.009,.289,.014,i*.033,.64,2.309,chrome);
+    else for(let j=0;j<4;j++)trim.box(.66,.011,.013,0,.473+(nose-.55)*j/3,2.309,0x697882);
+    trim.softBox(.245,.082,.021,0,.539,2.309,0xc0c7ca);
+    trim.softBox(1.491,.059,.046,0,.385,2.274,graphite);
+    trim.softBox(1.483,.111,.038,0,belt-.251,-2.281,0x2a2029);
+    trim.softBox(.311,.102,.016,0,belt-.399,-2.29,0xb3bfc9);
+    if(premium)lights.box(1.39,.022,.021,0,belt-.222,-2.307,0xeb3236);
+    cabin(trim,S);
+    const result=[open.finish(),trim.finish(),glass.finish(),lights.finish()];
+    carCache.set(key,result);return result;
+  }
+  let editionSerial=0;
+  function createCar(color, variant, fleet) {
+    // Separate sequences keep the variety of civilian cars independent of taxis.
+    const kind = variant === undefined ? (fleet ? [3,0,4,1,5,2,4,3,5][editionSerial++ % 9] : carSerial++ % 3)
+      : ((variant % 6) + 6) % 6;
+    const spec=carSpec(kind);
+    // Deeper lacquer tones leave headroom for specular highlights.
+    if(spec.premium)color=new THREE.Color(color).multiplyScalar(spec.sport?.66:.74).getHex();
     const g = new THREE.Group(), parts = carParts(color, kind), wheels = [];
-    const mats = [materials.trim, materials.trim, materials.windows, materials.light];
+    const mats = [spec.premium ? enamel : materials.trim, materials.trim, materials.windows, materials.light];
     parts.forEach((geo, i) => { const m = new THREE.Mesh(geo, mats[i]); m.name = ['Body', 'Trim', 'Windows', 'LED'][i]; m.castShadow = i < 2; m.receiveShadow = true; g.add(m); });
     for (const sx of [-1, 1]) for (const z of [1.36, -1.36]) {
-      const steer = new THREE.Group(), roll = new THREE.Mesh(wheel(), materials.trim);
+      const steer = new THREE.Group(), roll = new THREE.Mesh(spec.premium ? premiumWheel(kind) : wheel(), materials.trim);
       steer.position.set(sx * 0.93, 0.35, z); steer.add(roll); g.add(steer);
       steer.name = (z > 0 ? 'Front' : 'Rear') + (sx < 0 ? 'Left' : 'Right');
       wheels.push({ steer, roll, front: z > 0 });
     }
     const brake = new THREE.MeshBasicMaterial({ color: 0x8d292b });
     const tail = new Batch();
-    for (const sx of [-1, 1]) tail.box(0.44, 0.07, 0.03, sx * 0.51, 0.8, -2.29, 0xffffff);
+    for (const sx of [-1, 1]) tail.box(0.415, 0.047, 0.022, sx * 0.51, spec.belt-.263, -2.308, 0xffffff);
     g.add(tail.mesh(brake, 'BrakeLights'));
-    g.name = 'WEB_HERO_' + ['Fastback', 'Crossover', 'Sportkombi'][kind];
-    g.userData.visualKind = 'modern-car'; g.userData.lack = color; g.userData.variant = kind; g.userData.roofHeight = 1.98;
-    g.userData.collisionHull = { halfWidth: 1.09, halfLength: 2.32, roof: 1.98 };
+    g.name = 'WEB_HERO_' + spec.name;
+    g.userData.cockpit = spec;
+    g.userData.visualKind = 'modern-car'; g.userData.lack = color; g.userData.variant = kind; g.userData.roofHeight = spec.roof;
+    g.userData.collisionHull = { halfWidth: 1.10, halfLength: 2.32, roof: spec.roof };
     g.userData.cityMotion = { wheels, brake, speed: 0, yaw: null, steering: 0 };
     return g;
   }
   /* Weisse Karosserie einer Bauart: geparkte Wagen werden instanziert und
      bekommen ihren Lack als Instanzfarbe (game.js, Parkstreifen). */
-  function parkKarosserie(kind) { return carParts(0xffffff, ((kind % 3) + 3) % 3)[0]; }
+  function parkKarosserie(kind) { return carParts(0xffffff, ((kind % 6) + 6) % 6)[0]; }
   function updateCar(g, speed, dt) {
     const m = g.userData.cityMotion;
     if (!m || !Number.isFinite(speed) || !Number.isFinite(dt) || dt <= 0) return;
@@ -1357,7 +1519,10 @@ vec3 irScheibe( inout float alpha ) {
       b.softBox(0.25, 0.14, 0.04, 0, 1.19, -0.285, 0x54717a);
       for (const sx of [-1, 1]) b.beam([sx * 0.11, 1.51, -0.15], [sx * 0.12, 1.12, 0.145], 0.037, 0.022, 0x35434b);
     } else if (kind === 'satchel') {
-      b.softBox(0.17, 0.23, 0.23, 0.22, 0.94, -0.05, 0x795e47);
+      // Flach und hinter der linken Hüfte, außerhalb des Armschwungs.
+      b.softBox(.112,.182,.194,.151,.93,-.123,0x443933);
+      b.softBox(.117,.077,.198,.151,.984,-.122,0x674e41);
+      b.softBox(.014,.036,.035,.212,.949,-.12,0xbc9768);
       /* ---- Der Gurt liegt auf der Schulter ----
          Vorher lief er von der Huefte schraeg ueber die Brust nach oben
          und endete FREI IN DER LUFT vor dem Kinn (0,14 m vor dem Koerper,
@@ -1378,7 +1543,8 @@ vec3 irScheibe( inout float alpha ) {
          Die Vorderstrecke ist deshalb geknickt und laeuft ueber die Brust
          bei z = 0.145 - derselbe Wert, mit dem der Rucksackgurt in
          dieser Datei seit jeher aussen aufliegt. */
-      b.beam([0.20, 0.99, 0.10], [0.02, 1.22, 0.145], 0.026, 0.019, 0x574638);
+      b.beam([0.172, 0.984, -0.033], [0.171, 1.043, 0.09], 0.022, 0.015, 0x574638);
+      b.beam([0.171, 1.043, 0.09], [0.02, 1.22, 0.145], 0.026, 0.019, 0x574638);
       b.beam([0.02, 1.22, 0.145], [-0.15, 1.44, 0.02], 0.024, 0.017, 0x574638);
       b.beam([-0.15, 1.44, 0.02], [-0.06, 1.12, -0.135], 0.024, 0.016, 0x574638);
       b.beam([-0.06, 1.12, -0.135], [0.17, 0.98, -0.10], 0.022, 0.015, 0x574638);
@@ -1610,7 +1776,51 @@ vec3 irScheibe( inout float alpha ) {
      seeded Math.random, and the street civilians spawned before the gangs
      must keep consuming exactly the same numbers. */
   const dressCopies = new Map();
-  function dressCivilian(v, variant, share) {
+  // One shared mesh per colour and style. Only hair gets a tint when
+  // clothing and skin share a texture atlas.
+  const streetWear=new Map();
+  function streetDetail(v,nr) {
+    const k=v.knochen?.head;
+    if(!k || !nr || nr%7<3)return;
+    if(v.modell==='civilian3')return; // lockiges Haar über der Krempe
+    const style=nr%7===3?'cap':nr%7===4?'knit':'audio';
+    const color=[0x243047,0xce7e46,0x732f42,0x315052,0xe0caa6][Math.floor(nr/3)%5];
+    const key=style+color;
+    if(!streetWear.has(key)){
+      const b=new Batch();
+      const oval=(x,y,z,rx,ry,rz,c,limit=Math.PI)=>{
+        const geo=new THREE.SphereGeometry(1,14,7,0,Math.PI*2,0,limit).toNonIndexed();
+        b.geometry(geo,c,new THREE.Matrix4().makeScale(rx,ry,rz).setPosition(x,y,z));geo.dispose();
+      };
+      if(style==='audio'){
+        for(const s of [-1,1]){
+          oval(s*.094,.051,-.017,.024,.049,.043,0x1e222b);
+          oval(s*.113,.051,-.017,.012,.033,.031,color);
+        }
+        let p;
+        for(let i=0;i<11;i++){
+          const a=Math.PI*i/10, q=[.107*Math.cos(a),.068+.147*Math.sin(a),-.021];
+          if(p)b.beam(p,q,.013,.031,0x222536);
+          p=q;
+        }
+      }else{
+        const knit=style==='knit';
+        oval(0,.13,-.018,.12,knit?.147:.128,.137,color,Math.PI*.56);
+        if(knit)oval(0,.13,-.018,.124,.036,.14,color);
+        else oval(0,.129,.114,.101,.009,.092,color);
+      }
+      streetWear.set(key,b.finish());
+    }
+    v.root.updateMatrixWorld(true);
+    const pos=v.root.worldToLocal(k.getWorldPosition(new THREE.Vector3()));
+    const m=new THREE.Matrix4().copy(k.matrixWorld).invert().multiply(v.root.matrixWorld)
+      .multiply(new THREE.Matrix4().makeTranslation(pos.x,pos.y,pos.z));
+    const o=new THREE.Mesh(streetWear.get(key),materials.figur);
+    o.name='Street_'+style;
+    m.decompose(o.position,o.quaternion,o.scale);
+    k.add(o);
+  }
+  function dressCivilian(v, variant, share, nr=0, ohneTasche=false) {
     if (!v || !v.root || v.procedural || v.root.userData.cityOutfit) return;
     const kind = variant === undefined ? civilianSerial++ % OUTFITS.length : ((variant % OUTFITS.length) + OUTFITS.length) % OUTFITS.length;
     const outfit = OUTFITS[kind], copies = share ? dressCopies : new Map();
@@ -1622,14 +1832,29 @@ vec3 irScheibe( inout float alpha ) {
         // Never recolor a combined body/skin atlas, hair, eyes or a bare body mesh.
         const region = /^(Topmat)$/i.test(mat.name) || /cloth|shirt|tops/i.test(name) ? 'top'
           : /^(Bottommat)$/i.test(mat.name) || /pants|bottoms/i.test(name) ? 'pants' : null;
-        if (!region || !mat.color) return mat;
-        const key = mat.uuid + ':' + region + (share ? ':' + outfit.name : '');
-        if (!copies.has(key)) { const copy = mat.clone(); copy.color.multiply(new THREE.Color(outfit[region])); copies.set(key, copy); }
+        if (!region && (!share || !/^Ch\d+_(body|hair)$/i.test(mat.name)))return mat;
+        if(!mat.color)return mat;
+        const hair=/_hair$/i.test(mat.name), shade=nr%4;
+        const key=mat.uuid+':'+(region?region+outfit.name:hair?'haar'+shade:'stoff');
+        if(!copies.has(key)){
+          const copy=mat.clone();
+          if(region){
+            const accents=[0x88afae,0xe5ca84,0xeb7754,0x538881,0x4768a1,0xb7afc9];
+            const ton=share && region==='top'?accents[kind]:outfit[region];
+            copy.color.multiply(new THREE.Color(ton));
+            if(copy.roughnessMap)copy.roughnessMap=null;
+          }
+          if(hair)copy.color.multiply(new THREE.Color([0xf1cda8,0x966652,0x524344,0xb7a58d][shade]));
+          if(copy.roughness!==undefined){copy.roughness=.91;copy.metalness=0;copy.metalnessMap=null;}
+          if(copy.specular){copy.specular.setHex(0x171b22);copy.shininess=9;}
+          copies.set(key,copy);
+        }
         return copies.get(key);
       });
       o.material = Array.isArray(o.material) ? changed : changed[0];
     });
-    if (outfit.accessory !== 'none') attachAtBind(v, accessory(outfit.accessory), 'CityAccessory');
+    if (!ohneTasche && outfit.accessory !== 'none') v.gepaeck=attachAtBind(v, accessory(outfit.accessory), 'CityAccessory');
+    streetDetail(v,nr);
     v.root.userData.cityOutfit = outfit.name;
   }
   function dressEnemy(v, role) {
