@@ -198,7 +198,7 @@ function bauen(T, o) {
         gl_FragColor=vec4(mix(color,haze*(1.-y*.44)+vec3(.055),rain*.87),1.);
       }`
   }));
-  sky.frustumCulled=false; sky.renderOrder=500;
+  sky.frustumCulled=false; sky.renderOrder=500; sky.name='Himmel';
   group.add(sky);
 
   // Die ferne Stadt ist nicht begehbar. Die vier Seiten teilen sich ein
@@ -239,7 +239,7 @@ function bauen(T, o) {
   });
   const towers=[];
   const opposite=o.opposite ?? shore+138;
-  const palette=[0x476881,0x645d68,0x895f51,0x626678,0x365568,0x8e8573,0x4c5363];
+  const palette=[0x56697a,0x6d6765,0x7d6257,0x676c74,0x4c5f6c,0x837c6d,0x565b64];
   function silhouette(axis, first, sign, start, end, side) {
     const boxes=[];
     for (let row=0; row<5; row++) {
@@ -534,7 +534,7 @@ function bauen(T, o) {
   const lampStart=strength.length;
   // Eine gemeinsame Lichtfläche für die warmen Kegel auf dem Asphalt.
   // Nur vor der Kamera und erst in der Dämmerung sichtbar.
-  const pools=new T.InstancedMesh(new T.PlaneGeometry(7.7,7.7),new T.ShaderMaterial({
+  const pools=new T.InstancedMesh(new T.PlaneGeometry(12.4,12.4),new T.ShaderMaterial({
     uniforms:{streetLight},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
       varying vec2 p;
@@ -550,14 +550,14 @@ function bauen(T, o) {
       varying vec2 p;
       void main(){
         float pool=1.-smoothstep(.0,1.,dot(p,p));
-        gl_FragColor=vec4(1.,.64,.31,.29*pool*pool*streetLight*nearLamp);
+        gl_FragColor=vec4(1.,.70,.40,.40*pool*pool*streetLight*nearLamp);
       }`
   }),(o.laternen||[]).length);
   pools.frustumCulled=false;
   for(const [i,[x,z,a,fuss]] of (o.laternen||[]).entries()){
     const px=x+Math.cos(a)*o.arm,pz=z-Math.sin(a)*o.arm;
     dot(px,fuss+o.birne-.072,pz,1.42);
-    const y=o.bruecke&&px>o.bruecke.x0&&px<o.bruecke.x1&&Math.abs(pz-o.bruecke.z)<10?.322:.04;
+    const y=o.bruecke&&px>o.bruecke.x0&&px<o.bruecke.x1&&Math.abs(pz-o.bruecke.z)<10?.322:fuss>(o.slab||.25)+.04?fuss+.14:.04;
     pools.setMatrixAt(i,new T.Matrix4().makeRotationX(-Math.PI/2).setPosition(px,y,pz));
   }
   const lampEnd=strength.length;

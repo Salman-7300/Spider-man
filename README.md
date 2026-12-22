@@ -78,6 +78,8 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **Rechte Maustaste halten** | Netzschwung (alternativ) |
 | **Linksklick** | Schlag-Kombo (jeder 4. Treffer ist ein Finisher) |
 | **F** | Tritt (mehr Schaden, mehr Rückstoß) |
+| **Richtung + Linksklick / F** | Sprungangriff bis 8 m |
+| **1 / 2 / 3** | Fokus: heilen / Finale / Netzwelle |
 | **Q** | **Netzschuss** – wickelt einen Gegner ein (doppelter Schaden auf eingewickelte Gegner!) |
 | **E** | **Netz-Zip** – zieht dich nach vorn/oben; zielt ein Gegner im Fadenkreuz: fliegender **Netz-Angriff** |
 | **Strg** | Ausweichrolle (kurz unverwundbar) |
