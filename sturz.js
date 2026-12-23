@@ -51,6 +51,10 @@
         a4.subVectors(S.p[i], mitte); v.x += dreh * a4.z; v.z -= dreh * a4.x;                      // um die Hochachse
         const k = i > 3 && i < 10 ? 1.1 : .4; v.x += (zf() - .5) * k + qx * seite * .3 * zf(); v.y += (zf() - .4) * k; v.z += (zf() - .5) * k + qz * seite * .3 * zf();
       }
+      /* Beginnt der Sturz schon im Boden (Schulterwurf), hebt ihn das Herausschieben
+         sonst wie eine Feder in die Luft. */
+      let tief = 0; for (let i = 0; i < N; i++) { const b = o.boden(S.p[i].x, S.p[i].z, S.p[i].y + .6); if (b !== null && b !== undefined) tief = Math.max(tief, b + DICK[i] * S.masz + .01 - S.p[i].y); }
+      if (tief > 0 && tief < .8) for (const p of S.p) p.y += tief; S.hochMax = w.hochMax === undefined ? 26 : w.hochMax;
       aus.zahl++; return S;
     };
 
@@ -72,7 +76,7 @@
           for (let i = 0; i < N; i++) stoss(S, i, r === 6);
         }
         for (let i = 0; i < N; i++) {
-          const v = S.v[i]; v.subVectors(S.p[i], S.alt[i]).multiplyScalar(1 / h);
+          const v = S.v[i]; v.subVectors(S.p[i], S.alt[i]).multiplyScalar(1 / h); if (S.t < .35 && v.y > S.hochMax) v.y = S.hochMax;
           if (S.p[i].y <= S.boden[i] + DICK[i] * S.masz + .006) { const rb = Math.exp(-h * (i === 3 || i < 2 ? 13 : 9)); v.x *= rb; v.z *= rb; if (v.y > 0) v.y *= .6; }
         }
       }

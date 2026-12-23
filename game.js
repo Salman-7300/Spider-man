@@ -1675,6 +1675,8 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 /* ---- MANOEVER: erweiterter Kampf (kampf.js) ----
    Wird nach dem Aufbau der Figuren angelegt, siehe unten. */
 let MANOEVER = null;
+/* Abschluesse mit Greifen (finisher.js) */
+let FINISHER = null;
 /* Selbst fahren (auto.js) */
 let FAHREN = null;
 function imAuto() { return !!(FAHREN && FAHREN.auto); }
@@ -13576,6 +13578,47 @@ function makeGlbVisual(m) {
         if (arm && el && hand) gliedZiel(arm, el, hand, punkt(vorn ? -.10 : .34, i * (.36 + .16 * tief), 1.04 + .14 * tief), punkt(-.35, i * .7, .95), w * .85 * clamp(tief * 1.4, 0, 1), null, 0, true);
       }
     },
+    /* ---- Ganze Haltung aus Zielpunkten (finisher.js) ----
+       P.h  Becken [vor, links, hoch, nicken, drehen, rollen]
+       P.s  Rumpf, P.kopf, P.hl/hr Haende, P.fl/fr Fuesse [vor, links, hoch, Sohle]
+       P.b  0 = Punkte zaehlen vom Standort, 1 = sie drehen sich mit dem Becken
+       sp   -1 spiegelt links und rechts nicht, nur die Drehungen bleiben */
+    marionette(P, ort, yaw, g = 1) {
+      const hip = knochen.hips; if (!hip || !knochen.leftfoot || !knochen.rightfoot || !knochen.leftarm || !knochen.rightarm) return false;
+      const m = bewegungsPose(this), U = WELT_HOCH; root.position.copy(ort); root.rotation.set(0, yaw, 0); root.visible = true; root.updateMatrixWorld(true);
+      if (!m.huefte) { m.huefte = hip; m.ursprung.copy(hip.position); }
+      for (const n of ['hips', 'spine', 'spine1', 'spine2', 'neck', 'head']) if (knochen[n]) m.merke(knochen[n]);
+      const F0 = V3(Math.sin(yaw), 0, Math.cos(yaw)), L0 = V3(Math.cos(yaw), 0, -Math.sin(yaw)), y2 = yaw + P.h[4], F = V3(Math.sin(y2), 0, Math.cos(y2)), L = V3(Math.cos(y2), 0, -Math.sin(y2));
+      const rot = new THREE.Quaternion().setFromAxisAngle(L, P.h[3]); if (P.h[5]) rot.multiply(new THREE.Quaternion().setFromAxisAngle(F, P.h[5]));
+      const H = ort.clone().addScaledVector(F0, P.h[0] * g).addScaledVector(L0, P.h[1] * g).addScaledVector(U, P.h[2] * g);
+      flugBecken(H, rot.clone().multiply(new THREE.Quaternion().setFromAxisAngle(U, y2)));
+      const S = P.s; drehZuRuhe(knochen.spine, S[0] * .34, S[1] * .3, S[2] * .3, 1); drehZuRuhe(knochen.spine1, S[0] * .36, S[1] * .4, S[2] * .4, 1); if (knochen.spine2) drehZuRuhe(knochen.spine2, S[0] * .30, S[1] * .3, S[2] * .3, 1);
+      drehZuRuhe(knochen.neck, P.kopf[0] * .42, P.kopf[1] * .4, 0, 1); drehZuRuhe(knochen.head, P.kopf[0] * .58, P.kopf[1] * .6, 0, 1); hip.updateMatrixWorld(true);
+      const koerper = (f, l, u) => V3(0, 0, 0).addScaledVector(F, f * g).addScaledVector(L, l * g).addScaledVector(U, (u - .93) * g).applyQuaternion(rot).add(H);
+      const ziel = (z) => { const a = ort.clone().addScaledVector(F0, z[0] * g).addScaledVector(L0, z[1] * g).addScaledVector(U, z[2] * g); return P.b > 0 ? a.lerp(koerper(z[0], z[1], z[2]), P.b) : a; };
+      for (const s of ['left', 'right']) {
+        const i = s === 'left' ? 1 : -1, ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot'], sch = knochen[s + 'shoulder'], arm = knochen[s + 'arm'], el = knochen[s + 'forearm'], hand = knochen[s + 'hand'];
+        for (const b of [ob, kn, fuss, sch, arm, el, hand]) if (b) m.merke(b); for (const b of [ob, kn, sch, arm, el]) drehZuRuhe(b, 0, 0, 0, 1);
+        const z = i > 0 ? P.fl : P.fr, h = i > 0 ? P.hl : P.hr, vb = F0.clone().lerp(F.clone().applyQuaternion(rot), P.b).normalize(), ub = U.clone().lerp(U.clone().applyQuaternion(rot), P.b).normalize(), lb = L0.clone().lerp(L.clone().applyQuaternion(rot), P.b).normalize();
+        const huefte = ob.getWorldPosition(V3(0, 0, 0)), mitte = huefte.clone().add(ziel(z)).multiplyScalar(.5); gliedZiel(ob, kn, fuss, ziel(z), mitte.addScaledVector(vb, .9 * g).addScaledVector(lb, i * .16 * g).addScaledVector(ub, .1 * g), 1, null, 0, true);
+        const co = Math.cos(z[3] || 0), si = Math.sin(z[3] || 0); setzeFuss(s, vb.clone().multiplyScalar(co).addScaledVector(ub, -si).addScaledVector(lb, i * .10), vb.clone().multiplyScalar(-si).addScaledVector(ub, -co), 1);
+        const schulter = arm.getWorldPosition(V3(0, 0, 0)); gliedZiel(arm, el, hand, ziel(h), schulter.clone().lerp(ziel(h), .4).addScaledVector(vb, -.35 * g).addScaledVector(lb, i * .42 * g).addScaledVector(ub, -.34 * g), 1, null, 0, true); drehZuRuhe(hand, 0, 0, 0, 1); faust(s, .75);
+      }
+      root.updateMatrixWorld(true); return true;
+    },
+    /* Auf den Armen getragen: Koerper hoch und vorgebeugt, Beine hinterher. */
+    symLauf(w, zeit, tempo) {
+      const hip = knochen.hips; if (!hip || !knochen.leftarm) return; const m = bewegungsPose(this), yaw = root.rotation.y, F = V3(Math.sin(yaw), 0, Math.cos(yaw)), L = V3(F.z, 0, -F.x), U = WELT_HOCH;
+      root.position.y += (.50 + .035 * Math.sin(zeit * 21)) * w; root.updateMatrixWorld(true); if (!m.huefte) { m.huefte = hip; m.ursprung.copy(hip.position); }
+      for (const n of ['hips', 'spine', 'spine1', 'spine2', 'neck', 'head']) if (knochen[n]) m.merke(knochen[n]); const ro = .06 * Math.sin(zeit * 10.5);
+      drehZuRuhe(hip, .78, ro, .6 * ro, w); drehZuRuhe(knochen.spine, .16, -ro, 0, w); drehZuRuhe(knochen.spine1, .12, -ro, 0, w); if (knochen.spine2) drehZuRuhe(knochen.spine2, .06, 0, 0, w); drehZuRuhe(knochen.neck, -.42, 0, 0, w); drehZuRuhe(knochen.head, -.50, 0, 0, w); hip.updateMatrixWorld(true);
+      for (const s of ['left', 'right']) {
+        const i = s === 'left' ? 1 : -1, ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot'], arm = knochen[s + 'arm'], el = knochen[s + 'forearm'], hand = knochen[s + 'hand'], q = Math.sin(zeit * 10.5 + (i > 0 ? 0 : 2.4)); for (const b of [ob, kn, fuss, arm, el, hand]) if (b) m.merke(b);
+        const h = ob.getWorldPosition(V3(0, 0, 0)), pu = (o, f, l, u) => o.clone().addScaledVector(F, f).addScaledVector(L, i * l).addScaledVector(U, u);
+        gliedZiel(ob, kn, fuss, pu(h, -.46 + .06 * q, .10, -.40 + .05 * q), pu(h, .55, .22, -.30), w, null, 0, true); setzeFuss(s, V3(0, -1, 0).addScaledVector(F, -.25), V3(0, 0, 0).addScaledVector(F, -1).addScaledVector(U, .2), w);
+        const a = arm.getWorldPosition(V3(0, 0, 0)); gliedZiel(arm, el, hand, pu(a, .26 + .07 * q, .20, -.36 - .05 * q), pu(a, -.25, .60, -.10), w, null, 0, true); drehZuRuhe(hand, .2, 0, 0, w);
+      }
+    },
     /* Kampfhaltung auf breiten Beinen: ein Fuss vor, einer zurueck, Knie
        weich, Schulter eingedreht. w: Anteil 0..1 */
     kampfBeine(p, blick, w, zeit) {
@@ -18756,7 +18799,7 @@ function updateEffekte(dt) {
     r.t -= dt;
     const f = 1 - r.t / r.dauer;
     r.mesh.scale.setScalar(0.4 * (1 + f * 3.4) * r.groesse);
-    r.mesh.material.opacity = 0.55 * (1 - f);
+    r.mesh.material.opacity = 0.13 * (1 - f);
     if (r.t <= 0) r.mesh.visible = false;
   }
   for (const r of effektRinge) {
@@ -26317,6 +26360,7 @@ function updatePlayer(dt) {
   if (player.netzChance && ((player.netzChance.rest -= dt) <= 0 ||
       player.dead || !player.onGround || player.haeltGegner)) player.netzChance=null;
   if (!heroVisual) return;
+  if (FINISHER && FINISHER.an && FINISHER.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); FINISHER.poseHeld(heroVisual); return; }
   // Zip, Klettern und Kante haben eigene Pfade mit früher Rückkehr.
   // Auch dort darf die abgebrochene Drehung später nicht wieder starten.
   if (player.luftDreh && (player.state!=='air' || player.attack || player.gleiten || player.dead)) {
@@ -29881,6 +29925,7 @@ function updateHeroVisual(dt) {
   if (player.ein && ((player.ein.t += dt) > player.ein.dauer || player.dead || player.attack)) player.ein = null;
   if (player.ein && player.onGround && player.state === 'ground' && heroVisual.einschlag) heroVisual.einschlag(player.ein, player.pos, heroVisual.root.rotation.y);
   laufTakt(heroVisual, hSpeed, dt);
+  if (player.symAn || SYM_LAUF.w > 0) symLaufTakt(heroVisual, hSpeed, dt);
   if (player.brems) bremsTakt(heroVisual, dt);
   if (heroVisual.laufArme && player.anim==='run' && hSpeed>2.9 && player.onGround &&
       !player.attack && !player.duckt && !player.haeltObjekt && !player.haeltGegner &&
@@ -43339,6 +43384,10 @@ const _symWand={n:new THREE.Vector3(),v:new THREE.Vector3(),punkt:null}, _symAlt
 let symTrittCd=0;
 function symWand() {
   const p=player, w=p.wallInfo||p.wall;
+  if (SYM_LAUF.w > .35) {                         // auf den Armen ueber den Boden, siehe symLaufTakt
+    _symAlt.copy(p.pos); const L = SYM_LAUF; L.v.copy(p.vel).setY(0); L.blick.set(Math.sin(p.facing), 0, Math.cos(p.facing));
+    L.punkt = (q, aus) => { const y = groundY(q.x, q.z, p.pos.y + 1.2); aus.set(q.x, Math.abs(y - p.pos.y) < 1.6 ? y : p.pos.y, q.z); }; return L;
+  }
   if(p.state!=='climb' || !p.symAn || !w || !w.col){_symAlt.copy(p.pos);return null;}
   const c=w.col, dt=Math.max(1/240,clamp(elapsed-symWandZeit,0,.1)); symWandZeit=elapsed;
   _symWand.n.set(w.nx,0,w.nz);
@@ -43354,6 +43403,16 @@ function symWand() {
   return _symWand;
 }
 let symWandZeit=0;
+/* ---- Rennen auf den Armen ----
+   In der Verwandlung lief er wie sonst auch, nur schwarz. Jetzt heben ihn die
+   sechs Arme beim Rennen vom Boden und tragen ihn; die eigenen Beine haengen
+   angewinkelt darunter. */
+const SYM_LAUF = { w: 0, boden: true, n: new THREE.Vector3(0, 1, 0), v: new THREE.Vector3(), blick: new THREE.Vector3(0, 0, 1), punkt: null };
+function symLaufTakt(v, tempo, dt) {
+  const p = player, L = SYM_LAUF, an = !!SYMB && p.symAn && !(p.symBlitz > 0) && EINST.effekte === 'dynamisch' && p.onGround && p.state === 'ground' && tempo > (L.w > .3 ? 4.2 : 5.6) && !p.attack && !p.duckt && !p.haeltObjekt && !p.haeltGegner && !KAT.aktiv && p.rollT <= 0 && !(p.hartLandung > 0) && !p.platform && !p.dead && !(p.dodgeT > 0);
+  L.w = clamp(L.w + (an ? 4.6 : -6) * dt, 0, 1); if (!p.symAn || p.state !== 'ground') L.w = 0; if (L.w < .01 || !v.symLauf) return;
+  v.symLauf(L.w * L.w * (3 - 2 * L.w), elapsed, tempo);
+}
 function symTritt(ort,v) {
   if(elapsed<symTrittCd)return;
   symTrittCd=elapsed+.07;
@@ -43538,6 +43597,17 @@ function symTreffer(a, e, ort) {
 }
 
 function symbiontStart() {
+  if (!player.symAn && !player.dead && player.symEnergie >= .999 && FINISHER && EINST.effekte === 'dynamisch' && !(typeof imAuto === 'function' && imAuto())) {
+    /* Am Boden mit Auftritt, in der Luft und an der Wand sofort. */
+    if (FINISHER.an) return false;
+    if (FINISHER.solo(() => { if (!player.symAn) symbiontAusbruch(); }, () => {
+      const b = groundY(player.pos.x, player.pos.z, player.pos.y + .4); if (SYMB) SYMB.treffer('auf', _v1.set(player.pos.x, player.pos.y + .5, player.pos.z), 0, 0, b); if (!bruchStart(player.pos.clone(), .8, true)) staubWolke(player.pos, 1.6); camShake = Math.max(camShake, .16); SFX.wucht?.(1, 4); hitstop(.05);
+      for (const e of enemies) { if (e.dead || e.gehalten || e.anWand || e.boss) continue; const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, d = Math.hypot(dx, dz) || 1; if (d > 4.6 || Math.abs(e.pos.y - player.pos.y) > 1.2) continue; brichAngriffAb(e); e.vel.set(dx / d * 8, 4.2, dz / d * 8); e.staggerT = Math.max(e.staggerT, 1.3); setzeTrefferReaktion(e, 'vorn', 1); damageEnemy(e, 8, 'kick'); }
+    })) { SFX.swoosh(); return true; }
+  }
+  return symbiontAusbruch();
+}
+function symbiontAusbruch() {
   if (typeof imAuto === 'function' && imAuto()) return;
   if (player.dead) return false;
   if (player.symAn) { symbiontEnde(); return true; }
@@ -44237,7 +44307,7 @@ function schlagErreichtHeld(e,a) {
 /* ---- K.O. mit Koerperphysik (sturz.js) ----
    Der Gegner faellt aus der Haltung heraus, in der er getroffen wurde.
    Womit und wo er getroffen wurde, bestimmt den ersten Schwung. */
-let STURZ=null;
+let STURZ=null, sturzHaube=null;
 const STURZ_AN=typeof window !== 'undefined' && !!window.CITY_STURZ && !/[?&]sturz=alt/.test(window.location ? window.location.search : '');
 const STURZ_ART={ hook:['kopf',3.4,1.6,4.2], hook2:['kopf',3.4,1.6,-4.2], uppercut:['kopf',2.0,5.4,.6], kick:['brust',6.2,1.9,1.2], luftangriff:['brust',6.0,1.2,1.4],
   feger:['beine',4.6,2.4,2.2], knie:['bauch',3.6,2.2,.8], stampfen:['alle',3.2,4.6,2.0], punch3:['brust',5.0,2.4,1.4], punch:['kopf',3.0,1.0,1.0], punch2:['brust',3.6,1.2,-1.4] };
@@ -44250,6 +44320,7 @@ function sturzWucht(e) {
   const schwer=e.boss ? .5 : e.typ.groesse>1.15 ? .7 : 1, wild=e.geworfen>0 || v>9;
   /* Was der Rueckstoss schon mitbringt, wird nicht doppelt gegeben. */
   const [art,stoss,hoch,dreh]=wild ? ['alle',1.2,1.0,3] : k || ['brust',3,1.4,1];
+  if(e.sturzHoch!==undefined)w.hochMax=e.sturzHoch;
   w.art=art; w.stoss=Math.max(.6,stoss*schwer-v*.55); w.hoch=Math.max(0,hoch*schwer-Math.max(0,e.vel.y)*.6);
   w.dreh=dreh*(a && a.arm==='L' ? -1 : 1);
   return w;
@@ -44259,7 +44330,9 @@ function sturzSchritt(e, dt) {
   if(!e.sturz){
     if(e.liegt || e.anWand)return false;
     if(!STURZ)STURZ=window.CITY_STURZ(THREE,{boden:(x,z,y)=>groundY(x,z,y),
-      waende:(x,z,r)=>collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)});
+      waende:(x,z,r)=>collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)
+        /* Wer auf der Motorhaube landet, liegt auf ihr und nicht im Autokasten. */
+        .map((c)=>sturzHaube && c===sturzHaube.c && elapsed<sturzHaube.bis ? {x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:0,h:.90} : c)});
     e.sturz=STURZ.start(e.visual.knochen,e.visual.root,sturzWucht(e));
     if(!e.sturz)return false;                     // Skelett ohne alle Knochen: alte Fallbewegung
     e.deadT=Math.max(e.deadT,3.4); e.liegt=false; e.geworfen=0;
@@ -44297,7 +44370,13 @@ function updateEnemies(dtBild) {
   verteileAngriffsrechte(dtBild);
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
-    bewegungsPosen.get(e.visual)?.reset();
+    /* Im Bild des K.O. bleibt die letzte Haltung stehen: der Koerper faellt
+       aus ihr heraus statt aus dem Stand. */
+    { const bp = bewegungsPosen.get(e.visual); if (bp) { if (e.dead && e.sturz === undefined) { bp.aktiv.length = 0; bp.huefte = null; } else bp.reset(); } }
+    /* Teil eines Finishers: finisher.js fuehrt beide Figuren. */
+    if (e.finish && !e.dead && FINISHER && FINISHER.an && FINISHER.an.e === e) {
+      e.visual.root.scale.setScalar(e.visual.root.scale.x); e.visual.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dtBild); FINISHER.stelleFeind(); e.hpBar.g.visible = false; continue;
+    }
     /* Im Missionsinnenraum zaehlt nur, wer zur Mission gehoert. Die
        Ambient-Ganoven der Stadt stehen unsichtbar draussen und werden
        eingefroren - nicht abgebaut. */
@@ -55872,6 +55951,12 @@ if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANO
     funken: treffEffekt, frei: kampfFreierWeg, zielFrei: nahkampfZielFrei, boden: groundY, brichAb: brichAngriffAb,
     reaktion: setzeTrefferReaktion, richtung: trefferRichtung, punkte: addScore, updateHUD, kamImpuls: megaKamImpuls,
     mut: mutSenken, kollider: collidersNear, angriff: tryAttack, eingabe: inputDir, blick: camForward }));
+  if (window.CITY_FINISHER && !/[?&]finisher=alt(?:&|$)/.test(window.location ? window.location.search : '')) {
+    FINISHER = window.CITY_FINISHER(THREE, { player, enemies, SFX, regie: REGIE, held: () => heroVisual, kraft: regieKraft, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, hitstop, popupWorld, schadeGegner: damageEnemy,
+      hand: heroHandPos, faden: flashWebShot, staub: staubWolke, bruch: bruchStart, frei: kampfFreierWeg, boden: groundY, brichAb: brichAngriffAb, reaktion: setzeTrefferReaktion, richtung: trefferRichtung, punkte: addScore,
+      kollider: collidersNear, mauern: netzMauern, anWand: netzAnWand, blick: camForward, sturz: (e) => { if (STURZ_AN && e.dead && !e.sturz) sturzSchritt(e, 1 / 240); }, ring: MANOEVER.ring, alarm: MANOEVER.alarmAn, versteckt: MANOEVER.Z.versteckt, haube: (c) => { sturzHaube = { c, bis: elapsed + 7 }; } });
+    MANOEVER.finisher = FINISHER;
+  }
 }
 
 /* ======================= Startaufbau der Figuren ======================= */
@@ -56746,6 +56831,7 @@ function simuliere(dt) {
   updateCamera(dt);
   megaKamNach(dt);
   if (REGIE) REGIE.takt(bildZeit, begrenzeKamera);
+  if (FINISHER) FINISHER.kamera(camera, begrenzeKamera, bildZeit);
   if (MANOEVER) MANOEVER.takt(bildZeit, dt);
   poseLogSchreibe(dt);
   updateEffekte(dt); staubTakt(dt);
@@ -58476,7 +58562,7 @@ if (window.__WEBHERO_TEST__ === true) {
     zeichne() { zeichneBild(); },
     regie() { return REGIE; },
     ny() { return nyStadt; }, brunnen() { return BRUNNEN; },
-    manoever: () => MANOEVER,
+    manoever: () => MANOEVER, finisher: () => FINISHER,
     /* Wo steht die Kamera, wie weit ist sie von der Figur weg, und steckt
        sie in einem Hindernis? Der Human-Befund zur Zeilennaht nannte
        ausdruecklich die Kamera ("wird in den Spalt gedrueckt und zeigt

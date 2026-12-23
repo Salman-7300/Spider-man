@@ -227,22 +227,24 @@
        die Figur seitwaerts oder kopfueber, drehen sich die Beine mit. */
     const wU = V(), wQ = V(), wN = V(), heim = V();
     const BEIN = [[1.02, -.78], [1.46, .10], [.96, 1.02]];        // seitlich, hoch: unten, Mitte, oben
+    const LAUFBEIN = [[1.00, -1.00], [1.34, .06], [.86, 1.05]];
     function wandBeine(dt, L) {
       const W = L.wand; wN.copy(W.n); wU.copy(kU).addScaledVector(wN, -kU.dot(wN)); if (wU.lengthSq() < .04) wU.set(0, 1, 0); wU.normalize();
       wQ.crossVectors(wN, wU).normalize(); if (wQ.dot(kR) < 0) wQ.negate();
-      const v = W.v.length(), dauer = klemm(.20 - v * .012, .075, .20), vorlauf = Math.min(.55, v * (dauer + .05));
+      if (W.boden) { wU.copy(W.blick); wQ.set(-wU.z, 0, wU.x); if (wQ.dot(kR) < 0) wQ.negate(); }
+      const v = W.v.length(), dauer = W.boden ? klemm(.17 - v * .008, .07, .17) : klemm(.20 - v * .012, .075, .20), vorlauf = W.boden ? Math.min(1.05, v * (dauer + .03)) : Math.min(.55, v * (dauer + .05));
       const oben = [0, 0]; for (let i = 0; i < N; i++) if (arm[i].ft < 1) oben[(i % 2 + (i >> 1)) % 2]++;
       for (let i = 0; i < N; i++) {
-        const a = arm[i], g = (i % 2 + (i >> 1)) % 2, B = BEIN[a.r + 1];
+        const a = arm[i], g = (i % 2 + (i >> 1)) % 2, B = (W.boden ? LAUFBEIN : BEIN)[a.r + 1];
         heim.copy(b.s2).addScaledVector(wQ, a.s * B[0]).addScaledVector(wU, B[1]); if (v > .3) heim.addScaledVector(W.v, vorlauf / v);
         if (!a.sitzt) { a.fuss.copy(a.n[4]); a.fvon.copy(a.fuss); a.sitzt = true; a.ft = 1; a.weit = 9; }
         if (a.fuss.distanceTo(a.n[0]) > 3.6) { W.punkt(heim, a.fuss); a.ft = 1; a.weit = 0; continue; }   // versetzt worden
-        const d = a.weit || heim.distanceTo(a.fuss);
-        if (a.ft >= 1 && (d > 1.0 || d > (v > .3 ? .34 : .5) && !oben[1 - g])) {
+        const d = a.weit || heim.distanceTo(a.fuss) * (W.boden ? .8 : 1);
+        if (a.ft >= 1 && (d > 1.0 || d > (v > .3 ? (W.boden ? .62 : .34) : .5) && !oben[1 - g])) {
           a.weit = 0; W.punkt(heim, a.fz); a.fvon.copy(a.fuss); a.ft = 0; a.fd = dauer; oben[g]++;
         }
         if (a.ft < 1) {
-          a.ft = Math.min(1, a.ft + dt / a.fd); const t = a.ft, k = t * t * (3 - 2 * t); a.fuss.lerpVectors(a.fvon, a.fz, k).addScaledVector(wN, Math.sin(t * Math.PI) * .30);
+          a.ft = Math.min(1, a.ft + dt / a.fd); const t = a.ft, k = t * t * (3 - 2 * t); a.fuss.lerpVectors(a.fvon, a.fz, k).addScaledVector(wN, Math.sin(t * Math.PI) * (W.boden ? .42 : .30));
           if (a.ft >= 1) { a.fuss.copy(a.fz); a.kraft = Math.max(a.kraft, .55); if (L.tritt) L.tritt(a.fuss, v); }
         }
       }
@@ -276,7 +278,8 @@
           tip.lerpVectors(h1, tip, nah); dir.lerpVectors(h2, dir, nah).normalize(); g1 = misch(g1, g[0], nah); g2 = misch(g2, g[1], nah); kl = misch(kl, g[2], nah); q = (g[3] || 0) * nah; hu = (g[4] || 0) * nah;
           en = glatt(.35, .95, u) * (1 - glatt(.10, .34, hieb.nach)); rate = z > 0 && zur < .3 ? 62 : misch(13, 30, nah); lang = Math.max(lang, glatt(0, .3, Math.max(u, hieb.zeit * 7))); dick = 1 + .38 * nah;
         }
-        if (wand) { tip.copy(a.fuss); dir.copy(wN).negate().addScaledVector(wQ, a.s * .25).normalize(); g1 = .95; g2 = .92; kl = .55; rate = 70; lang = 1; dick = 1.25; en = a.ft < 1 ? .35 : .08; }
+        if (wand && L.wand.boden) { /* Laufen: die Spitzen stechen von oben in den Boden */ tip.copy(a.fuss); dir.copy(wN).negate().addScaledVector(wQ, -a.s * .30).normalize(); g1 = .80; g2 = 1.05; kl = .75; rate = 70; lang = 1; dick = 1.18; en = a.ft < 1 ? .30 : .06; }
+        else if (wand) { tip.copy(a.fuss); dir.copy(wN).negate().addScaledVector(wQ, a.s * .25).normalize(); g1 = .95; g2 = .92; kl = .55; rate = 70; lang = 1; dick = 1.25; en = a.ft < 1 ? .35 : .08; }
         /* Gepackt: die Spitze legt sich seitlich um den Koerper */
         const gr = L.griff && L.griff.find((x) => x.arme.includes(i));
         if (gr) {

@@ -155,6 +155,8 @@ window.CITY_KAMPF = function (T, o) {
     if (!ziel) { o.popupScreen('Kein Gegner in Reichweite'); return; }
     nimm(1); p.attack = null; p.attackCd = 0; p.attackBuffer = null; p.iFrames = Math.max(p.iFrames, 1.0);
     o.brichAb(ziel); ziel.staggerT = Math.max(ziel.staggerT, .8); ziel.vel.x = ziel.vel.z = 0; ziel.iFrames = 0; ziel.blockT = 0;
+    /* Dicht genug: greifen (finisher.js). Sonst einer der drei Spruenge. */
+    if (aus.finisher && aus.finisher.start(ziel)) { Z.zaehler.abschluss++; merke('griff'); return; }
     const k = FERTIG[Z.art++ % FERTIG.length]; Z.wunsch = { ziel, k: o.held().hatClip(k.art) || k.art === 'kick' ? k : FERTIG[0], fokus: true }; o.angriff('kick', r);
     Z.wunsch = null;
   }
@@ -233,7 +235,8 @@ window.CITY_KAMPF = function (T, o) {
     const k = o.kamera.position; for (const e of G) { const r = e.visual && e.visual.root; if (!r || !r.visible) continue; const y = klemm(k.y, e.pos.y + .3, e.pos.y + 1.7); if (Math.hypot(k.x - e.pos.x, k.y - y, k.z - e.pos.z) < .95) { r.visible = false; Z.versteckt.add(r); } }
     zeige();
   }
-  return { rundOffen, vorAngriff, fernZiel, sprungDauer, nachAngriff, schaden, festSchaden, treffer, schleudern, schadenGemacht, perfekt, getroffen, heilen, abschluss, welle, aufprall, leiche, flugNeigung, nachfedern, vor, takt, Z, WERTE, gib };
+  const aus = { ring, alarmAn, finisher: null, rundOffen, vorAngriff, fernZiel, sprungDauer, nachAngriff, schaden, festSchaden, treffer, schleudern, schadenGemacht, perfekt, getroffen, heilen, abschluss, welle, aufprall, leiche, flugNeigung, nachfedern, vor, takt, Z, WERTE, gib };
+  return aus;
 };
 window.CITY_KAMPF.WERTE = WERTE;
 })();
