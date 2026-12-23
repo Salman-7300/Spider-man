@@ -82,6 +82,10 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **1 / 2 / 3** | Fokus: heilen / Finale / Netzwelle |
 | **Q** | **Netzschuss** – wickelt einen Gegner ein (doppelter Schaden auf eingewickelte Gegner!) |
 | **E** | **Netz-Zip** – zieht dich nach vorn/oben; zielt ein Gegner im Fadenkreuz: fliegender **Netz-Angriff** |
+| **E, dann Leertaste** | an Kante, Laterne oder Ampel ziehen und nach vorn abspringen |
+| **V halten** | Katapult zwischen zwei Häusern |
+| **C** | Tür benutzen, helfen, reden · **ins Auto ein- und aussteigen** |
+| **T** | Verwandlung bei vollem Balken |
 | **Strg** | Ausweichrolle (kurz unverwundbar) |
 | **Wand berühren** (in der Luft) | automatisch klettern · Leertaste = Wandabsprung · oben angekommen: aufs Dach ziehen |
 | **H** | Hilfe ein/aus |
@@ -107,7 +111,12 @@ nach oben.
   Leuchtmarkierung und Bonuspunkten
 - **Zivilisten**, die auf den Gehwegen unterwegs sind, vor Gefahr fliehen und
   gerettet werden können (Punkte!)
-- **Fahrender Verkehr** – und ja: du kannst **auf den Autos mitfahren**
+- **Selbst fahren**: Autos, Taxis, Streifenwagen, Laster und Busse, mit Handbremse,
+  Hupe, Schaden und Absprung in voller Fahrt
+- **Belebte Straßen**: Passanten mit eigener Kleidung und Statur, in der Ferne eine
+  einfache Menge. Brunnen mit bewegtem Wasser
+- **U-Bahn**, die alle Stationen verbindet, und Häuser, die man betreten kann
+- **Verwandlung** mit sechs Armen am Rücken und eigenen Angriffen
 - **Großstadt** mit 49 Häuserblöcken, Wolkenkratzern, Wassertürmen,
   Straßenlampen, **Fluss samt Hängebrücke** und Skyline am anderen Ufer
 - Punkte, Rekord (wird lokal gespeichert), Lebensanzeige mit Regeneration,
@@ -120,7 +129,9 @@ nach oben.
   Seil-Pendel für den Netzschwung
 - Prozedural generierte Stadt und Charaktere (keine externen Assets,
   Texturen werden zur Laufzeit auf Canvas gezeichnet)
-- Alles in zwei Dateien: `index.html` (UI) und `game.js` (Spiel)
+- `index.html` (Oberfläche), `game.js` (Spiel) und kleine Module: `newyork.js`, `innen.js`,
+  `kampf.js`, `netz.js`, `auto.js`, `passanten.js`, `wasser.js`, `symbiont.js`, `regie.js`,
+  `schutz.js`, `tempo.js`. Näheres in `docs/REGIE-PROTOTYP.md`
 
 ## ⚖️ Hinweis
 

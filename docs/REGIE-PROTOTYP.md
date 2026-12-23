@@ -158,3 +158,38 @@ Erledigt oder teilweise erledigt: 2, 3, 10 (Alarm, noch keine Dellen), 11, 12.
 17. **Linearer Farbraum mit echten PBR-Materialien.** Technisch der richtige Weg,
     aber alle Farben und Shader müssten neu abgestimmt werden. Erst sinnvoll,
     wenn die Stufen 1 und 2 stehen.
+
+## 8. Dazugekommen am 23.12.2026
+
+| Datei | Inhalt | Abschalten |
+|---|---|---|
+| `tempo.js` | Shader einzeln vorwärmen, Figuren außerhalb des Bildes sparen | `?tempo=alt` |
+| `innen.js` | Innenräume, Türen, kein Klettern an Türen und im Kampf | |
+| `netz.js` | Zielmarke, Anziehen und Abspringen, Fangnetz, Wandnetz | `?netz=alt` |
+| `auto.js` | Selbst fahren: Fahrphysik, Schaden, Verkehr, Anzeige | `?fahren=aus` |
+| `passanten.js` | Kleidung, Muster, Statur, Zubehör, Menge, ferne Menge | `?passanten=alt` |
+| `wasser.js` | Brunnen: Spiegel, Vorhang, Fontänen, Licht | |
+| `symbiont.js` | Verwandlung: sechs Arme, Schlagmuster, Stacheln, Welle | |
+
+- **Wandnetz:** `netzMauern` sucht alle Mauern in Reichweite, `netzMauer` prüft mit vier
+  Strahlen, ob dort wirklich etwas zu sehen ist. Kontrolle an 133 Stellen: 70 angenommen, 3 zu weit weg.
+- **Arme:** Ansatz aus `spine`, `spine1`, `spine2`, `neck` und den Oberarmen, also mit jeder
+  Haltung. Fünf Knoten je Arm, Schlauch im Shader (`FORM`). Muster in `MUSTER`: Klaue,
+  Speer, Pranke, Riss, Stampfer, Sog. Welcher Angriff welches Muster nimmt, steht in
+  `symMuster` (`game.js`).
+- **Rechner mit Intel-Grafik:** Laden bis zum Startmenü höchstens 29 s, kein Abbruch der
+  Grafikkarte. Bildrate im Spiel dort nicht gemessen.
+- **Nicht geprüft:** Fahren mit Controller und Handy, Klang nach Gehör.
+
+## 9. Nächste Vorschläge
+
+1. Ladezeit halbieren: erst Stadt und Held, der Rest der 130 Dateien im Hintergrund.
+2. Bildrate auf Intel-Grafik: Straßenmöbel nach Entfernung, dritte Stufe für Passanten.
+3. Polizei reagiert auf geklaute Autos und Unfälle, mit Fahndungsstufen.
+4. Laternen, Mülleimer, Hydranten und Zäune kippen, wenn ein Wagen sie trifft.
+5. Sichtbare Dellen und gesplitterte Scheiben am Wagen.
+6. Aufträge mit Auto und U-Bahn: Verfolgung, Flucht, Krankenwagen begleiten.
+7. Eigene Modelle je Gegnerrolle, heute teilen sich fünf von sieben eins.
+8. Körperphysik beim K.O., damit jeder Sturz anders aussieht.
+9. Verwandlung mit eigener Bewegung: an den Armen klettern, Gegner greifen und schleudern.
+10. Kahle Seitenwände beleben, Nacht auf der Straße heller.
