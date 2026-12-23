@@ -172,7 +172,8 @@ Erledigt oder teilweise erledigt: 2, 3, 10 (Alarm, noch keine Dellen), 11, 12.
 | `symbiont.js` | Verwandlung: sechs Arme, Schlagmuster, Stacheln, Welle | |
 
 - **Wandnetz:** `netzMauern` sucht alle Mauern in Reichweite, `netzMauer` prüft mit vier
-  Strahlen, ob dort wirklich etwas zu sehen ist. Kontrolle an 133 Stellen: 70 angenommen, 3 zu weit weg.
+  Strahlen, ob dort wirklich etwas zu sehen ist. Kontrolle an 133 Stellen: 70
+  angenommen, davon 3 nicht sauber (zweimal zum Teil ohne Wand dahinter, einmal 1,5 m Abstand).
 - **Arme:** Ansatz aus `spine`, `spine1`, `spine2`, `neck` und den Oberarmen, also mit jeder
   Haltung. Fünf Knoten je Arm, Schlauch im Shader (`FORM`). Muster in `MUSTER`: Klaue,
   Speer, Pranke, Riss, Stampfer, Sog. Welcher Angriff welches Muster nimmt, steht in
