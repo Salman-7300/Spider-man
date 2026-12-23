@@ -1660,6 +1660,8 @@ const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerH
 
 /* ---- TEMPO: Matrizen sparen, Shader haeppchenweise (tempo.js) ---- */
 const TEMPO = typeof window !== 'undefined' && window.CITY_TEMPO ? window.CITY_TEMPO(THREE, renderer, scene, camera) : null;
+const SICHT = typeof window !== 'undefined' && window.CITY_SICHT && (!window.__WEBHERO_TEST__ || window.__WEBHERO_SICHT) && !/[?&]sicht=alt/.test(window.location ? window.location.search : '')
+  ? window.CITY_SICHT({ THREE, renderer, scene, get camera() { return camera; }, get sonne() { return sun; } }) : null;
 if (typeof window !== 'undefined' && window.CITY_SCHUTZ && TEMPO) window.CITY_SCHUTZ.karte = TEMPO.karte;
 
 /* ---- REGIE: Bildaufbereitung und Kampfgefuehl (regie.js) ----
@@ -9212,10 +9214,13 @@ function ladeFertigMelden() {
     renderer.render(scene, start);
     requestAnimationFrame(spielenFreigeben);
   });
+  /* Die Stadt steht: ab jetzt nur noch zeichnen, was man sieht (sicht.js). */
+  if (SICHT) stadtOptik(() => SICHT.einrichten());
   /* Erst alle Shader, einen je Bild, dann das erste Stadtbild. */
   if (!TEMPO || window.__WEBHERO_TEST__ && !window.__WEBHERO_WAERMEN) { erstesBild(); return; }
   const bar = document.getElementById('ladebar'), txt = document.getElementById('ladetext');
   TEMPO.vorwaermen({
+    gleichzeitig: true,
     fort(a) {
       if (bar) bar.style.width = Math.round(a * 100) + '%';
       if (txt) txt.textContent = 'Grafik wird vorbereitet … ' + Math.round(a * 100) + '%';
@@ -9236,6 +9241,7 @@ function spielenFreigeben() {
 
 function loadGlbAssets(done) {
   if (typeof THREE.GLTFLoader !== 'function' || location.protocol === 'file:') { done(); ladeFertigMelden(); return; }
+  if (typeof window !== 'undefined' && window.CITY_VORAB && !window.CITY_VORAB.ein) { window.CITY_VORAB.ein = true; window.CITY_VORAB.einhaengen(THREE); }
   const loader = new THREE.GLTFLoader();
   const slots = Object.keys(GLB_SLOTS);
   let pending = slots.length;
@@ -9286,11 +9292,11 @@ function loadGlbAssets(done) {
   }
   function loadCompanionClips() {
     const jobs = [];
-    for (const slot of slots) {
-      if (!glbModels[slot]) continue;
-      if (GLB_ANIM_SLOTS.indexOf(slot) < 0) continue;
-      for (const part of GLB_ANIM_PARTS) jobs.push([slot, part]);
-    }
+    /* Die gemeinsamen Bewegungen sind fuer alle vier Figuren Byte fuer Byte
+       dieselbe Datei. Geladen wird sie einmal (vom Helden), alle bekommen
+       denselben Clip: 126 Anfragen und 12 MB weniger. */
+    const teilen = slots.filter((slot) => glbModels[slot] && GLB_ANIM_SLOTS.indexOf(slot) >= 0);
+    if (teilen.length) for (const part of GLB_ANIM_PARTS) jobs.push(['hero', part, teilen]);
     if (glbModels.civilian) {
       for (const part of ZIVI_ANIM_PARTS) jobs.push(['civilian', part]);
     }
@@ -9315,14 +9321,15 @@ function loadGlbAssets(done) {
         setTimeout(ladeFertigMelden, 4500);
       }
     };
-    for (const [slot, part] of jobs) {
+    for (const [slot, part, fuer] of jobs) {
       loader.load(`assets/${slot}@${part}.glb`, (gltf) => {
         try {
           const clip = (gltf.animations || [])[0];
           if (clip) {
             clip.name = part; // Clip nach dem Dateinamens-Teil benennen
             for (const t of clip.tracks) t.name = knochenName(t.name);
-            glbModels[slot].clips.push(entferneFinger(entferneVersatz(clip)));
+            const fertig = entferneFinger(entferneVersatz(clip));
+            for (const s of fuer || [slot]) glbModels[s].clips.push(fertig);
           }
         } catch (e) { /* ignorieren */ }
         finish2();
@@ -10564,6 +10571,7 @@ function ladeStadtteile(loader) {
   if (!stellen.length && !HAUS_STELLEN.length) return;
   loader.load('assets/stadtteile.glb', (gltf) => {
     try { setzeStadtteile(gltf.scene); } catch (e) { /* ohne Requisiten weiter */ }
+    if (SICHT && startVorbereitet) stadtOptik(() => SICHT.einrichten());
   }, undefined, () => { /* fehlt die Datei, bleibt die Stadt wie sie ist */ });
 }
 
@@ -34984,10 +34992,22 @@ function verkehrAnlegen() {
     gegenspur: (c) => { if (c.axis === 'x' && onBridge(c.s, c.lane)) return null; const l = spurMitten(querAchse(c.axis), linieVon(c), -c.dir); return l.length ? l.sort((a, b) => Math.abs(a - c.lane) - Math.abs(b - c.lane))[0] : null; } }));
 }
 
-function updateCars(dt) {
-  updateAmpeln(dt);
+/* Wie oft rechnet dieser Wagen? Hinter der Kamera jedes dritte, weit weg
+   jedes zweite Bild (dann mit entsprechend laengerem Schritt). Wer gerade
+   wichtig ist, immer. In den Pruefstaenden rechnet jeder jedes Bild. */
+let wagenBild = 0;
+function wagenTakt(car) {
+  if (typeof figurSpar === 'undefined' || !figurSpar || car.flucht || car.notfall || car.jagdZiel || car.held || player.platform === car) return 1;
+  const p = car.mesh.position, dx = p.x - player.pos.x, dz = p.z - player.pos.z, d2 = dx * dx + dz * dz;
+  if (d2 < 1225) return 1;
+  if (!figurImBild(p, 5)) return 3;
+  return d2 > 7225 ? 2 : 1;
+}
+function updateCars(dtBild) {
+  updateAmpeln(dtBild);
   if (!neueWagenDa) neueWagentypen();
-  fontaenenTakt(dt);
+  fontaenenTakt(dtBild);
+  wagenBild++;
   const anteil = verkehrsAnteil();
   const aktiv = Math.round(cars.length * anteil);
   for (const car of cars) {
@@ -34999,6 +35019,11 @@ function updateCars(dt) {
     car.aus = !fahren;
     if (!fahren) { car.tempoJetzt = 0; continue; }
     if (car.held) continue;                     // gehoert dem Helden, siehe auto.js
+    /* Gesammelt wird, was ausgelassen wurde - so geht keine Zeit verloren. */
+    car.offen = (car.offen || 0) + dtBild;
+    const wt = wagenTakt(car);
+    if (wt > 1 && (wagenBild + car.nr) % wt) continue;
+    const dt = car.offen; car.offen = 0;
     setzeAutoGrenzen(car);
     if (RESP.trace) car.bremse = null;
     let ziel = car.speed;
@@ -35293,7 +35318,7 @@ function updateCars(dt) {
       }
     }
   }
-  if (VERKEHR) VERKEHR.takt(dt, player.pos);
+  if (VERKEHR) VERKEHR.takt(dtBild, player.pos);
   if(metropole && metropole.verkehr)metropole.verkehr(cars,player.pos);
 }
 
@@ -40591,7 +40616,9 @@ function updateCivilians(dtBild) {
       metroGast(c,dtBild);
       continue;
     }
-    const fern = Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z) > FERN;
+    const weg = Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z);
+    /* Wer nicht im Bild ist, rechnet schon ab 22 m seltener. */
+    const fern = weg > FERN || (typeof figurSpar !== 'undefined' && figurSpar && weg > 22 && c.state !== 'hurt' && !c.geisel && !c.imWagen && !figurImBild(c.pos));
     if (fern && ((taktBild + ci) % 3)) {
       if (c.state === 'hurt' && c.hilfeBar) liegen++;
       continue;
@@ -41295,9 +41322,12 @@ function updateCivilians(dtBild) {
     /* Der Bodenausgleich zieht die Fuesse auf die Bodenhoehe unter der
        Figur. Bei einer SITZENDEN Figur ist das falsch - ihre Fuesse
        haengen schon richtig. */
-    if (c.visual.bodenAusgleich && !sitzt && !saSitzt(c)) {
-      c.visual.bodenAusgleich(Math.min(1, dt * 12));
-      if (c.visual.zehenAusgleich && c.state !== 'hurt')
+    /* Aus der Ferne sieht das niemand: ab 24 m nur jedes dritte Bild und
+       ohne Zehen, ausserhalb des Bildes gar nicht. */
+    const spar = typeof figurSpar !== 'undefined' && figurSpar, weitWeg = spar && dRaum > 24;
+    if (c.visual.bodenAusgleich && !sitzt && !saSitzt(c) && !(spar && !figurImBild(c.pos)) && !(weitWeg && (taktBild + ci) % 3)) {
+      c.visual.bodenAusgleich(Math.min(1, dt * (weitWeg ? 36 : 12)));
+      if (c.visual.zehenAusgleich && c.state !== 'hurt' && !weitWeg)
         c.visual.zehenAusgleich(groundY(c.pos.x, c.pos.z, c.pos.y), 1);
     }
   }
@@ -55190,6 +55220,9 @@ wendeGrafikAn();
 wendeTonAn();
 wendeKarteAn();
 loadGlbAssets(initActors);
+/* Waehrend die Figuren geladen werden, uebersetzt der Treiber schon die
+   Shader der fertigen Stadt (tempo.js). */
+if (TEMPO && (!window.__WEBHERO_TEST__ || window.__WEBHERO_WAERMEN)) TEMPO.vorwaermen({ gleichzeitig: true, nurAnstossen: true });
 
 /* ======================= Hauptschleife ======================= */
 const clock = new THREE.Clock();
@@ -58191,6 +58224,7 @@ if (window.__WEBHERO_TEST__ === true) {
         }
       return aus;
     },
+    sicht: SICHT,
     renderInfo() { return { calls: renderer.info.render.calls,
       dreiecke: renderer.info.render.triangles,
       programme: renderer.info.programs ? renderer.info.programs.length : -1,

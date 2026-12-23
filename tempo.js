@@ -114,7 +114,61 @@
       return vorn.concat(hinten);
     }
     aus.laeuft = false;
+    /* ---- Beim Laden: alle Programme gleichzeitig ----
+       Der Browser kann Shader im Hintergrund uebersetzen, solange niemand
+       nach dem Ergebnis fragt. three.js fragt aber sofort nach den
+       Uniforms und wartet damit auf jedes Programm einzeln. Deshalb:
+       1. alle Programme anstossen, die Frage nach den Uniforms vertagen,
+       2. warten, bis der Treiber alle fertig meldet,
+       3. die Uniforms nachtragen.
+       Nur solange nichts gezeichnet wird - sonst fehlten sie im Bild. */
+    const neu = [], mats = new Set();
+    function gleichzeitig(o, gl) {
+      const liste = proben(), lichter = [], FERTIG = 0x91B1, vorher = new Set(renderer.info.programs);
+      scene.traverseVisible((x) => { if (x.isLight) lichter.push(x); });
+      const naechstes = (f) => { if (document.hidden) setTimeout(f, 30); else requestAnimationFrame(f); }, melde = (a) => { if (o.fort) o.fort(a); };
+      let i = 0; aus.laeuft = true; aus.zeiten = [performance.now()];
+      const anstossen = () => {
+        const ende = performance.now() + 30, pruefen = renderer.debug.checkShaderErrors; let batch = null;
+        gl.getProgramParameter = function (p, n) { return n === gl.ACTIVE_UNIFORMS || n === gl.ACTIVE_ATTRIBUTES ? 0 : n === gl.LINK_STATUS ? true : WebGLRenderingProto.call(gl, p, n); };
+        renderer.debug.checkShaderErrors = false; scene.traverseVisible = (f) => lichter.forEach(f); scene.traverse = (f) => f(batch);
+        try { while (i < liste.length && performance.now() < ende) { batch = liste[i++]; try { renderer.compile(scene, camera); } catch (e) { /* zeigt sich beim Zeichnen */ } for (const m of [].concat(batch.material)) if (m) mats.add(m); } }
+        finally { delete gl.getProgramParameter; delete scene.traverseVisible; delete scene.traverse; renderer.debug.checkShaderErrors = pruefen; }
+        melde(.25 * i / Math.max(1, liste.length));
+        if (i < liste.length) return naechstes(anstossen);
+        for (const p of renderer.info.programs) if (!vorher.has(p)) neu.push(p); aus.zeiten.push(performance.now());
+        if (o.nurAnstossen) { aus.laeuft = false; aus.frueh = neu.length; return; }
+        naechstes(warten);
+      };
+      /* Waehrend der Treiber uebersetzt, wandern schon die Bilder der
+         sichtbaren Teile auf die Grafikkarte - sonst haengt damit das
+         erste gezeichnete Bild. */
+      const bilder = new Set();
+      const sammeln = (x) => { for (const m of [].concat(x.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap']) { const t = m && m[k]; if (t && t.isTexture && !t.isVideoTexture && !t.isRenderTargetTexture && t.version > 0) bilder.add(t); } };
+      const warten = () => {
+        if (!warten.los) { warten.los = 1; scene.traverseVisible(sammeln); warten.reihe = [...bilder]; }
+        const bis = performance.now() + 14; while (warten.reihe.length && performance.now() < bis) renderer.initTexture(warten.reihe.pop());
+        let n = 0; for (const p of neu) if (p.da || (p.da = !!gl.getProgramParameter(p.program, FERTIG))) n++;
+        melde(.25 + .7 * n / Math.max(1, neu.length)); if (n < neu.length && performance.now() - aus.zeiten[1] < 40000 && !(window.CITY_SCHUTZ && window.CITY_SCHUTZ.verloren)) return naechstes(warten);
+        aus.zeiten.push(performance.now()); nachtragen();
+      };
+      const nachtragen = () => {
+        for (const p of neu) {
+          const U = p.getUniforms().constructor; aus.U = U; delete p.da;
+          if (!gl.getProgramParameter(p.program, gl.LINK_STATUS)) console.error('Shader: ' + gl.getProgramInfoLog(p.program));
+          const echt = new U(gl, p.program); p.getUniforms = () => echt;
+        }
+        for (const m of mats) { const mp = renderer.properties.get(m); if (mp.currentProgram && mp.uniforms && aus.U) mp.uniformsList = aus.U.seqWithValue(mp.currentProgram.getUniforms().seq, mp.uniforms); }
+        aus.zeiten.push(performance.now()); aus.gleichzeitig = neu.length; neu.length = 0; mats.clear(); aus.laeuft = false; melde(1); if (o.fertig) o.fertig();
+      };
+      const WebGLRenderingProto = Object.getPrototypeOf(gl).getProgramParameter;
+      naechstes(anstossen);
+    }
     aus.vorwaermen = function (o) {
+      const gl = renderer.getContext();
+      if (o.nurAnstossen && aus.gleichzeitig !== undefined) return;
+      if (o.gleichzeitig && renderer.properties && gl.getExtension('KHR_parallel_shader_compile') && !/[?&]shader=einzeln/.test(window.location ? window.location.search : '')) return gleichzeitig(o, gl);
+      if (o.nurAnstossen) return;
       const liste = proben(), lichter = [];
       scene.traverseVisible((x) => { if (x.isLight) lichter.push(x); });
       let i = 0; aus.laeuft = true;

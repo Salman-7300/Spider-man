@@ -1,0 +1,227 @@
+/* ====================== Sicht: nur zeichnen, was man sieht ======================
+   Laternen, Baeume, Muelleimer, Gesimse: jede Sorte liegt als EIN Netz mit
+   vielen Kopien ueber der ganzen Stadt. Die Grafikkarte kann ein solches
+   Netz nur ganz oder gar nicht zeichnen - also zeichnete sie alle 831
+   Gesimsteile, auch die hinter der Kamera, und fuer den Schatten gleich
+   noch einmal. Gemessen: 3 Millionen Dreiecke je Bild.
+
+   Hier bekommt jedes dieser Netze einen Stellvertreter, der nur die
+   Kopien enthaelt, die im Bild liegen (und einen zweiten Satz fuer die,
+   die Schatten ins Bild werfen koennen). Das Original bleibt, wie es ist:
+   Wer eine Laterne umwirft oder nachlaedt, schreibt weiter dorthin.
+
+   Grosse zusammengefasste Netze (Dachaufbauten, Bezirksdetails) werden in
+   Kacheln zerlegt. Die Eckpunkte bleiben dieselben, nur die Reihenfolge
+   der Dreiecke wird je Kachel neu aufgeschrieben.                       */
+(function () {
+  'use strict';
+  window.CITY_SICHT = function (o) {
+    const T = o.THREE, scene = o.scene, renderer = o.renderer; let sonne = null;
+    const paare = [], kacheln = [];
+    let schatten = false, fertig = false;
+    const F = new T.Frustum(), S = new T.Frustum(), M = new T.Matrix4(), K = new T.Sphere(), V = new T.Vector3(), W = new T.Vector3(), G = new T.Vector2();
+    const licht = new T.OrthographicCamera(-90, 90, 90, -90, 10, 400);
+    const letzt = { cam: null, p: new T.Vector3(1e9, 0, 0), q: new T.Quaternion(), fov: 0, hoch: 0, s: new T.Vector3(1e9, 0, 0), z: new T.Vector3() };
+    const aus = { laeufe: 0, ms: 0, kopien: 0, gezeichnet: 0, schatten: 0, paare, kacheln, an: true, pixel: 2 };
+
+    /* ---- Kopien ---- */
+    function lage(P) {                       // Mitte und Halbmesser jeder Kopie
+      const m = P.m, g = P.g || m.geometry;
+      if (P.Q) {                             // Sammlung: sichtbare Quellen hintereinander
+        let k = 0; for (const q of P.Q) if (q.visible) { P.q.set(q.instanceMatrix.array, k * 16); if (P.fq) P.fq.set(q.instanceColor.array, k * 3); k += q.count; }
+        P.zahl = k; P.stand = stand(P);
+      }
+      const n = P.Q ? P.zahl : m.count, a = P.Q ? P.q : m.instanceMatrix.array;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const b = g.boundingSphere, L = P.lage || (P.lage = new Float32Array(P.cap * 4));
+      const wm = m.matrixWorld, we = wm.elements, ws = wm.getMaxScaleOnAxis();
+      for (let i = 0, k = 0, q = 0; i < n; i++, k += 16, q += 4) {
+        const x = b.center.x, y = b.center.y, z = b.center.z;
+        const px = a[k] * x + a[k + 4] * y + a[k + 8] * z + a[k + 12], py = a[k + 1] * x + a[k + 5] * y + a[k + 9] * z + a[k + 13], pz = a[k + 2] * x + a[k + 6] * y + a[k + 10] * z + a[k + 14];
+        const s = Math.max(a[k] * a[k] + a[k + 1] * a[k + 1] + a[k + 2] * a[k + 2], a[k + 4] * a[k + 4] + a[k + 5] * a[k + 5] + a[k + 6] * a[k + 6], a[k + 8] * a[k + 8] + a[k + 9] * a[k + 9] + a[k + 10] * a[k + 10]);
+        L[q] = we[0] * px + we[4] * py + we[8] * pz + we[12]; L[q + 1] = we[1] * px + we[5] * py + we[9] * pz + we[13]; L[q + 2] = we[2] * px + we[6] * py + we[10] * pz + we[14];
+        L[q + 3] = b.radius * Math.sqrt(s) * ws;
+      }
+      P.n = n; P.version = m.instanceMatrix.version; P.farbe = m.instanceColor ? m.instanceColor.version : 0; P.tx = we[12]; P.tz = we[14];
+    }
+    /* Vereinfachte Dreiecksliste (fern.js) zu denselben Ecken. */
+    const fernVon = new Map();
+    function fernGeo(g) {
+      if (fernVon.has(g)) return fernVon.get(g);
+      const b = g.index && (window.CITY_FERN || {})[g.attributes.position.count + '/' + g.index.count / 3]; let h = null;
+      if (b) {
+        const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+        h = new T.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]);
+        h.setIndex(new T.BufferAttribute(new Uint16Array(u.buffer), 1)); h.boundingSphere = g.boundingSphere;
+      }
+      else if ((g.index ? g.index.count : g.attributes.position.count) / 3 >= 300 && g.boundingSphere.radius < 5) h = grob(g);
+      fernVon.set(g, h); return h;
+    }
+    /* Ohne fertige Liste: Ecken in Wuerfel einsortieren, jeder Wuerfel
+       behaelt eine Ecke, zusammengefallene Dreiecke entfallen. Fuer Raeder
+       in der Ferne und fuer den Schatten von Autos genau genug. */
+    function grob(g) {
+      const A = g.attributes.position.array, n = g.attributes.position.count, I = g.index ? g.index.array : null, m = I ? I.length : n, r = g.boundingSphere.radius, kante = r < .7 ? r / 4.2 : .13;
+      if (g.attributes.position.isInterleavedBufferAttribute) return null;
+      const w = new Map(), nr = new Uint32Array(n), aus = [], da = new Set();
+      for (let i = 0; i < n; i++) { const k = (Math.round(A[i * 3] / kante) + 512) * 1048576 + (Math.round(A[i * 3 + 1] / kante) + 512) * 1024 + Math.round(A[i * 3 + 2] / kante) + 512; let q = w.get(k); if (q === undefined) w.set(k, q = i); nr[i] = q; }
+      for (let i = 0; i < m; i += 3) { const a = nr[I ? I[i] : i], b = nr[I ? I[i + 1] : i + 1], c = nr[I ? I[i + 2] : i + 2]; if (a === b || b === c || a === c) continue;
+        const k = [a, b, c].sort((x, y) => x - y).join(); if (da.has(k)) continue; da.add(k); aus.push(a, b, c); }
+      if (aus.length > m * .6) return null;
+      const h = new T.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new T.BufferAttribute(n > 65535 ? new Uint32Array(aus) : new Uint16Array(aus), 1)); h.boundingSphere = g.boundingSphere; h.userData.nurSchatten = r >= .7; return h;
+    }
+    function stand(P) { let s = 0; for (let i = 0; i < P.Q.length; i++) { const q = P.Q[i]; if (q.visible) s += (i + 1) * 7 + q.instanceMatrix.version * 100003 + (q.instanceColor ? q.instanceColor.version * 1009 : 0); } return s; }
+    function anlegen(m, Q) {
+      const cap = Q ? Q.reduce((s, q) => s + q.count, 0) : m.instanceMatrix.count, P = { m, cap, Q: Q || null, nB: 0, nS: 0, unruhe: 0, sch: !!m.castShadow };
+      const mk = (n, w) => { const a = new T.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(T.DynamicDrawUsage); a.updateRange = { offset: 0, count: 0 }; return a; };
+      P.mB = mk(16); P.mS = P.sch ? mk(16) : null; P.fB = m.instanceColor ? mk(3) : null;
+      let geo = m.geometry; const wohin = Q ? scene : m;
+      if (Q) { geo = P.g = new T.BufferGeometry(); for (const k in m.geometry.attributes) geo.setAttribute(k, m.geometry.attributes[k]); if (m.geometry.index) geo.setIndex(m.geometry.index); geo.computeBoundingSphere(); P.q = new Float32Array(cap * 16); if (m.instanceColor) P.fq = new Float32Array(cap * 3); }
+      const v = new T.InstancedMesh(geo, m.material, 1);
+      v.name = (m.name || 'Netz') + ' · Sicht'; v.frustumCulled = false; v.matrixAutoUpdate = false; v.receiveShadow = m.receiveShadow; v.castShadow = P.sch; v.renderOrder = m.renderOrder;
+      if (m.customDepthMaterial) v.customDepthMaterial = m.customDepthMaterial;
+      Object.defineProperties(v, {
+        geometry: { get: () => P.g || m.geometry }, material: { get: () => m.material },
+        instanceMatrix: { get: () => schatten && P.mS ? P.mS : P.mB }, instanceColor: { get: () => P.fB },
+        count: { get: () => schatten ? P.nS : P.nB },
+      });
+      v.userData.sicht = true; v.raycast = () => {};
+      P.maske = m.layers.mask; for (const q of Q || [m]) q.layers.mask = 0; wohin.add(v); P.v = v; paare.push(P);
+      const h = fernGeo(geo);
+      if (h) {                               // zweiter Stellvertreter: einfacheres Modell fuer weiter weg und den Schatten
+        P.mF = mk(16); P.fF = m.instanceColor ? mk(3) : null; P.nF = 0; P.weit = h.userData.nurSchatten ? Infinity : Q ? 26 : 40;
+        const f = new T.InstancedMesh(h, m.material, 1); f.name = v.name + ' fern'; f.frustumCulled = false; f.matrixAutoUpdate = false; f.receiveShadow = v.receiveShadow; f.castShadow = P.sch; f.renderOrder = v.renderOrder;
+        if (m.customDepthMaterial) f.customDepthMaterial = m.customDepthMaterial;
+        Object.defineProperties(f, { material: { get: () => m.material }, instanceMatrix: { get: () => schatten && P.mS ? P.mS : P.mF }, instanceColor: { get: () => P.fF }, count: { get: () => schatten ? P.nS : P.nF } });
+        Object.defineProperty(v, 'castShadow', { value: false });
+        f.userData.sicht = true; f.raycast = () => {}; wohin.add(f); P.f = f;
+      }
+      lage(P);
+    }
+    const schreib = (a, n, s) => { a.updateRange.count = n * s; a.needsUpdate = true; };
+    function auswahl(P) {
+      const m = P.m, L = P.lage, q = P.Q ? P.q : m.instanceMatrix.array, B = P.mB.array, C = P.mS && P.mS.array, FB = P.fB && P.fB.array, fq = FB && (P.fq || m.instanceColor.array), D = P.mF && P.mF.array, FD = P.fF && P.fF.array;
+      const px = letzt.p.x, py = letzt.p.y, pz = letzt.p.z, gross = letzt.hoch / aus.pixel;
+      let b = 0, s = 0, f = 0;
+      for (let i = 0, k = 0; i < P.n; i++, k += 4) {
+        const x = L[k], y = L[k + 1], z = L[k + 2], r = L[k + 3];
+        if (!(r > 0)) continue;
+        const d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
+        K.center.set(x, y, z);
+        if (d < r + 8 || r * gross > d && (K.radius = r + 3 + d * .1, F.intersectsSphere(K))) {
+          const u = i * 16;
+          if (D && d > P.weit) { const w = f * 16; for (let j = 0; j < 16; j++) D[w + j] = q[u + j]; if (FD) { FD[f * 3] = fq[i * 3]; FD[f * 3 + 1] = fq[i * 3 + 1]; FD[f * 3 + 2] = fq[i * 3 + 2]; } f++; }
+          else {
+          const w = b * 16; for (let j = 0; j < 16; j++) B[w + j] = q[u + j];
+          if (FB) { FB[b * 3] = fq[i * 3]; FB[b * 3 + 1] = fq[i * 3 + 1]; FB[b * 3 + 2] = fq[i * 3 + 2]; }
+          b++;
+          }
+        }
+        if (C && (K.radius = r + 6, S.intersectsSphere(K))) { const u = i * 16, w = s * 16; for (let j = 0; j < 16; j++) C[w + j] = q[u + j]; s++; }
+      }
+      P.nB = b; P.nS = s; P.v.visible = b + s > 0;
+      if (D) { P.nF = f; P.f.visible = f + s > 0; if (f) { schreib(P.mF, f, 16); if (FD) schreib(P.fF, f, 3); } }
+      if (b) { schreib(P.mB, b, 16); if (FB) schreib(P.fB, b, 3); }
+      if (s) schreib(P.mS, s, 16);
+    }
+    function takt(cam) {
+      if (!fertig || !aus.an) return;
+      const t0 = performance.now(); let neu = false;
+      cam.getWorldPosition(V); cam.getWorldQuaternion(letzt.t || (letzt.t = new T.Quaternion()));
+      renderer.getDrawingBufferSize(G);
+      const hoch = (cam.isPerspectiveCamera ? cam.projectionMatrix.elements[5] : 1) * G.y / 2, e0 = cam.projectionMatrix.elements[0];
+      if (cam !== letzt.cam || V.distanceToSquared(letzt.p) > 9 || Math.abs(letzt.t.dot(letzt.q)) < .99925 || Math.abs(e0 - letzt.fov) > .03 * e0 || Math.abs(hoch - letzt.hoch) > .2 * hoch) neu = true;
+      if (sonne) { sonne.getWorldPosition(V); sonne.target.getWorldPosition(W); if (V.distanceToSquared(letzt.s) > 9 || W.distanceToSquared(letzt.z) > 9) neu = true; }
+      if (neu) {
+        letzt.cam = cam; cam.getWorldPosition(letzt.p); letzt.q.copy(letzt.t); letzt.fov = e0; letzt.hoch = hoch;
+        F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+        if (sonne) {
+          letzt.s.copy(V); letzt.z.copy(W); const c = sonne.shadow.camera;
+          licht.left = c.left; licht.right = c.right; licht.top = c.top; licht.bottom = c.bottom; licht.near = c.near; licht.far = c.far; licht.updateProjectionMatrix();
+          licht.position.copy(V); licht.lookAt(W); licht.updateMatrixWorld(true);
+          S.setFromProjectionMatrix(M.multiplyMatrices(licht.projectionMatrix, licht.matrixWorldInverse));
+        }
+      }
+      let k = 0, g = 0, s = 0;
+      for (const P of paare) {
+        if (P.los) continue;
+        const m = P.m, e = m.matrixWorld.elements;
+        const anders = P.Q ? P.stand !== stand(P) : P.n !== m.count || P.version !== m.instanceMatrix.version || P.tx !== e[12] || P.tz !== e[14] || P.fB && P.farbe !== m.instanceColor.version;
+        /* Was sich dauernd bewegt, gehoert nicht hierher: Original zurueck. */
+        if (anders) { if (++P.unruhe > 60 && !P.Q) { P.los = true; m.layers.mask = P.maske; P.v.visible = false; if (P.f) P.f.visible = false; continue; } lage(P); } else if (P.unruhe > 0) P.unruhe -= .2;
+        if (neu || anders) auswahl(P);
+        k += P.n; g += P.nB + (P.nF || 0); s += P.nS;
+      }
+      aus.kopien = k; aus.gezeichnet = g; aus.schatten = s; aus.laeufe++; aus.ms += performance.now() - t0;
+    }
+
+    /* ---- Kacheln ---- */
+    function zerlege(m, kante) {
+      const g = m.geometry, p = g.attributes.position, idx = g.index, n = (idx ? idx.count : p.count) / 3 | 0, I = idx ? idx.array : null, A = p.array;
+      if (p.isInterleavedBufferAttribute || g.groups.length || m.children.length) return false;
+      const fach = new Map(), nr = new Uint16Array(n), zahl = [];
+      for (let t = 0; t < n; t++) {
+        const a = I ? I[t * 3] : t * 3, k = (Math.floor(A[a * 3] / kante) + 500) * 1000 + Math.floor(A[a * 3 + 2] / kante) + 500;
+        let f = fach.get(k); if (f === undefined) { f = zahl.length; fach.set(k, f); zahl.push(0); } nr[t] = f; zahl[f]++;
+      }
+      if (zahl.length < 3) return false;
+      const teile = zahl.map((z) => ({ i: new (p.count > 65535 ? Uint32Array : Uint16Array)(z * 3), n: 0, x0: 1e9, y0: 1e9, z0: 1e9, x1: -1e9, y1: -1e9, z1: -1e9 }));
+      for (let t = 0; t < n; t++) { const f = teile[nr[t]];
+        for (let j = 0; j < 3; j++) { const a = I ? I[t * 3 + j] : t * 3 + j; f.i[f.n++] = a; const x = A[a * 3], y = A[a * 3 + 1], z = A[a * 3 + 2];
+          if (x < f.x0) f.x0 = x; if (x > f.x1) f.x1 = x; if (y < f.y0) f.y0 = y; if (y > f.y1) f.y1 = y; if (z < f.z0) f.z0 = z; if (z > f.z1) f.z1 = z; } }
+      for (const f of teile) {
+        const h = new T.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]);
+        h.setIndex(new T.BufferAttribute(f.i, 1));
+        h.boundingSphere = new T.Sphere(new T.Vector3((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, (f.z0 + f.z1) / 2), Math.hypot(f.x1 - f.x0, f.y1 - f.y0, f.z1 - f.z0) / 2 + .5);
+        const v = new T.Mesh(h, m.material); Object.defineProperty(v, 'material', { get: () => m.material, set() {} });
+        v.userData.sicht = true; v.name = (m.name || 'Netz') + ' · Kachel'; v.matrixAutoUpdate = false; v.castShadow = m.castShadow; v.receiveShadow = m.receiveShadow; v.renderOrder = m.renderOrder;
+        if (m.customDepthMaterial) v.customDepthMaterial = m.customDepthMaterial;
+        m.add(v); kacheln.push(v);
+      }
+      m.layers.mask = 0; return true;
+    }
+
+    /* ---- Einrichten: wenn die Stadt steht; ein zweiter Aufruf nimmt
+       Nachgekommenes dazu ---- */
+    const gesehen = new WeakSet();
+    aus.einrichten = function (ausser) {
+      sonne = o.sonne; const inst = [], gross = [], park = [];
+      scene.updateMatrixWorld();
+      scene.traverse((m) => {
+        if (!m.isMesh || m.isSkinnedMesh || gesehen.has(m) || m.userData.sicht || !m.geometry || !m.geometry.attributes.position || ausser && ausser(m)) return;
+        const g = m.geometry, tri = (g.index ? g.index.count : g.attributes.position.count) / 3;
+        if (m.isInstancedMesh) {
+          if (m.name === 'ParkAutos') { park.push(m); return; }
+          if (m.frustumCulled || m.count < 4 && m.instanceMatrix.count < 8 || tri * m.instanceMatrix.count < 1500) return;
+          for (const k in g.attributes) if (g.attributes[k].isInstancedBufferAttribute) return;
+          if (/^(Fernverkehr|Passanten|Verkehr|Symbiont|TrainWheels)/.test(m.name)) return;
+          inst.push(m);
+        } else if (tri > 6000 && !Array.isArray(m.material)) {
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          if (g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() > 130) gross.push(m);
+        }
+      });
+      for (const m of inst) { gesehen.add(m); anlegen(m); }
+      /* Parkende Wagen liegen je Kachel und Bauteil in eigenen Netzen;
+         gleiche Teile aller Kacheln kommen in einen Topf. */
+      const topf = new Map();
+      for (const m of park) { gesehen.add(m); const p = m.geometry.attributes.position; let j = topf.get(p); if (!j) topf.set(p, j = new Map()); const k = m.material.uuid + m.castShadow; if (!j.has(k)) j.set(k, []); j.get(k).push(m); }
+      for (const j of topf.values()) for (const Q of j.values()) anlegen(Q[0], Q);
+      aus.zerlegt = (aus.zerlegt || 0) + gross.filter((m) => { gesehen.add(m); return zerlege(m, 120); }).length;
+      aus.instanzen = paare.length; letzt.cam = null;
+      if (fertig) return;
+      const alt = renderer.shadowMap.render;
+      renderer.shadowMap.render = function () { schatten = true; try { return alt.apply(this, arguments); } finally { schatten = false; } };
+      const vorher = scene.onBeforeRender;
+      scene.onBeforeRender = function (r, s, c) { vorher.apply(this, arguments); takt(c); };
+      fertig = true;
+    };
+    /* Zum Vergleichen: Originale zeigen. */
+    aus.schalte = function (an) {
+      aus.an = an; letzt.cam = null;
+      for (const P of paare) if (!P.los) { for (const q of P.Q || [P.m]) q.layers.mask = an ? 0 : P.maske; P.v.visible = an; if (P.f) P.f.visible = an; }
+      const eltern = new Set(kacheln.map((v) => v.parent)); for (const v of kacheln) v.visible = an; for (const m of eltern) m.layers.mask = an ? 0 : 1;
+    };
+    return aus;
+  };
+})();
