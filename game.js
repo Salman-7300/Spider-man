@@ -1630,8 +1630,43 @@ let MANOEVER = null;
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
+  const aus = figurenAusblenden();
   if (REGIE && EINST.grafik === 'ultra' && REGIE.bild.moeglich()) REGIE.bild.zeichne('hoch');
   else renderer.render(scene, camera);
+  for (const r of aus) r.visible = true;
+}
+/* ---- Figuren ausserhalb des Bildes ----
+   Alle Figuren haben frustumCulled = false (die Huellkugel einer Figur mit
+   Skelett stimmt beim Klettern und Liegen nicht). Jede wurde deshalb in
+   JEDEM Bild gezeichnet und bewegt, auch hinter der Kamera - rund 80
+   Koerper. Jetzt entscheidet eine Kugel um die ganze Figur: wer nicht im
+   Bild ist, wird nicht gezeichnet, und Passanten, Fahrer und Fahrgaeste
+   werden dann auch nicht animiert. Wege und Verhalten laufen weiter.
+   In den Pruefstaenden ist das aus, dort wird auch hinter der Kamera
+   gemessen. */
+const figurSpar = typeof window !== 'undefined' && (!window.__WEBHERO_TEST__ || !!window.__WEBHERO_SPAREN);
+const _figF = new THREE.Frustum(), _figM = new THREE.Matrix4(), _figK = new THREE.Sphere();
+const _figAus = [];
+function figurImBild(p, r) {
+  if (!figurSpar) return true;
+  const dx = p.x - camera.position.x, dy = p.y - camera.position.y, dz = p.z - camera.position.z, d2 = dx * dx + dy * dy + dz * dz;
+  if (d2 < 100) return true;
+  _figK.center.set(p.x, p.y + 0.9, p.z); _figK.radius = (r || 2.2) + Math.sqrt(d2) * 0.05;
+  return _figF.intersectsSphere(_figK);
+}
+function figurSehfeld() {
+  camera.updateMatrixWorld();
+  _figF.setFromProjectionMatrix(_figM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+}
+function figurenAusblenden() {
+  _figAus.length = 0;
+  if (!figurSpar || !actorsReady) return _figAus;
+  figurSehfeld();
+  const pruefe = (v) => { const r = v && v.root; if (r && r.visible && !figurImBild(r.position)) { r.visible = false; _figAus.push(r); } };
+  for (const c of civilians) pruefe(c.visual);
+  for (const e of enemies) pruefe(e.visual);
+  for (const l of INNEN_LEUTE) pruefe(l.visual);
+  return _figAus;
 }
 /* 0 = aus, 0,3 = reduziert, 1 = dynamisch */
 function regieKraft() { return EINST.effekte === 'aus' ? 0 : EINST.effekte === 'reduziert' ? .3 : 1; }
@@ -13065,6 +13100,17 @@ function makeGlbVisual(m) {
         setzeFuss(seite,richtung,new THREE.Vector3(0,-1,0).addScaledVector(richtung,-.389-.13*hub).normalize(),kraft);
       }
     },
+    /* Fuesse bleiben breit stehen, waehrend die Huefte absinkt. */
+    wellenBeine(w) {
+      const vor=new THREE.Vector3(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y)), quer=new THREE.Vector3(vor.z,0,-vor.x);
+      for (const [s,q,v] of [['left',.24,.12],['right',-.24,-.14]]) {
+        const a=knochen[s+'upleg'], b=knochen[s+'leg'], c=knochen[s+'foot'];
+        if (!a||!b||!c) continue;
+        const ziel=player.pos.clone().addScaledVector(quer,q).addScaledVector(vor,v); ziel.y=bodenHoeheFuerFuss(ziel.x,ziel.z)+.1;
+        const pol=a.getWorldPosition(new THREE.Vector3()).addScaledVector(vor,.6).addScaledVector(quer,q*.7);
+        gliedZiel(a,b,c,ziel,pol,w);
+      }
+    },
     symAusbruch(seite, sign, gewicht, offen) {
       // Erst beide Fäuste an die Brust ziehen, dann die Schultern öffnen.
       // Ziele folgen der aktuellen Körperrichtung, auch in der Drehung.
@@ -17754,6 +17800,11 @@ swingStrand.name='Netz · Schwung';
 gripStrand.name='Netz · Griff';
 const shotStrands = [makeWebStrand(), makeWebStrand(), makeWebStrand()];
 
+const zweitStrand = makeWebStrand();          // zweite Hand beim Anziehen
+zweitStrand.name='Netz · Zweite Hand';
+/* ---- Netzbilder (netz.js) ---- im eigenen Zufallsstrom */
+const NETZ = typeof window !== 'undefined' && window.CITY_NETZ && !/[?&]netz=alt(?:&|$)/.test(window.location ? window.location.search : '')
+  ? stadtOptik(() => window.CITY_NETZ(THREE, { scene, canvasTex, taste: 'ontouchstart' in window && navigator.maxTouchPoints > 0 && !matchMedia('(pointer:fine)').matches ? '' : 'E', faden: makeWebStrand, lege: (...a) => placeStrand(...a) })) : null;
 let shotIdx = 0;
 const activeShots = []; // {mesh, life, from, to}
 
@@ -17816,8 +17867,11 @@ function placeStrand(mesh, from, to, durchhang, dicke, seil, griff = false) {
     // Dünn am Handgelenk. Über die Entfernung ein sanfter Mindestquerschnitt.
     // Verjüngter Faden mit breiterem Klebepunkt am Ende.
     const kleber = griff ? 0 : Math.exp(-(1-t)*len*4.3);
-    const r = griff ? .012*dick : (.0105+.0095*Math.min(1,len*t*.084)+.0055*Math.exp(-t*len*.86)+.048*kleber) * dick *
-      clamp(Math.min(t, 1 - t)*len*6 + 0.42, 0.42, 1);
+    /* Ein Netz soll man sehen: in der Ferne wird der Strang nie duenner als
+       ein gleichbleibender Bildanteil. */
+    const fern = griff || typeof camera === 'undefined' || !camera ? 0 : Math.min(.11, _fe.distanceTo(camera.position) * .00165 * Math.min(1.25, dick));
+    const r = griff ? .012*dick : Math.max(fern * clamp(Math.min(t, 1 - t)*len*6 + 0.42, 0.42, 1), (.0105+.0095*Math.min(1,len*t*.084)+.0055*Math.exp(-t*len*.86)+.048*kleber) * dick *
+      clamp(Math.min(t, 1 - t)*len*6 + 0.42, 0.42, 1));
     const flecht = t*Math.min(48,len*3.1);
     for (let n = 0; n <= FADEN_RING; n++) {
       const i = ring * (FADEN_RING + 1) + n;
@@ -20470,7 +20524,7 @@ function updateCamera(dt) {
   const targetDist = kamZwang > 0 ? kamZwang
                    : MISSION_INTERIOR.active ? INNEN_KAM_DIST
                    : wand ? (player.state==='kante' ? 4.43 : 4.32 + .32*weit)
-                   : (player.state === 'swing' ? 5.68 + schwungWeit * .53
+                   : (player.state === 'swing' ? 5.35 + schwungWeit * .6
                                               : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt + 1.17*weite + (rahmen ? rahmen.dist : 0));
   camDist = lerp(camDist, targetDist, 1 - Math.exp(-dt * 3));
   const tauchen = player.sturzflug ? clamp(-player.vel.y/30,0,1) : 0;
@@ -22473,6 +22527,7 @@ function startSwing(wand = null) {
   player.swing = { anchor, hand, absprung, tiefstart, einholen, kette, nachlauf, absprungWand:wand, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
     heli: anchor.heli || null, heliLocal: anchor.heliLocal || null, anchorVelocity: new THREE.Vector3() };
   if (anchor.heli) popupScreen('Netz an der Kufe – loslassen zum Abspringen');
+  else if (NETZ) NETZ.stern(anchor, _npZ.set(player.pos.x - anchor.x, 0.2, player.pos.z - anchor.z), 1.1, 3.2);
   player.state = 'swing';
   if (wand) { player.fadenZiel=anchor; player.fadenHand=hand; }
   /* Der Wurf selbst ist eine eigene kurze Bewegung: der Arm holt aus und
@@ -22546,6 +22601,7 @@ function schwungKunst(mindestHoehe=12,hand=player.fadenHand,wahl=null) {
 function stopSwing(boost, freiwillig = true) {
   if (player.state !== 'swing') return;
   const alt=player.swing;
+  if (NETZ && alt && swingStrand.visible) NETZ.lose(heroHandPos(_v3, alt.hand), alt.anchor, player.vel);
   player.letzteNetzHand=alt?.hand;
   player.swing = null;
   player.fadenZiel = null;
@@ -22622,6 +22678,7 @@ function netzSchussStart(e, hand, faden, salve) {
     }
     player.stufe = 0;
   }
+  if (typeof NETZ !== 'undefined' && NETZ) for (const z of ziele) NETZ.fang(heroHandPos(_v1, hand), z.e, (z.e.typ?.groesse || 1) * (z.e.webStufe >= 1 ? 1.15 : .95));
   player.netzSchuss = {ziele, hand, salve, t:0};
 }
 function netzSchussSchritt(dt) {
@@ -22736,6 +22793,7 @@ function netzRammenTreffer(e) {
         o.pos.distanceToSquared(e.pos)>3.4*3.4 || !nahkampfZielFrei(o) ||
         kampfFreierWeg(e.pos,o.pos,.05,.8)<1) continue;
     brichAngriffAb(o); applyWeb(o);
+    if (typeof NETZ !== 'undefined' && NETZ) NETZ.fang(e.pos.clone().add(V3(0,1,0)), o, 1);
     flashWebShot(e.pos.clone().add(V3(0,1,0)),o.pos.clone().add(V3(0,1,0)),player.fadenHand,true).abprall=true;
     if (++n===2) break;
   }
@@ -22831,7 +22889,8 @@ function webShot() {
     } else if (fest) {
       player.schussZiel.copy(fest);
       faden.to.copy(fest);
-      zipZuPunkt(fest.clone(), hand, null, true);
+      if (NETZ) zipZuNetzPunkt({ x: fest.x, y: fest.y, z: fest.z, nx: 0, nz: 0, art: 'mast', d: wFest });
+      else zipZuPunkt(fest.clone(), hand, null, true);
       popupWorld('Ranziehen!', fest, '#bfe8ff');
     }
   }
@@ -22868,6 +22927,111 @@ function zipHaltepunkt() {
   return null;
 }
 
+/* ======================= Anziehen und Abspringen =======================
+   Dachkanten, Gesimse, Masten, Laternen und Ampeln in Blickrichtung sind
+   Haltepunkte. Das Netz zieht die Figur mit beiden Haenden heran, sie
+   setzt kurz mit den Fuessen auf, und die Sprungtaste schleudert sie in
+   Blickrichtung weiter. Wer nicht springt, bleibt in der Hocke sitzen. */
+const PUNKT = { weit: 52, kegel: 0.955, kegelMast: 0.94, setzen: 0.13, fenster: 0.9, schub: 28, hoch: 17.5 };
+const _npD = new THREE.Vector3(), _npB = new THREE.Vector3(), _npZ = new THREE.Vector3();
+function netzPunkt() {
+  if (typeof NETZ === 'undefined' || !NETZ || unterTage() || MISSION_INTERIOR.active) return null;
+  camera.getWorldDirection(_npD);
+  const K = camera.position, p = player.pos, weit = PUNKT.weit * skillWert('zipweite');
+  _npB.set(p.x, p.y + 1.35, p.z);
+  const kand = [];
+  const nimm = (x, y, z, nx, nz, art, kegel, bonus) => {
+    const d = Math.hypot(x - _npB.x, y - _npB.y, z - _npB.z);
+    if (d < 5 || d > weit) return;
+    const vx = x - K.x, vy = y - K.y, vz = z - K.z, vl = Math.hypot(vx, vy, vz) || 1;
+    const c = (vx * _npD.x + vy * _npD.y + vz * _npD.z) / vl;
+    if (c < kegel) return;
+    kand.push({ x, y, z, nx, nz, art, d, w: (1 - c) * 26 + d * 0.012 - bonus });
+  };
+  for (const m of ZIEH_FEST) if (Math.abs(m.x - p.x) < weit && Math.abs(m.z - p.z) < weit) nimm(m.x, m.y, m.z, 0, 0, 'mast', PUNKT.kegelMast, 0.18);
+  for (const c of colliders) {
+    if (c.klein || c.metro || c.innen || c.parkAuto || c.keinKlettern) continue;
+    if (c.x0 > p.x + weit || c.x1 < p.x - weit || c.z0 > p.z + weit || c.z1 < p.z - weit) continue;
+    if (c.h < p.y - 14 || c.h > p.y + 46 || c.h < 3 || c.x1 - c.x0 < 1.6 || c.z1 - c.z0 < 1.6) continue;
+    /* Der Punkt auf der Oberkante, den die Blickrichtung am naechsten trifft. */
+    if (p.x < c.x0 || p.x > c.x1) {
+      const n = p.x < c.x0 ? -1 : 1, x = n < 0 ? c.x0 : c.x1, t = Math.abs(_npD.x) > 0.05 ? (x - K.x) / _npD.x : 0;
+      nimm(x, c.h, clamp(t > 0 ? K.z + _npD.z * t : p.z, c.z0 + 0.7, c.z1 - 0.7), n, 0, 'kante', PUNKT.kegel, 0);
+    }
+    if (p.z < c.z0 || p.z > c.z1) {
+      const n = p.z < c.z0 ? -1 : 1, z = n < 0 ? c.z0 : c.z1, t = Math.abs(_npD.z) > 0.05 ? (z - K.z) / _npD.z : 0;
+      nimm(clamp(t > 0 ? K.x + _npD.x * t : p.x, c.x0 + 0.7, c.x1 - 0.7), c.h, z, 0, n, 'kante', PUNKT.kegel, 0);
+    }
+  }
+  kand.sort((a, b) => a.w - b.w);
+  for (let i = 0; i < kand.length && i < 14; i++) {
+    const k = kand[i];
+    /* Ist oben Platz zum Hocken, und ist der Weg frei? */
+    if (k.art === 'kante' && !punktPlatz(k)) continue;
+    _npZ.set(k.x + k.nx * 0.45, k.y + 0.35, k.z + k.nz * 0.45);
+    if (!netzWegFrei(_npB, _npZ, 0.05)) continue;
+    return k;
+  }
+  return null;
+}
+function punktPlatz(k) {
+  const x = k.x - k.nx * 0.4, z = k.z - k.nz * 0.4;
+  for (const c of collidersNear(x, z)) {
+    if (x < c.x0 - 0.3 || x > c.x1 + 0.3 || z < c.z0 - 0.3 || z > c.z1 + 0.3) continue;
+    if (c.h > k.y + 0.35 && (c.y0 === undefined || c.y0 < k.y + 1.7)) return false;
+  }
+  return true;
+}
+let _punktCd = 0, _punktZiel = null, punktTipps = 0;
+function updateNetzPunkt(dt) {
+  if (!NETZ) return;
+  NETZ.takt(dt);
+  updateNetzWand(dt);
+  _punktCd -= dt;
+  const darf = !player.dead && !player.zip && !player.platform && !player.kabine && !player.zug && !player.attack &&
+    player.state !== 'climb' && !(typeof FAHREN !== 'undefined' && FAHREN.auto) && !gegnerBedraengt(player.pos);
+  if (!darf) _punktZiel = null;
+  else if (_punktCd <= 0) { _punktCd = 0.13; _punktZiel = netzPunkt(); }
+  NETZ.marke(_punktZiel, dt, camera, elapsed);
+  if (player.punktT > 0) player.punktT -= dt;
+  if (player.punktStart > 0 && (player.punktStart -= dt) <= 0) { player.punktStart = 0; if (player.onGround && !player.dead) punktSprung(); }
+}
+/* Mit beiden Haenden an den Punkt ziehen. */
+function zipZuNetzPunkt(k) {
+  const ziel = k.art === 'mast' ? V3(k.x, k.y, k.z) : V3(k.x + k.nx * 0.42, k.y + 0.42, k.z + k.nz * 0.42);
+  zipZuPunkt(ziel, wechsleNetzHand(), null, true);
+  if (!player.zip) return;
+  player.zip.punkt = k;
+  player.zip.faden = V3(k.x, k.y - (k.art === 'mast' ? 0 : 0.05), k.z);
+  player.zip.tempo = Math.max(20, player.zip.tempo);
+  NETZ.stern(player.zip.faden, _npZ.set(k.nx, k.art === 'mast' ? 1 : 0.35, k.nz), 0.9, 2.2);
+  if (punktTipps < 4) { punktTipps++; popupScreen(istTouch ? 'Springen = Absprung nach vorne' : 'Leertaste = Absprung nach vorne'); }
+}
+/* Angekommen: Fuesse auf die Kante, Schwung in die Knie. */
+function punktLanden(z) {
+  const k = z.punkt, p = player;
+  p.pos.set(k.x - k.nx * 0.34, k.y + 0.02, k.z - k.nz * 0.34);
+  p.punktRein = Math.hypot(p.vel.x, p.vel.z);
+  p.vel.set(0, 0, 0); p.onGround = true; p.jumps = 0; p.hockeT = 1.05; p.mastHocke = k.art === 'mast';
+  p.punktT = PUNKT.fenster; p.punktArt = k.art; p.landT = 0; p.hartLandung = 0;
+  /* Schon gedrueckt? Kurz aufsetzen, dann ab. */
+  p.punktStart = z.puffer ? PUNKT.setzen : 0;
+  bodenImpuls && bodenImpuls(0.5); SFX.web();
+}
+function punktSprung() {
+  const p = player, f = camForward();
+  p.punktT = 0; p.punktStart = 0; p.hockeT = 0; p.mastHocke = false; p.perchMix = 0;
+  const tempo = Math.max(PUNKT.schub, (p.punktRein || 0) * 0.85);
+  p.vel.set(f.x * tempo, PUNKT.hoch + clamp(Math.sin(clamp(camPitch, -0.4, 0.9)) * 5, -1.5, 4), f.z * tempo);
+  p.facing = Math.atan2(f.x, f.z); p.state = 'air'; p.onGround = false; p.jumps = 1; p.swingLock = true; p.haltenT = 0; p.katFlug = 1.5;
+  const u = _npZ.set(p.pos.x, p.pos.y + 0.1, p.pos.z);
+  treffEffekt(u, 1.5, 0xbfe8ff);
+  if (typeof schwungKunst === 'function') schwungKunst(9);
+  camShake = Math.max(camShake, 0.2); megaKamImpuls(0.6);
+  megaFluss('absprung'); SFX.zip(); SFX.swoosh();
+  addScore(Math.round(20 * skillWert('schwungkunst')), '', p.pos);
+}
+
 function webZip() {
   if (metroBesetzt()) return;
   if (player.dead) return;
@@ -22881,6 +23045,7 @@ function webZip() {
   const marke = netzZiel();
   const ramme = marke && nahkampfZielFrei(marke);
   const enemy = ramme ? marke : coneTargetEnemy(34, 0.0) || nearestEnemy(10, -1, true);
+  if (!enemy) { const np = netzPunkt(); if (np) { player.netzChance = null; zipZuNetzPunkt(np); return; } }
   const target = enemy
     ? V3(enemy.pos.x, enemy.pos.y + 1.1, enemy.pos.z)
     : zipHaltepunkt();
@@ -23122,6 +23287,11 @@ function tryJump() {
      Das Fenster ist die letzte Handbreit vor dem Ziel: zwischen drei und
      neun Metern. Zu frueh gedrueckt gibt es nur einen gewoehnlichen
      Absprung - das Fenster zu treffen ist die Belohnung. */
+  if (player.punktT > 0 && player.onGround && player.state === 'ground') { punktSprung(); return; }
+  if (player.zip?.punkt) {
+    if (!player.zip.puffer) { player.zip.puffer = true; SFX.web(); }
+    return;
+  }
   if (player.state === 'zip' && player.zip) {
     const z = player.zip;
     const weg = Math.hypot(z.target.x - player.pos.x, z.target.y - player.pos.y,
@@ -26589,7 +26759,8 @@ function updatePlayer(dt) {
     const t = z.target;
     const d = _v1.set(t.x - player.pos.x, t.y - player.pos.y, t.z - player.pos.z);
     const dist = d.length();
-    player.fadenZiel = t; player.fadenHand = z.hand;
+    player.fadenZiel = z.faden || t; player.fadenHand = z.hand;
+    if (z.punkt) z.hinweis = true;
     /* Einmal Bescheid geben, wenn das Zeitfenster fuer den perfekten
        Absprung aufgeht - ohne Hinweis ist es reines Raten. */
     if (!z.hinweis && zipImFenster(z)) {
@@ -26599,12 +26770,13 @@ function updatePlayer(dt) {
     }
     /* Wer vorher gedrueckt hat, bekommt den Schub jetzt - ohne noch
        einmal zu druecken. */
-    if (z.puffer && zipImFenster(z)) { tryJump(); updateHeroVisual(dt); return; }
+    if (z.puffer && !z.punkt && zipImFenster(z)) { tryJump(); updateHeroVisual(dt); return; }
     const ende = dist < (z.enemy ? 2.3 : z.fest ? 1.4 : 2.0) || z.t <= 0 ||
                  (z.enemy && z.enemy.dead);
     if (ende) {
       swingStrand.visible = false;
       if (z.enemy && !z.enemy.dead && dist < 4.2) zipAngriff(z.enemy,z.netzRamme);
+      else if (z.punkt && dist < 2.6) punktLanden(z);
       else if (z.fest && dist < 2.2) {
         /* ---- Oben auf der Laterne ankommen ----
            Vorher flog man einfach daran vorbei. Jetzt setzt man sich
@@ -26635,7 +26807,10 @@ function updatePlayer(dt) {
       /* An einer Wand haengenbleiben beendet den Zug - ausser der Gegner
          steht dahinter dicht davor, dann waere es ein Abbruch kurz vor
          dem Treffer. */
-      if (player.wall) {
+      if (player.wall && z.punkt && player.pos.y > z.punkt.y - 2.4 && dist < 4) {
+        /* Knapp unter der Kante an der Fassade: darueber ziehen statt haengenbleiben. */
+        swingStrand.visible = false; punktLanden(z); player.zip = null; player.wall = null; player.state = 'ground';
+      } else if (player.wall) {
         if (z.enemy && !z.enemy.dead && dist < 4.2) zipAngriff(z.enemy,z.netzRamme);
         player.zip = null; player.state = 'air'; swingStrand.visible = false;
         megaZipEnde(z, true);    // M3: an kletterbarer Fassade angreifen, Schwung wird Wandlauf
@@ -26802,11 +26977,14 @@ function updatePlayer(dt) {
       }
     } else if (KAT.aktiv) {
       const zug = clamp(KAT.ladung / KAT_ZUG, 0, 1);
-      const input = dir ? dir.x * KAT.rx + dir.z * KAT.rz : 0;
+      /* Sobald beide Netze sitzen, geht die Figur von selbst zurueck und
+         legt sich hinein. Vorwaerts druecken laesst nach. */
+      const input = dir ? dir.x * KAT.rx + dir.z * KAT.rz : KAT.zeit > 0.2 ? -1 : 0;
       const ziel = Math.sign(input) * (Math.abs(input) > 0.35 ? 1 : 0) * (3.15 - zug * 1.63);
       let v = lerp(player.vel.x * KAT.rx + player.vel.z * KAT.rz, ziel, 1 - Math.exp(-dt * 16));
       v = clamp(v, -(KAT_ZUG - KAT.ladung) / Math.max(dt, 0.001), KAT.ladung / Math.max(dt, 0.001));
       player.vel.x = KAT.rx * v; player.vel.z = KAT.rz * v;
+      KAT.will = input < -0.35;
       player.facing = dampAngle(player.facing, Math.atan2(KAT.rx, KAT.rz), 1 - Math.exp(-dt * 18));
     } else if (player.attack?.zug || (player.attack?.anschluss && player.attack.t<.46)) {
       // Den letzten Schlag abfangen, bis der Faden sitzt. Auch mit W
@@ -29062,12 +29240,25 @@ function updateHeroVisual(dt) {
       else if (!heroVisual.hatClip('climb')) heroVisual.poseKlettern(player.phase);
     } else if (player.state === 'zip' && player.zip) {
       /* M3: einblenden statt schalten (megaZipArm). */
-      heroVisual.poseSchuss(player.zip.target, player.zip.hand, megaZipArm(player.zip, dt));
+      {
+        const z = player.zip, w = megaZipArm(z, dt);
+        heroVisual.poseSchuss(z.faden || z.target, z.hand, w);
+        if (z.punkt) { heroVisual.poseSchuss(z.faden, z.hand === 'L' ? 'R' : 'L', w * 0.92); if (heroVisual.faust) { heroVisual.faust('L', w); heroVisual.faust('R', w); } }
+      }
       /* Das Ziel fuer das Ausblenden merken, siehe unten. */
       if (!player.zipNachZiel) player.zipNachZiel = new THREE.Vector3();
       player.zipNachZiel.copy(player.zip.target);
       player.zipNachHand = player.zip.hand;
       player.zipNachT = ZIP_NACH;
+    } else if (player.wellenT > 0 && heroVisual.symAusbruch) {
+      /* Netzwelle: Faeuste an die Brust, dann beide Arme weit auf. */
+      const t = player.wellenT, w = clamp(t / 0.09, 0, 1) * clamp((0.66 - t) / 0.2, 0, 1), auf = clamp((t - 0.15) / 0.09, 0, 1);
+      if (player.onGround) {
+        heroVisual.root.position.y -= 0.17 * w * (1 - 0.55 * auf);
+        heroVisual.root.updateMatrixWorld(true);
+        heroVisual.wellenBeine?.(w);
+      }
+      for (const s of ['left', 'right']) heroVisual.symAusbruch(s, s === 'left' ? -1 : 1, w * w * (3 - 2 * w), auf * auf * (3 - 2 * auf));
     } else if (player.schussT > 0) {
       if (player.onGround) heroVisual.bodenAusgleich(hSpeed<.5 ? 1 : dt*.6);
       // Der Auszug des Fadens beginnt schon beim Anheben der Hand.
@@ -29361,9 +29552,11 @@ function updateHeroVisual(dt) {
       const flug = clamp(seil.t / Math.min(0.098, 0.038 + seil.len * 0.0016),0,1);
       ende = _v1.copy(_v3).lerp(ende, flug*(2-flug));
     }
-    placeStrand(swingStrand, _v3, ende, player.seilBogen, seil ? 1.23 - .21*seil.spannung : player.haeltObjekt ? 1.3 : 1, seil);
+    placeStrand(swingStrand, _v3, ende, player.seilBogen, seil ? 1.62 - .22*seil.spannung : player.haeltObjekt ? 1.5 : 1.3, seil);
+    zweitStrand.visible = false;
+    if (player.zip?.punkt) placeStrand(zweitStrand, heroHandPos(_v2, player.fadenHand === 'L' ? 'R' : 'L'), ende, player.seilBogen, 1.3);
     player.fadenZiel = null;
-  }
+  } else zweitStrand.visible = false;
 
   symBild();
   wandAbdruck();
@@ -29884,6 +30077,8 @@ function katapultStrang(i) {
   if (!KAT.strang[i]) {
     KAT.strang[i] = makeWebStrand();
     KAT.strang[i].visible = false;
+    if (!KAT.rest) KAT.rest = [makeWebStrand(), makeWebStrand()];
+    KAT.rest[i].visible = false;
   }
   return KAT.strang[i];
 }
@@ -29947,6 +30142,7 @@ function katapultStart() {
   const anker = katapultAnker();
   if (!anker[0] || !anker[1]) { popupScreen('Keine zwei Ankerpunkte in Reichweite'); return; }
   KAT.zeit = 0; KAT.aktiv = true; KAT.ladung = 0; KAT.stufe = 0; KAT.nachzug = 0;
+  KAT.stau = 0; KAT.weg = 0; KAT.will = false; KAT.sitzt = [false, false];
   KAT.anker[0] = anker[0]; KAT.anker[1] = anker[1];
   KAT.start = { x: player.pos.x, z: player.pos.z };
   /* Flugrichtung: zur Mitte der beiden Anker. Sie steht beim Anschiessen
@@ -29971,18 +30167,23 @@ function katapultLos() {
   if (anzeige) anzeige.hidden = true;
   KAT.strang[0].visible = false;
   KAT.strang[1].visible = false;
+  if (KAT.rest) {
+    KAT.rest[0].visible = KAT.rest[1].visible = false;
+    if (typeof NETZ !== 'undefined' && NETZ && KAT.zeit > .12) for (let i = 0; i < 2; i++)
+      NETZ.lose(heroHandPos(_v3, (KAT.seite || ['R', 'L'])[i]), KAT.anker[i], _v1.set(KAT.rx * 26 * t, 9 * t, KAT.rz * 26 * t));
+  }
   if (KAT.zeichen[0]) KAT.zeichen[0].visible = false;
   if (KAT.zeichen[1]) KAT.zeichen[1].visible = false;
   /* Unter einem Drittel Spannung passiert nichts – so kann man abbrechen. */
   if (player.dead || !player.onGround || player.state === 'swing') return;
-  if (t < 0.3) { popupScreen('Zum Spannen weiter zurückgehen'); return; }
+  if (t < 0.3) { popupScreen('Taste länger halten, dann ist mehr Spannung drauf'); return; }
   KAT.nachzug = 0.32;
   megaKamImpuls(0.72 * t);
-  const tempo = lerp(16, 34, t);
+  const tempo = lerp(17, 40, t);
   player.vel.x = KAT.rx * tempo;
   player.vel.z = KAT.rz * tempo;
   player.facing = Math.atan2(KAT.rx, KAT.rz);
-  player.vel.y = lerp(7, 15, t);
+  player.vel.y = lerp(7.5, 18, t);
   player.onGround = false;
   player.state = 'air';
   player.jumps = 1;
@@ -30007,7 +30208,11 @@ function updateKatapult(dt) {
      geht, laesst nach - das Netz ist keine Ratsche. */
   const zug = -((player.pos.x - KAT.start.x) * KAT.rx +
                 (player.pos.z - KAT.start.z) * KAT.rz);
-  KAT.ladung = clamp(zug, 0, KAT_ZUG);
+  /* Steht hinten eine Wand oder ein Auto im Weg, spannt er mit den Armen
+     und dem Ruecken weiter, statt bei halber Kraft haengenzubleiben. */
+  if (KAT.will && KAT.zeit > 0.3 && zug < KAT.weg + dt * 0.35) KAT.stau = Math.min(KAT_ZUG, KAT.stau + dt * 2.1);
+  KAT.weg = zug;
+  KAT.ladung = clamp(zug + KAT.stau, 0, KAT_ZUG);
   const t = clamp(KAT.ladung / KAT_ZUG, 0, 1);
   const stufe = t >= 0.99 ? 3 : t >= 0.65 ? 2 : t >= 0.3 ? 1 : 0;
   if (stufe > KAT.stufe) { KAT.stufe = stufe; SFX.zug(stufe); }
@@ -30017,7 +30222,7 @@ function updateKatapult(dt) {
     anzeige.hidden = false;
     anzeige.style.setProperty('--zug', Math.round(t * 100) + '%');
     anzeige.dataset.bereit = t >= 0.3 ? 'ja' : 'nein';
-    const label = t < 0.30 ? 'Rückwärts spannen' : t > 0.985 ? 'Voll gespannt · Loslassen' : 'Loslassen zum Start';
+    const label = t < 0.30 ? 'Er spannt die Netze' : t > 0.985 ? 'Voll gespannt · Loslassen' : 'Loslassen zum Start';
     if (anzeige.firstElementChild.textContent !== label) anzeige.firstElementChild.textContent = label;
   }
   /* Sich in die Spannung legen: je straffer, desto weiter nach hinten. */
@@ -30053,9 +30258,20 @@ function updateKatapult(dt) {
     const von = hand || _v3.set(player.pos.x, player.pos.y + 1.4, player.pos.z);
     const flug = clamp(KAT.zeit * 165 / Math.max(1, von.distanceTo(KAT.anker[i])), 0, 1);
     const ende = _v4.copy(von).lerp(KAT.anker[i], flug);
-    placeStrand(m, von, ende, 0.00065 + .013 * (1 - t) ** 3, 1.02 - .2*t);
+    /* Kraeftige Straenge, die unter voller Last zittern. Das Ende laeuft
+       durch die Faust und haengt dahinter lose herunter. */
+    const beben = t > .9 ? Math.sin(KAT.zeit * 74 + i * 2) * .0011 : 0;
+    placeStrand(m, von, ende, 0.00065 + .013 * (1 - t) ** 3 + beben, 1.62 - .22*t);
+    if (KAT.rest) {
+      const hinten = _v1.set(von.x - KAT.rx * .10 + (i ? 1 : -1) * KAT.rz * -.02, von.y - .34, von.z - KAT.rz * .10);
+      placeStrand(KAT.rest[i], von, hinten, .05, .95, null, true);
+    }
     const z = katapultZeichen(i);
     if (flug < 1) { z.visible = false; continue; }
+    if (typeof NETZ !== 'undefined' && NETZ) {
+      if (!KAT.sitzt[i]) { KAT.sitzt[i] = true; NETZ.stern(KAT.anker[i], _v1.copy(von).sub(KAT.anker[i]), 1.7, 6); SFX.web(); }
+      z.visible = false; continue;
+    }
     z.position.copy(KAT.anker[i]);
     z.scale.setScalar(0.5 + t * 0.5);
     z.visible = true;
@@ -30393,7 +30609,7 @@ function updateAutoFahrer(dt) {
     const ziel = pick ? pick.c : null;
     if (ziel) retained.add(ziel);
     if (f.auto !== ziel) f.auto = ziel;    // die Blockfiguren bleiben aus
-    if (!ziel) { f.visual.root.visible = false; continue; }
+    if (!ziel || !figurImBild(ziel.mesh.position, 4)) { f.visual.root.visible = false; continue; }
     if (ziel.mesh.userData.insassen) ziel.mesh.userData.insassen.visible = false;
     const sitz = ziel.mesh.userData.fahrerSitz;
     const ry = ziel.mesh.rotation.y;
@@ -30453,7 +30669,7 @@ function updateBusGaeste(dt) {
     if (d2 < bd) { bd = d2; bester = c; }
   }
   if (busGastBus !== bester) busGastBus = bester;   // Blockfiguren bleiben aus
-  if (!bester) { for (const g of BUS_GAST) g.visual.root.visible = false; return; }
+  if (!bester || !figurImBild(bester.mesh.position, 8)) { for (const g of BUS_GAST) g.visual.root.visible = false; return; }
   if (bester.mesh.userData.insassen) bester.mesh.userData.insassen.visible = false;
   const plaetze = bester.mesh.userData.sitzplaetze;
   const ry = bester.mesh.rotation.y;
@@ -40541,6 +40757,7 @@ function updateCivilians(dtBild) {
     // von Autos erwischt? → weggestoßen
     for (const car of cars) {
       if (car.aus || c.pos.y<-.9) continue;
+      if (Math.abs(car.mesh.position.x - c.pos.x) > 9 || Math.abs(car.mesh.position.z - c.pos.z) > 9) continue;
       const b = carAABB(car);
       if (c.pos.x > b.x0 && c.pos.x < b.x1 && c.pos.z > b.z0 && c.pos.z < b.z1) {
         c.pos.x += (c.pos.x - car.mesh.position.x) * 0.5;
@@ -40551,6 +40768,11 @@ function updateCivilians(dtBild) {
 
     c.visual.root.position.copy(c.pos);
     c.visual.root.rotation.y = c.facing;
+    /* Nicht im Bild: Weg und Verhalten sind gerechnet, die Haltung nicht. */
+    if (!c.geisel && c.state !== 'hurt' && !figurImBild(c.pos)) {
+      if (!(c.saAnker && c.saPhase !== 'route' && c.saPhase !== 'paar') && haltenImGebiet(c.pos)) c.waypoint = null;
+      continue;
+    }
     /* Im Stand hat jeder Zivilist seine eigene Beschäftigung – telefonieren,
        warten, sich umsehen. Vorher standen 22 Figuren in derselben Pose. */
     let zAnim;
@@ -41043,6 +41265,15 @@ function makeCocoon(visual) {
     }
   }
 
+  /* Netzschlaeuche um den Koerper (netz.js): Stufe 2 um die Brust, Stufe 3
+     um Brust und angelegte Arme und um die Beine. */
+  if (kn && typeof NETZ !== 'undefined' && NETZ) stadtOptik(() => {
+    for (const [k, art, ab, bis] of [['spine1', 'brust', 2, 2], ['spine1', 'arme', 3, 9], ['hips', 'beine', 3, 9]]) {
+      if (!kn[k]) continue;
+      const m = NETZ.huelle(art); kn[k].add(m); wickel.push({ m, ab, bis });
+    }
+  });
+
   /* Wird der Gegner an eine Wand geheftet, spannen ein paar Fäden vom
      Kokon nach hinten zur Fassade. */
   const wandFaeden = [];
@@ -41063,7 +41294,7 @@ function makeCocoon(visual) {
      geheftet wird - mitten auf der Strasse wird ein Gegner kraeftig
      eingewickelt und ist bewegungsunfaehig, aber kein Buendel. */
   g.userData.setzeStufe = (stufe) => {
-    for (const w of wickel) w.m.visible = stufe >= w.ab;
+    for (const w of wickel) w.m.visible = stufe >= w.ab && stufe <= (w.bis || 9);
     baender.forEach((b) => { b.visible = false; });
     koerper.visible = false;
     huelle.visible = false;
@@ -41073,7 +41304,16 @@ function makeCocoon(visual) {
      gesetzt; damit keine davon vergessen wird, zieht updateEnemies die
      Wickel einmal je Bild ueber diesen Aufruf nach. */
   g.userData.zeigeWickel = (stufe) => {
-    for (const w of wickel) w.m.visible = stufe >= w.ab;
+    for (let i = 0; i < wickel.length; i++) {
+      const w = wickel[i], an = stufe >= w.ab && stufe <= (w.bis || 9);
+      /* Nacheinander und von weit nach eng: das Netz zieht sich fest. */
+      if (an && !w.an) w.seit = elapsed;
+      w.an = an;
+      const u = an ? clamp((elapsed - w.seit - 0.05 - (i % 7) * 0.022) / 0.17, 0, 1) : 0;
+      w.m.visible = an && u > 0;
+      if (an && w.u !== u) { const weit = 1 + 0.75 * (1 - u) * (1 - u); w.m.scale.set(weit, 0.35 + 0.65 * u, weit); }
+      w.u = u;
+    }
   };
   g.userData.setzeKokon = (an) => {
     koerper.visible = an;
@@ -41726,6 +41966,97 @@ function naheWand(pos, maxAbstand) {
   return best;
 }
 
+/* ---- Leicht oder schwer? ----
+   Einfache Ganoven lassen sich an die Wand spinnen und sind damit besiegt.
+   Schwere (Brecher, Waechter, Anfuehrer, Elite) zerreissen das Netz, bis
+   ihre Lebensleiste unter 40 Prozent ist. Bosse behalten eigene Regeln. */
+const NETZ_SCHWACH = 0.4;
+function netzSchwer(e) {
+  return !!(e.boss || e.miniBoss || e.elite || e.anfuehrer || e.typ?.art === 'brecher' || e.typ?.art === 'waechter');
+}
+let netzTipps = 0;
+function netzReissen(e) {
+  e.webStufe = 0; e.webT = 0; e.cocoon.visible = false;
+  e.staggerT = Math.max(e.staggerT, 0.18);
+  NETZ.fetzen(e.pos, 13, e.typ?.groesse || 1);
+  popupWorld('Reißt sich los!', e.pos, '#ffb08a');
+  if (netzTipps < 3) { netzTipps++; popupScreen('Schwerer Gegner: erst schwächen, dann an die Wand netzen'); }
+  SFX.whoosh?.();
+}
+/* Die eingesponnenen Gegner an den Waenden. Sie zaehlen als besiegt, stehen
+   nicht mehr in "enemies" und bleiben haengen, bis der Held weit weg ist. */
+const NETZ_WAND = [];
+function netzAnWand(e, w) {
+  const boden = groundY(w.x + w.nx * 0.42, w.z + w.nz * 0.42);
+  const N = { von: e.pos.clone(), nach: V3(w.x + w.nx * 0.42, boden + rand(0.6, 1.1), w.z + w.nz * 0.42), t: 0, alter: 0,
+    blick: Math.atan2(w.nx, w.nz), dreh: e.facing, ruck: 1, naechst: 0.7 };
+  N.dauer = clamp(N.von.distanceTo(N.nach) / 17, 0.16, 0.42);
+  e.netzWand = N; e.anWand = true; e.webStufe = 3; e.vel.set(0, 0, 0); e.iFrames = 0; e.attack = null;
+  N.netz = stadtOptik(() => NETZ.wand(0.42, NETZ_WAND.length + 1));
+  N.netz.visible = false; scene.add(N.netz);
+  popupWorld('An die Wand genetzt!', e.pos, '#bfe8ff');
+  damageEnemy(e, Math.max(1, e.hp) + 1, 'web');
+  if (!e.dead) { e.hp = 0; e.dead = true; }
+  e.cocoon.visible = false;
+  NETZ_WAND.push(e);
+  SFX.web();
+}
+/* Welche Wand kommt in Frage? Erst die naechste, sonst die hinter dem
+   Gegner: der Schuss reisst ihn vom Helden weg bis an die Fassade. */
+function netzWandFuer(e) {
+  const nah = naheWand(e.pos, 3.4); if (nah) return nah;
+  const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, l = Math.hypot(dx, dz); if (l < 0.3) return null;
+  const q = e.pos.clone();
+  for (let s = 0.8; s <= 7.5; s += 0.7) {
+    q.x = e.pos.x + dx / l * s; q.z = e.pos.z + dz / l * s;
+    const w = naheWand(q, 1.1);
+    if (w) return kampfFreierWeg(e.pos, V3(w.x + w.nx * 0.5, e.pos.y, w.z + w.nz * 0.5), 0.1, 1.2) >= 0.98 ? w : null;
+  }
+  return null;
+}
+function netzWandWeg(i) {
+  const e = NETZ_WAND[i], N = e.netzWand;
+  scene.remove(N.netz); N.netz.userData.weg(); scene.remove(e.visual.root);
+  NETZ_WAND.splice(i, 1);
+}
+function updateNetzWand(dt) {
+  for (let i = NETZ_WAND.length - 1; i >= 0; i--) {
+    const e = NETZ_WAND[i], N = e.netzWand, r = e.visual.root;
+    N.t += dt;
+    const weg = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+    if (!r.parent || (N.t > 8 && weg > 130) || (NETZ_WAND.length > 14 && i === 0 && weg > 25)) { netzWandWeg(i); continue; }
+    /* Kurzer Flug an die Wand, dann schlaegt das Netz auf und spannt sich. */
+    const k = clamp(N.t / N.dauer, 0, 1);
+    if (k < 1 || !N.sitzt) {
+      e.pos.lerpVectors(N.von, N.nach, k * k * (3 - 2 * k)); e.pos.y += Math.sin(k * Math.PI) * 0.35;
+      e.facing = N.dreh + Math.atan2(Math.sin(N.blick - N.dreh), Math.cos(N.blick - N.dreh)) * k;
+      if (k >= 1) {
+        N.sitzt = true; e.pos.copy(N.nach); e.facing = N.blick;
+        N.netz.position.copy(e.pos); N.netz.rotation.y = e.facing; N.netz.scale.setScalar(clamp(r.scale.x || 1, 0.8, 1.3)); N.netz.visible = true;
+        treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.1, e.pos.z), 1.5, 0xdff3ff);
+        camShake = Math.max(camShake, 0.14); SFX.web();
+      }
+    }
+    if (weg > 60 && (taktBild + i) % 4) continue;
+    /* Erst zappelt er noch in kurzen Rucken, spaeter haengt er still. */
+    if (N.sitzt) {
+      N.naechst -= dt; if (N.naechst <= 0) { N.ruck = 1; N.naechst = 1.6 + N.t * 0.35 + 2 * ((i * 37 + N.t * 13) % 1); }
+      N.ruck *= Math.exp(-dt * 3.4);
+      const kraft = N.ruck * clamp(1.15 - N.t / 26, 0.12, 1);
+      const spann = clamp((N.t - N.dauer) / 0.3, 0, 1);
+      if (spann < 1 || !N.fertig || kraft > 0.02) { N.netz.userData.setze(spann, kraft, N.t); N.fertig = spann >= 1; }
+      r.position.copy(e.pos); r.position.x += Math.cos(e.facing) * kraft * 0.03 * Math.sin(N.t * 21); r.position.z -= Math.sin(e.facing) * kraft * 0.03 * Math.sin(N.t * 21);
+      r.rotation.set(0, e.facing, kraft * 0.045 * Math.sin(N.t * 17));
+      e.visual.play('webbed', { t: N.t * (0.25 + kraft) }, dt * (0.15 + kraft));
+    } else {
+      r.position.copy(e.pos); r.rotation.set(-0.35 * k, e.facing, 0);
+      e.visual.play('webbed', { t: N.t }, dt);
+    }
+    if (e.cocoon.userData.zeigeWickel) e.cocoon.userData.zeigeWickel(3);
+    e.hpBar.g.visible = false; if (e.warn) e.warn.visible = false; if (e.blockZ) e.blockZ.visible = false;
+  }
+}
+
 function applyWeb(e) {
   if (e.dead) return;
   /* ---- Netz gegen den Boss ----
@@ -41760,8 +42091,13 @@ function applyWeb(e) {
   }
   /* Jeder weitere Treffer wickelt fester ein. Erst ab Stufe 3 ist der
      Gegner vollständig bewegungsunfähig. */
+  const neuNetz = typeof NETZ !== 'undefined' && !!NETZ, schwer = neuNetz && netzSchwer(e);
+  const anteil = e.hp / (e.hpMax || CFG.enemyHP), stark = schwer && anteil > NETZ_SCHWACH;
+  if (stark && (e.webStufe || 0) >= 2) { netzReissen(e); return; }
   e.webStufe = Math.min(3, (e.webStufe || 0) + 1);
-  e.webT = Math.max(e.webT, 1.6 + e.webStufe * 1.6);
+  /* Ein angeschlagener einfacher Gegner braucht vor einer Wand nur zwei Netze. */
+  if (neuNetz && !schwer && e.webStufe === 2 && anteil <= 0.5 && netzWandFuer(e)) e.webStufe = 3;
+  e.webT = Math.max(e.webT, stark ? 0.9 + e.webStufe * 0.6 : 1.6 + e.webStufe * 1.6);
   /* ---- Die Gruppe bemerkt das Netz ----
      Bisher war ein eingesponnener Ganove fuer seine Kameraden Luft: sie
      liefen daran vorbei, als waere nichts. Jetzt kostet der Anblick Mut,
@@ -41790,7 +42126,8 @@ function applyWeb(e) {
     /* Steht der Gegner dicht an einer Hauswand, klebt das dritte Netz ihn
        dort fest – er hängt anschließend an der Fassade statt auf der
        Straße zu liegen. */
-    const w = naheWand(e.pos, 2.6);   // etwas großzügiger: der Gegner bewegt sich ja
+    const w = neuNetz ? netzWandFuer(e) : naheWand(e.pos, 2.6);   // etwas großzügiger: der Gegner bewegt sich ja
+    if (w && neuNetz) { netzAnWand(e, w); return; }
     if (e.cocoon && e.cocoon.userData.setzeWand) e.cocoon.userData.setzeWand(!!w);
     if (e.cocoon && e.cocoon.userData.setzeKokon) e.cocoon.userData.setzeKokon(!!w);
     if (w) {
@@ -42805,6 +43142,7 @@ function updateEnemies(dtBild) {
       }
       continue;
     }
+    if (e.netzWand) { enemies.splice(i, 1); continue; }     // haengt besiegt an der Wand, siehe updateNetzWand
     if (e.dead) {
       /* ---- Der Körper fällt zu Ende ----
          Vorher wurde e.pos beim Tod nicht mehr angefasst: wer in der Luft
@@ -54228,7 +54566,7 @@ if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANO
   MANOEVER = stadtOptik(() => window.CITY_KAMPF(THREE, {
     player, enemies, SFX, szene: scene, kamera: camera, regie: REGIE, hpMax: CFG.playerHP, held: () => heroVisual,
     elapsed: () => elapsed, kraft: regieKraft, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, hitstop,
-    popupWorld, popupScreen, schadeGegner: damageEnemy, netz: applyWeb, faden: flashWebShot, staub: staubWolke, bruch: bruchStart,
+    popupWorld, popupScreen, schadeGegner: damageEnemy, netz: applyWeb, schwer: netzSchwer, hand: heroHandPos, fang: NETZ ? NETZ.fang : null, faden: flashWebShot, staub: staubWolke, bruch: bruchStart,
     funken: treffEffekt, frei: kampfFreierWeg, zielFrei: nahkampfZielFrei, boden: groundY, brichAb: brichAngriffAb,
     reaktion: setzeTrefferReaktion, richtung: trefferRichtung, punkte: addScore, updateHUD, kamImpuls: megaKamImpuls,
     mut: mutSenken, kollider: collidersNear, angriff: tryAttack, eingabe: inputDir, blick: camForward }));
@@ -55096,6 +55434,7 @@ function simuliere(dt) {
     updateMoebelSicht(dt);
 
     updateAnkerZeichen(dt);
+    updateNetzPunkt(dt);
     updateAutoFahrer(dt);
     updateZugGaeste(dt);
     updateBusGaeste(dt);
@@ -56763,6 +57102,7 @@ if (window.__WEBHERO_TEST__ === true) {
     zuege() { return ZUEGE.map(t => ({ x: +t.x.toFixed(1), z: t.z, r: t.richtung,
                                        haelt: t.haelt, sichtbar: t.mesh.visible })); },
     zuegeRoh() { return ZUEGE; },
+    katapultStart, katapultLos,
     katStand() {
       return { aktiv: KAT.aktiv, ladung: KAT.ladung,
         anker: KAT.anker.map((a) => a ? [+a.x.toFixed(1), +a.y.toFixed(1), +a.z.toFixed(1)] : null),
@@ -56908,6 +57248,8 @@ if (window.__WEBHERO_TEST__ === true) {
     setzeGrafik(v) { EINST.grafik = v; wendeGrafikAn(); },
     wechsleGrafik(v) { EINST.grafik = v; wechsleGrafik(); },
     tempo: TEMPO,
+    netzWand() { return NETZ_WAND; }, netzSchwer, naheWand,
+    netzPunkt, zipZuNetzPunkt, netz: NETZ,
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },
     fogFern() { return scene.fog.far; },

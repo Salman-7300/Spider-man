@@ -159,11 +159,17 @@ window.CITY_KAMPF = function (T, o) {
     if (!bereit()) return; if (Z.fokus < 1.999) { nimm(2); return; }
     const l = G.filter((e) => da(e) && abst(e) < W.fokus.welle && Math.abs(e.pos.y - p.pos.y) < 3).sort((a, b) => abst(a) - abst(b)).slice(0, 8);
     if (!l.length) { o.popupScreen('Kein Gegner in Reichweite'); return; } nimm(2); Z.zaehler.welle++;
-    p.attack = { type: 'web', art: 'netzwurf', t: 0, dauer: .5, hitDone: true }; p.attackCd = .5; p.iFrames = Math.max(p.iFrames, .6);
-    const H = o.held(); if (H.attackOneShot) H.attackOneShot(0, H.hatClip('netzwurf') ? 'netzwurf' : 'wurf', .55);
+    /* Erst sammeln (Arme an die Brust, Knie beugen), dann aufreissen: die
+       Netze fliegen genau im Moment, in dem sich die Arme oeffnen. */
+    p.attack = { type: 'web', art: 'netzwelle', t: 0, dauer: .66, hitDone: true }; p.attackCd = .6; p.iFrames = Math.max(p.iFrames, .7);
+    p.wellenT = .0001; Z.wurf = { t: .2, l }; o.SFX.swoosh && o.SFX.swoosh();
+  }
+  function wellenWurf(l) {
+    l = l.filter(da);
     l.forEach((e, i) => { const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; o.brichAb(e);
-      o.faden(new T.Vector3(p.pos.x, p.pos.y + 1.35, p.pos.z), new T.Vector3(e.pos.x, e.pos.y + 1.1, e.pos.z), i & 1 ? 'L' : 'R');
-      o.schadeGegner(e, 6, 'web'); if (e.dead) return; for (let k = e.boss ? 2 : 3; k--;) o.netz(e); if (!e.anWand && !e.boss) { e.vel.x = dx / d * 4; e.vel.z = dz / d * 4; } });
+      const h = i & 1 ? 'L' : 'R', von = o.hand ? o.hand(new T.Vector3(), h) : new T.Vector3(p.pos.x, p.pos.y + 1.35, p.pos.z);
+      o.faden(von, new T.Vector3(e.pos.x, e.pos.y + 1.1, e.pos.z), h, true); if (o.fang) o.fang(von, e, 1.2);
+      o.schadeGegner(e, 6, 'web'); if (e.dead) return; for (let k = e.boss || (o.schwer && o.schwer(e)) ? 2 : 3; k-- && !e.dead;) o.netz(e); if (!e.anWand && !e.boss) { e.vel.x = dx / d * 4; e.vel.z = dz / d * 4; } });
     ring(p.pos, W.fokus.welle, 0xe6f6ff); o.SFX.web(); o.hitstop(.07); o.popupScreen('NETZWELLE: ' + l.length + ' erwischt'); if (o.regie) o.regie.treffer('finisher', null, Math.sin(p.facing), Math.cos(p.facing), null, kraft());
   }
 
@@ -210,6 +216,8 @@ window.CITY_KAMPF = function (T, o) {
   /* ---------------- je Bild ---------------- */
   function vor() { const H = o.held(); if (Z.hubAlt && H) { H.root.position.y -= Z.hubAlt; } Z.hubAlt = 0; for (const r of Z.versteckt) r.visible = true; Z.versteckt.clear(); }
   function takt(echt, dt) {
+    if (p.wellenT > 0) { p.wellenT += dt; if (p.wellenT > .66 || p.dead) p.wellenT = 0; }
+    if (Z.wurf && (Z.wurf.t -= dt) <= 0) { const l = Z.wurf.l; Z.wurf = null; if (!p.dead) wellenWurf(l); }
     const a = p.attack; Z.ruhe = a ? 0 : Z.ruhe + dt; if (Z.kette && (Z.kette.t -= dt) <= 0) Z.kette = null;
     const b = a && a.tritt, H = o.held(); if (H && b && b.flug && b.vorlauf > 0) { const u = 1 - b.vorlauf / b.vorlaufMax; Z.hubAlt = Math.sin(Math.PI * klemm(u, 0, 1)) * W.sprung.hub; H.root.position.y += Z.hubAlt; }
     for (const R of ringe) if (R.m.visible) { R.t += echt / .5; if (R.t >= 1) R.m.visible = false; else R.m.material.uniforms.u.value = R.t; }

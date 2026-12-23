@@ -367,7 +367,7 @@
         <div><dt><strong>Umgebung</strong></dt><dd>Tritt Gegner gegen Wände, Parkautos, Laternen oder andere Gegner. Das macht zusätzlichen Schaden und füllt den Fokus.</dd></div>
         <div><dt><kbd>WASD</kbd> + <kbd>Linksklick</kbd></dt><dd>In die gewünschte Richtung schlagen, um das Ziel zu wechseln. Ohne Richtung bleibt der aktuelle Gegner im Fokus.</dd></div>
         <div><dt><kbd>A / D / S</kbd> + <kbd>Strg</kbd></dt><dd>Im Nahkampf zur Seite oder zurück ausweichen. Dein Blick bleibt beim Gegner.</dd></div>
-        <div><dt><kbd>Q</kbd></dt><dd>Netzschuss. Nach einem Treffer am Boden hast du 1,65 Sekunden für den Folgeangriff. Mit dreimal Q wickelst du den Gegner ein. Gegenstände ziehst du mit Q heran und wirfst sie mit erneutem Q.</dd></div>
+        <div><dt><kbd>Q</kbd></dt><dd>Netzschuss. Nach einem Treffer am Boden hast du 1,65 Sekunden für den Folgeangriff. Mit dreimal Q wickelst du ihn ein. Steht eine Wand in der Nähe, klebt er dort fest und ist besiegt. Schwere Gegner (Brecher, Wächter, Anführer) reißen sich los, bis ihre Lebensleiste unter 40 Prozent ist. Gegenstände ziehst du mit Q heran und wirfst sie mit erneutem Q.</dd></div>
         <div><dt><kbd>Q</kbd> → <kbd>Klick</kbd></dt><dd><strong>Zughaken</strong> · Zieh einen Gegner bis zu 20 Meter zu dir und schlag zu.</dd></div>
         <div><dt><kbd>Q</kbd> → <kbd>F</kbd></dt><dd><strong>Netzschleuder</strong> · Wirf den Gegner gegen einen zweiten in der Nähe oder schleudere ihn weg.</dd></div>
         <div><dt><kbd>Q</kbd> → <kbd>E</kbd></dt><dd><strong>Netzramme</strong> · Flieg zum Gegner und fessle beim Kniestoß bis zu zwei weitere.</dd></div>
@@ -376,12 +376,12 @@
         <div><dt><kbd>Klick</kbd> → <kbd>Q</kbd></dt><dd>Drücke Q schon beim Schlag. Beim Treffer schießt das Netz direkt aus der Schlaghand und löst die Deckung.</dd></div>
         <div><dt><kbd>Strg</kbd> → <kbd>Klick</kbd></dt><dd>Bei „Gegner kontert“ kurz warten. Sobald „Jetzt ausweichen“ erscheint, mit Strg ausweichen und zurückschlagen.</dd></div>
         <div><dt><kbd>2 × Klick</kbd> → <kbd>Q</kbd></dt><dd><strong>Netzsalve</strong> · Triff zweimal mit der Faust und fessle dann bis zu drei Gegner auf einmal.</dd></div>
-        <div><dt><kbd>E</kbd></dt><dd>Netz-Zip nach vorn oder Netzangriff auf ein Ziel</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Zieh dich mit beiden Händen zur markierten Dachkante, Laterne oder Ampel. Drück oben die <kbd>Leertaste</kbd>, dann springst du in Blickrichtung weiter. Du kannst sie schon im Zug drücken. Ist ein Gegner im Blick, wird daraus ein Netzangriff.</dd></div>
         <div><dt><kbd>R</kbd></dt><dd><strong>Aufwärtshaken</strong> ab Stufe 2. Du fliegst mit dem Gegner hoch. Die Leertaste gibt euch zusätzlichen Schwung.</dd></div>
         <div><dt><kbd>R</kbd> → <kbd>3 × Klick</kbd></dt><dd><strong>Luftduell</strong> · Flugfaust, Wechselkick und Querhaken. Zwischendurch einmal R für mehr Höhe. Der vierte Klick schließt automatisch ab.</dd></div>
         <div><dt><kbd>F</kbd> / <kbd>Q</kbd></dt><dd>In der Luft trifft F mit dem <strong>Fallbeil</strong>, ab zwei Lufttreffern mit dem <strong>Wirbeltritt</strong>. Q reißt den Gegner mit dem <strong>Netzhammer</strong> zu Boden.</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>Ab Stufe 3 packen · erneut G: werfen · Linksklick: schmettern · Strg: loslassen</dd></div>
-        <div><dt><kbd>V halten</kbd></dt><dd>Mit S rückwärts spannen. V loslassen, sobald die Anzeige grün ist.</dd></div>
+        <div><dt><kbd>V halten</kbd></dt><dd><strong>Katapult</strong> · Zwei Netze an die Häuser links und rechts. Er geht von selbst rückwärts und spannt sie. Loslassen schleudert ihn nach vorn, voll gespannt am weitesten.</dd></div>
         <div><dt><kbd>T</kbd></dt><dd>Bei vollem Balken verwandeln. F allein lässt dich aufstampfen. Erneut T beendet die Verwandlung.</dd></div>
         <div><dt><kbd>4 × Klick</kbd></dt><dd><strong>Verwandelt</strong> · Klaue, Gegenriss, Speer, Doppelpranke. Die Doppelpranke trifft auch Gegner vor dir.</dd></div>
         <div><dt><kbd>Klick</kbd> → <kbd>F</kbd></dt><dd><strong>Schattenriss</strong> ab Stufe 2. Weiterklicken für Sichel, Scherenhieb und Fersenschlag. Mit F als <strong>Meteor</strong> hinabstürzen oder mit Q ein <strong>Schwarzes Loch</strong> erzeugen, das Gegner zum Einschlag zieht.</dd></div>
@@ -461,7 +461,7 @@
     <div><b></b><strong></strong><em></em></div>
     <div class="stationen"></div>
   </div>
-  <div id="zugHud" hidden><span>Rückwärts spannen</span><i></i></div>
+  <div id="zugHud" hidden><span>Er spannt die Netze</span><i></i></div>
   <div id="viertel"></div>
   <div id="topleft">
     <div class="life"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6Z"/></svg><strong id="lebenspunkte">100</strong><div id="hpwrap"><div id="hpbar"></div></div></div>
@@ -596,8 +596,9 @@
 <script src="schutz.js?v=2"></script>
 <script src="newyork.js?v=2"></script>
 <script src="innen.js?v=1"></script>
+<script src="netz.js?v=1"></script>
 <script src="regie.js?v=2"></script>
-<script src="kampf.js?v=1"></script>
-<script src="game.js?v=1200"></script>
+<script src="kampf.js?v=2"></script>
+<script src="game.js?v=1210"></script>
 </body>
 </html>
