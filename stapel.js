@@ -130,9 +130,41 @@
       for (const e of topf.values()) { if (e.l.length < 2) { S.einzeln = (S.einzeln || 0) + 1; continue; } let l = [], n = 0; const w = e.w; for (const m of e.l) { l.push(m); n += benutzt(m.geometry).n; if (n > 60000) { baue(l, w, e.weit); l = []; n = 0; } } if (l.length > 1) baue(l, w, e.weit); }
       nutzen.clear(); S.glieder = glieder.length; S.einrichtenMs = Math.round(performance.now() - t0); letzte = null;
     };
+    /* ---- Was ganz ausserhalb des Bildes steht, gar nicht erst besuchen ----
+       Je Bild ging das Zeichnen durch viertausend Knoten der Stadt, um jeden
+       einzeln als "nicht zu sehen" abzuhaken. Hier reicht eine Kugel je Haus.
+       Nur feste Teile: bewegt sich eins oder wandert seine Kugel, bleibt es
+       kuenftig immer drin. */
+    const feste = []; let rund = 0; const F = new T.Frustum(), PM = new T.Matrix4(), KU = new T.Sphere(), A = new T.Vector3();
+    function kugel(k) {
+      const b = new T.Box3(); let ok = true;
+      k.traverse((x) => { if (!ok) return; if (x.isLight || x.isInstancedMesh || x.isSkinnedMesh || x.isBone || x.userData && x.userData.sicht) { ok = false; return; }
+        if (x.isSprite) { A.setFromMatrixPosition(x.matrixWorld); KU.set(A, Math.max(x.scale.x, x.scale.y) + 1); b.union(KU.getBoundingBox(new T.Box3())); return; }
+        const g = x.geometry; if (!g) return; if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingSphere || !(g.boundingSphere.radius >= 0)) { ok = false; return; }
+        if (x.frustumCulled === false) { ok = false; return; } KU.copy(g.boundingSphere).applyMatrix4(x.matrixWorld); b.union(KU.getBoundingBox(new T.Box3())); });
+      return ok && !b.isEmpty() ? b.getBoundingSphere(new T.Sphere()) : null;
+    }
+    S.festeSuchen = function () {
+      feste.length = 0; for (const w of scene.children) { if (!w.isGroup || w.children.length < 800 || w.position.lengthSq()) continue;
+        for (const k of w.children) { if (k.isLOD || !k.children.length && !k.isMesh) continue; const q = kugel(k); if (q && q.radius < 160) feste.push({ k, x: q.center.x, y: q.center.y, z: q.center.z, r: q.radius + 2.5, px: k.position.x, py: k.position.y, pz: k.position.z, rw: k.quaternion._w, sy: k.scale.y }); } }
+      S.feste = feste.length;
+    };
+    S.ausserhalb = 0;
+    function festeVor(camera, schatten) {
+      if (!feste.length) return; PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); F.setFromProjectionMatrix(PM); const e = camera.matrixWorld.elements, cx = e[12], cz = e[14], P = F.planes; let n = 0;
+      /* Reihum nachmessen, ob sich im Innern etwas bewegt hat. */
+      for (let i = 0; i < 3; i++) { const f = feste[rund = (rund + 1) % feste.length]; if (f.nie || !f.k.visible) continue; const q = kugel(f.k); if (!q || Math.abs(q.center.x - f.x) + Math.abs(q.center.y - f.y) + Math.abs(q.center.z - f.z) > .6 || q.radius > f.r) f.nie = true; }
+      for (let i = 0; i < feste.length; i++) {
+        const f = feste[i], k = f.k; if (f.nie || !k.visible) continue; const p = k.position;
+        if (p.x !== f.px || p.y !== f.py || p.z !== f.pz || k.quaternion._w !== f.rw || k.scale.y !== f.sy) { f.nie = true; continue; }
+        if (schatten) { const dx = f.x - cx, dz = f.z - cz, w = 105 + f.r; if (dx * dx + dz * dz < w * w) continue; }
+        for (let j = 0; j < 6; j++) { const q = P[j], m = q.normal; if (m.x * f.x + m.y * f.y + m.z * f.z + q.constant < -f.r) { k.visible = false; versteckt.push(k); n++; break; } }
+      }
+      S.ausserhalb = n;
+    }
     let letzte = null, haeuser = [], einzeln = []; const kam = new T.Vector3();
     /* Direkt vor dem Zeichnen: pruefen, dann die Originale ausblenden. */
-    S.vor = function (camera) {
+    S.vor = function (camera, schatten) {
       versteckt.length = 0; if (!S.an || !glieder.length) return; const t0 = performance.now();
       if (camera) { kam.setFromMatrixPosition(camera.matrixWorld); for (const s of stapel) if (s.weit && s.n) { const b = s.v.geometry.boundingSphere, r = s.weit + b.radius; s.v.visible = b.center.distanceToSquared(kam) < r * r; } }
       for (let i = 0; i < knoten.length; i++) { const k = knoten[i]; if (k.fort) continue; if (!gleich(k)) { k.fort = true; for (const G of k.g) wirfRaus(G); letzte = null; } }
@@ -146,8 +178,9 @@
       }
       for (let i = 0; i < haeuser.length; i++) { haeuser[i].visible = false; versteckt.push(haeuser[i]); }
       for (let i = 0; i < letzte.length; i++) { const G = letzte[i], m = G.m; if (m.material !== G.mat) { wirfRaus(G); letzte = null; break; } }
-      if (!letzte) { for (const m of versteckt) m.visible = true; return S.vor(camera); }
+      if (!letzte) { for (const m of versteckt) m.visible = true; return S.vor(camera, schatten); }
       for (let i = 0; i < einzeln.length; i++) { const z = einzeln[i].ziel; z.visible = false; versteckt.push(z); }
+      if (camera && schatten !== undefined) festeVor(camera, schatten);
       S.ms = S.ms * .95 + (performance.now() - t0) * .05;
     };
     S.nach = function () { for (let i = 0; i < versteckt.length; i++) versteckt[i].visible = true; versteckt.length = 0; };

@@ -88,12 +88,15 @@ window.CITY_KAMPF = function (T, o) {
     }
     if (type === 'punch' && !p.symAn && (p.stufe || 0) >= W.rund.ab && p.comboTimer > 0 && Z.ruhe >= W.rund.von && Z.ruhe <= W.rund.bis) {
       let n = 0, nah = null, w = 9; for (const e of G) { if (!da(e)) continue; const d = abst(e); if (d > W.rund.radius || Math.abs(e.pos.y - p.pos.y) > .9) continue; n++; if (d < w && o.zielFrei(e)) { w = d; nah = e; } }
-      if (n && nah) return { ziel: nah, k: { art: 'spin_l', ziel: .56, arm: 'R', frei: true, rund: true }, rund: true };
+      if (n > 1 && nah) return { ziel: nah, k: { art: 'spin_l', ziel: .56, arm: 'R', frei: true, rund: true }, rund: true };
     }
     return null;
   }
+  /* Rundumschlag nur, wenn wirklich mehrere dicht stehen. Gegen einen allein
+     flog er sieben Meter weg, und der naechste Schlag ging ins Leere. */
+  function umringt() { let n = 0; for (const e of G) if (da(e) && abst(e) <= W.rund.radius && Math.abs(e.pos.y - p.pos.y) <= .9) n++; return n > 1; }
   /* 1..0, solange das Zeitfenster fuer den Rundumschlag offen ist */
-  function rundOffen() { return !p.attack && !p.symAn && p.onGround && (p.stufe || 0) >= W.rund.ab && p.comboTimer > 0 && Z.ruhe >= W.rund.von && Z.ruhe <= W.rund.bis ? 1 - (Z.ruhe - W.rund.von) / (W.rund.bis - W.rund.von) + .01 : 0; }
+  function rundOffen() { return !p.attack && !p.symAn && p.onGround && (p.stufe || 0) >= W.rund.ab && p.comboTimer > 0 && Z.ruhe >= W.rund.von && Z.ruhe <= W.rund.bis && umringt() ? 1 - (Z.ruhe - W.rund.von) / (W.rund.bis - W.rund.von) + .01 : 0; }
   function sprungDauer(weite) { return klemm(weite / W.sprung.tempo, W.sprung.kurz, W.sprung.lang); }
   function nachAngriff(a, neu, abstand) {
     if (neu) { a.kette = neu.kette || 0; a.rund = !!neu.rund; a.fokus = !!neu.fokus; a.bodenSchlag = !!(neu.k && neu.k.boden); a.frei = !!(neu.k && neu.k.frei); }

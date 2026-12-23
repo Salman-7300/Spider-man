@@ -37,7 +37,7 @@ const {starte} = require('./basis');
       function gegner(z,x=0,art='schlaeger',cd=99) {
         const e=d.spawnGang(25+x,21+z,1,'event').enemies[0];
         e.pos.set(25+x,d.groundYAt(25+x,21+z,2),21+z);
-        Object.assign(e,{typ:d.mega.ganoven().find(o=>o.art===art),hp:600,hpMax:600,state:'chase',
+        Object.assign(e,{elite:false,anfuehrer:false,typ:d.mega.ganoven().find(o=>o.art===art),hp:600,hpMax:600,state:'chase',
           target:'player',anfuehrer:false,blockT:0,blockCd:99,paradeCd:99,ausweichCd:99,
           attackCd:cd,mut:1,facing:Math.PI});
         return e;
