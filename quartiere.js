@@ -136,7 +136,12 @@ function aktualisiereTafeln(zugliste,spieler,halt){
 function karte(g,x,y,mp,p,netz,zuege,schacht){
   const tief=p.y<-1.35;
   g.save();
-  if(tief){g.fillStyle='rgba(6,16,29,.84)';g.fillRect(0,0,2*x,2*y);}
+  if(tief){g.fillStyle='rgba(6,16,29,.84)';g.fillRect(0,0,2*x,2*y);
+    // Umsteigetunnel zwischen den Linien
+    g.strokeStyle='#e8f1f5';g.lineWidth=3;g.setLineDash([5,4]);
+    for(const ux of [-75,75]){g.beginPath();g.moveTo(x+(ux-p.x)*mp,y+(-65.5-p.z)*mp);g.lineTo(x+(ux-p.x)*mp,y+(115.5-p.z)*mp);g.stroke();}
+    g.setLineDash([]);
+  }
   for(let i=0;i<netz.length;i++){
     const l=netz[i],farbe=linien[i],py=y+(25+l.dz-p.z)*mp;
     if(Math.abs(py-y)>y+18)continue;
@@ -178,6 +183,9 @@ function bahnLicht(T,mat){
       float rand=abs(p.z-gleis);
       float x=abs(fract(p.x*.2+.5)-.5);
       float licht=1.-smoothstep(.0,.56,x*x+pow(abs(rand-5.8)*.21,2.));
+      // Umsteigetunnel bei x = +-75: eigene Leuchten alle sechs Meter.
+      float gang=(1.-smoothstep(2.5,2.9,abs(abs(p.x)-75.)))*step(9.3,rand);
+      licht=max(licht,gang*(.62+.5*(1.-smoothstep(.05,.5,abs(fract((abs(p.z-25.)-9.5-4.)/6.+.5)-.5)))));
       vec3 farbe=diffuseColor.rgb;
       float warm=step(.93,farbe.r)*step(.89,farbe.g);
       float gelb=step(.79,farbe.r)*(1.-step(.4,farbe.b));

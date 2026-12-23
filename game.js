@@ -1593,7 +1593,7 @@ let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
 catch (e) {
   if (typeof window !== 'undefined' && window.CITY_SCHUTZ) window.CITY_SCHUTZ.zeige('Der Browser gibt keine 3D-Grafik frei',
-    'Schließe alle Browserfenster und öffne das Spiel neu. Bleibt es so, schalte in den Browser-Einstellungen unter System die Grafikbeschleunigung ein.');
+    'Nach mehreren Aussetzern sperrt Chrome die Grafikkarte. Öffne dann die Adresse chrome://restart, danach das Spiel. Bleibt es so, schalte in den Browser-Einstellungen unter System die Grafikbeschleunigung ein.');
   throw e;
 }
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1613,6 +1613,10 @@ let FOG_FERN_MAX = 520;
 
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 900);
 
+/* ---- TEMPO: Matrizen sparen, Shader haeppchenweise (tempo.js) ---- */
+const TEMPO = typeof window !== 'undefined' && window.CITY_TEMPO ? window.CITY_TEMPO(THREE, renderer, scene, camera) : null;
+if (typeof window !== 'undefined' && window.CITY_SCHUTZ && TEMPO) window.CITY_SCHUTZ.karte = TEMPO.karte;
+
 /* ---- REGIE: Bildaufbereitung und Kampfgefuehl (regie.js) ----
    Fehlt die Datei oder steht ?regie=alt in der Adresse, laeuft alles wie
    vorher. */
@@ -1625,7 +1629,7 @@ let MANOEVER = null;
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
-  if (window.CITY_SCHUTZ && window.CITY_SCHUTZ.verloren) return;
+  if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
   if (REGIE && EINST.grafik === 'ultra' && REGIE.bild.moeglich()) REGIE.bild.zeichne('hoch');
   else renderer.render(scene, camera);
 }
@@ -1969,11 +1973,9 @@ vec3 hfFassade( inout vec3 emit ) {
   vec4 m = vec4( wwE - 2.0 * r, b1 - b0 - 2.0 * r, 3.2, s );
   vec4 qq = vec4( -( b0 + r ), fh - b0 - r - 0.3, stil, 1.0 );
   vec3 rr = vIrStrahl, rn = normalize( rr );
-  vec3 innen = irRaum( rr, pw, m, qq, licht, w );
   float fres = 0.04 + 0.62 * pow( 1.0 - clamp( rn.z, 0.0, 1.0 ), 5.0 );
   float tag = 1.0 - uIrNacht;
-  vec3 g = mix( innen * vec3( 0.92, 0.95, 0.97 ), irSpiegel( rn ), clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + 0.14 * tag, 0.0, 0.9 ) );
-  emit += g * glas;
+  irAuftrag( rr, pw, m, qq, licht, irSpiegel( rn ), clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + 0.14 * tag, 0.0, 0.9 ), glas );
   return mix( c, vec3( 0.025, 0.028, 0.03 ), glas );
 }
 `;
@@ -2464,6 +2466,8 @@ function hausTueren() {
 /* Plaetze fuer Leute in Innenraeumen. Die Liste entsteht beim Bauen, die
    Figuren kommen erst spaeter dazu (updateInnenLeute).
    boden = Standflaeche, sitz = Hoehe der Sitzflaeche (fehlt beim Stehen). */
+/* Die begehbaren Raeume im System ihres Hauses, fuer innen.js. */
+const KIT_RAEUME = [];
 const INNEN_PLAETZE = [];
 function merkeInnenPlatz(x, boden, z, ry, sitz) {
   INNEN_PLAETZE.push({ x, boden, z, ry, sitz });
@@ -2523,7 +2527,13 @@ function kitHindernisScheiben(t, x, z, ry, kasten) {
       kitBoxDazu(r2);
     }
   }
+  KIT_RAEUME.push({ t, x, z, ry, B: bodenY, W: KIT_WAND, moebel: [] });
   kitMoebel(t, x, z, ry, bodenY);
+}
+let INNEN = null;
+function baueInnenraeume() {
+  if (INNEN || typeof window === 'undefined' || !window.CITY_INNEN) return;
+  INNEN = window.CITY_INNEN(THREE, { gruppe: cityGroup, raeume: KIT_RAEUME, kollider: addCollider, kopien: KIT_KOPIEN, canvasTex });
 }
 
 /* ---- Einrichtung eines begehbaren Hauses ----
@@ -2576,8 +2586,10 @@ function kitMoebel(t, x, z, ry, bodenY) {
   /* Kiste an einem Punkt des Modellsystems. */
   const kiste = (bw, bh, bd, lx, by, lz, farbe) => {
     if (!imRaum(bw, bd, lx, lz)) { VALID.invalidProp++; return false; }
-    const o = ort(lx, lz);
-    deko(bw, bh, bd, o.x, by, o.z, farbe, ry);
+    /* Gezeichnet wird das Stueck jetzt von innen.js, im selben gerechneten
+       Licht wie der uebrige Laden. Ohne die Datei wie bisher als Deko. */
+    if (typeof window !== 'undefined' && window.CITY_INNEN) KIT_RAEUME[KIT_RAEUME.length - 1].moebel.push([bw, bh, bd, lx, by, lz, farbe]);
+    else { const o = ort(lx, lz); deko(bw, bh, bd, o.x, by, o.z, farbe, ry); }
     return true;
   };
   /* Kiste MIT Sperre - fuer alles, wogegen man laufen kann. */
@@ -2801,6 +2813,7 @@ function updateKitHaeuser(dt) {
     const dx = k.position.x - player.pos.x, dz = k.position.z - player.pos.z;
     k.visible = dx * dx + dz * dz < g2;
   }
+  if (INNEN) INNEN.takt(player.pos);
 }
 function merkeHaus(name, x, y, z, ry) { HAUS_STELLEN.push({ name, x, y, z, ry: ry || 0 }); }
 
@@ -3023,6 +3036,33 @@ for (const l of UB_LINIEN) {
   l.x0 = l.statX[0] - 30;
   l.x1 = l.statX[l.statX.length - 1] + 30;
 }
+/* ---- Umsteigen ----
+   Die drei Linien liefen nebeneinander her, ohne sich zu treffen: wer von
+   der 1 in die 2 wollte, musste hinauf auf die Strasse. Bei x = -75 und
+   x = 75 liegen je zwei Bahnsteige nebeneinander (die Hallen sind 58 m
+   lang), dort verbindet jetzt ein Fussgaengertunnel mit Laufbaendern die
+   Bahnsteigwaende. z0/z1 sind die Aussenflaechen der beiden Waende,
+   sued/nord die Liniennummern an den Enden, statS/statN die Stationen. */
+const UB_UMSTIEG_B = 4.6, UB_UMSTIEG_TUER = 3.8, UB_UMSTIEG_H = 2.9;
+const UB_UMSTIEGE = [];
+for (const [x, s1, s2] of [[-75, -50, -100], [75, 50, 100]]) {
+  UB_UMSTIEGE.push({ x, z0: UB_Z - 100 + 9.5, z1: UB_Z - 9.5, sued: 1, nord: 0, statS: s2, statN: s1 });
+  UB_UMSTIEGE.push({ x, z0: UB_Z + 9.5, z1: UB_Z + 100 - 9.5, sued: 0, nord: 2, statS: s1, statN: s2 });
+}
+/* Das Stueck Bahnsteigwand [a, b] in der Ebene z (Weltkoordinaten) um die
+   Durchgaenge gekuerzt. Rueckgabe: Abschnitte [a, b], dazu je Durchgang
+   der Sturz darueber. */
+function ubWandOhneUmstieg(a, b, z) {
+  let teile = [[a, b]]; const stuerze = [];
+  for (const g of UB_UMSTIEGE) {
+    if (Math.abs(z - g.z0) > 0.6 && Math.abs(z - g.z1) > 0.6) continue;
+    const l = g.x - UB_UMSTIEG_TUER / 2, r = g.x + UB_UMSTIEG_TUER / 2;
+    if (l >= b || r <= a) continue;
+    stuerze.push([Math.max(a, l), Math.min(b, r)]);
+    teile = teile.flatMap(([u, v]) => l >= v || r <= u ? [[u, v]] : [[u, l], [r, v]].filter(([m, n]) => n - m > 0.05));
+  }
+  return { teile, stuerze };
+}
 /* Versatz der Linie, die GERADE GEBAUT wird. Zur Laufzeit ist er null -
    dort steht der Versatz an jeder Station (UBAHNEN) und an jedem Zug. */
 let UB_DZ = 0;
@@ -3140,6 +3180,94 @@ function baueUBahnMesh() {
   metroGruppe.add(ubahnMesh);
   metroGruppe.add(ubSchilder);
   ubDekoTeile.length = 0;
+}
+/* ---- Die Umsteigetunnel ----
+   Nach baueUBahnMesh und im eigenen Zufallsstrom: der Stadtstrom bleibt
+   Zug fuer Zug derselbe. */
+const ubBaender = [];
+function baueUmstiege() {
+  if (!ubahnMesh) return;
+  const farben = [0x2367af, 0xe47719, 0x098060], b = UB_UMSTIEG_B, h = UB_UMSTIEG_H;
+  const bandTex = canvasTex(64, 128, (g) => {
+    g.fillStyle = '#23292e'; g.fillRect(0, 0, 64, 128);
+    for (let y = 0; y < 128; y += 8) { g.fillStyle = y % 16 ? '#2f373d' : '#3a444b'; g.fillRect(4, y, 56, 5); }
+    g.strokeStyle = '#d9b341'; g.lineWidth = 5; g.beginPath(); g.moveTo(18, 74); g.lineTo(32, 56); g.lineTo(46, 74); g.stroke();
+    g.fillStyle = '#d9b341'; g.fillRect(0, 0, 3, 128); g.fillRect(61, 0, 3, 128);
+  });
+  bandTex.wrapS = bandTex.wrapT = THREE.RepeatWrapping;
+  for (const g of UB_UMSTIEGE) {
+    const L = g.z1 - g.z0, m = (g.z0 + g.z1) / 2, x0 = g.x - b / 2, x1 = g.x + b / 2;
+    const fs = farben[g.sued], fn = farben[g.nord];
+    ubDeko(b + .6, .3, L + 1.2, g.x, UB_TIEF - .152, m, 0x59636c);
+    ubDeko(b + .6, .25, L - .5, g.x, UB_TIEF + h + .125, m, 0x3b434b);
+    for (const [wx, nach] of [[x0, 1], [x1, -1]]) {
+      ubDeko(.3, h + .3, L, wx - nach * .17, UB_TIEF + h / 2, m, 0x7d878f);
+      ubKachelwand(g.z0 + .3, m, wx, .04, UB_TIEF, h, nach, fs, false);
+      ubKachelwand(m, g.z1 - .3, wx, .04, UB_TIEF, h, nach, fn, false);
+      ubCollider({ x0: wx - nach * .17 - .16, x1: wx - nach * .17 + .16, z0: g.z0, z1: g.z1, y0: UB_TIEF - .3, h: UB_TIEF + h + .2 });
+    }
+    ubCollider({ x0: x0, x1: x1, z0: g.z0, z1: g.z1, y0: UB_TIEF + h, h: UB_TIEF + h + .3 });
+    /* Der Durchgang ist schmaler als der Tunnel: seitlich verkleiden. */
+    for (const z of [g.z0, g.z1]) for (const s of [-1, 1]) {
+      const w = (b - UB_UMSTIEG_TUER) / 2 + .2, cx = g.x + s * (UB_UMSTIEG_TUER / 2 + w / 2);
+      ubDeko(w, h, .12, cx, UB_TIEF + h / 2, z + (z === g.z0 ? .32 : -.32), 0xb9c0c4);
+      ubDeko(.16, h, .74, g.x + s * (UB_UMSTIEG_TUER / 2 + .06), UB_TIEF + h / 2, z, 0x2c363e);
+    }
+    /* Leuchten alle sechs Meter, dazwischen Traeger. */
+    for (let z = g.z0 + 4; z < g.z1 - 2; z += 6) {
+      ubDeko(1.7, .09, .34, g.x, UB_TIEF + h - .08, z, 0xf4f2e6);
+      ubDeko(b, .16, .14, g.x, UB_TIEF + h - .08, z + 3, 0x2f3940);
+    }
+    /* Zwei Laufbaender, rechts geht es jeweils voraus. */
+    const v0 = g.z0 + 7, v1 = g.z1 - 7, vL = v1 - v0;
+    for (const s of [-1, 1]) {
+      const bx = g.x + s * 1.28;
+      const band = new THREE.Mesh(new THREE.PlaneGeometry(1.15, vL), new THREE.MeshLambertMaterial({ map: bandTex.clone() }));
+      band.material.map.needsUpdate = true; band.material.map.repeat.set(1, vL / 2.3);
+      band.rotation.set(-Math.PI / 2, 0, s > 0 ? 0 : Math.PI); band.position.set(bx, UB_TIEF + .03, m);
+      band.userData.statischUnterTage = true; band.name = 'Laufband'; metroGruppe.add(band);
+      /* s > 0: Pfeil zeigt nach -z, das Band laeuft nach -z. */
+      ubBaender.push({ x: bx, z0: v0, z1: v1, dir: -s, band, g });
+      for (const k of [-1, 1]) {
+        ubDeko(.1, .72, vL + .5, bx + k * .66, UB_TIEF + .36, m, 0x59676f);
+        ubDeko(.13, .07, vL + .7, bx + k * .66, UB_TIEF + .76, m, 0x161c20);
+      }
+      ubCollider({ x0: bx - .72, x1: bx - .6, z0: v0 - .2, z1: v1 + .2, y0: UB_TIEF, h: UB_TIEF + .78, klein: true });
+      ubCollider({ x0: bx + .6, x1: bx + .72, z0: v0 - .2, z1: v1 + .2, y0: UB_TIEF, h: UB_TIEF + .78, klein: true });
+    }
+    /* Schilder: am Bahnsteig, wohin es geht; im Tunnel an der Decke. */
+    const name = (n, st) => window.CITY_VIERTEL ? window.CITY_VIERTEL.stationsname(n + 1, st) : 'U' + (n + 1);
+    const nachN = 'Umsteigen  U' + (g.nord + 1), nachS = 'Umsteigen  U' + (g.sued + 1);
+    ubSchild(nachN, name(g.nord, g.statN) + '  ·  Laufband, 80 m', g.x, UB_TIEF + h + .5, g.z0 - .42, Math.PI, 3.6, .68);
+    ubSchild(nachS, name(g.sued, g.statS) + '  ·  Laufband, 80 m', g.x, UB_TIEF + h + .5, g.z1 + .42, 0, 3.6, .68);
+    ubSchild('U' + (g.nord + 1) + '  ' + name(g.nord, g.statN), 'geradeaus', g.x, UB_TIEF + h - .42, m - .06, Math.PI, 2.9, .55);
+    ubSchild('U' + (g.sued + 1) + '  ' + name(g.sued, g.statS), 'geradeaus', g.x, UB_TIEF + h - .42, m + .06, 0, 2.9, .55);
+  }
+  const mat = ubahnMesh.children[0].material, je = new Map();
+  for (const t of ubDekoTeile) {
+    const i = UB_UMSTIEGE.findIndex((g) => Math.abs(t.x - g.x) < 5 && t.z > g.z0 - 1 && t.z < g.z1 + 1);
+    if (!je.has(i)) je.set(i, []); je.get(i).push(t);
+  }
+  for (const [i, teile] of je) {
+    const g = UB_UMSTIEGE[Math.max(0, i)], mesh = new THREE.Mesh(verschmelzeBoxen(teile), mat);
+    mesh.name = 'Umsteigetunnel'; mesh.receiveShadow = true;
+    /* Von beiden Linien aus sichtbar: die Mitte liegt 50 m von jeder. */
+    mesh.userData.achse = (g.z0 + g.z1) / 2; mesh.userData.weit = 92;
+    ubahnMesh.add(mesh);
+  }
+  ubDekoTeile.length = 0;
+}
+/* Die Laufbaender: sichtbar weiterlaufen und die Figur mitnehmen. */
+function umstiegBand(dt) {
+  const p = player.pos;
+  if (p.y > -5) return;
+  for (const b of ubBaender) {
+    b.band.visible = Math.abs(p.x - b.x) < 60 && p.z > b.g.z0 - 45 && p.z < b.g.z1 + 45;
+    if (!b.band.visible) continue;
+    b.band.material.map.offset.y = (b.band.material.map.offset.y - dt * 2.6 / 2.3 + 1) % 1;
+    if (player.onGround && Math.abs(p.x - b.x) < .6 && p.z > b.z0 && p.z < b.z1 && Math.abs(p.y - UB_TIEF) < .2)
+      p.z = clamp(p.z + b.dir * 2.6 * dt, b.z0, b.z1);
+  }
 }
 // Station signs are actual readable text, shared per label. All new
 // decoration stays on existing floors/walls; stairs and collision stay open.
@@ -3514,6 +3642,8 @@ function ubahnBoden(x, z, yRef) {
       if (yRef > -6 && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return UB_MITTE;
     }
   }
+  if (yRef < UB_MITTE - 1) for (const g of UB_UMSTIEGE)
+    if (Math.abs(x - g.x) < UB_UMSTIEG_B / 2 && z > g.z0 - 0.7 && z < g.z1 + 0.7) return UB_TIEF;
   for (const l of UB_LINIEN) {
     if (x < l.x0 || x > l.x1) continue;
     const zz = z - l.dz;
@@ -3522,6 +3652,29 @@ function ubahnBoden(x, z, yRef) {
     if (zz >= UB_GLEIS_Z0 && zz <= UB_GLEIS_Z1) return UB_GLEIS_TIEF;
   }
   return null;
+}
+
+/* ---- Nicht durch die Treppe fallen ----
+   ubahnBoden erkennt eine Stufe nur, solange die Figur hoechstens 85 cm
+   darunter ist. Bei wenigen Bildern je Sekunde faellt sie in einem Bild
+   aber einen Meter und mehr: Sie war dann schon unter der Treppe, bekam
+   den Bahnsteig als Boden und steckte unter den Stufen fest. Gemessen bei
+   20 Bildern/s und 25 m/s: jeder zweite Sturz in den Schacht.
+   Hier zaehlt der ganze Weg des Bildes (vorY bis p.y). */
+function ubahnTreppeHalt(p, vorY) {
+  if (p.y > SLAB_H || p.y < UB_TIEF - 3 || !UBAHNEN.length) return false;
+  for (const u of UBAHNEN) {
+    if (Math.abs(p.x - u.x) > 20) continue;
+    const zz = p.z - u.dz;
+    for (const s of UB_SCHAECHTE) {
+      if (zz <= s.z0 || zz >= s.z1) continue;
+      const a = u.x + Math.min(s.xFuss, s.xKopf), b = u.x + Math.max(s.xFuss, s.xKopf);
+      if (p.x <= a || p.x >= b) continue;
+      const stufe = abgangHoehe(Math.abs(u.x + s.xKopf - p.x));
+      if (p.y < stufe && vorY >= stufe - 0.8) { p.y = stufe; return true; }
+    }
+  }
+  return false;
 }
 
 function groundY(x, z, yRef) {
@@ -4673,6 +4826,7 @@ function buildCity() {
   baueWassertuerme();
   baueDekoMesh();
   baueUBahnMesh();
+  stadtOptik(baueUmstiege);
   baueUBahnMoebelMesh();
   baueUBahnGlasMesh();
   baueZuege();
@@ -5878,23 +6032,39 @@ function baueUBahn(x) {
       const bw = seite < 0 ? (hx / 2 + kante) : (hx / 2 - kante);
       if (bw < 0.5) continue;
       const bx = seite < 0 ? (x - hx / 2 + bw / 2) : (x + hx / 2 - bw / 2);
-      ubDeko(bw, 4.74, 0.5, bx, UB_TIEF + 2.37, wz, 0x66707c);
+      const frei = ubWandOhneUmstieg(bx - bw / 2, bx + bw / 2, wz + UB_DZ);
+      for (const [u, v] of frei.teile) ubDeko(v - u, 4.74, 0.5, (u + v) / 2, UB_TIEF + 2.37, wz, 0x66707c);
+      for (const [u, v] of frei.stuerze)
+        ubDeko(v - u, 4.74 - UB_UMSTIEG_H, 0.5, (u + v) / 2, UB_TIEF + (4.74 + UB_UMSTIEG_H) / 2, wz, 0x66707c);
       const inward = wz > UB_Z ? -1 : 1;
       for (let row = 0; row < 7; row++) {
         const count = Math.max(1, Math.ceil(bw / 1.2)), tw = bw / count;
-        for (let col = 0; col < count; col++) ubDeko(tw - 0.025, 0.43, 0.10,
-          bx - bw / 2 + (col + 0.5) * tw, UB_TIEF + 0.45 + row * 0.46,
-          wz + inward * 0.3, row === 3 ? [0x2367af,0xe47719,0x098060][ubLinienNummer()-1] : 0xc9c9b9);
+        for (let col = 0; col < count; col++) {
+          /* Im Durchgang keine Kachel, am Rand eine gekuerzte. */
+          const k0 = bx - bw / 2 + col * tw + 0.012, k1 = k0 + tw - 0.025;
+          const st = row < 6 ? ubWandOhneUmstieg(k0, k1, wz + UB_DZ).teile : [[k0, k1]];
+          for (const [u, v] of st) ubDeko(v - u, 0.43, 0.10, (u + v) / 2, UB_TIEF + 0.45 + row * 0.46,
+            wz + inward * 0.3, row === 3 ? [0x2367af,0xe47719,0x098060][ubLinienNummer()-1] : 0xc9c9b9);
+        }
       }
       ubDeko(bw, 0.12, 0.10, bx, UB_TIEF + 3.7, wz + inward * 0.3, 0x8ea5a3);
-      ubCollider({ x0: bx - bw / 2, x1: bx + bw / 2, z0: wz - 0.25, z1: wz + 0.25,
+      for (const [u, v] of frei.teile) ubCollider({ x0: u, x1: v, z0: wz - 0.25, z1: wz + 0.25,
                     h: UB_MITTE-.04, y0: UB_TIEF - 0.4, keinKlettern: true });
+      for (const [u, v] of frei.stuerze) ubCollider({ x0: u, x1: v, z0: wz - 0.25, z1: wz + 0.25,
+                    h: UB_MITTE-.04, y0: UB_TIEF + UB_UMSTIEG_H, keinKlettern: true });
     }
     const rest=hx/2-Math.abs(sch.xKopf);
     if(rest>0){
       const cx=x+Math.sign(sch.xKopf)*(Math.abs(sch.xKopf)+rest/2);
-      ubDeko(rest,5,.5,cx,UB_TIEF+2.5,wz,0x697980);
-      ubCollider({x0:cx-rest/2,x1:cx+rest/2,z0:wz-.25,z1:wz+.25,h:UB_DECKE,y0:UB_TIEF-.3});
+      const frei=ubWandOhneUmstieg(cx-rest/2,cx+rest/2,wz+UB_DZ);
+      for(const [u,v] of frei.teile){
+        ubDeko(v-u,5,.5,(u+v)/2,UB_TIEF+2.5,wz,0x697980);
+        ubCollider({x0:u,x1:v,z0:wz-.25,z1:wz+.25,h:UB_DECKE,y0:UB_TIEF-.3});
+      }
+      for(const [u,v] of frei.stuerze){
+        ubDeko(v-u,5-UB_UMSTIEG_H,.5,(u+v)/2,UB_TIEF+(5+UB_UMSTIEG_H)/2,wz,0x697980);
+        ubCollider({x0:u,x1:v,z0:wz-.25,z1:wz+.25,h:UB_DECKE,y0:UB_TIEF+UB_UMSTIEG_H});
+      }
     }
   }
   /* Bahnsteigkanten mit Warnstreifen, beidseitig.
@@ -6110,8 +6280,14 @@ function metroStation(x){
       for(const hy of [-8.38,-6.8,-5.75])ubDeko(.42,.12,.41,px,hy,Z(3.12),hy===-6.8?farbe:0x677e7c);
       ubCollider({x0:px-.17,x1:px+.17,z0:Z(3.12)-.17,z1:Z(3.12)+.17,y0:UB_TIEF,h:UB_DECKE});
       if(Math.abs(u)>19){
+        /* Im Durchgang zum Umsteigen steht stattdessen das Schild der
+           anderen Linie (baueUmstiege). Das Schild wird trotzdem gebaut:
+           es zieht Zufallszahlen aus dem Stadtstrom. */
+        const imWeg=UB_UMSTIEGE.some(g=>Math.abs(g.x-px)<3 && (Math.abs(wand+UB_DZ-g.z0)<1 || Math.abs(wand+UB_DZ-g.z1)<1));
+        const vorher=ubSchilder.children.length;
         ubSchild('U'+ubLinienNummer()+'    '+ubStationsname(x),'Gleis '+(s>0?1:2)+'    ·    Ausgang Mitte',px,-6.52,wand-s*.155,s>0?Math.PI:0,5.6,.94);
-        ubDeko(5.88,1.11,.065,px,-6.52,wand-s*.114,0x152939);
+        if(imWeg)while(ubSchilder.children.length>vorher)ubSchilder.remove(ubSchilder.children[ubSchilder.children.length-1]);
+        else ubDeko(5.88,1.11,.065,px,-6.52,wand-s*.114,0x152939);
       }
     }
     for(const tx of METRO_TUER){
@@ -6470,7 +6646,7 @@ function updateUnterwelt() {
     scene.fog.near=40;scene.fog.far=89;
   }
   if (ubahnMesh && ubahnMesh.visible !== unten) ubahnMesh.visible = unten;
-  if(unten && ubahnMesh)for(const m of ubahnMesh.children)m.visible=Math.abs(player.pos.z-m.userData.achse)<56;
+  if(unten && ubahnMesh)for(const m of ubahnMesh.children)m.visible=Math.abs(player.pos.z-m.userData.achse)<(m.userData.weit||56);
   if (UB_MOEBEL_GRUPPE.visible !== unten) UB_MOEBEL_GRUPPE.visible = unten;
   if(unten)for(const m of ubSchilder.children){
     if(!m.isLOD && !m.userData.statischUnterTage)continue;
@@ -8935,13 +9111,23 @@ let startVorbereitet = false;
 function ladeFertigMelden() {
   if (startVorbereitet) return;
   startVorbereitet = true;
-  requestAnimationFrame(() => {
+  const erstesBild = () => requestAnimationFrame(() => {
     const start = camera.clone();
     const p = player.pos;
     start.position.set(p.x + 2.4, p.y + 3, p.z - 5);
     start.lookAt(p.x, p.y + 1.15, p.z);
     renderer.render(scene, start);
     requestAnimationFrame(spielenFreigeben);
+  });
+  /* Erst alle Shader, einen je Bild, dann das erste Stadtbild. */
+  if (!TEMPO || window.__WEBHERO_TEST__ && !window.__WEBHERO_WAERMEN) { erstesBild(); return; }
+  const bar = document.getElementById('ladebar'), txt = document.getElementById('ladetext');
+  TEMPO.vorwaermen({
+    fort(a) {
+      if (bar) bar.style.width = Math.round(a * 100) + '%';
+      if (txt) txt.textContent = 'Grafik wird vorbereitet … ' + Math.round(a * 100) + '%';
+    },
+    fertig: erstesBild,
   });
 }
 function spielenFreigeben() {
@@ -10320,6 +10506,7 @@ function setzeStadtteile(szene) {
     cityGroup.add(kopie);
     KIT_KOPIEN.push(kopie);
   }
+  stadtOptik(baueInnenraeume);
   for (const [name, liste] of Object.entries(TEIL_STELLEN)) {
     if (!liste.length) continue;
     const quelle = szene.getObjectByName(name);
@@ -10998,7 +11185,7 @@ function partieFuerKnochen(name) {
    erhalten, aber die Beine verschwinden nicht mehr im Schwarz.
    Das Ergebnis wird je Quelltextur gemerkt: alle sieben Teilnetze des
    Helden benutzen dieselbe Datei. */
-const _hellCache = new WeakMap();
+const _hellCache = new WeakMap(), _hellUmsonst = new WeakSet();
 /* ---- Stufe 7A: das Ergebnis behalten, ab baueStrassenLeben ----
    In three.js r128 hat eine Textur KEIN userData. Die Zeile
    "neu.userData.schonGehoben = true" unten wirft deshalb, und der
@@ -11026,6 +11213,11 @@ function hebeSchatten(tex) {
   if (tex.userData && tex.userData.schonGehoben) return tex;
   const fertig = _hellCache.get(tex);
   if (fertig) return fertig;
+  /* Steht das Ergebnis schon fest (das Original), genuegt der Zug, den die
+     neue CanvasTexture ueber ihre UUID aus dem Stadtstrom genommen haette.
+     Vorher wurden dafuer je Figur Millionen Bildpunkte gerechnet und dann
+     weggeworfen: gemessen 4,2 von 7,7 Sekunden Ladezeit. */
+  if (_hellUmsonst.has(tex)) { THREE.MathUtils.generateUUID(); if (HELL_MERKEN) _hellCache.set(tex, tex); return tex; }
   try {
     const bild = tex.image;
     const bw = bild.width || bild.videoWidth, bh = bild.height || bild.videoHeight;
@@ -11070,6 +11262,13 @@ function hebeSchatten(tex) {
       const fertigBild = (typeof ImageBitmap !== 'undefined' && bild instanceof ImageBitmap) ||
                          (bild.complete === true && (bild.naturalWidth || 0) > 0);
       if (fertigBild) _hellCache.set(tex, tex);
+      return tex;
+    }
+    /* In r128 hat eine Textur kein userData: die Zeile unten wirft, und das
+       Original bleibt. Die Kurve dazwischen waere also vergebens. */
+    if (!tex.userData) {
+      _hellUmsonst.add(tex); THREE.MathUtils.generateUUID();
+      if (HELL_MERKEN) _hellCache.set(tex, tex);
       return tex;
     }
     /* Kurve einmal als Tabelle - 256 Werte statt Millionen Potenzen. */
@@ -21589,6 +21788,73 @@ function wandPuffer() {
   return clamp((v - 4) / 16, 0, 1) * (flach ? 0.55 : 0.25);
 }
 
+/* ======================= Klettern nur mit Absicht =======================
+   Wer im Lauf eine Fassade beruehrt, klettert von selbst los. Das ist auf
+   freier Strecke gewollt, an zwei Stellen aber im Weg:
+     - vor einer Tuer: man wollte hinein und hing an der Wand daneben
+     - im Kampf neben einem Haus: ein Ausfallschritt, und man klebt oben
+   Dort (und in Raeumen) klettert man nur noch mit der Halte-Taste Y bzw.
+   dem Knopf "Haften". Im Kampf geht es auch ohne sie, wenn man rund eine
+   halbe Sekunde im Sprint gegen die Wand drueckt - so kann man fliehen. */
+const KLETTER_RUHE = { tuerVor: 3.4, tuerQuer: 3.2, tuerHoch: 3.4, kampfWeit: 8.5, kampfHoch: 4.2, wille: 0.45 };
+let _kletterTueren = null, _kletterTuerOrte = null;
+function kletterTueren() {
+  const orte = typeof MEGA !== 'undefined' && MEGA.orte ? MEGA.orte.tueren : null;
+  if (_kletterTueren && _kletterTuerOrte === orte) return _kletterTueren;
+  const aus = hausTueren().map((t) => ({ x: (t.durchgang.x0 + t.durchgang.x1) / 2, z: (t.durchgang.z0 + t.durchgang.z1) / 2,
+    nx: t.nx, nz: t.nz, offen: true }));
+  if (orte) for (const id in orte) if (orte[id]) aus.push({ x: orte[id].tx, z: orte[id].tz, nx: orte[id].nx, nz: orte[id].nz, offen: false });
+  _kletterTuerOrte = orte; _kletterTueren = aus;
+  return aus;
+}
+/* Die Tuer, vor der die Figur gerade steht: vor = Abstand vor der
+   Fassade, quer = seitlicher Versatz (mit Vorzeichen). */
+function tuerNah(p, vorMax, querMax) {
+  let best = null;
+  for (const t of kletterTueren()) {
+    const dx = p.x - t.x, dz = p.z - t.z;
+    if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+    const vor = dx * t.nx + dz * t.nz, quer = dx * t.nz - dz * t.nx;
+    if (vor < -1.2 || vor > vorMax || Math.abs(quer) > querMax) continue;
+    if (!best || Math.abs(quer) < Math.abs(best.quer)) best = { t, vor, quer };
+  }
+  return best;
+}
+function gegnerBedraengt(p) {
+  for (const e of enemies) {
+    if (e.dead || e.target !== 'player' || !e.pos) continue;
+    if (Math.abs(e.pos.y - p.y) < 3.5 && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < KLETTER_RUHE.kampfWeit) return true;
+  }
+  return false;
+}
+/* Grund, warum gerade nicht von selbst geklettert wird - oder null. */
+function kletterSperre() {
+  if (keys['KeyZ'] || touchKleben) return null;
+  const p = player.pos, boden = groundY(p.x, p.z, p.y);
+  if (imKitHaus(p)) return p.y - boden < 2.2 ? 'raum' : null;
+  if (p.y - boden < KLETTER_RUHE.tuerHoch && tuerNah(p, KLETTER_RUHE.tuerVor, KLETTER_RUHE.tuerQuer)) return 'tuer';
+  if (p.y - boden < KLETTER_RUHE.kampfHoch && (player.wandWille || 0) < KLETTER_RUHE.wille && gegnerBedraengt(p)) return 'kampf';
+  return null;
+}
+let kletterTippT = -99, kletterTipps = 0;
+function kletterTipp() {
+  if (kletterTipps >= 3 || elapsed - kletterTippT < 20) return;
+  kletterTippT = elapsed; kletterTipps++;
+  popupScreen(istTouch ? 'Zum Klettern „Haften“ halten' : 'Zum Klettern Y halten');
+}
+/* ---- Leichter durch die Tuer ----
+   Die Oeffnung ist 1,45 m breit. Wer schraeg darauf zulaeuft, stiess an
+   den Rahmen. Auf den letzten zwei Metern zieht es die Figur zur Mitte. */
+function tuerHilfe(dt, dir) {
+  if (!dir || !player.onGround || player.attack) return;
+  const n = tuerNah(player.pos, 2.4, 1.7);
+  if (!n || !n.t.offen) return;
+  const rein = -(dir.x * n.t.nx + dir.z * n.t.nz) * (n.vor > -0.2 ? 1 : -1);
+  if (Math.abs(rein) < 0.45 || Math.abs(n.quer) < 0.22) return;
+  const weg = Math.sign(n.quer) * Math.min(Math.abs(n.quer) - 0.2, 3.4 * dt);
+  player.pos.x -= weg * n.t.nz; player.pos.z += weg * n.t.nx;
+}
+
 /* Die Lage VOR dem Schritt merken. collideBody entscheidet damit, auf
    welcher Seite eines Klotzes die Figur wieder herauskommt. */
 function merkeVorPos(body) {
@@ -26740,14 +27006,19 @@ function updatePlayer(dt) {
       const vy = player.pos.y;
       merkeVorPos(player);
       player.pos.addScaledVector(player.vel, tdt);
+      if (player.vel.y <= 0 && ubahnTreppeHalt(player.pos, vy)) break;
       collideBody(player, vy, puffer);
       if (player.wall) break;      // angekommen – der Rest wird oben erledigt
     }
+    const vyEnde = player.pos.y;
     merkeVorPos(player);
     player.pos.addScaledVector(player.vel, tdt);
+    if (player.vel.y <= 0) ubahnTreppeHalt(player.pos, vyEnde);
   } else {
+    const vyEnde = player.pos.y;
     merkeVorPos(player);
     player.pos.addScaledVector(player.vel, dt);
+    if (player.vel.y <= 0) ubahnTreppeHalt(player.pos, vyEnde);
   }
 
   /* ---- Seil ----
@@ -27156,7 +27427,13 @@ function updatePlayer(dt) {
      Jetzt trägt der Schwung: wer mit Tempo dagegen rennt, läuft ein Stück
      die Wand hinauf, wird dabei immer langsamer und geht danach ins
      normale Klettern über – so wie es aussehen soll. */
-  if (!unterTage() && player.wall && player.onGround && player.state !== 'swing' &&
+  tuerHilfe(dt, dir);
+  /* Wie lange wird schon im Sprint gegen diese Wand gedrueckt? */
+  player.wandWille = player.wall && dir && sprintAn() && dir.x * -player.wall.nx + dir.z * -player.wall.nz > 0.6
+    ? (player.wandWille || 0) + dt : 0;
+  const nichtKlettern = player.wall && player.state !== 'climb' ? kletterSperre() : null;
+  if (nichtKlettern && nichtKlettern !== 'raum' && player.wandWille > 0.3) kletterTipp();
+  if (!unterTage() && !nichtKlettern && player.wall && player.onGround && player.state !== 'swing' &&
       player.state !== 'zip' && player.rollT <= 0) {
     /* Zwei Bewerber: die Wand, an der die Kollision haengt, und - falls
        die nicht taugt - die Fassade ein Stueck voraus (siehe wandVoraus).
@@ -27236,7 +27513,7 @@ function updatePlayer(dt) {
        wie die Laufrichtung (megaZipTraegt). Alle Pruefungen darunter
        gelten unveraendert. */
     const zipTraegt = megaZipTraegt(w);
-    const movingIn = (dir && (dir.x * -w.nx + dir.z * -w.nz) > 0.3) || zipTraegt;
+    const movingIn = !nichtKlettern && (dir && (dir.x * -w.nx + dir.z * -w.nz) > 0.3) || zipTraegt;
     /* ---- Eigene Taste zum Ankleben ----
        Sie lag zusammen mit dem Ducken auf X. Das ging schief, sobald beide
        Bedeutungen im selben Moment gelten konnten: an der Wand hat man
@@ -53090,7 +53367,7 @@ try {
   /* Handys und Tablets starten mit mittlerer Grafik – Schatten kosten dort
      am meisten. Wer es anders will, stellt es einmal um; die Wahl bleibt
      dann gespeichert. */
-  else if (istTouch) EINST.grafik = 'mittel';
+  else if (istTouch || TEMPO && TEMPO.schwach && !window.__WEBHERO_TEST__) EINST.grafik = 'mittel';
   /* Auf dem Handy hat man beim Schwingen keine Hand frei, um die Kamera zu
      wischen. Dort zieht sie deshalb von sich aus mit, sobald der Daumen
      einen Moment ruht. Am Rechner bleibt es bei "nur beim Schwingen und
@@ -53112,8 +53389,31 @@ function wendeKarteAn() {
   if (label) label.hidden = !karteAn;
   if (el) el.style.display = karteAn ? 'block' : 'none';
 }
+/* Was die Grafikstufe an den SHADERN aendert: Schatten und Moebel hinter
+   den Fenstern. Jeder Wechsel braucht andere Programme. */
+function grafikShader(stufe) {
+  const schatten = stufe === 'hoch' || stufe === 'ultra';
+  renderer.shadowMap.enabled = schatten;
+  if (sun) sun.castShadow = schatten;
+  if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(!schatten);
+}
+/* ---- Grafikstufe im laufenden Spiel wechseln ----
+   Frueher wurden alle Programme der neuen Stufe im naechsten Bild auf
+   einmal uebersetzt - ausgerechnet dann, wenn es ohnehin ruckelte. Jetzt
+   entstehen sie nebenher, und erst danach wird umgeschaltet. */
+let grafikGezeigt = null;
+function wechsleGrafik(meldung) {
+  const nach = EINST.grafik, gleich = (nach === 'hoch' || nach === 'ultra') === (grafikGezeigt === 'hoch' || grafikGezeigt === 'ultra');
+  const fertig = () => { if (EINST.grafik !== nach) { wechsleGrafik(meldung); return; } wendeGrafikAn(); if (meldung) popupScreen(meldung); };
+  if (!TEMPO || !actorsReady || gleich) { fertig(); return; }
+  if (TEMPO.laeuft) return;                       // der laufende Wechsel prueft am Ende selbst nach
+  const alt = grafikGezeigt;
+  TEMPO.vorwaermen({ zustand() { grafikShader(nach); return () => grafikShader(alt); }, fertig });
+}
 function wendeGrafikAn() {
   const stufeG = EINST.grafik, schatten = stufeG === 'hoch' || stufeG === 'ultra';
+  grafikGezeigt = stufeG;
+  if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(!schatten);
   renderer.shadowMap.enabled = schatten;
   if (sun) sun.castShadow = schatten;
   REGEN.erlaubt = stufeG !== 'niedrig';
@@ -53401,7 +53701,8 @@ window.WEB_HERO_MENU.setHooks({
   ton.addEventListener('input', () => { EINST.ton = +ton.value; zeige(); wendeTonAn(); einstSpeichern(); });
   graf.addEventListener('change', () => { EINST.grafik = graf.value;
     if (window.CITY_SCHUTZ && (graf.value === 'hoch' || graf.value === 'ultra')) window.CITY_SCHUTZ.zurueck();
-    wendeGrafikAn(); einstSpeichern(); });
+    if (typeof wechsleGrafik === 'function') wechsleGrafik(); else wendeGrafikAn();
+    einstSpeichern(); });
   if (mus) mus.addEventListener('change', () => { EINST.musik = mus.value; wendeTonAn(); einstSpeichern(); });
   if (kar) kar.addEventListener('change', () => { EINST.karte = kar.value; wendeKarteAn(); einstSpeichern(); });
   if (akam) akam.addEventListener('change', () => { EINST.autokam = akam.value; einstSpeichern(); });
@@ -54035,9 +54336,13 @@ function initActors() {
   actorsReady = true;
 }
 if (window.CITY_SCHUTZ) window.CITY_SCHUTZ.wache(renderer.domElement, {
+  lage() { return EINST.grafik + (TEMPO && TEMPO.laeuft ? ', beim Vorbereiten' : '') + ', ' + renderer.info.programs.length + ' Shader, Ort ' +
+    Math.round(player.pos.x) + '/' + Math.round(player.pos.y) + '/' + Math.round(player.pos.z); },
   vorher() { EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel'; einstSpeichern(); progSofort(); },
   wieder() { wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.grafik;
-    popupScreen('Grafik läuft wieder, jetzt auf "' + EINST.grafik + '"'); },
+    const da = () => { window.CITY_SCHUTZ.warten = false; popupScreen('Grafik läuft wieder, jetzt auf "' + EINST.grafik + '"'); };
+    /* Nach der Rueckkehr sind alle Shader weg - auch dann einen nach dem anderen. */
+    if (TEMPO && !TEMPO.laeuft) { window.CITY_SCHUTZ.warten = true; TEMPO.vorwaermen({ fertig: da }); } else da(); },
 });
 wendeGrafikAn();
 wendeTonAn();
@@ -54058,6 +54363,9 @@ let karteCd = 0;
    auf einem hochauflösenden Bildschirm ist das der wirksamste Hebel. */
 let schattenBild = 0;
 let bildZeit = 16.7, letzteMessung = 0, pixelStufe = 1, regelCd = 90;
+/* Zeit im eigenen Programm je Bild. Liegt fast alles dort, hilft eine
+   kleinere Aufloesung nicht - dann wird das Bild nur unscharf. */
+let rechenZeit = 8;
 
 function regleQualitaet(msJetzt) {
   if (letzteMessung) {
@@ -54070,7 +54378,9 @@ function regleQualitaet(msJetzt) {
   regelCd = 90;
   const max = Math.min(window.devicePixelRatio || 1, 2);
   let neu = pixelStufe;
-  if (bildZeit > 23 && pixelStufe > 0.65) neu = Math.max(0.65, pixelStufe - 0.2);
+  const unten = rechenZeit > bildZeit * 0.72 ? 0.8 : 0.65;
+  if (TEMPO && TEMPO.laeuft) return;
+  if (bildZeit > 23 && pixelStufe > unten) neu = Math.max(unten, pixelStufe - 0.2);
   else if (bildZeit < 13.5 && pixelStufe < 1) neu = Math.min(1, pixelStufe + 0.1);
   if (neu !== pixelStufe) {
     pixelStufe = neu;
@@ -54084,14 +54394,13 @@ function regleQualitaet(msJetzt) {
      (unter 38 Bildern je Sekunde), geht zusaetzlich die Grafikstufe eine
      Stufe herunter: erst fallen die Schatten weg, dann kommt die
      Sichtweite herein. */
-  if (bildZeit > 26 && pixelStufe <= 0.66 && EINST.grafik !== 'niedrig') {
+  if (bildZeit > 26 && pixelStufe <= unten + 0.01 && EINST.grafik !== 'niedrig') {
     if (++stufeSchlecht >= 3) {
       stufeSchlecht = 0;
       EINST.grafik = EINST.grafik === 'ultra' ? 'hoch' : EINST.grafik === 'hoch' ? 'mittel' : 'niedrig';
-      wendeGrafikAn(); einstSpeichern();
+      wechsleGrafik('Grafik auf "' + EINST.grafik + '" gestellt - es ruckelte'); einstSpeichern();
       const w = document.getElementById('setGrafik');
       if (w) w.value = EINST.grafik;
-      popupScreen('Grafik auf "' + EINST.grafik + '" gestellt - es ruckelte');
     }
   } else if (bildZeit < 20) stufeSchlecht = 0;
 }
@@ -54106,11 +54415,13 @@ function animate() {
   if (gefroren) return;
   let dt = Math.min(clock.getDelta(), 0.05);
   if (!isActive() || !actorsReady) return;
+  const start = performance.now();
   simuliere(dt);
   if (sun && sun.shadow && !sun.shadow.autoUpdate) {
     sun.shadow.needsUpdate = (++schattenBild & 1) === 0;
   }
   zeichneBild();
+  rechenZeit = rechenZeit * 0.9 + (performance.now() - start) * 0.1;
   regleQualitaet(performance.now());
   /* Die Minikarte braucht keine 60 Bilder je Sekunde. */
   karteCd -= dt;
@@ -54738,7 +55049,7 @@ function simuliere(dt) {
     // den aktuellen Wagenboden. Sonst hinken sie einen Frame hinterher.
     updateZug(dt);
   }
-  if(welt){updateAufzuege(dt); metroVorher.copy(player.pos); metroBand(dt);}
+  if(welt){updateAufzuege(dt); metroVorher.copy(player.pos); metroBand(dt); umstiegBand(dt);}
   if (MANOEVER) MANOEVER.vor();
   updatePlayer(dt);
   if(welt){metroGrenzen(dt);metroBedienung(dt);}
@@ -56595,6 +56906,8 @@ if (window.__WEBHERO_TEST__ === true) {
       return heroVisual && heroVisual.gleitSpiegel ? heroVisual.gleitSpiegel() : null;
     },
     setzeGrafik(v) { EINST.grafik = v; wendeGrafikAn(); },
+    wechsleGrafik(v) { EINST.grafik = v; wechsleGrafik(); },
+    tempo: TEMPO,
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },
     fogFern() { return scene.fog.far; },

@@ -301,8 +301,12 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
     c = mix( c, vec3( 1.0 ), lampe );
     e += lampe * licht * ( 0.22 + 0.55 * an * ( 0.4 + 0.6 * uIrNacht ) );
   }
-  /* Moebel: Ebenen von hinten nach vorn, weich ueberblendet */
-  float zk; vec2 k; float a;
+  /* Moebel: Ebenen von hinten nach vorn, weich ueberblendet.
+     IR_EINFACH laesst sie weg: der Shader uebersetzt sich dann auf einer
+     Intel-Grafik in 0,5 statt 3 Sekunden (gemessen), siehe tempo.js. */
+  float zk;
+#ifndef IR_EINFACH
+  vec2 k; float a;
   if ( stil < 0.5 ) {
     bool besprechung = variante < 0.22;
     zk = clamp( D * 0.78, 1.2, D - 0.15 );
@@ -426,6 +430,7 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
       e += kugel * licht * 1.3;
     }
   }
+#endif
   /* Licht im Raum: am Tag gedaempft gegen draussen, nachts an oder aus */
   float innenTag = stil > 1.5 && stil < 2.5 ? 0.72 : ( stil > 0.5 && stil < 1.5 ? 0.75 : ( stil > 3.5 ? 0.62 : 0.5 ) );
   float nachtL = mix(.065, .91 + .58*warm, schalter);
@@ -497,6 +502,12 @@ vec3 irNische( vec3 r, vec2 p, vec4 m, vec4 q, vec3 tuer, float w ) {
   float L = mix( 0.05 + 0.9 * kegel, 0.62, tag );
   return c * L * mix( vec3( 1.0, 0.82, 0.6 ), vec3( 1.0 ), tag ) + e;
 }
+/* Der Raum wird nur vorgemerkt und am Ende EINMAL gerechnet: irRaum ist
+   gross, und jeder weitere Aufruf im Shader wuerde ihn verdoppeln. */
+vec3 irGr, irGlicht, irGspiegel; vec2 irGp; vec4 irGm, irGq; float irGanteil, irGstark = 0.0;
+void irAuftrag( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, vec3 spiegel, float anteil, float stark ) {
+  irGr = r; irGp = p; irGm = m; irGq = q; irGlicht = licht; irGspiegel = spiegel; irGanteil = anteil; irGstark = stark;
+}
 /* Eine Scheibe: setzt Deckkraft, liefert die Farbe als Eigenleuchten */
 vec3 irScheibe( inout float alpha ) {
   vec3 r = vIrStrahl;
@@ -524,21 +535,29 @@ vec3 irScheibe( inout float alpha ) {
     vec3 nachtFarbe = mix( vec3( 0.03 ), vIrLicht * 0.3, an );
     return mix( tagFarbe, nachtFarbe, uIrNacht );
   }
-  vec3 innen = irRaum( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, w );
-  float spiegelAnteil = fres * ( 1.0 - 0.55 * uIrNacht ) + 0.14 * tag;
-  return mix( innen * vec3( 0.92, 0.95, 0.97 ), spiegel, clamp( spiegelAnteil, 0.0, 0.9 ) );
+  irAuftrag( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, spiegel, clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + 0.14 * tag, 0.0, 0.9 ), 1.0 );
+  return vec3( 0.0 );
 }
 `;
   /* Einem Material den Innenraum geben. extra.fragKopf (GLSL vor main)
      und extra.flaeche (GLSL fuer Modus 0, darf diffuseColor setzen) sind
      fuer das Spiel - die Flaechen der Erdgeschosse im selben Aufruf. */
+  const IR_PATCH = { einfach: false, materialien: new Set() };
+  /* Raeume mit oder ohne Moebel (Grafikstufe). Die Programme beider
+     Fassungen bleiben je Material erhalten, siehe customProgramCacheKey. */
+  function setzeInnenraumDetail(einfach) {
+    if (IR_PATCH.einfach === !!einfach) return;
+    IR_PATCH.einfach = !!einfach;
+    for (const m of IR_PATCH.materialien) m.needsUpdate = true;
+  }
   function innenraumPatch(material, key, extra) {
     const ex = extra || {};
+    IR_PATCH.materialien.add(material);
     material.onBeforeCompile = (sh) => {
       sh.uniforms.uIrNacht = IR_UNIFORMS.uIrNacht;
       sh.uniforms.uIrHimmel = IR_UNIFORMS.uIrHimmel;
       sh.vertexShader = IR_VERT_KOPF + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + IR_VERT_RUMPF);
-      sh.fragmentShader = IR_FRAG_KOPF + (ex.fragKopf || '') + sh.fragmentShader
+      sh.fragmentShader = (IR_PATCH.einfach ? '#define IR_EINFACH\n' : '') + IR_FRAG_KOPF + (ex.fragKopf || '') + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 irEmit = vec3( 0.0 );
   if ( vIrRaum.w > 0.5 ) {
@@ -546,10 +565,12 @@ vec3 irScheibe( inout float alpha ) {
     irEmit = irScheibe( irA );
     diffuseColor.rgb = vec3( 0.025, 0.028, 0.03 );
     diffuseColor.a = irA;
-  }` + (ex.flaeche ? ' else {\n' + ex.flaeche + '\n  }' : ''))
+  }` + (ex.flaeche ? ' else {\n' + ex.flaeche + '\n  }' : '') + `
+  if ( irGstark > 0.0 ) irEmit += irGstark * mix( irRaum( irGr, irGp, irGm, irGq, irGlicht, irKantenW() ) * vec3( 0.92, 0.95, 0.97 ), irGspiegel, irGanteil );
+`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += irEmit;');
     };
-    material.customProgramCacheKey = () => 'innenraum-' + key;
+    material.customProgramCacheKey = () => 'innenraum-' + key + (IR_PATCH.einfach ? '-einfach' : '');
     material.userData.innenraum = true;
     return material;
   }
@@ -1885,7 +1906,7 @@ vec3 irScheibe( inout float alpha ) {
     return true;
   }
 
-  return { enabled, setzeFassadenTextur, createTower, innenraumPatch, setzeInnenraumLicht, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTree, createPark, createHelicopterShell,
+  return { enabled, setzeFassadenTextur, createTower, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTree, createPark, createHelicopterShell,
     trainDetails, updateTrain, dressCivilian, dressEnemy,
     towerStyles: TOWERS.map(t => t.name), carStyles: ['Fastback', 'Crossover', 'Sportkombi'],
     civilianStyles: OUTFITS.map(o => o.name), enemyStyles: Object.keys(ENEMIES) };
