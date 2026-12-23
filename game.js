@@ -1589,7 +1589,13 @@ const MUSIK = (() => {
 })();
 
 /* ======================= Renderer / Szene ======================= */
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+catch (e) {
+  if (typeof window !== 'undefined' && window.CITY_SCHUTZ) window.CITY_SCHUTZ.zeige('Der Browser gibt keine 3D-Grafik frei',
+    'Schließe alle Browserfenster und öffne das Spiel neu. Bleibt es so, schalte in den Browser-Einstellungen unter System die Grafikbeschleunigung ein.');
+  throw e;
+}
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
@@ -1616,8 +1622,11 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 /* ---- MANOEVER: erweiterter Kampf (kampf.js) ----
    Wird nach dem Aufbau der Figuren angelegt, siehe unten. */
 let MANOEVER = null;
+/* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
+   130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
-  if (REGIE && EINST.grafik !== 'niedrig' && REGIE.bild.moeglich()) REGIE.bild.zeichne(EINST.grafik);
+  if (window.CITY_SCHUTZ && window.CITY_SCHUTZ.verloren) return;
+  if (REGIE && EINST.grafik === 'ultra' && REGIE.bild.moeglich()) REGIE.bild.zeichne('hoch');
   else renderer.render(scene, camera);
 }
 /* 0 = aus, 0,3 = reduziert, 1 = dynamisch */
@@ -20512,7 +20521,7 @@ function updateCamera(dt) {
   kamTelemetrie(dt);
 
   // Sonne folgt dem Spieler (Schattenausschnitt)
-  if (typeof REGIE !== 'undefined' && REGIE) REGIE.sonne(sun, SONNE_RICHTUNG, player.pos, camForward());
+  if (typeof REGIE !== 'undefined' && REGIE) REGIE.sonne(sun, SONNE_RICHTUNG, player.pos, camForward(), EINST.grafik === 'ultra');
   else {
     sun.position.copy(player.pos).addScaledVector(SONNE_RICHTUNG, 150);
     sun.target.position.copy(player.pos);
@@ -53090,6 +53099,8 @@ try {
 } catch (e) {}
 
 if (!['dynamisch', 'reduziert', 'aus'].includes(EINST.effekte)) EINST.effekte = 'reduziert';
+/* Nach einem Aussetzer der Grafikkarte sparsam starten, siehe schutz.js */
+if (window.CITY_SCHUTZ && window.CITY_SCHUTZ.stufe > 0 && EINST.grafik !== 'niedrig') EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel';
 const settingsEl = document.getElementById('settings');
 function einstSpeichern() {
   try { localStorage.setItem('webhero_einst', JSON.stringify(EINST)); } catch (e) {}
@@ -53102,9 +53113,9 @@ function wendeKarteAn() {
   if (el) el.style.display = karteAn ? 'block' : 'none';
 }
 function wendeGrafikAn() {
-  const stufeG = EINST.grafik;
-  renderer.shadowMap.enabled = stufeG === 'hoch';
-  if (sun) sun.castShadow = stufeG === 'hoch';
+  const stufeG = EINST.grafik, schatten = stufeG === 'hoch' || stufeG === 'ultra';
+  renderer.shadowMap.enabled = schatten;
+  if (sun) sun.castShadow = schatten;
   REGEN.erlaubt = stufeG !== 'niedrig';
   if (stufeG === 'niedrig' && REGEN.staerke > 0) REGEN.staerke = 0;
   /* Die Sichtweite der Grafikstufe muss GEMERKT werden. Der Tageslauf
@@ -53388,7 +53399,9 @@ window.WEB_HERO_MENU.setHooks({
   zeige();
   maus.addEventListener('input', () => { EINST.maus = +maus.value; zeige(); einstSpeichern(); });
   ton.addEventListener('input', () => { EINST.ton = +ton.value; zeige(); wendeTonAn(); einstSpeichern(); });
-  graf.addEventListener('change', () => { EINST.grafik = graf.value; wendeGrafikAn(); einstSpeichern(); });
+  graf.addEventListener('change', () => { EINST.grafik = graf.value;
+    if (window.CITY_SCHUTZ && (graf.value === 'hoch' || graf.value === 'ultra')) window.CITY_SCHUTZ.zurueck();
+    wendeGrafikAn(); einstSpeichern(); });
   if (mus) mus.addEventListener('change', () => { EINST.musik = mus.value; wendeTonAn(); einstSpeichern(); });
   if (kar) kar.addEventListener('change', () => { EINST.karte = kar.value; wendeKarteAn(); einstSpeichern(); });
   if (akam) akam.addEventListener('change', () => { EINST.autokam = akam.value; einstSpeichern(); });
@@ -54021,6 +54034,11 @@ function initActors() {
   spawnZusatzVerkehr();
   actorsReady = true;
 }
+if (window.CITY_SCHUTZ) window.CITY_SCHUTZ.wache(renderer.domElement, {
+  vorher() { EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel'; einstSpeichern(); progSofort(); },
+  wieder() { wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.grafik;
+    popupScreen('Grafik läuft wieder, jetzt auf "' + EINST.grafik + '"'); },
+});
 wendeGrafikAn();
 wendeTonAn();
 wendeKarteAn();
@@ -54069,7 +54087,7 @@ function regleQualitaet(msJetzt) {
   if (bildZeit > 26 && pixelStufe <= 0.66 && EINST.grafik !== 'niedrig') {
     if (++stufeSchlecht >= 3) {
       stufeSchlecht = 0;
-      EINST.grafik = EINST.grafik === 'hoch' ? 'mittel' : 'niedrig';
+      EINST.grafik = EINST.grafik === 'ultra' ? 'hoch' : EINST.grafik === 'hoch' ? 'mittel' : 'niedrig';
       wendeGrafikAn(); einstSpeichern();
       const w = document.getElementById('setGrafik');
       if (w) w.value = EINST.grafik;

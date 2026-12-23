@@ -97,7 +97,19 @@ weicht aus, wenn jemand zwischen ihr und dem Helden steht.
 - **Nicht geprüft:** Bildrate auf echter Grafikkarte, Klang nach Gehör,
   Spielgefühl durch einen Menschen, echtes Handy, Controller.
 
-## 6. Vorschläge in Reihenfolge
+## 6. Grafikschutz (`schutz.js`), Stand 23.12.2026
+
+Auf einem echten Rechner ging am 23.12. die Verbindung zur Grafikkarte verloren
+(weißes Bild, WebGL context lost). Die genaue Ursache ist nicht bewiesen. Gemessen
+bei 1908 x 957: Original rund 520 MB Grafikspeicher, mit Bildaufbereitung rund 690.
+
+- Bildaufbereitung aus Abschnitt 2 läuft nur noch auf der neuen Stufe „Ultra“.
+  „Hoch“ (Standard) zeichnet wie das Original und braucht rund 545 MB.
+- Geht die Verbindung verloren, erscheint eine Meldung, der Spielstand wird
+  gesichert und das Spiel startet sparsamer (Stufe 1: mittel, Stufe 2: niedrig
+  und alte Karte). `?sicher=0` oder „Hoch“ im Menü hebt das auf.
+
+## 7. Vorschläge in Reihenfolge
 
 Erledigt oder teilweise erledigt: 2, 3, 10 (Alarm, noch keine Dellen), 11, 12.
 

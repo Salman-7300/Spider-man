@@ -17,7 +17,7 @@ const WERTE = {
     kontrast: 0.26, kontrastNacht: 0.05, heller: 1.05, hellerNacht: 1.22, saettigung: 1.06, vignette: 0.18,
     spiegelLack: 0.42, spiegelGlas: 0.62, spiegelZier: 0.14,
   },
-  schatten: { karte: 2048, halb: 62, voraus: 26 },
+  schatten: { karte: 1024, karteUltra: 2048, halb: 62, voraus: 26 },
   kampf: {
     naeher: 1.35, fov: 10.0, versatz: 0.80, tiefer: 0.30, neigung: 0.13,
     gierTempo: 1.25, gierSchulter: 0.40, gierTot: 0.55, ruhe: 0.55, freiBreit: 0.95, freiTempo: 2.3,
@@ -250,19 +250,19 @@ window.CITY_REGIE = function (T, o) {
 
   /* ---- Schaerfere Sonnenschatten ----
      Statt 180 m Kantenlaenge auf 1024 Punkten (17,6 cm je Punkt) 124 m auf
-     2048 (6 cm), nach vorn in die Blickrichtung geschoben. Der Ausschnitt
+     2048 (6 cm, sonst 1024 mit 12 cm), nach vorn in die Blickrichtung geschoben. Der Ausschnitt
      rastet auf ganze Schattenpunkte ein, sonst flimmern die Kanten. */
   const sR = new T.Vector3(), sO = new T.Vector3(), sM = new T.Vector3();
-  function sonne(sun, richtung, spieler, vorn, hoch) {
-    const S = WERTE.schatten, k = sun.shadow.camera;
-    if (k.right !== S.halb) {
+  function sonne(sun, richtung, spieler, vorn, ultra) {
+    const S = WERTE.schatten, k = sun.shadow.camera, karte = ultra ? S.karteUltra : S.karte;
+    if (k.right !== S.halb || sun.shadow.mapSize.x !== karte) {
       k.left = k.bottom = -S.halb; k.right = k.top = S.halb; k.updateProjectionMatrix();
-      sun.shadow.mapSize.set(S.karte, S.karte); sun.shadow.normalBias = .03;
+      sun.shadow.mapSize.set(karte, karte); sun.shadow.normalBias = .03;
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
     sM.copy(spieler).addScaledVector(vorn, S.voraus * klemm(1 - (spieler.y - 20) / 60, 0, 1));
     sR.set(0, 1, 0).cross(richtung).normalize(); sO.copy(richtung).cross(sR);
-    const p = 2 * S.halb / S.karte;
+    const p = 2 * S.halb / karte;
     const a = sM.dot(sR), b = sM.dot(sO);
     sM.addScaledVector(sR, Math.round(a / p) * p - a).addScaledVector(sO, Math.round(b / p) * p - b);
     sun.position.copy(sM).addScaledVector(richtung, 150); sun.target.position.copy(sM);
