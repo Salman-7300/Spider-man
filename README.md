@@ -95,7 +95,7 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **Wand berühren** (in der Luft) | automatisch klettern · Leertaste = Wandabsprung · oben angekommen: aufs Dach ziehen |
 | **H** | Hilfe ein/aus |
 | **M** | Ton ein/aus |
-| **R** | zurück zum Startpunkt |
+| **R** | Aufwärtshaken (ab Stufe 2) |
 | **Esc** | Pause |
 
 **Tipp für flüssiges Schwingen:** Beim Schwingen `W` gedrückt halten, um

@@ -59,7 +59,7 @@
       const c = mat.clone(), g = mesh.geometry; c.color = new T.Color(0xffffff); if (!g.boundingBox) g.computeBoundingBox();
       const k = g.boundingBox, gr = k.max.clone().sub(k.min), U = { uFa: { value: new T.Color(a) }, uFb: { value: new T.Color(b) }, uHautF: { value: new T.Color(haut || 0xffffff) }, uMittel: { value: mittel(mesh, mat.map) },
         uMuster: { value: muster }, uMaske: { value: maske ? 1 : 0 }, uFc: { value: new T.Color(hose || 0) }, uHose: { value: maske ? .535 : 0 }, uKMin: { value: k.min.clone() }, uKGr: { value: gr } };
-      c.onBeforeCompile = function (s) { s._passant = U; umfaerben(s); }; c.customProgramCacheKey = () => 'passant1';
+      c.onBeforeCompile = function (s) { s._passant = U; umfaerben(s); }; c.customProgramCacheKey = () => 'passant1'; Object.defineProperty(c.userData, 'passantU', { value: U, enumerable: false });
       if (c.roughness !== undefined) { c.roughness = .9; c.metalness = 0; c.metalnessMap = null; }
       matCache.set(key, c); return c;
     }

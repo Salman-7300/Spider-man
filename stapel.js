@@ -1,0 +1,157 @@
+/* ====================== Stapel: Haeuser in einem Rutsch zeichnen ======================
+   Die Stadt besteht aus rund 1700 festen Einzelteilen, viele davon mit
+   demselben Material. Jedes kostet einen eigenen Zeichenaufruf, und jeder
+   Aufruf kostet Rechenzeit im Prozessor - mehr, als die Dreiecke die
+   Grafikkarte kosten.
+
+   Hier kommen feste Teile mit gleichem Material je Kachel in EIN Netz.
+   Die Originale bleiben, wo sie sind: Das Spiel rechnet, klettert und
+   schaltet weiter mit ihnen. Sie werden nur waehrend des Zeichnens
+   ausgeblendet. Bewegt, versteckt oder faerbt das Spiel eins davon um,
+   faellt es sofort aus dem Stapel und zeichnet sich wieder selbst.
+
+   window.CITY_STAPEL({ THREE, scene }) -> { einrichten, vor, nach, stand } */
+(function () {
+  'use strict';
+  window.CITY_STAPEL = function (o) {
+    const T = o.THREE, scene = o.scene, KANTE = o.kante || 110, MAX = 4200;
+    const glieder = [], knoten = [], stapel = [], bekannt = new WeakSet(), vonKnoten = new Map(), versteckt = [];
+    const S = { knoten, glieder2: glieder, glieder: 0, stapel, raus: 0, an: true, ms: 0, grund: {} };
+    const V = new T.Vector3(), N = new T.Vector3(), M3 = new T.Matrix3();
+
+    /* Lage eines Knotens merken und vergleichen: Ort, Drehung, Groesse, sichtbar. */
+    function merke(k) { const p = k.o.position, q = k.o.quaternion, s = k.o.scale, m = k.m; m[0] = p.x; m[1] = p.y; m[2] = p.z; m[3] = q._x; m[4] = q._y; m[5] = q._z; m[6] = q._w; m[7] = s.x; m[8] = s.y; m[9] = s.z; }
+    function gleich(k) { const p = k.o.position, q = k.o.quaternion, s = k.o.scale, m = k.m; return (k.lod || k.o.visible === true) && m[0] === p.x && m[2] === p.z && m[1] === p.y && m[4] === q._y && m[6] === q._w && m[3] === q._x && m[5] === q._z && m[8] === s.y && m[7] === s.x && m[9] === s.z; }
+
+    function art(a) { return a.itemSize + (a.array.constructor === Float32Array ? 'f' : a.normalized ? 'n' : 'i'); }
+    function taugt(m) {
+      const g = m.geometry, a = g && g.attributes, q = m.material;
+      if (m.isSkinnedMesh || m.isInstancedMesh || m.userData.sicht || !a || !a.position || !a.normal || Array.isArray(q) || !q || q.transparent && !/^(Glazing|TreeBranches|TreeFoliage)$/.test(m.name) || q.wireframe) return 'art';
+      if (m.children.length || m.renderOrder || m.layers.mask !== 1 || m.customDepthMaterial && !/^Tree/.test(m.name) || Object.prototype.hasOwnProperty.call(m, 'onBeforeRender') || Object.prototype.hasOwnProperty.call(m, 'onAfterRender') || !m.frustumCulled) return 'schalter';
+      if (g.morphAttributes && Object.keys(g.morphAttributes).length || g.drawRange.start || g.drawRange.count !== Infinity) return 'form';
+      for (const k in a) if (a[k].isInstancedBufferAttribute || a[k].usage && a[k].usage !== T.StaticDrawUsage || a[k].count !== a.position.count) return 'form';
+      if (a.csFenster) return 'scheibe';                      // rechnet mit der Lage im Modell
+      if ((g.index ? g.index.count : a.position.count) / 3 > MAX) return 'gross';
+      return '';
+    }
+
+    /* Schlichte Materialien, die gleich aussehen, zaehlen als eins - jede
+       Laterne hat zum Beispiel ihr eigenes Leuchtmittel. Aendert das Spiel
+       spaeter Farbe oder Bild, faellt das Teil heraus. */
+    const proben = [], beob = new Map();
+    function schluessel(m) {
+      if (m.name || m.userData && Object.keys(m.userData).length || !/^Mesh(Basic|Lambert|Phong)Material$/.test(m.type) || Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') || m.envMap || m.lightMap || m.aoMap || m.alphaMap) return m.uuid;
+      return [m.type, m.color.getHex(), m.emissive ? m.emissive.getHex() + '/' + m.emissiveIntensity : '', m.specular ? m.specular.getHex() + '/' + m.shininess : '', m.map ? m.map.uuid : '', m.emissiveMap ? m.emissiveMap.uuid : '', m.normalMap ? m.normalMap.uuid : '', m.specularMap ? m.specularMap.uuid : '', m.side, m.vertexColors, m.flatShading, m.opacity, m.alphaTest, m.fog, m.toneMapped, m.depthWrite, m.depthTest, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.combine, m.blending, m.colorWrite].join('~');
+    }
+    function farben(m) { const c = m.color, e = m.emissive; return c.r + c.g * 7 + c.b * 53 + (e ? (e.r * 3 + e.g * 11 + e.b * 71) * (1 + m.emissiveIntensity) : 0) + m.opacity * 1009 + (m.map ? m.map.id : 0) + (m.visible ? 0 : 5e6); }
+
+    /* Haus-Nummer im Shader kommt aus modelMatrix[3]; im Stapel steht sie je Ecke. */
+    const eigen = new Map();
+    function material(m) {
+      if (eigen.has(m)) return eigen.get(m);
+      let r = m;
+      if (m.onBeforeCompile && /modelMatrix\s*(\[\s*3\s*\]|\*\s*fuss)/.test(quelle(m))) {
+        r = Object.create(m); r.uuid = T.MathUtils.generateUUID();
+        r.onBeforeCompile = function (sh, x) { m.onBeforeCompile.call(this, sh, x); sh.vertexShader = 'attribute vec3 stapelOrt;\n' + sh.vertexShader.replace(/modelMatrix\s*\[\s*3\s*\]\s*\.xz/g, 'stapelOrt.xz').replace(/\(\s*modelMatrix\s*\*\s*fuss\s*\)\.xyz/g, 'stapelOrt'); };
+        r.customProgramCacheKey = () => 'stapel-' + m.customProgramCacheKey();
+      }
+      eigen.set(m, r); return r;
+    }
+    function quelle(m) { const sh = { uniforms: {}, vertexShader: '#include <begin_vertex>\n#include <project_vertex>\n#include <common>', fragmentShader: '#include <tonemapping_fragment>\n#include <color_fragment>\n#include <emissivemap_fragment>\n#include <clipping_planes_fragment>' }; try { m.onBeforeCompile(sh, null); } catch (e) { return ''; } return sh.vertexShader; }
+
+    function wert(a, i, k) {
+      if (a.isInterleavedBufferAttribute) { const v = a.data.array[i * a.data.stride + a.offset + k]; return a.normalized ? v / teiler(a.data.array) : v; }
+      const v = a.array[i * a.itemSize + k]; return a.normalized ? v / teiler(a.array) : v;
+    }
+    function teiler(f) { return f instanceof Int8Array ? 127 : f instanceof Uint8Array ? 255 : f instanceof Int16Array ? 32767 : f instanceof Uint16Array ? 65535 : 1; }
+
+    /* Viele Teile eines Modells teilen sich eine grosse Eckenliste. */
+    const nutzen = new Map();
+    function benutzt(g) {
+      if (nutzen.has(g)) return nutzen.get(g); const N0 = g.attributes.position.count; let r = { n: N0, alt: null, neu: null };
+      if (g.index) { const neu = new Int32Array(N0).fill(-1), alt = [], I = g.index.array; for (let i = 0; i < I.length; i++) if (neu[I[i]] < 0) { neu[I[i]] = alt.length; alt.push(I[i]); } if (alt.length < N0) r = { n: alt.length, alt: Uint32Array.from(alt), neu }; }
+      nutzen.set(g, r); return r;
+    }
+    function baue(liste, wurzel, weit) {
+      const G0 = liste[0].geometry.attributes, namen = Object.keys(G0); let nE = 0, nI = 0;
+      const U = liste.map((m) => benutzt(m.geometry)); for (let j = 0; j < liste.length; j++) { const g = liste[j].geometry; nE += U[j].n; nI += g.index ? g.index.count : g.attributes.position.count; }
+      const g = new T.BufferGeometry(), feld = {}, mat = material(liste[0].material), ort = mat !== liste[0].material ? new Float32Array(nE * 3) : null;
+      for (const k of namen) { const s = G0[k].itemSize;
+        if (k === 'position') feld[k] = new T.BufferAttribute(new Float32Array(nE * 3), 3);
+        else if (k === 'normal') feld[k] = new T.BufferAttribute(new Int8Array(nE * 4), 4, true);
+        else if (k === 'color') feld[k] = new T.BufferAttribute(new Uint8Array(nE * 4), 4, true);
+        else feld[k] = new T.BufferAttribute(new Float32Array(nE * s), s); }
+      const I = new (nE > 65535 ? Uint32Array : Uint16Array)(nI); let e = 0, i = 0; const box = new T.Box3(), P = feld.position.array, Q = feld.normal.array, B = [];
+      for (let nr = 0; nr < liste.length; nr++) {
+        const m = liste[nr], { n, alt, neu } = U[nr];
+        const q = m.geometry, a = q.attributes, w = m.matrixWorld; M3.getNormalMatrix(w); const dreh = w.determinant() < 0, i0 = i;
+        for (let j = 0; j < n; j++) {
+          const J = alt ? alt[j] : j;
+          V.set(wert(a.position, J, 0), wert(a.position, J, 1), wert(a.position, J, 2)).applyMatrix4(w); const z = (e + j) * 3; P[z] = V.x; P[z + 1] = V.y; P[z + 2] = V.z; box.expandByPoint(V);
+          N.set(wert(a.normal, J, 0), wert(a.normal, J, 1), wert(a.normal, J, 2)).applyMatrix3(M3).normalize(); const y = (e + j) * 4; Q[y] = Math.round(N.x * 127); Q[y + 1] = Math.round(N.y * 127); Q[y + 2] = Math.round(N.z * 127);
+          if (ort) { ort[(e + j) * 3] = w.elements[12]; ort[(e + j) * 3 + 1] = w.elements[13]; ort[(e + j) * 3 + 2] = w.elements[14]; }
+        }
+        for (const k of namen) { if (k === 'position' || k === 'normal') continue; const z = feld[k].array, s = a[k].itemSize;
+          if (k === 'color') for (let j = 0; j < n; j++) { for (let c = 0; c < 3; c++) z[(e + j) * 4 + c] = Math.max(0, Math.min(255, Math.round(wert(a[k], alt ? alt[j] : j, c) * 255))); z[(e + j) * 4 + 3] = 255; }
+          else for (let j = 0; j < n; j++) for (let c = 0; c < s; c++) z[(e + j) * s + c] = wert(a[k], alt ? alt[j] : j, c); }
+        const x = q.index, nn = x ? x.count : n, z0 = (j) => { const r = x ? x.array[j] : j; return neu ? neu[r] : r; }; for (let j = 0; j < nn; j += 3) { const u = z0(j), v = z0(j + 1), t = z0(j + 2); I[i++] = e + u; I[i++] = e + (dreh ? t : v); I[i++] = e + (dreh ? v : t); }
+        B.push([i0, i]); e += n;
+      }
+      for (const k of namen) g.setAttribute(k, feld[k]); if (ort) g.setAttribute('stapelOrt', new T.BufferAttribute(ort, 3));
+      g.setIndex(new T.BufferAttribute(I, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new T.Sphere());
+      const v = new T.Mesh(g, mat); v.name = 'Stapel · ' + (liste[0].material.name || liste[0].name || 'Teile'); v.userData.sicht = true; v.matrixAutoUpdate = false; v.raycast = () => {};
+      if (liste[0].customDepthMaterial) v.customDepthMaterial = liste[0].customDepthMaterial; v.castShadow = liste[0].castShadow; v.receiveShadow = liste[0].receiveShadow; wurzel.add(v); v.updateMatrixWorld(true);
+      const s = { v, I: g.index, n: liste.length, mat: liste[0].material, weit }; stapel.push(s);
+      const gemischt = liste.some((m) => m.material !== liste[0].material);
+      liste.forEach((m, j) => { const L = m.parent.isLOD ? m.parent : null, G = { m, w: wurzel, ziel: L || m, s, von: B[j][0], bis: B[j][1], mat: m.material, raus: false }; glieder.push(G); if (gemischt) { let b = beob.get(m.material); if (!b) { b = { m: m.material, w: farben(m.material), g: [] }; beob.set(m.material, b); proben.push(b); } b.g.push(G); } let k = m; while (k && k !== wurzel) { let K = vonKnoten.get(k); if (!K) { K = { o: k, m: new Float64Array(10), g: [], lod: k === m && !!L }; merke(K); vonKnoten.set(k, K); knoten.push(K); } K.g.push(G); k = k.parent; } });
+    }
+    function wirfRaus(G) {
+      if (G.raus) return; G.raus = true; S.raus++; const a = G.s.I.array; for (let i = G.von; i < G.bis; i++) a[i] = a[G.von];
+      G.s.I.needsUpdate = true; if (--G.s.n < 1) G.s.v.visible = false;
+    }
+
+    S.einrichten = function (ausser) {
+      const t0 = performance.now(); scene.updateMatrixWorld(); const topf = new Map();
+      for (const w of scene.children) {
+        if (!w.isGroup || !w.visible || w.children.length < 800 || w.position.lengthSq() || Math.abs(w.quaternion.w) < 1 || w.scale.x !== 1) continue;
+        /* Einfache Ein-Aus-Stufen (Moebel hinter Buerofenstern) kommen als
+           Ganzes mit; der Stapel verschwindet dann ab derselben Entfernung. */
+        const geh = (k, lod) => {
+          if (!k.visible && !lod || ausser && ausser(k)) return;
+          if (k.isLOD) { const L = k.levels; if (lod || L.length !== 2 || L[1].object.children.length || !L[0].object.isMesh) return; geh(L[0].object, k); return; }
+          if (k.isMesh && !bekannt.has(k)) { const nein = taugt(k); S.grund[nein] = (S.grund[nein] || 0) + 1;
+            if (!nein) { bekannt.add(k); const g = k.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); V.copy(g.boundingSphere.center).applyMatrix4(k.matrixWorld);
+              const s = [w.id, schluessel(k.material), +k.castShadow, +k.receiveShadow, Math.floor(V.x / KANTE), Math.floor(V.z / KANTE), k.customDepthMaterial ? k.customDepthMaterial.uuid : '', lod ? lod.levels[1].distance : 0, Object.keys(g.attributes).sort().map((n) => n + g.attributes[n].itemSize).join()].join('|');
+              let e = topf.get(s); if (!e) topf.set(s, e = { w, l: [], weit: lod ? lod.levels[1].distance : 0 }); e.l.push(k); } }
+          for (const x of k.children) geh(x, null);
+        };
+        for (const k of w.children) geh(k, null);
+      }
+      for (const e of topf.values()) { if (e.l.length < 2) { S.einzeln = (S.einzeln || 0) + 1; continue; } let l = [], n = 0; const w = e.w; for (const m of e.l) { l.push(m); n += benutzt(m.geometry).n; if (n > 60000) { baue(l, w, e.weit); l = []; n = 0; } } if (l.length > 1) baue(l, w, e.weit); }
+      nutzen.clear(); S.glieder = glieder.length; S.einrichtenMs = Math.round(performance.now() - t0); letzte = null;
+    };
+    let letzte = null, haeuser = [], einzeln = []; const kam = new T.Vector3();
+    /* Direkt vor dem Zeichnen: pruefen, dann die Originale ausblenden. */
+    S.vor = function (camera) {
+      versteckt.length = 0; if (!S.an || !glieder.length) return; const t0 = performance.now();
+      if (camera) { kam.setFromMatrixPosition(camera.matrixWorld); for (const s of stapel) if (s.weit && s.n) { const b = s.v.geometry.boundingSphere, r = s.weit + b.radius; s.v.visible = b.center.distanceToSquared(kam) < r * r; } }
+      for (let i = 0; i < knoten.length; i++) { const k = knoten[i]; if (k.fort) continue; if (!gleich(k)) { k.fort = true; for (const G of k.g) wirfRaus(G); letzte = null; } }
+      for (let i = 0; i < proben.length; i++) { const b = proben[i]; if (!b.fort && farben(b.m) !== b.w) { b.fort = true; for (const G of b.g) wirfRaus(G); letzte = null; } }
+      if (!letzte) {
+        letzte = glieder.filter((G) => !G.raus);
+        /* Steht ein ganzes Haus im Stapel, reicht es, das Haus auszublenden. */
+        const zahl = new Map(); for (const G of letzte) { let k = G.m; while (k.parent !== G.w && k.parent) k = k.parent; G.oben = k; zahl.set(k, (zahl.get(k) || 0) + 1); }
+        const ganz = new Set(); for (const [k, z] of zahl) { let n = 0; if (!k.isMesh && !k.isLOD) { k.traverse((x) => { if (x.isMesh || x.isLight || x.isSprite || x.isPoints || x.isLine) n++; }); if (n === z) ganz.add(k); } }
+        haeuser = [...ganz]; einzeln = letzte.filter((G) => !ganz.has(G.oben)); S.haeuser = haeuser.length;
+      }
+      for (let i = 0; i < haeuser.length; i++) { haeuser[i].visible = false; versteckt.push(haeuser[i]); }
+      for (let i = 0; i < letzte.length; i++) { const G = letzte[i], m = G.m; if (m.material !== G.mat) { wirfRaus(G); letzte = null; break; } }
+      if (!letzte) { for (const m of versteckt) m.visible = true; return S.vor(camera); }
+      for (let i = 0; i < einzeln.length; i++) { const z = einzeln[i].ziel; z.visible = false; versteckt.push(z); }
+      S.ms = S.ms * .95 + (performance.now() - t0) * .05;
+    };
+    S.nach = function () { for (let i = 0; i < versteckt.length; i++) versteckt[i].visible = true; versteckt.length = 0; };
+    S.schalte = function (an) { S.an = an; for (const s of stapel) s.v.visible = an && s.n > 0; };
+    return S;
+  };
+})();

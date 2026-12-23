@@ -59,7 +59,7 @@
       this.matrixWorldNeedsUpdate = true;
     };
     function lauf(o, zwang) {
-      if (o.visible === false) { if (zwang) o._tmZwang = true; return; }
+      if (o.visible === false && !o.isBone) { if (zwang) o._tmZwang = true; return; }
       if (o._tmZwang) { o._tmZwang = false; zwang = true; }
       aus.besucht++;
       const eigen = o.updateMatrixWorld;
@@ -77,15 +77,24 @@
           else if (o.bindMode === 'detached') o.bindMatrixInverse.copy(o.bindMatrix).invert();
         }
       }
-      const k = o.children;
-      for (let i = 0, n = k.length; i < n; i++) lauf(k[i], neu);
+      const k = o.children, n = k.length;
+      /* Die grossen Gruppen (Stadt, U-Bahn) haben ueber tausend Kinder, die
+         sich fast nie ruehren. Wer lange still stand, wird nur noch in jedem
+         vierten Bild besucht; bewegt er sich, wieder in jedem. */
+      if (n > 200 && !neu && ruhig && o !== scene) {
+        const t = takt & 3;
+        for (let i = 0; i < n; i++) { const c = k[i]; if (c.visible === false) { c._ruhe = 0; continue; } const r = c._ruhe | 0; if (r > 90 && (i & 3) !== t) continue; const g = aus.gerechnet; lauf(c, false); if (aus.gerechnet !== g) c._ruhe = 0; else if (r < 200) c._ruhe = r + 1; }
+      } else for (let i = 0; i < n; i++) lauf(k[i], neu);
     }
+    let takt = 0; const ruhig = typeof window !== 'undefined' && (!window.__WEBHERO_TEST__ || !!window.__WEBHERO_SPAREN);
+    /* Nur die Knochen einer Figur, die selbst nicht gezeichnet wird. */
+    aus.lauf = lauf;
     if (!alt) {
       let erster = true;
       scene.updateMatrixWorld = function (zwang) {
         /* Einmal alles, auch das Unsichtbare: danach stimmen auch dort die Lagen. */
         if (erster || zwang) { erster = false; normal.call(scene, zwang); return; }
-        aus.gerechnet = aus.besucht = 0; lauf(scene, false);
+        aus.gerechnet = aus.besucht = 0; takt++; lauf(scene, false);
       };
     }
 

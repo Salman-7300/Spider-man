@@ -1679,13 +1679,44 @@ let MANOEVER = null;
 let FAHREN = null;
 function imAuto() { return !!(FAHREN && FAHREN.auto); }
 const padFahrt = { gas: 0, brems: 0, hand: false, an: false };
+/* Feste Teile mit gleichem Material zusammen zeichnen, siehe stapel.js. */
+const STAPEL = SICHT && window.CITY_STAPEL && !/[?&]stapel=alt/.test(window.location ? window.location.search : '')
+  ? window.CITY_STAPEL({ THREE, scene }) : null;
+/* Einfache Netze fuer Figuren und Autos in der Ferne, siehe figuren.js. */
+const FIGUREN = SICHT && window.CITY_FIGUREN && !/[?&]figuren=alt/.test(window.location ? window.location.search : '')
+  ? window.CITY_FIGUREN({ THREE, scene, lauf: (r, z) => TEMPO && TEMPO.lauf ? TEMPO.lauf(r, z) : r.updateMatrixWorld(z) }) : null;
+let figurTakt = 0; const knochenAus = new WeakSet();
+function figurStufen() {
+  if (!actorsReady) return; const k = camera.position; figurTakt++; FIGUREN.budget = FIGUREN.viel || (figurTakt % 3 ? 0 : 1); FIGUREN.beginn();
+  const eine = (v, ab, schatten) => {
+    const r = v && v.root; if (!r || !r.visible || v.procedural) return; if (!knochenAus.has(v)) { knochenAus.add(v); FIGUREN.knochen(r); if (!schatten) r.traverse((m) => { if (m.isMesh) m.castShadow = false; }); }
+    const p = r.position; FIGUREN.figur(v, Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z), ab, schatten);
+  };
+  stadtOptik(() => {
+    for (const c of civilians) eine(c.visual, 14, 32);
+    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24, 45);
+    for (const g of AUTO_FAHRER) eine(g.visual, 7, 0);
+    for (const g of BUS_GAST) eine(g.visual, 9, 0);
+    for (const g of ZUG_GAST) eine(g.visual, 10, 0);
+    for (const g of INNEN_LEUTE) eine(g.visual, 14, 0);
+    for (const c of cars) { const m = c.mesh; if (!m || c.aus || !m.visible) continue; const a = c.typ && c.typ.art, p = m.position, b = m.children[0];
+      /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
+      if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
+      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : 26); }
+  });
+}
+function sichtEinrichten() { stadtOptik(() => { SICHT.einrichten(); if (STAPEL) STAPEL.einrichten((k) => /^Building_/.test(k.name)); }); }
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
   const aus = figurenAusblenden();
+  if (FIGUREN) figurStufen();
+  if (STAPEL) STAPEL.vor(camera);
   if (REGIE && EINST.grafik === 'ultra' && REGIE.bild.moeglich()) REGIE.bild.zeichne('hoch');
   else renderer.render(scene, camera);
+  if (STAPEL) STAPEL.nach();
+  if (FIGUREN) FIGUREN.ende();
   for (const r of aus) r.visible = true;
 }
 /* ---- Figuren ausserhalb des Bildes ----
@@ -9217,7 +9248,7 @@ function ladeFertigMelden() {
     requestAnimationFrame(spielenFreigeben);
   });
   /* Die Stadt steht: ab jetzt nur noch zeichnen, was man sieht (sicht.js). */
-  if (SICHT) stadtOptik(() => SICHT.einrichten());
+  if (SICHT) sichtEinrichten();
   /* Erst alle Shader, einen je Bild, dann das erste Stadtbild. */
   if (!TEMPO || window.__WEBHERO_TEST__ && !window.__WEBHERO_WAERMEN) { erstesBild(); return; }
   const bar = document.getElementById('ladebar'), txt = document.getElementById('ladetext');
@@ -10573,7 +10604,7 @@ function ladeStadtteile(loader) {
   if (!stellen.length && !HAUS_STELLEN.length) return;
   loader.load('assets/stadtteile.glb', (gltf) => {
     try { setzeStadtteile(gltf.scene); } catch (e) { /* ohne Requisiten weiter */ }
-    if (SICHT && startVorbereitet) stadtOptik(() => SICHT.einrichten());
+    if (SICHT && startVorbereitet) sichtEinrichten();
   }, undefined, () => { /* fehlt die Datei, bleibt die Stadt wie sie ist */ });
 }
 
@@ -20541,7 +20572,7 @@ function updateCamera(dt) {
      beim Hochlaufen, hinunter beim Abrutschen. Jede Mausbewegung
      uebernimmt sofort wieder das Kommando. */
   if (!player.wandBoden) player.wandBlickSeite=0;
-  if (wand && autoStufe >= 1 && mausRuhe > KAM_WAND_RUHE) {
+  if (wand && !player.wandTrag && autoStufe >= 1 && mausRuhe > KAM_WAND_RUHE) {
     const lauf = !!player.wandlauf;
     const kraft = clamp((mausRuhe - KAM_WAND_RUHE) * 1.6, 0, 1) * (lauf ? 1 : 0.6);
     const hnK = player.hautN && player.wallInfo === wand ? player.hautN : wand;
@@ -20804,6 +20835,19 @@ function updateCamera(dt) {
     begrenzeKamera(topAktiv ? TOP.anker : target, camera.position);
   }
   if (finale && !wand && !topAktiv) finaleKamera(finale,target);
+  /* ---- Wand im Ruecken ----
+     Rueckt eine Hauswand die Kamera bis an den Helden heran, fuellte sein
+     Hinterkopf das halbe Bild. Dann schaut sie ihm ueber die Schulter:
+     hoeher und zur Seite, laengs der Wand ist dort Platz. */
+  const eng = !wand && !topAktiv && !finale && !MISSION_INTERIOR.active && player.state !== 'swing' && player.state !== 'zip'
+    ? clamp((3.1 - camera.position.distanceTo(target)) / 1.5, 0, 1) : 0;
+  KAM_POSE.schulter = lerp(KAM_POSE.schulter || 0, eng, 1 - Math.exp(-dt * 6));
+  if (KAM_POSE.schulter > .01) {
+    const q = KAM_POSE.schulter, rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+    _ksA.copy(camera.position); _ksA.x += rx * .78 * q; _ksA.z += rz * .78 * q; _ksA.y += .62 * q;
+    begrenzeKamera(target, _ksA);
+    if (_ksA.distanceTo(target) > camera.position.distanceTo(target) - .15) camera.position.copy(_ksA);
+  }
   /* Letzte Stufe: Fade (siehe KAM_FADE). */
   if (!MISSION_INTERIOR.active)
     kamFadePruefe(camera.position, !!KAM_BLOCK.ausweichGesucht,
@@ -20812,6 +20856,7 @@ function updateCamera(dt) {
      (siehe KAM_POSE). Lage und Kollision oben bleiben unberuehrt. */
   _kamBlick.copy(target);
   _kamBlick.y += kamPoseTiefe(dt, wand) - .55*nahsicht;
+  if (KAM_POSE.schulter > .01) { const q = KAM_POSE.schulter; _kamBlick.x += Math.cos(camYaw) * .34 * q; _kamBlick.z -= Math.sin(camYaw) * .34 * q; _kamBlick.y -= .12 * q; }
   const fokus = oben && duell && bewegt && !wand ? 1 : 0;
   // Den Aufschlag mit im Bild behalten. Vor dem Kontakt nur leicht
   // absenken, danach die halbe Höhendifferenz unter beiden verfolgen.
@@ -22496,6 +22541,77 @@ function unterTage() {
   return player.pos.y < SLAB_H - 1.5;
 }
 
+/* ---- Entlang der Strasse schwingen ----
+   Der Faden haengt an einer Dachkante, also an der Seite. Ein echtes Pendel
+   schwingt darunter durch - genau in die Fassade. Deshalb liegt der
+   Drehpunkt des Pendels nicht am Haus, sondern naeher an der Strassenmitte,
+   vor dem Helden. Sichtbar bleibt der Faden an der Dachkante. */
+function freieBahn(px, pz, dx, dz, unten, oben, max) {
+  for (let s = 2.5; s <= max; s += 2.5) {
+    const x = px + dx * s, z = pz + dz * s;
+    for (const c of collidersNear(x, z)) {
+      if (c.klein || c.metro || c.innen || c.parkAuto || c.krone || c.h < unten || (c.y0 || 0) > oben) continue;
+      if (x > c.x0 - 1.1 && x < c.x1 + 1.1 && z > c.z0 - 1.1 && z < c.z1 + 1.1) return s;
+    }
+  }
+  return max;
+}
+/* ---- Mit Schwung an die Wand ----
+   Statt dort haengen zu bleiben, laeuft der Held an der Fassade weiter: quer,
+   wenn er sie streift, hinauf, wenn er frontal ankommt. Danach stoesst er
+   sich ab; haelt der Spieler die Netztaste, folgt gleich der naechste
+   Schwung. */
+function schwungAnWand(w, rein) {
+  const v = _vVorWand, tempo = v.length(), c = w && w.col;
+  if (!c || c.klein || rein > -1.5 || tempo < 11 || c.h - player.pos.y < 3 || player.pos.y - groundY(player.pos.x, player.pos.z, player.pos.y) < 1.2) return false;
+  if (!wandTraegt(c, w.nx, w.nz, player.pos.y + 1.0, player.pos.x, player.pos.z) || !ankletternVonAussen(c)) return false;
+  const quer = v.x * w.nz - v.z * w.nx, hoch = -rein * .8 + Math.max(0, v.y) * .7, l = Math.hypot(quer, hoch) || 1, lauf = clamp(tempo * .5, 9.5, 17);
+  stopSwing(false, false);
+  player.state = 'climb'; player.wallInfo = w; kletterOwnerSetzen(c); player.hautTiefe = 0; hautNormaleRuecksetzen(null); player.onGround = false; player.jumps = 0; beendeGleiten();
+  player.vel.set(0, 0, 0); player.wandSchwung = lauf - CFG.climbSpeed; player.wandlauf = true;
+  player.wandSteuerung = { hoch: hoch / l * lauf, quer: quer / l * lauf, auto: false };
+  player.wandTrag = { t: 0, dauer: Math.abs(quer) > hoch ? .62 : .5, side: quer / l, up: Math.max(.1, hoch / l), tempo: lauf, vor: tempo };
+  camShake = Math.max(camShake, .06); SFX.swoosh(); if (typeof megaFluss === 'function') megaFluss('wandlauf');
+  return true;
+}
+/* Ende des Laufs mit gehaltener Netztaste: Absprung in die alte Richtung. */
+function wandAbsprung(w, T) {
+  const tx = w.nz, tz = -w.nx, seit = T.side * T.vor * .82;
+  player.state = 'air'; player.wandlauf = false; player.wandSchwung = 0; player.wandSteuerung = null; player.wallInfo = player.wall = player.eckBogen = null;
+  player.vel.set(tx * seit + w.nx * 6.5, 6 + T.up * T.vor * .34, tz * seit + w.nz * 6.5);
+  player.wandSperre = .3; player.netzAbprall = w; player.warSchwung = 2.2; player.jumps = 1; player.onGround = false; player.swingLock = false; player.haltenT = 1; player.aktivGesprungen = false;
+  player.facing = Math.atan2(player.vel.x, player.vel.z); SFX.swoosh();
+}
+function bogenZuEnde(s, dir) {
+  if (!dir || s.t < .5) return false;
+  const v = player.vel, vh = Math.hypot(v.x, v.z), a = s.anchor;
+  if (vh < 4 || (dir.x * v.x + dir.z * v.z) / vh < .25) return false;
+  const dx = player.pos.x - a.x, dz = player.pos.z - a.z, dy = a.y - player.pos.y - 1.2, vor = (dx * v.x + dz * v.z) / vh, l = Math.hypot(dx, dy, dz) || 1;
+  if (vor < 0) return false;
+  s.steil = Math.max(s.steil || 0, v.y);
+  /* Hoch ueber der Strasse frueher loslassen: flacher und weiter statt
+     hinauf, wo kein Haus mehr Halt gibt. */
+  const weit = lerp(.6, .3, clamp((player.pos.y - groundY(player.pos.x, player.pos.z, player.pos.y) - 28) / 30, 0, 1));
+  return vor / l > weit && v.y > 1 || s.steil > 4 && v.y < s.steil * .55 && vor / l > .2;
+}
+function schwungKurs(anchor) {
+  const p = player.pos, f = camForward(), vh = Math.hypot(player.vel.x, player.vel.z);
+  let rx = f.x, rz = f.z; if (vh > 4) { rx = f.x * .7 + player.vel.x / vh * .3; rz = f.z * .7 + player.vel.z / vh * .3; }
+  const l = Math.hypot(rx, rz) || 1; rx /= l; rz /= l;
+  const boden = groundY(p.x, p.z, p.y), unten = Math.max(boden + 3, Math.min(p.y - 6, anchor.y - 30)), oben = p.y + 4, MAX = 50;
+  let best = null, wert = -1e9;
+  for (const w of [0, .12, -.12, .26, -.26, .44, -.44]) {
+    const c = Math.cos(w), s = Math.sin(w), x = rx * c + rz * s, z = -rx * s + rz * c, frei = freieBahn(p.x, p.z, x, z, unten, oben, MAX);
+    const v = frei / MAX * 2 - Math.abs(w) * 1.7; if (v > wert) { wert = v; best = { x, z, frei }; }
+  }
+  if (!best || best.frei < 8) return null;
+  const dx = anchor.x - p.x, dz = anchor.z - p.z, laengs = dx * best.x + dz * best.z, quer = dx * best.z - dz * best.x;
+  if (laengs < 2) return null;
+  const vor = Math.max(9, laengs), seit = quer * .22;
+  best.punkt = V3(p.x + best.x * vor + best.z * seit, anchor.y, p.z + best.z * vor - best.x * seit);
+  return best;
+}
+
 // Pro Seil erst zum Faden hinführen, dann kurz mit beiden Händen tragen.
 // Die zweite Hand übernimmt nur nach gemessenem Kontakt am sichtbaren Rig.
 function schwungGriff(s,tempo,bogen) {
@@ -22544,7 +22660,8 @@ function startSwing(wand = null) {
   const anchor = findAnchor(wand || prall,kette);
   if (!anchor) return false;                  // nichts zum Festmachen in Reichweite
   player.netzAbprall=null;
-  const abstand = anchor.distanceTo(player.pos);
+  const kurs = anchor.heli || player.pos.x >= SHORE_X0 ? null : schwungKurs(anchor), dreh0 = kurs ? kurs.punkt : anchor;
+  const abstand = dreh0.distanceTo(player.pos);
   if (wand) {
     const n=V3(wand.nx,0,wand.nz);
     const ziel=anchor.clone().sub(player.pos).setY(0).normalize();
@@ -22621,7 +22738,7 @@ function startSwing(wand = null) {
   const amPylon=!anchor.heli && Math.abs(anchor.z-BRIDGE_Z)<BRIDGE_HW+2.6 &&
     PYL_X.some(x=>Math.abs(x-anchor.x)<1.6) && Math.abs(anchor.y-PYL_TOP+.35)<.1;
   const einholen=amPylon ? clamp((abstand-zielLen)/1.66,9.5,23) : 0;
-  player.swing = { anchor, hand, absprung, tiefstart, einholen, kette, nachlauf, absprungWand:wand, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
+  player.swing = { anchor: dreh0, sicht: anchor, kurs, hand, absprung, tiefstart, einholen, kette, nachlauf, absprungWand:wand, spannung: 0, len: Math.max(abstand, zielLen), zielLen, t: 0,
     heli: anchor.heli || null, heliLocal: anchor.heliLocal || null, anchorVelocity: new THREE.Vector3() };
   if (anchor.heli) popupScreen('Netz an der Kufe – loslassen zum Abspringen');
   else if (NETZ) NETZ.stern(anchor, _npZ.set(player.pos.x - anchor.x, 0.2, player.pos.z - anchor.z), 1.1, 3.2);
@@ -22698,7 +22815,7 @@ function schwungKunst(mindestHoehe=12,hand=player.fadenHand,wahl=null) {
 function stopSwing(boost, freiwillig = true) {
   if (player.state !== 'swing') return;
   const alt=player.swing;
-  if (NETZ && alt && swingStrand.visible) NETZ.lose(heroHandPos(_v3, alt.hand), alt.anchor, player.vel);
+  if (NETZ && alt && swingStrand.visible) NETZ.lose(heroHandPos(_v3, alt.hand), alt.sicht || alt.anchor, player.vel);
   player.letzteNetzHand=alt?.hand;
   player.swing = null;
   player.fadenZiel = null;
@@ -22720,7 +22837,7 @@ function stopSwing(boost, freiwillig = true) {
   }
   /* Wer eben noch am Faden hing, landet mit der Abrollbewegung aus
      animation-1 statt mit der allgemeinen Sturzlandung. */
-  player.warSchwung = 2.2;
+  player.warSchwung = 2.2; player.schwungZeit = elapsed;
   swingStrand.visible = false;
   SFX.swoosh();
 }
@@ -26070,6 +26187,7 @@ function updatePlayer(dt) {
   }
 
   player.fangPause = Math.max(0, (player.fangPause || 0) - dt);
+  if (player.wandTrag && player.state !== 'climb') player.wandTrag = null;
   const dir = inputDir();
   const wantSwing = (keys['Space'] || swingHeld);
 
@@ -26094,6 +26212,7 @@ function updatePlayer(dt) {
       const weiter = (keys['KeyW'] || keys['ArrowUp'] || (stick.z || 0) > .25) ? (k.lauf ? 5.2 : 1.65) : 0;
       player.vel.set(-k.wand.nx * weiter, 0, -k.wand.nz * weiter);
       if (weiter) player.anim = k.lauf ? 'run' : 'walk';
+      if (wantSwing && dir && elapsed - (player.schwungZeit ?? -9) < 6) player.kettenBoden = .1;   // im Fluss bleiben
     }
     updateHeroVisual(dt);
     return;
@@ -26139,6 +26258,14 @@ function updatePlayer(dt) {
     } else if (side && up) {
       side *= Math.SQRT1_2; up *= Math.SQRT1_2;
     }
+    /* Schwung aus dem Netz: der Lauf traegt sich eine halbe Sekunde selbst. */
+    let trag = player.wandTrag;
+    if (trag) {
+      trag.t += dt;
+      if (keys['KeyZ'] || touchKleben || keys['KeyS']) trag = player.wandTrag = null;
+      else if (trag.t >= trag.dauer) { player.wandTrag = null; if (wantSwing) { wandAbsprung(w, trag); player.pos.addScaledVector(player.vel, dt); updateHeroVisual(dt); return; } trag = null; }
+      else { side = trag.side; up = trag.up; }
+    }
     /* Tangente „nach rechts" aus Sicht der Figur. Die Figur schaut in
        Richtung (-nx, -nz); rechts davon liegt (-f.z, f.x) = (nz, -nx).
        Vorher stand hier genau das Gegenteil – deshalb liefen A und D
@@ -26168,7 +26295,7 @@ function updatePlayer(dt) {
     // Beim Sprint darf Y gehalten bleiben. So genügt es, die Richtung
     // loszulassen, um auf beiden Füßen anzuhalten. Der automatische
     // Sprint auf dem Touch-Stick bleibt beim Festhalten abgeschaltet.
-    const laufen = (!halten && (steuer.auto || steuer.zug)) ||
+    const laufen = !!trag || (!halten && (steuer.auto || steuer.zug)) ||
       (sprintTaste && (up > 0.12 || Math.abs(side) > 0.12) && up >= 0);
     // Ein gehaltener Sprint hat ein stabiles Zieltempo. Ein Anlauf ohne
     // Sprint klingt einmal aus. Kein periodischer Schub beim Queren.
@@ -26185,7 +26312,7 @@ function updatePlayer(dt) {
     if (!neutral && !laufen) steuer.bruecke=0;
     steuer.lief = laufen;
     if (laufen) {
-      player.wandSchwung = lerp(player.wandSchwung || 0, 7.8, 1 - Math.exp(-dt * 9));
+      player.wandSchwung = trag ? trag.tempo - CFG.climbSpeed : lerp(player.wandSchwung || 0, 7.8, 1 - Math.exp(-dt * 9));
     } else if (gebremst || halten || warAuto || up <= 0.1 || Math.abs(side) > up) {
       player.wandSchwung = 0;
     } else player.wandSchwung = Math.max(0, (player.wandSchwung || 0) - 7 * dt);
@@ -26960,8 +27087,16 @@ function updatePlayer(dt) {
   /* ---- Schwingen starten/stoppen ---- */
   if (player.state === 'swing') {
     if (!wantSwing) stopSwing(true);
-    else if (player.swing) player.swing.loswahl=null;
-  } else if (wantSwing) {
+    else if (player.swing) {
+      player.swing.loswahl=null;
+      /* Taste gehalten und vorwaerts: am Ende des Bogens von selbst zum
+         naechsten Netz. Jeder dritte Absprung mit Salto und etwas laenger. */
+      if (bogenZuEnde(player.swing, dir)) {
+        const kunst = (player.kettenNr = (player.kettenNr || 0) + 1) % 3 === 0;
+        stopSwing(true, kunst); player.kettenPause = kunst ? .42 : .16;
+      }
+    }
+  } else if (wantSwing && !((player.kettenPause = (player.kettenPause || 0) - dt) > 0)) {
     // Der eigene Schwungknopf funktioniert am Boden und direkt nach dem
     // Sprung. Die Leertaste behält ihr Zeitfenster für kurze Sprünge.
     const vomBoden = swingHeld && player.onGround && player.state === 'ground' &&
@@ -27215,6 +27350,11 @@ function updatePlayer(dt) {
        Luftsteuerung würde sonst dagegenarbeiten. */
     if (dir && player.state !== 'swing') {
       const vorher = Math.hypot(player.vel.x, player.vel.z);
+      /* Ein Sprung vom Boden macht kaum schneller als der Lauf davor.
+         Vorher schob jeder Sprung bis 30 m/s an - Huepfen war mehr als
+         doppelt so schnell wie Sprinten. Nach dem Schwingen und hoch ueber
+         der Strasse gilt weiter die volle Freiheit. */
+      const luftGrenze = player.warSchwung > 0 || player.zipNachT > 0 || hoeheUeberGrund > 9 || (typeof KAT !== 'undefined' && KAT.nachzug > 0) ? 30 : sprintAn() ? 12.4 : 9;
       if (vorher > 6) {
         /* ---- Schnell in der Luft: die Eingabe DREHT den Kurs ----
            Vorher wurde einfach eine Kraft in Eingaberichtung addiert. Wer
@@ -27234,7 +27374,7 @@ function updatePlayer(dt) {
         player.vel.x = vx * cw + vz * sw;
         player.vel.z = -vx * sw + vz * cw;
         const neuTempo = clamp(vorher + laengs * CFG.airAccel * 0.45 * dt,
-                               5, Math.max(30, vorher));
+                               5, Math.max(luftGrenze, vorher));
         const f2 = neuTempo / vorher;
         player.vel.x *= f2; player.vel.z *= f2;
       } else {
@@ -27243,7 +27383,7 @@ function updatePlayer(dt) {
         player.vel.x += dir.x * CFG.airAccel * dt;
         player.vel.z += dir.z * CFG.airAccel * dt;
         const hs = Math.hypot(player.vel.x, player.vel.z);
-        const maxH = Math.max(30, vorher);
+        const maxH = Math.max(luftGrenze, vorher);
         if (hs > maxH) { player.vel.x *= maxH / hs; player.vel.z *= maxH / hs; }
       }
     }
@@ -27343,7 +27483,11 @@ function updatePlayer(dt) {
       const vor = player.vel.x * -Math.sin(camYaw) + player.vel.z * -Math.cos(camYaw);
       if (vor > 0.5) {
         const flug = Math.atan2(player.vel.x, player.vel.z);
-        let ab = flug - (camYaw + Math.PI);
+        /* Frei geradeaus: dem Verlauf der Strasse folgen, solange der Blick
+           ungefaehr dorthin zeigt. */
+        let sollKurs = camYaw + Math.PI;
+        if (s.kurs) { let q = Math.atan2(s.kurs.x, s.kurs.z) - sollKurs; while (q > Math.PI) q -= TAU; while (q < -Math.PI) q += TAU; if (Math.abs(q) < .8) sollKurs += q; }
+        let ab = flug - sollKurs;
         while (ab > Math.PI) ab -= TAU;
         while (ab < -Math.PI) ab += TAU;
         geradeAus = clamp(-ab * 0.45, -0.45, 0.45);
@@ -27484,7 +27628,7 @@ function updatePlayer(dt) {
     if (player.vel.length() > 2) {
       player.facing = dampAngle(player.facing, Math.atan2(player.vel.x, player.vel.z), dt * 8);
     }
-    if (player.swing === s) { player.fadenZiel = s.anchor; player.fadenHand = s.hand; }
+    if (player.swing === s) { player.fadenZiel = s.sicht || s.anchor; player.fadenHand = s.hand; }
     if (Math.random() < dt * 1.2) SFX.swoosh();
   }
 
@@ -27513,6 +27657,7 @@ function updatePlayer(dt) {
   if (player.state === 'swing' && player.wall) {
     const w = player.wall;
     const rein = _vVorWand.x * w.nx + _vVorWand.z * w.nz;
+    if (schwungAnWand(w, rein)) { updateHeroVisual(dt); return; }
     // Nur freiwilliges Loslassen gibt Schub. Sonst vervielfacht
     // erneuter Kontakt mit derselben Wand den Höhengewinn.
     stopSwing(false,false);
@@ -27709,6 +27854,10 @@ function updatePlayer(dt) {
          Sprung wird ans Ende des Bildes gehaengt. */
       player.sprungGleich = true;
     }
+    /* Aus dem Schwung gelandet, Netztaste noch gehalten: nach dem Abrollen
+       von selbst wieder abspringen, damit der Lauf durch die Stadt nicht
+       an jedem Dach endet. */
+    if (!wasOnGround) player.kettenBoden = wantSwing && dir && elapsed - (player.schwungZeit ?? -9) < 5 ? .16 : 0;
     player.swingLock = keys['Space'] || swingHeld; // Space am Boden gedrückt → erst loslassen
   } else if (player.state === 'ground') {
     player.state = 'air';
@@ -28206,6 +28355,10 @@ function updatePlayer(dt) {
 
   /* Der gepufferte Sprung wird ganz zum Schluss ausgefuehrt - nach der
      Bodenphysik, sonst wird er im selben Bild wieder geloescht. */
+  if (player.kettenBoden > 0) {
+    if (!wantSwing || !dir || player.state !== 'ground' || player.attack || player.haeltObjekt || player.haeltGegner) player.kettenBoden = 0;
+    else if (!(player.rollT > 0 || player.hartLandung > 0) && (player.kettenBoden -= dt) <= 0) player.sprungGleich = true;
+  }
   if (player.sprungGleich) { player.sprungGleich = false; tryJump(); }
   spielerTelemetrie(dt);
   updateHeroVisual(dt);
@@ -29046,7 +29199,7 @@ function updateHeroVisual(dt) {
       // Das Moment des Seils ändert am Tiefpunkt sein Vorzeichen.
       // Der Schwerpunkt folgt dem Pendel, der Blick bleibt auf dem Weg.
       const hs = Math.hypot(player.vel.x, player.vel.z);
-      const anker = player.swing.anchor;
+      const anker = player.swing.sicht || player.swing.anchor;
       const vor = (anker.x - player.pos.x) * Math.sin(player.facing) +
                   (anker.z - player.pos.z) * Math.cos(player.facing);
       const zugwinkel = Math.atan2(vor, Math.max(2.2, anker.y - player.pos.y));
@@ -29255,7 +29408,7 @@ function updateHeroVisual(dt) {
       player.beideAmFaden=!!griff.unten;
       if (player.wurfT > 0) player.wurfT -= dt;
       MISCH.wunsch = 'schwung';
-      MISCH.schwungArg = [player.swing.anchor.clone(),
+      MISCH.schwungArg = [(player.swing.sicht || player.swing.anchor).clone(),
                           player.swing.hand, elapsed,
                           player.bogenGlatt, r.rotation.x, player.beideAmFaden,
                           player.swing.spannung,hSpeed,player.kurveGlatt || 0,griff];
@@ -29450,7 +29603,7 @@ function updateHeroVisual(dt) {
       heroVisual.poseSchuss && !heroVisual.procedural) {
     const ein = clamp((WURF_ZEIT - player.wurfT) / 0.05, 0, 1);
     const aus = clamp(player.wurfT / 0.12, 0, 1);
-    heroVisual.poseSchuss(player.swing.anchor, player.swing.hand,
+    heroVisual.poseSchuss(player.swing.sicht || player.swing.anchor, player.swing.hand,
                           Math.min(ein, aus) * (1 - MISCH.schwung));
   }
 
@@ -30702,6 +30855,19 @@ function baueAutoFahrer() {
   }
 }
 
+/* Wer im Wagen sitzt, wird nur in jedem vierten Bild neu gesetzt. Dazwischen
+   faehrt die Figur starr mit - die Haltung aendert sich kaum, das Ausrichten
+   von Haenden und Fuessen kostet aber viel. */
+function sitztFest(g, m, platz, i) {
+  if (typeof figurSpar === 'undefined' || !figurSpar || g.sitzAuf !== m || g.sitzPlatz !== platz || (taktBild + i) % 4 === 0) return false;
+  const r = g.visual.root, L = g.sitzOrt, ry = m.rotation.y, co = Math.cos(ry), si = Math.sin(ry);
+  r.visible = true; r.position.set(m.position.x + L[0] * co + L[2] * si, m.position.y + L[1], m.position.z - L[0] * si + L[2] * co); r.rotation.y = ry + L[3];
+  return true;
+}
+function sitzMerken(g, m, platz) {
+  const r = g.visual.root, ry = m.rotation.y, co = Math.cos(ry), si = Math.sin(ry), dx = r.position.x - m.position.x, dz = r.position.z - m.position.z;
+  g.sitzAuf = m; g.sitzPlatz = platz; g.sitzOrt = [dx * co - dz * si, r.position.y - m.position.y, dx * si + dz * co, r.rotation.y - ry];
+}
 function updateAutoFahrer(dt) {
   if (!AUTO_FAHRER.length) { baueAutoFahrer(); if (!AUTO_FAHRER.length) return; }
   /* Cars and trucks share the driver pool; buses keep their own seated pool. */
@@ -30731,6 +30897,7 @@ function updateAutoFahrer(dt) {
     if (!ziel || !figurImBild(ziel.mesh.position, 4)) { f.visual.root.visible = false; continue; }
     if (ziel.mesh.userData.insassen) ziel.mesh.userData.insassen.visible = false;
     const sitz = ziel.mesh.userData.fahrerSitz;
+    if (sitztFest(f, ziel.mesh, sitz, i)) continue;
     const ry = ziel.mesh.rotation.y;
     const co = Math.cos(ry), si = Math.sin(ry);
     _afP.set(ziel.mesh.position.x + sitz.x * co + sitz.z * si,
@@ -30751,6 +30918,7 @@ function updateAutoFahrer(dt) {
       /* Becken auf die Sitzflaeche des Wagens. */
       if (m) f.visual.root.position.y += (ziel.mesh.position.y + sitz.y) - m.huefte;
     }
+    sitzMerken(f, ziel.mesh, sitz);
   }
 }
 
@@ -30796,6 +30964,7 @@ function updateBusGaeste(dt) {
   for (let i = 0; i < BUS_GAST.length; i++) {
     const g = BUS_GAST[i], pl = plaetze[i];
     if (!pl || pl.fahrer && bester.held) { g.visual.root.visible = false; continue; }
+    if (sitztFest(g, bester.mesh, pl, i)) continue;
     _bgP.set(bester.mesh.position.x + pl.x * co + pl.z * si,
              bester.mesh.position.y,
              bester.mesh.position.z - pl.x * si + pl.z * co);
@@ -30816,6 +30985,7 @@ function updateBusGaeste(dt) {
       const m=g.visual.sitzMasse?.();
       if(m)g.visual.root.position.y+=bester.mesh.position.y+pl.y-m.huefte;
     }
+    sitzMerken(g, bester.mesh, pl);
   }
 }
 
@@ -40653,17 +40823,31 @@ function updateCivilians(dtBild) {
        ungleich – einzelne Zivilisten kamen dann kaum noch dran und
        standen scheinbar still. */
     if(c.metro && c.state!=='hurt' && !c.geisel){
+      /* Tief unter der Strasse, waehrend der Held oben ist: jedes sechste Bild. */
+      if (typeof figurSpar !== 'undefined' && figurSpar && player.pos.y > -1 && c.pos.y < -2.4) {
+        c.dtRest = (c.dtRest || 0) + dtBild; if ((taktBild + ci) % 6) continue;
+        const d = Math.min(c.dtRest, 0.3); c.dtRest = 0; metroGast(c, d); continue;
+      }
       metroGast(c,dtBild);
       continue;
     }
     const weg = Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z);
     /* Wer nicht im Bild ist, rechnet schon ab 22 m seltener. */
     const fern = weg > FERN || (typeof figurSpar !== 'undefined' && figurSpar && weg > 22 && c.state !== 'hurt' && !c.geisel && !c.imWagen && !figurImBild(c.pos));
-    if (fern && ((taktBild + ci) % 3)) {
+    /* Live wird nach Entfernung gestaffelt: weit weg jedes zweite bis vierte
+       Bild, ausserhalb des Bildes jedes sechste. Dazwischen gleitet die
+       Figur mit ihrem letzten Tempo weiter, damit nichts ruckelt. */
+    let stufe = fern ? 3 : 1;
+    if (typeof figurSpar !== 'undefined' && figurSpar && !c.geisel && !c.imWagen && c.state !== 'hurt') {
+      const rennt = c.state === 'flee' || c.autoWeg > 0;
+      stufe = !figurImBild(c.pos) ? (weg > 22 ? (rennt ? 3 : 6) : 1) : weg > 95 ? 4 : weg > 55 ? 3 : weg > 25 ? 2 : 1;
+      c.dtRest = (c.dtRest || 0) + dtBild;
+      if ((taktBild + ci) % stufe) { const r = c.visual.root; if (c.gleitX || c.gleitZ) { r.position.x += c.gleitX * dtBild; r.position.z += c.gleitZ * dtBild; } continue; }
+    } else if (fern && ((taktBild + ci) % 3)) {
       if (c.state === 'hurt' && c.hilfeBar) liegen++;
       continue;
-    }
-    const dt = fern ? dtBild * 3 : dtBild;
+    } else c.dtRest = 0;
+    const dt = c.dtRest > 0 ? Math.min(c.dtRest, 0.3) : fern ? dtBild * 3 : dtBild, vorX = c.pos.x, vorZ = c.pos.z; c.dtRest = 0;
     if (c.savedCd > 0) c.savedCd -= dt;
     if (c.state === 'hurt') {
       /* Wer am Boden liegt, filmt nicht und hält keinen Schirm. Vorher
@@ -40961,14 +41145,14 @@ function updateCivilians(dtBild) {
       const wpT = c.loop[c.wp];
       const dx = wpT.x - c.pos.x, dz = wpT.z - c.pos.z;
       const d = Math.hypot(dx, dz);
-      if (d < 1.2) { c.wp = (c.wp + 1) % 4; c.festT = 0; c.letzteDist = null; }
+      if (d < 1.2) { c.wp = (c.wp + 1) % Math.max(1, c.loop.length); c.festT = 0; c.letzteDist = null; }
       else { dirX = dx / d; dirZ = dz / d; }
       /* Steckt jemand an einer Hauskante fest, kommt er dem Ziel nicht mehr
          näher und läuft auf der Stelle. Dann einfach das nächste Ziel
          ansteuern statt ewig gegen die Wand zu rennen. */
       if (c.letzteDist !== null && c.letzteDist !== undefined && d > c.letzteDist - 0.25 * dt * 10) {
         c.festT = (c.festT || 0) + dt;
-        if (c.festT > 1.5) { c.wp = (c.wp + 1) % 4; c.festT = 0; }
+        if (c.festT > 1.5) { c.wp = (c.wp + 1) % Math.max(1, c.loop.length); c.festT = 0; }
       } else c.festT = 0;
       c.letzteDist = d;
       if (Math.random() < dt * 0.02) speed = 0; // kurz stehenbleiben
@@ -41112,7 +41296,7 @@ function updateCivilians(dtBild) {
           } else {
             c.festStufeN = 3;         // gleich die Route neu rechnen
           }
-        } else { c.wp = (c.wp + 1) % 4; }
+        } else { c.wp = (c.wp + 1) % Math.max(1, c.loop.length); }
         c.letzteDist = null;
       } else if (st === 3) {
         /* Stufe 3: die ganze Route neu rechnen. */
@@ -41257,6 +41441,7 @@ function updateCivilians(dtBild) {
 
     c.visual.root.position.copy(c.pos);
     c.visual.root.rotation.y = c.facing;
+    if (stufe > 1) { c.gleitX = (c.pos.x - vorX) / dt; c.gleitZ = (c.pos.z - vorZ) / dt; if (c.gleitX * c.gleitX + c.gleitZ * c.gleitZ > 49) c.gleitX = c.gleitZ = 0; }
     /* Nicht im Bild: Weg und Verhalten sind gerechnet, die Haltung nicht. */
     if (!c.geisel && c.state !== 'hurt' && !figurImBild(c.pos)) {
       if (!(c.saAnker && c.saPhase !== 'route' && c.saPhase !== 'paar') && haltenImGebiet(c.pos)) c.waypoint = null;
@@ -50936,6 +51121,9 @@ function starteMission() {
     let civ = null, best = 1e9;
     for (const c of civilians) {
       if (c.state === 'hurt' || c.geisel) continue;
+      /* Fahrgaeste der U-Bahn nicht: sie haben keinen Rundweg und stehen
+         zum Teil unter der Strasse. */
+      if (c.metro || c.bahnsteig !== undefined || c.eingestiegen > 0 || c.mitfahrt || c.imWagen || c.dachRettung || c.eventId || c.pos.y < -1) continue;
       const dd = Math.hypot(c.pos.x - g.home.x, c.pos.z - g.home.z);
       if (dd < best) { best = dd; civ = c; }
     }
@@ -55635,13 +55823,20 @@ let knopfCd = 0;
 /* Nur fuer Tests: haelt die Bildschleife an, damit eine gesetzte Kamera
    stehen bleibt und nicht sofort wieder ueberschrieben wird. */
 let gefroren = false;
+const SCHRITT_FEHLER = new Map();
+function schrittFehler(e) {
+  const k = String(e && e.message); const n = (SCHRITT_FEHLER.get(k) || 0) + 1; SCHRITT_FEHLER.set(k, n);
+  if (n === 1) console.error('Simulationsschritt abgebrochen:', e);
+}
 function animate() {
   requestAnimationFrame(animate);
   if (gefroren) return;
   let dt = Math.min(clock.getDelta(), 0.05);
   if (!isActive() || !actorsReady) return;
   const start = performance.now();
-  simuliere(dt);
+  /* Ein Fehler in einem Schritt darf das Bild nicht einfrieren: melden,
+     weiterzeichnen, im naechsten Bild neu versuchen. */
+  try { simuliere(dt); } catch (e) { schrittFehler(e); }
   if (sun && sun.shadow && !sun.shadow.autoUpdate) {
     sun.shadow.needsUpdate = (++schattenBild & 1) === 0;
   }
@@ -58575,7 +58770,7 @@ if (window.__WEBHERO_TEST__ === true) {
         }
       return aus;
     },
-    sicht: SICHT,
+    sicht: SICHT, stapel: STAPEL, figuren: FIGUREN,
     auftragModul() { return auftragHolen(); },
     auftrag(art) { if (MISSION.art) missionEnde(false, '-'); return starteAuftrag(art) && AUFTRAG; },
     renderInfo() { return { calls: renderer.info.render.calls,

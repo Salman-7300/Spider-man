@@ -83,7 +83,7 @@ const { starte } = require('./basis');
         } else lauf = 0;
         if (sw) {
           schwingBilder++;
-          const a = sw.anchor || sw.point || sw;
+          const a = sw.sicht || sw.anchor || sw.point || sw;   // der sichtbare Haltepunkt
           if (a && a.x !== undefined && a !== letzterAnker) {
             letzterAnker = a; ankerN++;
             if (!ankerFest(a)) ankerLos++;
