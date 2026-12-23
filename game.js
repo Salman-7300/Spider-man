@@ -193,6 +193,8 @@ const SLAB_H = 0.25;        // Gehweg-/Blocksockelhöhe
 const NY = typeof window !== 'undefined' && window.CITY_NEWYORK && !window.__WEBHERO_NEWYORK_ALT &&
   !/[?&]newyork=alt(?:&|$)/.test(window.location ? window.location.search : '') ? window.CITY_NEWYORK : null;
 let nyStadt = null, BRUNNEN = null;
+/* Passanten, Autos und Gegner mit je einem festen Bauplan, siehe formen.js. */
+const FORMEN = typeof window !== 'undefined' && window.CITY_FORMEN || { zivi: (o) => o, auto: (o) => o, gegner: (o) => o };
 const RIVER_X0 = 192, RIVER_X1 = 330;   // Fluss
 /* Aeusserste Rasterlinie der Stadt: die Uferstrasse. */
 const RASTER_X1 = ORIGIN_X + BLOCKS_X * PITCH;    // 175
@@ -1699,8 +1701,9 @@ function figurStufen() {
     const p = r.position; FIGUREN.figur(v, Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z), ab, schatten);
   };
   stadtOptik(() => {
-    for (const c of civilians) eine(c.visual, 14, 32);
-    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24, 45);
+    const L = rechenLast;
+    for (const c of civilians) eine(c.visual, 14 - 2.5 * L, 32 - 10 * L);
+    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L);
     for (const g of AUTO_FAHRER) eine(g.visual, 7, 0);
     for (const g of BUS_GAST) eine(g.visual, 9, 0);
     for (const g of ZUG_GAST) eine(g.visual, 10, 0);
@@ -1708,7 +1711,7 @@ function figurStufen() {
     for (const c of cars) { const m = c.mesh; if (!m || c.aus || !m.visible) continue; const a = c.typ && c.typ.art, p = m.position, b = m.children[0];
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
-      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : 26); }
+      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : 26 - 8 * L); }
   });
 }
 function sichtEinrichten() { stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); }
@@ -31388,8 +31391,12 @@ function baueInnenLeute() {
 }
 
 const _innenNah = [];
+let innenTeil = 0, innenDt = 0;
 function updateInnenLeute(dt) {
   if (!INNEN_PLAETZE.length) return;
+  if (typeof figurSpar !== 'undefined' && figurSpar && INNEN_LEUTE.length && !(typeof imKitHaus === 'function' && imKitHaus(player.pos))) {
+    innenDt += dt; if (++innenTeil % (rechenLast > .5 ? 3 : 2)) return; dt = Math.min(innenDt, .15); innenDt = 0;
+  }
   if (!INNEN_LEUTE.length) { baueInnenLeute(); if (!INNEN_LEUTE.length) return; }
   _innenNah.length = 0;
   for (const p of INNEN_PLAETZE) {
@@ -33781,7 +33788,7 @@ function baueAuto(axis, line, laneSign, lane, typ, sFest) {
      Uferstrasse trifft - dort ist Platz zum Wenden. */
   const RASTER_A = rasterO(axis) - 3, RASTER_E = rasterE(axis) + 3;
   const sMin = RASTER_A, sMax = isBridgeRoad ? SHORE_OX + 3 : RASTER_E;
-  return {
+  return FORMEN.auto({
     axis, lane, dir: laneSign, // Rechtsverkehr angenähert
     /* Startpunkt INNERHALB des Strassenrasters. Ein Auto, das zwischen
        der aeussersten Kreuzung und dem Kartenrand startet, erreicht nie
@@ -33800,7 +33807,7 @@ function baueAuto(axis, line, laneSign, lane, typ, sFest) {
                                : typ.art === 'lkw' ? pick([0x4a5058, 0x2f4f7a]) : pick(CAR_COLORS)),
     vx: 0, vz: 0,
     hitCd: 0, kurve: 0, kreuzung: null,
-  };
+  });
 }
 /* ======================= Mehr Verkehr =======================
    45 Fahrzeuge im Umlauf, am Tag davon 78 Prozent unterwegs: 35 Wagen
@@ -37484,7 +37491,7 @@ function sidewalkLoop(bi, bj) {
    ist ein Zug aus dem Stadtstrom, und die Reihenfolge der Zuege muss fuer
    die bisherigen 22 Passanten genau dieselbe bleiben. */
 function ziviNeu(visual, loop, wp, startKnoten, start) {
-  return {
+  return FORMEN.zivi({
     visual, loop, wp,
     knoten: startKnoten,
     pos: V3(start.x + rand(-0.6, 0.6), 0, start.z + rand(-0.6, 0.6)),
@@ -37518,7 +37525,7 @@ function ziviNeu(visual, loop, wp, startKnoten, start) {
     fleeT: 0, hurtT: 0, hp: 20,
     savedCd: 0,
     onGround: true, wall: null,
-  };
+  });
 }
 
 /* ---- Zu zweit unterwegs ----
@@ -37652,7 +37659,7 @@ function metroZiel(c,art){
       const k=gehNaechster(c.pos.x,c.pos.z,9);
       if(k>=0){
         c.knoten=k;c.gehZustand='gehen';c.route=null;c.wegT=0;
-        delete c.bahnsteig;delete c.metro;delete c.steigSeite;
+        c.bahnsteig=c.metro=c.steigSeite=undefined;
         gehNeuesZiel(c);return;
       }
     }
@@ -37695,9 +37702,9 @@ function spawnBahnsteigZivi(sx,seite,dz,i){
   ziviKugel(visual);
   const pos=i===0?V3(sx-5.72*s,UB_TIEF,dz+(s>0?29.76:20.64)):
     i===1?V3(sx+18.47*s,SLAB_H,z):V3(sx+10*s,UB_MITTE,z+9.65*s);
-  const c={visual,pos,vel:V3(0,0,0),radius:.33,loop:[pos.clone()],facing:s>0?Math.PI:0,
+  const c=FORMEN.zivi({visual,pos,vel:V3(0,0,0),radius:.33,loop:[pos.clone()],facing:s>0?Math.PI:0,
     phase:metroNr*.71,speed:1.55+(metroNr%5)*.084,state:'walk',fleeT:0,hurtT:0,hp:20,savedCd:0,
-    onGround:true,wall:null,zugFahrt:null,sitzIdx:-1};
+    onGround:true,wall:null,zugFahrt:null,sitzIdx:-1});
   civilians.push(c);machZuFahrgast(c,sx,seite,dz);
   if(!i){c.metro.art='bereit';c.metro.weg=[];}
   else if(i===2){c.metro.lift=true;metroZiel(c,'passage');}
@@ -41109,6 +41116,18 @@ function mitfahrtBild(c, dt) {
   v.play(v.hatClip && v.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
   const h = r.position.clone(); h.y += k.seat.y; v.sitzKontakt(h, m.position.y + .412 + (v.sohlenHoehe ? v.sohlenHoehe() || .115 : .115), elapsed, 1, null); r.updateMatrixWorld(true);
 }
+/* Wer in diesem Bild nicht dran ist, gleitet nur weiter. Eigene kleine
+   Funktion: die grosse darunter ist zu lang, als dass der Browser sie
+   schnell uebersetzt, und lief hier fuer zweihundert Figuren je Bild an. */
+function ziviPause(c, ci, dtBild) {
+  if (c.state !== 'walk' || c.geisel || c.imWagen || c.mitfahrt || c.dachRettung || c.megaHeim || c.metro || c.bahnsteig !== undefined || c.eingestiegen > 0) return false;
+  const weg = Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z); if (weg < 12) return false;
+  const last = rechenLast, stufe = !figurImBild(c.pos) ? (weg > 22 - 12 * last ? (c.autoWeg > 0 ? 3 : last > .5 ? 9 : 6) : 1)
+    : weg > 95 - 40 * last ? (last > .5 ? 5 : 4) : weg > 55 - 27 * last ? 3 : weg > 25 - 13 * last ? 2 : 1;
+  if ((taktBild + ci) % stufe === 0) return false;
+  c.dtRest = (c.dtRest || 0) + dtBild; if (c.gleitX || c.gleitZ) { const p = c.visual.root.position; p.x += c.gleitX * dtBild; p.z += c.gleitZ * dtBild; }
+  return true;
+}
 function updateCivilians(dtBild) {
   taktBild++;
   ziviRasterBauen();
@@ -41127,6 +41146,7 @@ function updateCivilians(dtBild) {
        Die Geisel laeuft weiter, damit sie nicht mitten in ihrer Animation
        einfriert. */
     if (MISSION_INTERIOR.active && !c.geisel) continue;
+    if (typeof figurSpar !== 'undefined' && figurSpar && ziviPause(c, ci, dtBild)) continue;
     /* Sitzt im Wagen des Helden (Auftrag Zeugin). */
     if (c.mitfahrt) { mitfahrtBild(c, dtBild); continue; }
     /* M1: Person auf dem Dach, eingeklemmter Fahrer, Heimweg nach einem
@@ -42625,7 +42645,7 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
     cocoon.position.y = 0.98;
     cocoon.visible = false;
     visual.root.add(cocoon);
-    const e = {
+    const e = FORMEN.gegner({
       visual, hpBar, cocoon,
       pos: V3(cx + rand(-4, 4), 0, cz + rand(-4, 4)),
       vel: V3(0, 0, 0),
@@ -42661,7 +42681,7 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
       dead: false, deadT: 0,
       gang,
       onGround: true, wall: null, liegt: false, blendMats: null,
-    };
+    });
     gang.enemies.push(e);
     enemies.push(e);
   }
@@ -55895,23 +55915,26 @@ if (PROG_INFO.neu || PROG_INFO.ausAltenSchluesseln || PROG_INFO.migriertVon >= 0
   progSpeichern(true);
 }
 
+/* Jedes Schreiben in die Seite kostet Umbruch und Neuzeichnen - die Anzeige
+   wird deshalb nur angefasst, wenn dort wirklich etwas anderes stehen soll. */
+function nurNeu(wo, was, wert) { const alt = nurNeu.alt || (nurNeu.alt = new Map()); let m = alt.get(wo); if (!m) alt.set(wo, m = {}); if (m[was] === wert) return; m[was] = wert; wo[was] = wert; }
 function updateHUD() {
-  if (lebenEl) lebenEl.textContent = Math.ceil(Math.max(0, player.hp));
-  hpbarEl.style.width = `${clamp(player.hp / CFG.playerHP * 100, 0, 100)}%`;
+  if (lebenEl) nurNeu(lebenEl, 'textContent', String(Math.ceil(Math.max(0, player.hp))));
+  nurNeu(hpbarEl.style, 'width', `${clamp(player.hp / CFG.playerHP * 100, 0, 100).toFixed(1)}%`);
   const s = STUFEN[stufe];
   const naechste = STUFEN[stufe + 1];
-  scoreEl.innerHTML = `<strong>${player.score}</strong> Punkte`;
+  nurNeu(scoreEl, 'innerHTML', `<strong>${player.score}</strong> Punkte`);
   bestEl.style.setProperty('--rang', naechste ?
     (100 * clamp((PROG.bestPunkte - s.punkte) / Math.max(1, naechste.punkte - s.punkte), 0, 1)) + '%' : '100%');
   /* Die Anzeige zaehlt bis zur naechsten Stufe vom BESTWERT aus - sonst
      stuende dort eine Zahl, die beim naechsten Abzug wieder waechst. */
-  bestEl.innerHTML = `Stufe ${stufe + 1} · ${s.text}` +
+  nurNeu(bestEl, 'innerHTML', `Stufe ${stufe + 1} · ${s.text}` +
     (naechste ? ` <small style="opacity:.7">(${Math.max(0, naechste.punkte - PROG.bestPunkte)} bis Stufe ${stufe + 2})</small>` : '') +
-    (PROG.bestPunkte > 0 ? `<br>Rekord: ${PROG.bestPunkte}` : '');
+    (PROG.bestPunkte > 0 ? `<br>Rekord: ${PROG.bestPunkte}` : ''));
   const rr = Math.round(ruf);
   const rufFarbe = rr >= 70 ? '#8ef0a0' : (rr >= 40 ? '#ffd23c' : '#ff7b7b');
-  rufEl.innerHTML = `Ruf der Stadt <b style="color:${rufFarbe}">${rr}%</b>` +
-    `<span class="rufbalken"><i style="width:${rr}%;background:${rufFarbe}"></i></span>`;
+  nurNeu(rufEl, 'innerHTML', `Ruf der Stadt <b style="color:${rufFarbe}">${rr}%</b>` +
+    `<span class="rufbalken"><i style="width:${rr}%;background:${rufFarbe}"></i></span>`);
   if (player.combo > 0 && player.comboTimer > 0) {
     comboEl.style.opacity = 1;
     comboNEl.textContent = `${player.combo}×`;
@@ -55927,11 +55950,11 @@ function updateHUD() {
       const voll = e >= 0.999 && !player.symAn;
       symbEl.className = voll ? 'bereit' : '';
       const farbe = player.symAn ? '#c9ccd8' : (voll ? '#e8e8f2' : '#8b7bd8');
-      symbEl.innerHTML = (player.symAn
+      nurNeu(symbEl, 'innerHTML', (player.symAn
           ? `<b style="color:${farbe}">Symbiont ${Math.ceil(player.symZeit)} s</b>`
           : `Symbiont <b style="color:${farbe}">${Math.round(e * 100)}%</b>` +
             (voll ? ' <small style="opacity:.8">(T)</small>' : '')) +
-        `<span class="sbalken"><i style="width:${e * 100}%;background:${farbe}"></i></span>`;
+        `<span class="sbalken"><i style="width:${e * 100}%;background:${farbe}"></i></span>`);
     }
   }
 }
