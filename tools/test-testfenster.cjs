@@ -129,8 +129,10 @@ test('Das Testfenster hat keine doppelten Schluessel', () => {
      strassenDetails und strassenDetailInfo fuer street-details.js und
      freigang.js - 422. Mega-Update 1.0 bis M5: 440. M6: klangStand,
      klangMesston, beaconStand und taktBetriebJetzt fuer mega-klang.js und
-     mega-fortschritt.js - 444. */
-  assert.ok(k.length >= 340 && k.length <= 460,
+     mega-fortschritt.js - 444. Stadt, Regie und Kampf (Dezember) 456,
+     Netze (netzWand, netzPunkt, netzSchwer, naheWand, katapultStart ...)
+     und selbst fahren (selbstFahren, handeln, parkWagen) 463. */
+  assert.ok(k.length >= 340 && k.length <= 480,
     k.length + ' Eintraege gefunden, erwartet rund 370 - der Parser stimmt nicht');
   const zahl = {};
   for (const n of k) zahl[n] = (zahl[n] || 0) + 1;
