@@ -1151,6 +1151,11 @@ const SFX = (() => {
       }
       wasserK.gain.setTargetAtTime(muted ? 0 : v * lautstaerke, c.currentTime, 0.25);
     },
+    /* Verwandelt: tiefer Peitschenzug, nasser Einschlag, Beben, Knurren. */
+    symHieb(v) { noise(.15 + .10 * v, .05 + .05 * v, 0, { tp: 900 + 500 * v }); tone(210 - 70 * v, .17 + .1 * v, 'sawtooth', .035 + .03 * v, .38); },
+    symTreff(v) { tone(92 - 30 * v, .20 + .22 * v, 'sine', .20 + .20 * v, .45); noise(.07 + .07 * v, .10 + .10 * v, 0, { tp: 760 }); noise(.05, .05 + .05 * v, 2300, { bei: .012 }); if (v > .9) tone(44, .55, 'triangle', .22, .6, { bei: .02 }); },
+    symBoden() { tone(50, .62, 'sine', .34, .55); noise(.34, .17, 0, { tp: 420 }); noise(.20, .07, 1500, { bei: .05 }); },
+    symAuf() { tone(54, .85, 'sawtooth', .10, 1.8); tone(57, .85, 'sawtooth', .08, 1.7); noise(.55, .08, 0, { tp: 620 }); tone(180, .5, 'sine', .07, .3, { bei: .1 }); tone(40, .6, 'sine', .30, .7, { bei: .14 }); },
     autotuer(v) { noise(0.05, v * 1.4, 0, { tp: 900 }); tone(88, 0.12, 'sine', v * 1.6, 0.55, { bei: 0.02 }); noise(0.03, v * 0.6, 2600, { bei: 0.06 }); },
     /* Der eigene Wagen: zwei Schwingungen durch einen Tiefpass, dazu
        Reifenquietschen aus dem Rauschpuffer. Ein Knotensatz fuer immer. */
@@ -23826,10 +23831,10 @@ function packenUndWerfen() {
 /* Luftduell. Nur ein bestätigter Aufwärtshaken öffnet die Kette.
    n zählt Treffer, nicht Tastendrücke. Ein Nachstoß pro Flug. */
 const SCHATTEN_FOLGE = [
-  {art:'hook',   arm:'L', ziel:.31, name:'Klaue'},
-  {art:'hook2',  arm:'R', ziel:.33, name:'Gegenriss'},
-  {art:'punch2', arm:'L', ziel:.36, name:'Speer'},
-  {art:'punch3', arm:'R', ziel:.51, name:'Doppelpranke', paar:true, finisher:true},
+  {art:'hook',   arm:'L', ziel:.36, name:'Klaue'},
+  {art:'hook2',  arm:'R', ziel:.37, name:'Gegenriss'},
+  {art:'punch2', arm:'L', ziel:.42, name:'Speer'},
+  {art:'punch3', arm:'R', ziel:.58, name:'Doppelpranke', paar:true, finisher:true},
 ];
 const LUFT_FOLGE = [
   {name:'Flugfaust',arm:'L',dauer:.32,treff:.43,h:1.28},
@@ -23942,6 +23947,7 @@ function luftTreffer(a) {
     if(typeof REGIE !== 'undefined' && REGIE)REGIE.treffer(k.ende?'finisher':k.bein?'schwer':'leicht',_v1,e.pos.x-p.pos.x,e.pos.z-p.pos.z,e,regieKraft(),farbe);
     else treffEffekt(_v1,k.ende?1.88:1,farbe,true);
     if(a.dunkel)SYM_PULS.value=k.ende?1:.62;
+    if(a.dunkel && typeof symTreffer === 'function')symTreffer(a,e,_v1.clone());
   }
   if(!k.ende){
     if(k.hoch)d.nachstoss=true;
@@ -24237,6 +24243,7 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
                     hitDone: false, finisher, stufe, dauer, wucht: !!k.wucht,
                     hebt: !!k.hebt, amBoden: player.onGround, netzHaken:!!gebunden };
   if (player.symAn && amBoden && !gebunden && !neu) player.attack.schatten=k;
+  if (player.symAn && SFX.symHieb) SFX.symHieb(finisher || k.hebt || k.wucht ? 1 : .55);
   player.attack.feger = amBoden && type==='kick' && stufe===1 && !player.symAn && !target?.boss && !neu && !weit;
   if (k.hebt) SFX.swoosh();
   player.attackCd = dauer * (k.hebt || finisher ? .82 : k.art === 'punch3' ? .79 : .73);
@@ -24843,6 +24850,7 @@ function resolveAttackHit() {
   if(player.symAn && !geblockt && EINST.effekte==='dynamisch'){
     SYM_PULS.value=a.wucht || a.finisher || konter ? 1 : .38;
   }
+  if(player.symAn && !geblockt && typeof symTreffer === 'function') symTreffer(a, e, treffer.clone());
   if (typeof REGIE !== 'undefined' && REGIE) REGIE.treffer(geblockt ? 'block' : konter ? 'konter' : a.finisher || a.wucht ? 'finisher' : a.type === 'kick' || a.hebt ? 'schwer' : 'leicht',
     treffer, e.pos.x - player.pos.x, e.pos.z - player.pos.z, e, regieKraft(), farbe);
   else if(!a.wucht || geblockt)treffEffekt(treffer, geblockt ? .58 : wucht, farbe, true);
@@ -24922,6 +24930,7 @@ function resolveAttackHit() {
     e.vel.y += 2.4;
     if (player.onGround && EINST.effekte!=='aus') {
       if(!bruchStart(ort,.76,true)) staubWolke(ort, 1.8);
+      if(player.symAn && typeof SYMB !== 'undefined' && SYMB && EINST.effekte==='dynamisch') SYMB.treffer('stampf',_v1.set(ort.x,ort.y+.3,ort.z),e.pos.x-ort.x,e.pos.z-ort.z,ort.y);
       if(EINST.effekte==='dynamisch')treffEffekt(_v1.set(ort.x,ort.y+.18,ort.z),1.2,0xb08cff,true);
     }
     popupWorld('Symbiont!', e.pos, '#c8b0ff');
@@ -24966,7 +24975,7 @@ function resolveAttackHit() {
   if (!a.finisher && (e.dead || a.wucht)) letzterTreffer(e,a.wucht?'stampf':'ko');
   if (typeof REGIE !== 'undefined' && REGIE) {
     /* Laenger stehen, dafuer kein weisses Zittern: der Stoss kommt aus der Feder. */
-    hitstop(a.wucht ? .115 : a.finisher ? .105 : konter ? .125 : a.type === 'kick' ? .080 : .052);
+    hitstop(a.wucht ? .135 : a.schatten && a.finisher ? .13 : a.finisher ? .105 : konter ? .125 : a.type === 'kick' ? .080 : a.schatten ? .068 : .052);
     SFX.wucht(a.finisher || konter || a.wucht ? 1 : a.type === 'kick' || a.hebt ? .62 : .32, player.combo);
   } else {
   hitstop(a.wucht ? .092 : a.finisher ? .055 : konter ? .095 : a.type === 'kick' ? .065 : .033);
@@ -24987,6 +24996,8 @@ function resolveAttackHit() {
   const kb = (a.feger ? 2.85 : a.hebt ? .4 : leicht ? 2.6 : a.type === 'kick' ? 8.5 : 5.5) * wucht * daempfer;
   e.vel.x += (dx / d) * kb; e.vel.z += (dz / d) * kb;
   if (!leicht) e.vel.y += (a.feger ? 1.65 : a.type === 'kick' ? 4 : 2) * wucht * daempfer;
+  /* Die Doppelpranke hebt ihn aus den Schuhen. */
+  if (a.schatten && a.finisher && !e.boss) { e.vel.x += (dx / d) * 4.5 * daempfer; e.vel.z += (dz / d) * 4.5 * daempfer; e.vel.y += 3.2 * daempfer; }
   if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.schleudern(a, e, dx / d, dz / d);
   /* ---- Standfestigkeit als Balken, nicht als fester Faktor ----
      Vorher wurde jeder Treffer einzeln gedaempft: ein Brecher taumelte
@@ -28629,7 +28640,7 @@ function bodenHaltung(v, tempo, dt) {
   const lauf = frei && v.aktuellerClip === 'sprint_lang' ? 1 : 0;
   m.lauf = (m.lauf || 0) + (lauf - (m.lauf || 0)) * gleit;
   if (!frei || player.gang === 'kriechen') return;
-  const u = player.symAn ? clamp(1-player.symBlitz/.62,0,1) : 1;
+  const u = player.symAn ? clamp(1-player.symBlitz/SYM_AUF,0,1) : 1;
   const wucht = u<1 && !player.duckt && EINST.effekte==='dynamisch' ?
     Math.sin(Math.PI*u)*m.stand : 0;
   const auf = clamp((u-.22)/.42,0,1), offen = auf*auf*(3-2*auf);
@@ -42560,78 +42571,39 @@ function damageEnemy(e, dmg, kind) {
    Der Anzugwechsel selbst ist nur ein Austausch der Eckpunktfarben, das
    76-MB-Modell aus animation-1 waere fuer den Browser viel zu gross. Seine
    Bewegungen stecken dagegen im Spiel. */
-const SYM_DAUER = 22;
+const SYM_DAUER = 22, SYM_AUF = .8;
 
-// Sechs Bänder teilen ein dynamisches Netz. Die Spitze läuft dem
-// Ansatz voraus, beim Einziehen folgt sie ihm mit Verzögerung.
-let symSpuren=null;
+/* Die Arme und alles, was beim Treffen spritzt und sticht, stehen in
+   symbiont.js. Hier wird nur gesagt, wo die Figur ist und was sie tut. */
+let symSpuren=null, SYMB=null, symUhr=0;
 function symFaecher() {
-  if(symSpuren)return;
+  if(symSpuren || typeof window === 'undefined' || !window.CITY_SYMBIONT)return;
   stadtOptik(()=>{
-    const geo=new THREE.BufferGeometry(), farben=[], index=[];
-    const position=new THREE.BufferAttribute(new Float32Array(6*21*3*3),3);
-    position.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('position',position);
-    for(let i=0;i<6;i++)for(let j=0;j<=20;j++){
-      const n=(21*i+j)*3;
-      farben.push(.18,.29,.69, .024,.036,.105, .68,.84,1.);
-      if(j)index.push(n-3,n-2,n, n-2,n+1,n, n-2,n-1,n+1,n-1,n+2,n+1);
-    }
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(farben,3));
-    geo.setIndex(index);
-    symSpuren=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({
-      vertexColors:true,transparent:true,side:THREE.DoubleSide,depthWrite:false
-    }));
-    symSpuren.name='Symbiont · Ausbruch';
-    // Nach den getönten Fenstern zeichnen. Der Tiefentest bleibt aktiv.
-    symSpuren.renderOrder=9;
-    symSpuren.frustumCulled=false;
-    symSpuren.visible=false;
-    scene.add(symSpuren);
+    SYMB=window.CITY_SYMBIONT(THREE,{szene:scene,sonne:{value:SONNE_RICHTUNG},nacht:SAUM_NACHT,
+      boden:(x,z,y)=>groundY(x,z,y)});
+    symSpuren=SYMB.mesh;
+    // Den ersten Satz Bodenrisse gleich mit, sonst stockt der erste schwere Schlag.
+    if(!brueche.length)brueche.push(bruchBauen());
   });
 }
-// Schon vorhandene sechs Bänder an den Schultern ansetzen. Die Spitzen
-// beschreiben einen Bogen und treffen paarweise mit der Hand ein.
-function schattenBogen(a) {
-  const k=a.kunst || a.schatten;
-  const treff=a.kunst?k.treff:a.hebt?.36:ANGRIFF_FENSTER[a.art]?.treff??.5;
-  const u=a.t/treff;
-  const menge=clamp(u*1.35,0,1)*clamp((1-a.t)/.26,0,1);
-  const schnapp=clamp((u-.35)/.66,0,1);
-  const schlag=schnapp*schnapp*(3-2*schnapp);
-  const ende=a.tritt?.kontakt||a.duell?.e?.pos||a.tritt?.ziel?.pos;
-  const ab=a.treffVersatz ? a.treffVersatz.length() : ende ? clamp(Math.hypot(ende.x-player.pos.x,ende.z-player.pos.z),.64,1.5) : .9;
-  const geo=symSpuren.geometry.attributes.position;
-  const h=k.h||kontaktHoehe(a);
-  const kreuz=k.paar||a.finisher;
-  const seite=a.arm==='R'?-1:1;
-  symSpuren.visible=menge>.01;
-  // Die Bänder geben beim Netzabschluss den Blick auf die Hände frei.
-  symSpuren.material.opacity=clamp(2*menge,0,k.netz ? lerp(.8,.26,blendWert(.52,.72,a.t)) : .98);
-  symSpuren.position.copy(player.pos);
-  symSpuren.rotation.y=player.facing;
-  for(let i=0;i<6;i++){
-    const sign=i%2?1:-1,r=(i>>1)-1;
-    const zug=kreuz||sign===seite;
-    const zielX=sign*(k.bogen && k.paar?-.16:.18);
-    const zielY=h+r*.19+(k.meteor?.92*(1-schlag):0);
-    for(let j=0;j<=20;j++){
-      const t=j/20, bogen=Math.sin(Math.PI*t), spitze=t*t;
-      const aussen=zug?1.12:.7;
-      const x=sign*.15+menge*(sign*(bogen*aussen*(.75+.15*r)+.65*t*(1-schlag))+
-        (zielX-sign*.15)*schlag*spitze);
-      const y=1.2+r*.13+menge*(t*(zielY-1.2-.13*r)+
-        bogen*(.23+r*(kreuz?.72:.51)+.22*Math.cos(t*6-4*u)));
-      const z=-.08+menge*(spitze*(zug?lerp(-.7,ab+.02,schlag):-.87)-.58*4*t*(1-t)*(1-t));
-      const b=menge*(k.netz ? .047 : kreuz ? .1 : .073)*(1-.9*spitze);
-      const n=(21*i+j)*3;
-      geo.setXYZ(n,x,y-b,z);
-      geo.setXYZ(n+1,x+sign*.44*b,y+.28*b,z-.65*b);
-      geo.setXYZ(n+2,x,y+b,z);
-    }
-  }
-  geo.needsUpdate=true;
+/* Welche Bewegung machen die Arme zu diesem Angriff? */
+function symMuster(a) {
+  const k=a.kunst;
+  if(k)return k.netz?'sog':k.hoch?'riss':k.paar&&!k.meteor||k.bogen?'kralle':'pranke';
+  if(a.art==='stampfen')return 'stampf';
+  if(a.hebt)return 'riss';
+  if(a.finisher || a.art==='punch3')return 'pranke';
+  return a.art==='punch2' || a.type==='kick' ? 'speer' : 'kralle';
 }
+function symAngriff(a) {
+  if(!a || a.type==='web' || a.zug || a.netzSchuss || !a.art)return null;
+  const treff=a.kunst ? a.kunst.treff : a.hebt ? .36 : ANGRIFF_FENSTER[a.art]?.treff ?? .33;
+  const e=a.duell?.e || a.tritt?.ziel || player.ziel, ende=a.tritt?.kontakt || (e && !e.dead ? e.pos : null);
+  const weit=a.treffVersatz ? Math.hypot(a.treffVersatz.x,a.treffVersatz.z) : ende ? Math.hypot(ende.x-player.pos.x,ende.z-player.pos.z) : 1.5;
+  return {von:a, muster:symMuster(a), u:a.t/treff, s:a.arm==='L'?-1:1, beide:!!(a.kunst?.paar && a.kunst.bogen), luft:!player.onGround,
+    d:clamp(weit,.7,2.6), h:(a.kunst?.h || kontaktHoehe(a))+(ende ? clamp(ende.y-player.pos.y,-1,1) : 0)};
+}
+
 // Sechs Spiralbögen für den Sog, gemeinsames Netz für alle Aufschläge.
 let sogBild=null;
 function sogStart(ort,radius) {
@@ -42701,34 +42673,43 @@ function luftNetzBild() {
 }
 
 function symBild() {
-  if(!symSpuren)return;
-  const p=player, voll=EINST.effekte==='dynamisch';
-  if(voll && p.symAn && !p.dead && heroVisual.root.visible && p.state!=='climb' &&
-      (p.attack?.schatten || p.attack?.kunst && p.attack.dunkel))return schattenBogen(p.attack);
-  const rest=p.symBlitz/(p.symAn?.62:.4);
-  const impuls=Math.max(rest,p.symAn ? SYM_PULS.value*.72 : 0);
-  symSpuren.visible=voll && impuls>.02 && !p.dead && heroVisual.root.visible && p.state!=='climb';
-  if(!symSpuren.visible)return;
-  const geo=symSpuren.geometry.attributes.position;
-  symSpuren.position.copy(p.pos);
-  symSpuren.rotation.y=p.facing;
-  const u=1-impuls, hub=Math.sin(u*Math.PI), k=hub*(p.symAn?1:.6);
-  symSpuren.material.opacity=Math.min(1,hub*3.4);
-  for(let i=0;i<6;i++){
-    const sign=i%2 ? 1 : -1, reihe=i>>1;
-    for(let j=0;j<=20;j++){
-      const t=j/20, a=t*4.5-6*u+i*.38, spitze=t*t;
-      const x=sign*(.09+k*t*(1.17+.28*Math.sin(a)-.17*reihe)-spitze*.14);
-      const y=.91+reihe*.21+k*t*((reihe-1)*.74+.28+.28*Math.cos(a+.6));
-      const z=-.08-k*t*(.49+.34*Math.cos(2*t+i+u*5));
-      const b=(.01+.075*(1-t))*k*(1-spitze);
-      const n=(21*i+j)*3;
-      geo.setXYZ(n,x,y-b,z);
-      geo.setXYZ(n+1,x,y+.31*b,z-.52*b);
-      geo.setXYZ(n+2,x,y+b,z);
-    }
+  if(!SYMB)return;
+  const p=player, dt=clamp(elapsed-symUhr,0,.1); symUhr=elapsed;
+  const darf=EINST.effekte==='dynamisch' && (p.symAn || p.symBlitz>0) && !p.dead && heroVisual.root.visible && p.state!=='climb' &&
+    !(typeof imAuto === 'function' && imAuto());
+  if(!darf){SYMB.takt(dt,null);return;}
+  const a=p.symAn ? symAngriff(p.attack) : null;
+  let nah=false;
+  if(p.symAn)for(const e of enemies)if(!e.dead && !e.anWand && e.pos.distanceToSquared(p.pos)<64){nah=true;break;}
+  SYMB.takt(dt,{darf,pos:p.pos,facing:heroVisual.root.rotation.y,knochen:heroVisual.knochen,angriff:a,
+    kampf:p.symAn && (nah || p.comboTimer>1.2),
+    auf:p.symAn && p.symBlitz>0 ? 1-p.symBlitz/SYM_AUF : -1, zu:p.symAn ? 0 : p.symBlitz/.4});
+}
+/* Der Treffer im verwandelten Zustand: Spritzer, Boden, Schub, Ton. */
+function symTreffer(a, e, ort) {
+  if(!SYMB || !player.symAn)return;
+  const dx=e.pos.x-player.pos.x, dz=e.pos.z-player.pos.z, voll=EINST.effekte==='dynamisch';
+  const m=symMuster(a), gross=m==='pranke' || m==='stampf', y=groundY(e.pos.x,e.pos.z,e.pos.y+.4), amBoden=player.onGround && e.pos.y-y<.5;
+  SFX.symTreff(gross ? 1 : m==='kralle' ? .45 : .62);
+  if(EINST.effekte==='aus')return;
+  if(voll)SYMB.treffer(gross || m==='riss' || m==='speer' ? 'schwer' : 'leicht',ort,dx,dz,y);
+  if(gross && amBoden && a.art!=='stampfen'){
+    const p=e.pos.clone().setY(y);
+    SYMB.spaeter(.045,()=>{
+      if(voll)SYMB.treffer('pranke',p,dx,dz,y);
+      if(!bruchStart(p,.7,true))staubWolke(p,1.6);
+      camShake=Math.max(camShake,voll ? .20 : .07); megaKamImpuls(.8); SFX.symBoden();
+    });
   }
-  geo.needsUpdate=true;
+  // Die Klauen reissen nicht nur den einen: wer dicht daneben steht, wird mitgenommen.
+  if(m==='kralle' && a.schatten)for(const o of enemies){
+    if(o===e || o.dead || o.gehalten || o.anWand || o.iFrames>0 || o.boss)continue;
+    const ox=o.pos.x-player.pos.x, oz=o.pos.z-player.pos.z, w=Math.hypot(ox,oz);
+    if(w>2.3 || Math.abs(o.pos.y-player.pos.y)>.9 || (ox*dx+oz*dz)/((w||1)*(Math.hypot(dx,dz)||1))<.1 || !nahkampfZielFrei(o))continue;
+    o.staggerT=Math.max(o.staggerT,.45); o.vel.x+=ox/w*3.4; o.vel.z+=oz/w*3.4;
+    setzeTrefferReaktion(o,a.arm==='L'?'rechts':'links',.6);
+    damageEnemy(o,3,'punch');
+  }
 }
 
 function symbiontStart() {
@@ -42742,12 +42723,22 @@ function symbiontStart() {
   player.symStartPhase = SYM_PHASE.value;
   player.symAn = true;
   player.symZeit = SYM_DAUER;
-  player.symBlitz = 0.62;
+  player.symBlitz = SYM_AUF;
   if (heroVisual.setzeSymbiont) heroVisual.setzeSymbiont(true);
   if (EINST.effekte === 'dynamisch') SYM_PHASE.value=player.symStartPhase;
   if (EINST.effekte !== 'aus') symFaecher();
   popupScreen('🕷 Symbiont aktiv');
-  SFX.ko();
+  SFX.symAuf();
+  if (EINST.effekte !== 'aus') {
+    megaKamImpuls(1);
+    camShake = Math.max(camShake, EINST.effekte === 'dynamisch' ? .13 : .05);
+  }
+  if (SYMB && EINST.effekte === 'dynamisch') SYMB.spaeter(.13, () => {
+    if (!player.symAn) return;
+    const b = groundY(player.pos.x, player.pos.z, player.pos.y + .4), nah = player.pos.y - b < .6;
+    SYMB.treffer('auf', _v1.set(player.pos.x, player.pos.y + 1.25, player.pos.z), 0, 0, nah ? b : player.pos.y - 40);
+    camShake = Math.max(camShake, .11);
+  });
   return true;
 }
 
@@ -42767,7 +42758,7 @@ let symHudT = 0;
 function updateSymbiont(dt) {
   if (player.symBlitz > 0) player.symBlitz = Math.max(0,player.symBlitz-dt);
   const an = player.symAn, bewegt = EINST.effekte === 'dynamisch';
-  const rest = bewegt ? player.symBlitz/(an?.62:.40) : 0;
+  const rest = bewegt ? player.symBlitz/(an?SYM_AUF:.40) : 0;
   SYM_PHASE.value = lerp(an ? 1 : 0, player.symStartPhase ?? 0, rest);
   SYM_PULS.value = Math.max(0,SYM_PULS.value-3.6*dt);
   if(!bewegt)SYM_PULS.value=0;
@@ -54953,10 +54944,12 @@ function lichtsaum(root) {
           float r=1.-clamp(dot(n,v),0.,1.);
           float glanz=pow(max(0.,dot(n,normalize(vec3(-.6,.89,.34)+v))),28.);
           float faser=clamp(dot(diffuseColor.rgb,vec3(.31,.54,.15)),0.,1.);
-          vec3 basis=vec3(.055,.067,.117)+vec3(.09,.12,.19)*faser+
-            vec3(.12,.154,.235)*max(0.,.42*n.y-.52*n.x+.20);
-          vec3 lack=basis+vec3(.43,.58,.82)*glanz+
-            mix(vec3(.32,.54,.86),vec3(.47,.67,1.),nacht)*r*r;
+          /* Schwarzer, nasser Lack wie bei den Armen, kein blasses Blau. */
+          float daempf=mix(1.,.62,nacht);
+          vec3 basis=(vec3(.026,.027,.050)+vec3(.050,.056,.098)*faser+
+            vec3(.060,.070,.125)*max(0.,.42*n.y-.52*n.x+.20))*daempf;
+          vec3 lack=basis+vec3(.52,.60,.80)*glanz*daempf+
+            mix(vec3(.24,.27,.50),vec3(.27,.25,.74),nacht)*r*r*r+vec3(.10,.12,.24)*r*daempf;
           // Gezackte Doppelspur über Brust und Rücken, getrennt von den Armen.
           float spur=abs(h-(1.79+1.00*x-.85*max(0.,x-.20)));
           float kreuz=abs(h-(1.65+.98*x));
@@ -54980,6 +54973,7 @@ function lichtsaum(root) {
 function initActors() {
   heroVisual = makeCharacterVisual('hero', { hero: true });
   stadtOptik(()=>lichtsaum(heroVisual.root));
+  if (typeof symFaecher === 'function') symFaecher();
   /* CITY V2, Stufe 6A: Strassenbaeume und Strassenmoebel - nach dem
      Gehnetz, vor dem ersten Passanten, im eigenen Zufallsstrom. */
   baueStrassenDetails();
