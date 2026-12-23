@@ -18168,6 +18168,24 @@ function aufDenGehweg(x, z, y) {
   return best;
 }
 
+/* Tonne, Hydrant und Briefkasten in denselben Massen wie vorher die
+   einfarbigen Kisten (Ursprung in der Mitte), je Form eine Geometrie. */
+function ziehGestalt() {
+  const Z = (r0, r1, h, n) => new THREE.CylinderGeometry(r0, r1, h, n || 14), K = (w, h, d) => new THREE.BoxGeometry(w, h, d), R = (r, d) => new THREE.TorusGeometry(r, d, 6, 18), Q = Math.PI / 2;
+  const T = [], gr = 0x23512c, gd = 0x1a3d21, du = 0x15181a;
+  T.push({ geo: Z(.235, .205, .84), y: -.02, farbe: du }, { geo: Z(.25, .27, .07), y: -.44, farbe: gd }, { geo: Z(.21, .24, .05), y: .415, farbe: 0x2a2d30 });
+  for (let i = 0; i < 14; i++) { const w = i / 14 * Math.PI * 2; T.push({ geo: K(.062, .80, .014), x: Math.sin(w) * .262, z: Math.cos(w) * .262, y: -.01, ry: w, farbe: gr }); }
+  for (const y of [-.30, .02, .36]) T.push({ geo: R(.274, .014), y, rx: Q, farbe: gd }); T.push({ geo: R(.268, .026), y: .435, rx: Q, farbe: gr });
+  const H = [], ro = 0x8f2a22, si = 0x9aa1a6;
+  H.push({ geo: Z(.165, .17, .05), y: -.365, farbe: ro }, { geo: Z(.112, .122, .46), y: -.12, farbe: ro }, { geo: Z(.142, .142, .035), y: .115, farbe: ro }, { geo: Z(.142, .142, .03), y: -.325, farbe: ro }, { geo: Z(.085, .13, .09), y: .175, farbe: si }, { geo: Z(.045, .085, .05), y: .245, farbe: si }, { geo: Z(.032, .032, .07, 5), y: .30, farbe: si });
+  for (let i = 0; i < 6; i++) { const w = i / 6 * Math.PI * 2; H.push({ geo: Z(.014, .014, .025, 6), x: Math.sin(w) * .125, z: Math.cos(w) * .125, y: .142, farbe: si }); }
+  for (const s of [-1, 1]) H.push({ geo: Z(.05, .05, .09), x: s * .135, y: .0, rz: Q, farbe: ro }, { geo: Z(.057, .057, .03, 6), x: s * .185, y: .0, rz: Q, farbe: si });
+  H.push({ geo: Z(.066, .066, .08), z: .135, y: -.03, rx: Q, farbe: ro }, { geo: Z(.074, .074, .035, 6), z: .19, y: -.03, rx: Q, farbe: si });
+  const B = [], bl = 0x213f72, bd = 0x182f57;
+  B.push({ geo: K(.46, .66, .42), y: -.03, farbe: bl }, { geo: new THREE.CylinderGeometry(.21, .21, .46, 18, 1, false, -Q, Math.PI), y: .30, rz: Q, farbe: bl }, { geo: K(.48, .035, .44), y: -.36, farbe: bd }, { geo: K(.34, .11, .02), y: .245, z: .206, rx: -.22, farbe: bd }, { geo: K(.36, .018, .035), y: .185, z: .222, farbe: si }, { geo: K(.30, .30, .012), y: -.12, z: .212, farbe: bd }, { geo: K(.035, .035, .02), y: -.06, z: .222, x: .10, farbe: si }, { geo: K(.22, .10, .008), y: .07, z: .213, farbe: 0xe9edf0 });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) B.push({ geo: K(.045, .20, .045), x: x * .19, z: z * .17, y: -.45, farbe: bd });
+  return [T, H, B].map(verschmelzeTeile);
+}
 function baueZiehObjekte() {
   if (ZIEH.length || typeof scene === 'undefined') return;
   const arten = [
@@ -18175,7 +18193,7 @@ function baueZiehObjekte() {
     { w: 0.34, h: 0.78, d: 0.34, f: 0xc23b30, m: 34 },   // Hydrant
     { w: 0.46, h: 1.10, d: 0.42, f: 0x2b4f8a, m: 24 },   // Briefkasten
   ];
-  const geo = new Map();
+  const geo = new Map(), gestalt = typeof ziehGestalt === 'function' ? stadtOptik(ziehGestalt) : null;
   for (let i = 0; i < 46; i++) {
     const a = arten[i % arten.length];
     const schl = a.w + '|' + a.h + '|' + a.d;
@@ -18183,6 +18201,7 @@ function baueZiehObjekte() {
     const mesh = new THREE.Mesh(geo.get(schl),
       new THREE.MeshLambertMaterial({ color: a.f }));
     mesh.castShadow = true;
+    if (gestalt) { mesh.geometry = gestalt[i % arten.length]; mesh.material.color.setHex(0xffffff); mesh.material.vertexColors = true; }
     /* An den Gehwegkanten entlang verteilen. */
     const ax = (i % 2) === 0;
     const gasse = (Math.floor(i / 2) % 4 - 1.5) * 100;
@@ -35596,6 +35615,7 @@ function fahrenAnlegen() {
     /* Weit weg und vergessen: geparkte Wagen stehen wieder in ihrer Luecke,
        Wagen aus dem Verkehr fahren auf ihrer Spur weiter. */
     zurueck: (c) => {
+      if (c.wegwerf) { scene.remove(c.mesh); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); return true; }
       const p = c.ausPark, weit = (x, z) => Math.hypot(x - P.pos.x, z - P.pos.z) > 120;
       if (p) {
         if (!weit(p.x, p.z)) return false;
@@ -40580,6 +40600,17 @@ function ziviNachbarn(c) {
   return _ziviNah;
 }
 
+/* Beifahrerplatz: derselbe Sitz wie der des Fahrers, gespiegelt. */
+function mitfahrtBild(c, dt) {
+  const m = c.mitfahrt.mesh, u = m.userData, k = u.cockpit, v = c.visual, r = v.root; c.pos.copy(m.position);
+  if (!k || !k.seat || !v.sitzKontakt) { r.visible = false; return; }
+  const ry = m.rotation.y, co = Math.cos(ry), si = Math.sin(ry), x = -k.seat.x, z = k.seat.z || 0;
+  r.visible = true; r.position.set(m.position.x + x * co + z * si, m.position.y, m.position.z - x * si + z * co); r.rotation.set(0, ry, 0);
+  if (c.massSitz === undefined) c.massSitz = r.scale.x; r.scale.setScalar(c.massSitz * (k.seat.scale || 1));
+  if (v.gepaeck) v.gepaeck.visible = false; if (v.handy) v.handy.visible = false;
+  v.play(v.hatClip && v.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
+  const h = r.position.clone(); h.y += k.seat.y; v.sitzKontakt(h, m.position.y + .412 + (v.sohlenHoehe ? v.sohlenHoehe() || .115 : .115), elapsed, 1, null); r.updateMatrixWorld(true);
+}
 function updateCivilians(dtBild) {
   taktBild++;
   ziviRasterBauen();
@@ -40598,6 +40629,8 @@ function updateCivilians(dtBild) {
        Die Geisel laeuft weiter, damit sie nicht mitten in ihrer Animation
        einfriert. */
     if (MISSION_INTERIOR.active && !c.geisel) continue;
+    /* Sitzt im Wagen des Helden (Auftrag Zeugin). */
+    if (c.mitfahrt) { mitfahrtBild(c, dtBild); continue; }
     /* M1: Person auf dem Dach, eingeklemmter Fahrer, Heimweg nach einem
        gescheiterten Einsatz - die Darstellung uebernimmt megaZiviBild. */
     if ((c.dachRettung || c.imWagen || c.megaHeim) && megaZiviBild(c, dtBild)) continue;
@@ -47235,7 +47268,7 @@ function megaAutodiebBild(e, dt) {
   if (e.phase === 'eskalation' && car.flucht && !(J.cd > 0)) {
     const p = car.mesh.position;
     const dist = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-    if (dist < 3.6 && Math.abs(player.pos.y - p.y) < 3.4 &&
+    if (autoGerammt(car) || dist < 3.6 && Math.abs(player.pos.y - p.y) < 3.4 &&
         ((player.attack && !player.attack.hitDone && player.attack.type !== 'web') || player.platform === car)) {
       megaJagdTreffer(e, 'schlag');
     }
@@ -50778,6 +50811,7 @@ function missionZiel() {
     case 'geisel': return d.civ ? d.civ.pos : null;
     case 'dieb': return d.dieb && !d.dieb.dead ? d.dieb.pos : null;
     case 'rennen': return d.rest.length ? d.rest[0].pos : null;
+    case 'auftrag': return AUFTRAG.ziel();
     case 'story': {
       /* Minikarte und Leuchtturm muessen dasselbe zeigen. Der Leuchtturm
          faellt auf den naechsten lebenden Storygegner zurueck (z. B. den
@@ -50794,6 +50828,7 @@ function missionZiel() {
 }
 
 function missionEnde(erfolg, text, punkte) {
+  if (MISSION.art === 'auftrag' && AUFTRAG) { AUFTRAG.ende(); MISSION.daten = null; }
   const d = MISSION.daten;
   if (d) {
     if (d.civ) d.civ.geisel = false;
@@ -50813,7 +50848,51 @@ function missionEnde(erfolg, text, punkte) {
   missionCd = erfolg ? 14 : 22;
 }
 
+/* ---- Auftraege mit Auto und U-Bahn (auftrag.js) ---- */
+let AUFTRAG = null;
+function auftragHolen() {
+  if (AUFTRAG || !FAHREN || typeof window === 'undefined' || !window.CITY_AUFTRAG || /[?&]auftrag=alt/.test(window.location ? window.location.search : '')) return AUFTRAG;
+  const steig = (UB_STEIG_Z0 + UB_STEIG_Z1) / 2;
+  AUFTRAG = window.CITY_AUFTRAG(THREE, {
+    player, cars, enemies, civilians, szene: scene, SFX, popupScreen, popupWorld, groundY, zufall: MEGA_ZUFALL.zahl, fahren: () => FAHREN,
+    linie: rasterLinieNah, spuren: spurMitten, lage: klangLage, funken: treffEffekt, fertig: missionEnde,
+    punkte: (n, p) => addScore(n, '', p), zeit: (t) => { MISSION.zeit = t; return t; },
+    /* Was unter der Strasse liegt (U-Bahn) oder hoch darueber, zaehlt nicht. */
+    fahrbahn: (x, z) => { if (!imRaster(x, z) || inWater(x, z) || onBridge(x, z) || collidersNear(x, z).some((c) => c.h > 0.5 && (c.y0 || 0) < 2.4 && x > c.x0 - 0.6 && x < c.x1 + 0.6 && z > c.z0 - 0.6 && z < c.z1 + 0.6)) return false; const y = groundY(x, z, 2); return y > -0.2 && y < 0.6; },
+    kreuzNah: (x, z) => Math.max(Math.abs(x - rasterLinieNah(x, 'x')), Math.abs(z - rasterLinieNah(z, 'z'))),
+    gehweg: (x, z) => { for (const r of [0, 1.2, 2.4, 3.6]) for (let k = 0; k < (r ? 8 : 1); k++) { const w = k * Math.PI / 4, a = x + Math.sin(w) * r, b = z + Math.cos(w) * r; if (!inWater(a, b) && gehPlatzFrei(a, b, 0.5) && groundY(a, b, 2) > 0.05 && groundY(a, b, 2) < 1) return { x: a, z: b }; } return null; },
+    zivi: (x, z) => megaZiviHolen(x, z, 420), ziviRaus: (c, m, gier) => { const r = c.visual.root; r.visible = true; if (c.massSitz !== undefined) r.scale.setScalar(c.massSitz); if (c.visual.gepaeck) c.visual.gepaeck.visible = true;
+      const dx = -Math.cos(gier || 0), dz = Math.sin(gier || 0); let x = m.x + dx * 1.9, z = m.z + dz * 1.9; if (!gehPlatzFrei(x, z, .35)) { x = m.x - dx * 1.9; z = m.z - dz * 1.9; } ziviVersetzen(c, x, z); },
+    wagenBauen: (farbe, art) => stadtOptik(() => makeCarMesh(farbe, false, { variante: art })), rtwMesh: () => stadtOptik(() => respBaueRtwMesh()),
+    gang: (x, z, n, rollen) => MEGA_ZUFALL.klammer(() => spawnGang(x, z, n, 'event', rollen)),
+    sicht: (a, b) => freieSicht(a.x, a.y + 1.3, a.z, b.x, b.y + 1.3, b.z), imBild: (p) => evImBlick(p.x, p.z) && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 130,
+    platzMachen: (a) => { if (a.um || a.bogen || abstandZurKreuzung(a) < 14) return; const l = rasterLinieNah(a.lane, querAchse(a.axis)); a.um = { q: (Math.sign(a.lane - l) || 1) * 1.1, bis: a.s + a.dir * 24, spur: null }; },
+    stationen: () => UB_LINIEN.flatMap((l, i) => l.statX.map((x) => ({ x, y: UB_TIEF, z: steig + l.dz, linie: i + 1, name: window.CITY_VIERTEL ? window.CITY_VIERTEL.stationsname(i + 1, x) : 'Station ' + x }))),
+    eingang: (s) => ({ x: s.x + UB_SCHAECHTE[0].xKopf + 0.8, y: SLAB_H, z: s.z - steig + (UB_SCHAECHTE[0].z0 + UB_SCHAECHTE[0].z1) / 2 }),
+    inBahn: () => metroBesetzt() || !!player.zug,
+    aufRuecken: (k) => {
+      const w = heroVisual.knochen && heroVisual.knochen.spine2; if (!w || !heroVisual.root.visible) { k.visible = false; return; }
+      k.visible = true; w.getWorldPosition(k.position); const g = heroVisual.root.rotation.y; heroVisual.root.getWorldQuaternion(k.quaternion);
+      k.position.x -= Math.sin(g) * 0.27; k.position.z -= Math.cos(g) * 0.27; k.position.y -= 0.06;
+    },
+  });
+  return AUFTRAG;
+}
+function starteAuftrag(art) {
+  const a = auftragHolen() && AUFTRAG.start(art);
+  if (!a) return false;
+  MISSION.art = 'auftrag'; MISSION.zeit = a.zeit; MISSION.daten = a; MISSION.text = a.text;
+  showObjective(a.text); SFX.score();
+  return true;
+}
+/* Mit dem eigenen Wagen in ein Fluchtauto fahren zaehlt als Treffer. */
+function autoGerammt(c) { return !!c && c.rammT !== undefined && elapsed - c.rammT < 0.25; }
 function starteMission() {
+  /* Jeder zweite Auftrag gehoert Auto und U-Bahn. */
+  if (!window.__WEBHERO_TEST__ && auftragHolen() && MEGA_ZUFALL.zahl() < 0.5) {
+    const arten = AUFTRAG.arten.filter((a) => a !== starteMission.letzte), art = MEGA_ZUFALL.wahl(arten);
+    if (starteAuftrag(art)) { starteMission.letzte = art; return; }
+  }
   const moeglich = [];
   const gangKandidaten = gangs.filter((g) => !g.cleared && g.enemies.some((e) => !e.dead));
   if (gangKandidaten.length) { moeglich.push('gang', 'geisel', 'dieb'); }
@@ -50849,7 +50928,7 @@ function starteMission() {
     car.flucht = true;
     MISSION.art = 'flucht'; MISSION.zeit = 55;
     MISSION.daten = { car, treffer: 0, noetig: 3 };
-    MISSION.text = '🚗 Fluchtauto! Stoppe es mit drei Treffern';
+    MISSION.text = '🚗 Fluchtauto! Stoppe es mit drei Treffern – Rammen zählt';
 
   } else if (art === 'geisel') {
     const g = pick(gangKandidaten);
@@ -50927,6 +51006,11 @@ function updateMission(dt) {
   }
 
   switch (MISSION.art) {
+    case 'auftrag':
+      if (!AUFTRAG.schritt(dt)) return;            // im selben Bild beendet
+      MISSION.text = AUFTRAG.jetzt().text;
+      break;
+
     case 'gang':
       if (!d.gang.enemies.some((e) => !e.dead)) missionEnde(true, '✅ Gang ausgeschaltet!', 200);
       break;
@@ -50939,7 +51023,7 @@ function updateMission(dt) {
          landet. */
       if (d.cd > 0) d.cd -= dt;
       const trifft = dist < 3.4 && Math.abs(player.pos.y - p.y) < 3.2 &&
-                     ((player.attack && !player.attack.hitDone) || player.platform === c);
+                     ((player.attack && !player.attack.hitDone) || player.platform === c) || autoGerammt(c);
       if (trifft && !(d.cd > 0)) {
         d.treffer++; d.cd = 1.0;
         treffEffekt(_v1.set(p.x, p.y + 1.2, p.z), 1.6, 0xffd23c);
@@ -55358,6 +55442,7 @@ function hitstop(sec) {
 if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANOEVER_ALT &&
     !/[?&]kampf=alt(?:&|$)/.test(window.location ? window.location.search : '')) {
   if (window.CITY_FAHREN && !/[?&]fahren=aus(?:&|$)/.test(window.location ? window.location.search : '')) FAHREN = fahrenAnlegen();
+  if (FAHREN) FAHREN.gerammt = (c, a) => { if (c === FAHREN.auto) a.rammT = elapsed; };
   MANOEVER = stadtOptik(() => window.CITY_KAMPF(THREE, {
     player, enemies, SFX, szene: scene, kamera: camera, regie: REGIE, hpMax: CFG.playerHP, held: () => heroVisual,
     elapsed: () => elapsed, kraft: regieKraft, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, hitstop,
@@ -58491,6 +58576,8 @@ if (window.__WEBHERO_TEST__ === true) {
       return aus;
     },
     sicht: SICHT,
+    auftragModul() { return auftragHolen(); },
+    auftrag(art) { if (MISSION.art) missionEnde(false, '-'); return starteAuftrag(art) && AUFTRAG; },
     renderInfo() { return { calls: renderer.info.render.calls,
       dreiecke: renderer.info.render.triangles,
       programme: renderer.info.programs ? renderer.info.programs.length : -1,

@@ -178,19 +178,41 @@ Erledigt oder teilweise erledigt: 2, 3, 10 (Alarm, noch keine Dellen), 11, 12.
   Haltung. Fünf Knoten je Arm, Schlauch im Shader (`FORM`). Muster in `MUSTER`: Klaue,
   Speer, Pranke, Riss, Stampfer, Sog. Welcher Angriff welches Muster nimmt, steht in
   `symMuster` (`game.js`).
-- **Rechner mit Intel-Grafik:** Laden bis zum Startmenü höchstens 29 s, kein Abbruch der
-  Grafikkarte. Bildrate im Spiel dort nicht gemessen.
+- **Rechner mit Intel-Grafik:** kein Abbruch der Grafikkarte. Ladezeiten stehen in Abschnitt 9.
 - **Nicht geprüft:** Fahren mit Controller und Handy, Klang nach Gehör.
 
-## 9. Nächste Vorschläge
+## 9. Zweite Runde am 23.12.2026
 
-1. Ladezeit halbieren: erst Stadt und Held, der Rest der 130 Dateien im Hintergrund.
-2. Bildrate auf Intel-Grafik: Straßenmöbel nach Entfernung, dritte Stufe für Passanten.
-3. Polizei reagiert auf geklaute Autos und Unfälle, mit Fahndungsstufen.
-4. Laternen, Mülleimer, Hydranten und Zäune kippen, wenn ein Wagen sie trifft.
-5. Sichtbare Dellen und gesplitterte Scheiben am Wagen.
-6. Aufträge mit Auto und U-Bahn: Verfolgung, Flucht, Krankenwagen begleiten.
-7. Eigene Modelle je Gegnerrolle, heute teilen sich fünf von sieben eins.
-8. Körperphysik beim K.O., damit jeder Sturz anders aussieht.
-9. Verwandlung mit eigener Bewegung: an den Armen klettern, Gegner greifen und schleudern.
-10. Kahle Seitenwände beleben, Nacht auf der Straße heller.
+| Datei | Inhalt | Abschalten |
+|---|---|---|
+| `verkehr.js` | Rechtsverkehr auf den Avenuen, Bögen beim Abbiegen, Blinker, Spurwechsel, Federung | `?verkehr=alt` |
+| `wagen.js` | sechs neue Wagentypen, Türen, Beulen, Scheiben | `?wagen=alt` |
+| `kippen.js` | Laternen, Mülleimer, Hydranten, Zäune kippen, wenn ein Wagen sie trifft | |
+| `vorab.js` | holt alle Modelle ab Seitenaufruf gleichzeitig | `?vorab=aus` |
+| `sicht.js`, `fern.js` | zeichnet nur Sichtbares, ferne Modelle mit weniger Dreiecken | `?sicht=alt` |
+| `tempo.js` | Shader gleichzeitig statt nacheinander übersetzen | `?shader=einzeln` |
+| `gegner.js` | Körperbau, Ausrüstung und Haltung je Rolle | `?gegner=alt` |
+| `sturz.js` | K.O. mit Körperphysik, 16 Punkte (Verlet) | `?sturz=alt` |
+| `auftrag.js` | Aufträge mit Auto und U-Bahn | `?auftrag=alt` |
+
+- **Laden bis zum Startmenü** auf dem Rechner mit Intel-Grafik: 12,4 bis 13,6 s, mit dem
+  alten Shader-Weg 17,4 s. Der erste Aufruf direkt nach einem Upload brauchte 17,3 s.
+- **Dreiecke je Bild** an fünf Stellen: 2,76 auf 1,43 Mio., 2,52 auf 1,42, 2,28 auf 1,08,
+  2,79 auf 1,62, 1,21 auf 0,31. Die Bilder weichen in höchstens 0,16 % der Bildpunkte ab.
+- **Verwandlung:** `wandBeine` setzt die Arme beim Klettern an die Wand, `L.griff` legt sie
+  um gepackte Gegner. Packen, Schleudern und Niederschmettern in `symPacken` bis
+  `symGriffEnde` (`game.js`).
+- **Aufträge:** `strecke` sucht einen freien Weg auf dem Straßenraster, `steuern` und
+  `faehrtWeg` lenken mit derselben Fahrphysik wie beim Helden. `zeuge`: zwei Wagen der Gang
+  verfolgen und rammen. `rtw`: zwei Straßensperren auf dem Weg. `kuehl`: schnelles
+  Schwingen, harte Landungen und Treffer schaden dem Koffer.
+- **Werkzeuge:** `tools/figuren-schlank.py`, `tools/netz-schlank.mjs`, `tools/fernmodelle.mjs`.
+- **Nicht geprüft:** Bildrate beim Spielen auf echter Grafikkarte, Fahren mit Controller und
+  Handy, Klang nach Gehör. Die Aufträge hat bisher nur ein Testprogramm gespielt. Beim
+  U-Bahn-Auftrag wurde es auf die Bahnsteige gesetzt, die Fahrt selbst fehlt also.
+
+## 10. Nächste Vorschläge
+
+1. Bildrate auf dem Rechner des Spielers messen und danach entscheiden, was noch weg muss.
+2. Kahle Seitenwände beleben, Nacht auf der Straße heller.
+3. Leere, dunkle Fläche westlich der 11th Avenue bebauen.

@@ -15,7 +15,8 @@
       taxi:    { vmax: 27, kraft: 8.6, brems: 19, griff: 7.2, lenk: .62, stand: 2.7, quer: 11.0, masse: 1.05, kam: 7.2 },
       polizei: { vmax: 34, kraft: 12.0, brems: 23, griff: 8.2, lenk: .62, stand: 2.8, quer: 13.5, masse: 1.1, kam: 7.3 },
       bus:     { vmax: 19, kraft: 4.6, brems: 12, griff: 10, lenk: .62, stand: 5.2, quer: 6.0, masse: 3.4, kam: 13.5 },
-      lkw:     { vmax: 21, kraft: 5.2, brems: 13, griff: 10, lenk: .60, stand: 4.6, quer: 6.6, masse: 2.8, kam: 12.2 } };
+      lkw:     { vmax: 21, kraft: 5.2, brems: 13, griff: 10, lenk: .60, stand: 4.6, quer: 6.6, masse: 2.8, kam: 12.2 },
+      rtw:     { vmax: 24, kraft: 8.0, brems: 17, griff: 9, lenk: .62, stand: 3.4, quer: 9.0, masse: 1.9, kam: 9.5 } };
     const WG = window.CITY_WAGEN || null; if (WG) WG.richte(T, { szene: o.szene, boden: (x, z, y) => o.groundY(x, z, y) });
     const F = { druck: null, auto: null, wagen: [], kamDist: 7, spruch: 0, sehen: 0, rausCd: 0, tipps: 0 };
     let hud = null, tacho = null, zeile = null;
@@ -37,7 +38,7 @@
       if (!darf()) return null;
       let best = null, bd = 1.35;
       for (const c of o.cars) {
-        if (c.aus || !c.mesh || c.notfall || c.notfallWeg || c.notfallEinsatz || c.eventId || c.flucht || c.leer && !c.held || c.kaputt) continue;
+        if (c.aus || !c.mesh || c.notfall || c.notfallWeg || c.notfallEinsatz || c.eventId || c.flucht || c.ki || c.leer && !c.held || c.kaputt) continue;
         const m = c.mesh.position; if (Math.abs(m.x - P.pos.x) > 9 || Math.abs(m.z - P.pos.z) > 9 || Math.abs(m.y - P.pos.y) > 3.2) continue;
         if (Math.hypot(c.vx || 0, c.vz || 0) > 7) continue;
         const [hb, hl] = halb(c), d = abstand(m.x, m.z, c.mesh.rotation.y, hb, hl); if (d < bd) { bd = d; best = { c }; }
@@ -54,7 +55,7 @@
     function fernes() {
       if (!WG || !darf()) return null; let best = null, bd = 9; const fx = Math.sin(P.facing), fz = Math.cos(P.facing);
       const pruef = (x, z, l, k, weg) => { const dx = x - P.pos.x, dz = z - P.pos.z, d = Math.hypot(dx, dz); if (weg || d > bd || d < 2.6 + l * .4 || (dx * fx + dz * fz) / d < .80) return; bd = d; best = k; };
-      for (const c of o.cars) if (!c.aus && c.mesh && !c.notfall && !c.notfallWeg && !c.notfallEinsatz && !c.eventId && !c.flucht && !(c.leer && !c.held) && !c.kaputt && !(c.mesh.userData.tuer && c.mesh.userData.tuer.weg)) pruef(c.mesh.position.x, c.mesh.position.z, c.typ.laenge / 2, { c }, Math.hypot(c.vx || 0, c.vz || 0) > 5);
+      for (const c of o.cars) if (!c.aus && c.mesh && !c.ki && !c.notfall && !c.notfallWeg && !c.notfallEinsatz && !c.eventId && !c.flucht && !(c.leer && !c.held) && !c.kaputt && !(c.mesh.userData.tuer && c.mesh.userData.tuer.weg)) pruef(c.mesh.position.x, c.mesh.position.z, c.typ.laenge / 2, { c }, Math.hypot(c.vx || 0, c.vz || 0) > 5);
       for (const p of o.park) pruef(p.x, p.z, p.halbL || 2.2, { p }, p.weg);
       return best;
     }
@@ -241,7 +242,7 @@
     }
 
     /* ---- Andere Wagen, Gegner, Passanten ---- */
-    function kontakte(c, dt) {
+    function kontakte(c, dt, nurWagen) {
       const w = c.held, p = c.mesh.position, [hb, hl] = halb(c), fx = Math.sin(w.gier), fz = Math.cos(w.gier), tempo = Math.hypot(c.vx, c.vz);
       for (const a of o.cars) {
         if (a === c || a.aus || !a.mesh) continue; const q = a.mesh.position; if (Math.abs(q.x - p.x) > 13 || Math.abs(q.z - p.z) > 13 || Math.abs(q.y - p.y) > 2) continue;
@@ -258,9 +259,11 @@
           if (a.held) { a.vx -= nx * s; a.vz -= nz * s; a.held.dGier += klemm(dr, -2, 2); a.held.rollt = true; }
           else { q.x -= nx * s * .10; q.z -= nz * s * .10; a.mesh.rotation.y += klemm(dr * .16, -.4, .4); a.tempoJetzt = 0; a.kurve = 1.5; if ((a.hupCd || 0) <= 0) { o.hupe(q.x, q.z); a.hupCd = 1.4; } }
           knall(c, w, -rel, kx, p.y + .7, kz); if (-rel > 5) verbeulen(a, kx, kz, -rel * .9);
+          if (a.held && -rel > 7) { a.held.schaden += (-rel - 6) * .7 / N; if (F.auto === a) o.wackel(klemm(-rel / 40, .1, .4)); }
+          if (F.gerammt && -rel > 4) F.gerammt(c, a, -rel);
         }
       }
-      if (tempo < 3) return;
+      if (tempo < 3 || nurWagen) return;
       const treffer = (u, r) => { const dx = u.x - p.x, dz = u.z - p.z; if (Math.abs(u.y - p.y) > 1.6) return false; const l = dx * fx + dz * fz, q = dx * fz - dz * fx; return Math.abs(l) < hl + r && Math.abs(q) < hb + r; };
       for (const e of o.enemies) {
         if (e.dead || e.gehalten || e.anWand || (e.autoHit || 0) > o.zeit() || !treffer(e.pos, .35)) continue; e.autoHit = o.zeit() + .8;
@@ -285,6 +288,8 @@
       for (let i = F.wagen.length - 1; i >= 0; i--) {
         const c = F.wagen[i], w = c.held;
         if (c === F.auto) { const E = o.eingabe(); if (w.ein || w.t < .45) { E.gas = E.lenk = 0; E.brems = 0; E.hand = true; } else w.rollt = false; physik(c, dt, E); kontakte(c, dt); fahrt(c, dt, E); continue; }
+        /* Wagen mit eigenem Fahrer (auftrag.js): gleiche Physik, andere Haende. */
+        if (c.ki) { w.rollt = false; physik(c, dt, c.kaputt ? LEER : c.ki(c, dt)); kontakte(c, dt, true); continue; }
         if (Math.abs(w.v) > .05 || Math.hypot(c.vx, c.vz) > .1 || Math.abs(w.dGier) > .02) { w.rollt = true; physik(c, dt, LEER); if (Math.hypot(c.vx, c.vz) < .25) { c.vx = c.vz = w.v = w.dGier = 0; } }
         const m = c.mesh.position, d = Math.hypot(m.x - P.pos.x, m.z - P.pos.z);
         if (d > 130 && o.zurueck(c)) F.wagen.splice(i, 1);
@@ -329,6 +334,12 @@
         leiste.innerHTML = an ? k('C', 'Aussteigen') + k('Leertaste', 'Handbremse') + k('E', 'Hupe') + (F.auto && F.auto.typ.art === 'polizei' ? k('Q', 'Blaulicht') : '') + k('R', 'Auf die Straße') : F.leiste;
       }
     }
+    /* Einen fertigen Wagen uebernehmen, ohne dass jemand einsteigt. */
+    F.nimm = (c, gier) => {
+      c.held = { alt: { axis: c.axis, lane: c.lane, dir: c.dir, s: c.s }, v: 0, vq: 0, lenk: 0, gier, dGier: 0, y: c.mesh.position.y, vy: 0, nick: 0, roll: 0, schaden: 0, rauch: 0, hit: 0, t: 9, fahrerDrin: false };
+      c.vx = c.vz = 0; c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(0, gier, 0); if (!o.cars.includes(c)) o.cars.push(c); F.wagen.push(c); return c;
+    };
+    F.lass = (c) => { const i = F.wagen.indexOf(c); if (i >= 0) F.wagen.splice(i, 1); const j = o.cars.indexOf(c); if (j >= 0) o.cars.splice(j, 1); };
     F.hinweis = hinweis; F.naechstes = naechstes; F.ein = ein; F.aus = aus; F.schritt = schritt; F.taste = taste; F.TYP = TYP; F.tuer = tuer;
     return F;
   };

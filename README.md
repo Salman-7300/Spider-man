@@ -85,6 +85,11 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **E, dann Leertaste** | an Kante, Laterne oder Ampel ziehen und nach vorn abspringen |
 | **V halten** | Katapult zwischen zwei Häusern |
 | **C** | Tür benutzen, helfen, reden · **ins Auto ein- und aussteigen** |
+| **C halten** am Auto | Tür abreißen |
+| **C aus dem Lauf** am Auto | durchs Fenster hineinspringen |
+| **C aus 3 bis 9 m** auf ein Auto | Tür mit dem Netz aufreißen |
+| **G** | Gegner packen und werfen (ab Stufe 3) · in der Verwandlung: bis zu drei Gegner mit den Armen greifen, noch einmal G schleudert sie |
+| **J** | Auftrag |
 | **T** | Verwandlung bei vollem Balken |
 | **Strg** | Ausweichrolle (kurz unverwundbar) |
 | **Wand berühren** (in der Luft) | automatisch klettern · Leertaste = Wandabsprung · oben angekommen: aufs Dach ziehen |
@@ -116,7 +121,13 @@ nach oben.
 - **Belebte Straßen**: Passanten mit eigener Kleidung und Statur, in der Ferne eine
   einfache Menge. Brunnen mit bewegtem Wasser
 - **U-Bahn**, die alle Stationen verbindet, und Häuser, die man betreten kann
-- **Verwandlung** mit sechs Armen am Rücken und eigenen Angriffen
+- **Verwandlung** mit sechs Armen am Rücken und eigenen Angriffen: damit klettern,
+  Gegner greifen und schleudern
+- **Aufträge mit Auto und U-Bahn**: Zeugin abholen und Verfolger abschütteln,
+  Rettungswagen durch Straßensperren begleiten, Blutkonserve per U-Bahn bringen
+- **Verkehr**, der abbiegt, blinkt, Spuren wechselt und Platz macht. Straßenmöbel
+  kippen um, wenn ein Wagen sie trifft
+- **Gegner mit eigener Gestalt je Rolle**, die beim K.O. mit Körperphysik fallen
 - **Großstadt** mit 49 Häuserblöcken, Wolkenkratzern, Wassertürmen,
   Straßenlampen, **Fluss samt Hängebrücke** und Skyline am anderen Ufer
 - Punkte, Rekord (wird lokal gespeichert), Lebensanzeige mit Regeneration,
@@ -131,7 +142,8 @@ nach oben.
   Texturen werden zur Laufzeit auf Canvas gezeichnet)
 - `index.html` (Oberfläche), `game.js` (Spiel) und kleine Module: `newyork.js`, `innen.js`,
   `kampf.js`, `netz.js`, `auto.js`, `passanten.js`, `wasser.js`, `symbiont.js`, `regie.js`,
-  `schutz.js`, `tempo.js`. Näheres in `docs/REGIE-PROTOTYP.md`
+  `schutz.js`, `tempo.js`, `vorab.js`, `sicht.js`, `fern.js`, `verkehr.js`, `wagen.js`, `kippen.js`,
+  `gegner.js`, `sturz.js`, `auftrag.js`. Näheres in `docs/REGIE-PROTOTYP.md`
 
 ## ⚖️ Hinweis
 
