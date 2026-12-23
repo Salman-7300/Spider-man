@@ -81,7 +81,8 @@
     mesh.name = 'Symbiont · Ausbruch'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false; o.szene.add(mesh);
 
     const arm = []; for (let i = 0; i < N; i++) arm.push({ s: i % 2 ? 1 : -1, r: (i >> 1) - 1, n: [V(), V(), V(), V(), V()], g: [V(), V(), V(), V(), V()],
-      vor: V(), lang: 0, dick: 1, klinge: 0, kraft: 0, spur: [], alt: V() });
+      vor: V(), lang: 0, dick: 1, klinge: 0, kraft: 0, spur: [], alt: V(),
+      fuss: V(), fvon: V(), fn: V(), fz: V(), ft: 1, fd: .14, sitzt: false });
 
     /* ---- Hiebspuren: die Flaeche, die eine Klinge ueberstreicht ---- */
     const sGeo = new T.BufferGeometry(), sPos = new Float32Array(N * SPUR * 2 * 3), sAl = new Float32Array(N * SPUR * 2 * 2); {
@@ -219,6 +220,34 @@
       }
     };
 
+    /* ---- An der Wand: sechs Beine ----
+       Jeder Arm hat einen Punkt an der Fassade, an dem er sitzt. Entfernt
+       sich der Koerper davon, setzt er um - immer nur drei zugleich, wie
+       bei einer Spinne. "Oben" ist die Richtung des Rueckens: klettert
+       die Figur seitwaerts oder kopfueber, drehen sich die Beine mit. */
+    const wU = V(), wQ = V(), wN = V(), heim = V();
+    const BEIN = [[1.02, -.78], [1.46, .10], [.96, 1.02]];        // seitlich, hoch: unten, Mitte, oben
+    function wandBeine(dt, L) {
+      const W = L.wand; wN.copy(W.n); wU.copy(kU).addScaledVector(wN, -kU.dot(wN)); if (wU.lengthSq() < .04) wU.set(0, 1, 0); wU.normalize();
+      wQ.crossVectors(wN, wU).normalize(); if (wQ.dot(kR) < 0) wQ.negate();
+      const v = W.v.length(), dauer = klemm(.20 - v * .012, .075, .20), vorlauf = Math.min(.55, v * (dauer + .05));
+      const oben = [0, 0]; for (let i = 0; i < N; i++) if (arm[i].ft < 1) oben[(i % 2 + (i >> 1)) % 2]++;
+      for (let i = 0; i < N; i++) {
+        const a = arm[i], g = (i % 2 + (i >> 1)) % 2, B = BEIN[a.r + 1];
+        heim.copy(b.s2).addScaledVector(wQ, a.s * B[0]).addScaledVector(wU, B[1]); if (v > .3) heim.addScaledVector(W.v, vorlauf / v);
+        if (!a.sitzt) { a.fuss.copy(a.n[4]); a.fvon.copy(a.fuss); a.sitzt = true; a.ft = 1; a.weit = 9; }
+        if (a.fuss.distanceTo(a.n[0]) > 3.6) { W.punkt(heim, a.fuss); a.ft = 1; a.weit = 0; continue; }   // versetzt worden
+        const d = a.weit || heim.distanceTo(a.fuss);
+        if (a.ft >= 1 && (d > 1.0 || d > (v > .3 ? .34 : .5) && !oben[1 - g])) {
+          a.weit = 0; W.punkt(heim, a.fz); a.fvon.copy(a.fuss); a.ft = 0; a.fd = dauer; oben[g]++;
+        }
+        if (a.ft < 1) {
+          a.ft = Math.min(1, a.ft + dt / a.fd); const t = a.ft, k = t * t * (3 - 2 * t); a.fuss.lerpVectors(a.fvon, a.fz, k).addScaledVector(wN, Math.sin(t * Math.PI) * .30);
+          if (a.ft >= 1) { a.fuss.copy(a.fz); a.kraft = Math.max(a.kraft, .55); if (L.tritt) L.tritt(a.fuss, v); }
+        }
+      }
+    }
+
     /* ---- Ablauf ---- */
     let zeit = 0, hieb = null, bereit = 0, auf = -1, aufMax = .8, sichtbar = false, wagen = [];
     const altP = V();
@@ -237,7 +266,7 @@
       if (hieb && hieb.nach > .42) hieb = null;
       auf = L.auf; bereit += ((L.kampf || hieb ? 1 : 0) - bereit) * (1 - Math.exp(-dt * (L.kampf || hieb ? 14 : 7)));
       const neu = !sichtbar, weit = altP.distanceTo(P0), sprung = weit > 5; h4.subVectors(P0, altP); altP.copy(P0);
-      let da = false, wild = 0;
+      let da = false, wild = 0; const wand = L.wand && auf < 0 && !(L.zu > 0); if (wand) { hieb = null; wandBeine(dt, L); } else for (const a of arm) a.sitzt = false;
       for (let i = 0; i < N; i++) {
         const a = arm[i]; h3.copy(a.n[4]); ansatz(a); lauern(a, i); tip.copy(ruhe); dir.copy(ruheD);
         let g1 = .86, g2 = .74, q = 0, hu = 0, kl = .25, en = 0, rate = 13, lang = bereit, dick = 1;
@@ -246,6 +275,15 @@
           h1.copy(tip); h2.copy(dir); const g = hieb.m(a, i, hieb, w, z, n);
           tip.lerpVectors(h1, tip, nah); dir.lerpVectors(h2, dir, nah).normalize(); g1 = misch(g1, g[0], nah); g2 = misch(g2, g[1], nah); kl = misch(kl, g[2], nah); q = (g[3] || 0) * nah; hu = (g[4] || 0) * nah;
           en = glatt(.35, .95, u) * (1 - glatt(.10, .34, hieb.nach)); rate = z > 0 && zur < .3 ? 62 : misch(13, 30, nah); lang = Math.max(lang, glatt(0, .3, Math.max(u, hieb.zeit * 7))); dick = 1 + .38 * nah;
+        }
+        if (wand) { tip.copy(a.fuss); dir.copy(wN).negate().addScaledVector(wQ, a.s * .25).normalize(); g1 = .95; g2 = .92; kl = .55; rate = 70; lang = 1; dick = 1.25; en = a.ft < 1 ? .35 : .08; }
+        /* Gepackt: die Spitze legt sich seitlich um den Koerper */
+        const gr = L.griff && L.griff.find((x) => x.arme.includes(i));
+        if (gr) {
+          const um = gr.arme.indexOf(i), n = gr.arme.length, w = um * Math.PI * 2 / n + (n === 2 ? 0 : .5), c = Math.cos(w), e = Math.sin(w), k = gr.k;
+          h1.copy(gr.ort).addScaledVector(R, c * .25).addScaledVector(F, -.12 + .10 * Math.sin(zeit * 9 + i)); h1.y += e * .30;
+          h2.copy(R).multiplyScalar(-c * .55).addScaledVector(F, .8); h2.y -= e * .5; h2.normalize();
+          tip.lerp(h1, k); dir.lerp(h2, k).normalize(); g1 = misch(g1, .8, k); g2 = misch(g2, .45, k); kl = misch(kl, .1, k); rate = k > .96 ? 400 : 60; lang = Math.max(lang, glatt(0, .2, k)); dick = 1 + .55 * k; en = Math.max(en, .35 + .65 * gr.wucht);
         }
         if (auf >= 0) {
           /* Ausbruch: Stern nach hinten heraus, peitschen, dann lauern oder einziehen */
@@ -275,7 +313,7 @@
       uArm.puls.value = zeit * 7 + (hieb ? hieb.zeit * 20 : 0);
       sichtbar = da; mesh.visible = da; spurZeigen(dt);
     }
-    function aus() { hieb = null; bereit = 0; sichtbar = false; mesh.visible = false; for (const a of arm) { a.lang = 0; a.kraft = 0; a.spur.length = 0; } spur.visible = false; }
+    function aus() { hieb = null; bereit = 0; for (const a of arm) a.sitzt = false; sichtbar = false; mesh.visible = false; for (const a of arm) { a.lang = 0; a.kraft = 0; a.spur.length = 0; } spur.visible = false; }
     function spurZeigen(dt) {
       let an = false;
       for (let i = 0; i < N; i++) {

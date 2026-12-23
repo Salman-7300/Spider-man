@@ -1161,6 +1161,8 @@ const SFX = (() => {
     /* Verwandelt: tiefer Peitschenzug, nasser Einschlag, Beben, Knurren. */
     symHieb(v) { noise(.15 + .10 * v, .05 + .05 * v, 0, { tp: 900 + 500 * v }); tone(210 - 70 * v, .17 + .1 * v, 'sawtooth', .035 + .03 * v, .38); },
     symTreff(v) { tone(92 - 30 * v, .20 + .22 * v, 'sine', .20 + .20 * v, .45); noise(.07 + .07 * v, .10 + .10 * v, 0, { tp: 760 }); noise(.05, .05 + .05 * v, 2300, { bei: .012 }); if (v > .9) tone(44, .55, 'triangle', .22, .6, { bei: .02 }); },
+    koerper(v) { tone(78, .16, 'sine', .10 + .16 * v, .5); noise(.09, .07 + .12 * v, 0, { tp: 620 }); noise(.05, .03 + .05 * v, 900, { bei: .06 }); },
+    symTritt(v) { noise(.03, .035 + .05 * v, 0, { tp: 1500 }); tone(150, .05, 'sine', .03 + .04 * v, .5); },
     symBoden() { tone(50, .62, 'sine', .34, .55); noise(.34, .17, 0, { tp: 420 }); noise(.20, .07, 1500, { bei: .05 }); },
     symAuf() { tone(54, .85, 'sawtooth', .10, 1.8); tone(57, .85, 'sawtooth', .08, 1.7); noise(.55, .08, 0, { tp: 620 }); tone(180, .5, 'sine', .07, .3, { bei: .1 }); tone(40, .6, 'sine', .30, .7, { bei: .14 }); },
     /* Blech: ein paar unreine Obertoene. Glas: helles Klirren. */
@@ -18666,7 +18668,7 @@ const player = {
   symEnergie: 0, symZeit: 0, symAn: false, symBlitz: 0,
   luftKombo: 0, konterT: 0, konterZiel: null,
   /* Packen (G) und Luftkombo (R). */
-  haeltGegner: null, griffT: 0, schmetter: null,
+  haeltGegner: null, griffT: 0, symGriff: null, schmetter: null,
   luftZiel: null, luftFenster: 0, luftKettenT: 0,
   anlaufZiel: null, anlaufT: 0, anlaufSatz: false, gleiten: false, gleitMisch: 0, gleitAus: 0,
   kurveGlatt: 0, dreiPunktT: 0, dreiPunktSeite: 'R', beideAmFaden: false,
@@ -23729,6 +23731,7 @@ function uppercut(richtung = inputDir()) {
 
 function gegnerLoslassen(art) {
   const e = player.haeltGegner;
+  if (player.symGriff && typeof symLoslassen === 'function') return symLoslassen(art);
   if (!e) return false;
   player.haeltGegner = null;
   player.griffT = 0;
@@ -23800,6 +23803,8 @@ function packenUndWerfen() {
     motMelden('verloreneAngriff');
     return;
   }
+  if (player.symGriff) { gegnerLoslassen('wurf'); return; }
+  if (player.symAn && typeof symPacken === 'function') { symPacken(); return; }
   if (!stufeFrei('wurf')) { popupScreen('🔒 Packen & Werfen ab Stufe 3'); return; }
   /* Haelt man schon jemanden, wirft der zweite Druck ihn. */
   if (player.haeltGegner) {
@@ -26165,8 +26170,10 @@ function updatePlayer(dt) {
     } else if (gebremst || halten || warAuto || up <= 0.1 || Math.abs(side) > up) {
       player.wandSchwung = 0;
     } else player.wandSchwung = Math.max(0, (player.wandSchwung || 0) - 7 * dt);
-    const zielHoch = up * (CFG.climbSpeed + player.wandSchwung);
-    const zielQuer = side * ((CFG.climbSpeedSeit || CFG.climbSpeed) + player.wandSchwung);
+    /* Auf sechs Armen geht es schneller voran. */
+    const symHilft = player.symAn ? 1.4 : 1;
+    const zielHoch = up * (CFG.climbSpeed + player.wandSchwung) * symHilft;
+    const zielQuer = side * ((CFG.climbSpeedSeit || CFG.climbSpeed) + player.wandSchwung) * symHilft;
     const fuehren = (v, ziel) => {
       const rate = !ziel || v * ziel < 0 ? 32 : 19;
       const neu = lerp(v, ziel, 1 - Math.exp(-rate * dt));
@@ -42040,6 +42047,8 @@ let truppFolge=0;
 function truppFuer(cx,cz){
   return TRUPPS[(Math.floor(cx/70)+Math.floor(cz/50)*3+(truppFolge++))&3];
 }
+const GEGNER_LOOK = typeof window !== 'undefined' && window.CITY_GEGNER && !/[?&]gegner=alt/.test(window.location ? window.location.search : '') ? stadtOptik(() => window.CITY_GEGNER(THREE, {})) : null;
+function gegnerZeug(visual, art) { if (GEGNER_LOOK) stadtOptik(() => GEGNER_LOOK.kleide(visual, art)); }
 function spawnGang(cx, cz, n, quelle, rollen=null) {
   if(!rollen && n>1 && (!quelle || quelle==='ambient'))rollen=truppFuer(cx,cz);
   const trupp=rollen && n>=3 && (quelle==='ambient'||!quelle||quelle==='event');
@@ -42137,6 +42146,9 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
     if (e.elite || e === gang.chef) continue;
     if (Math.random() < 0.15) machElite(e);
   }
+  /* Koerperbau und Zeug der Rolle zuletzt: was davor je Netz gewuerfelt
+     wird, bleibt so unberuehrt. */
+  if (typeof gegnerZeug === 'function') for (const e of gang.enemies) if (!e.boss) gegnerZeug(e.visual, e.typ.art);
   gangs.push(gang);
   return gang;
 }
@@ -42861,16 +42873,195 @@ function luftNetzBild() {
 function symBild() {
   if(!SYMB)return;
   const p=player, dt=clamp(elapsed-symUhr,0,.1); symUhr=elapsed;
-  const darf=EINST.effekte==='dynamisch' && (p.symAn || p.symBlitz>0) && !p.dead && heroVisual.root.visible && p.state!=='climb' &&
+  const darf=EINST.effekte==='dynamisch' && (p.symAn || p.symBlitz>0) && !p.dead && heroVisual.root.visible &&
     !(typeof imAuto === 'function' && imAuto());
   if(!darf){SYMB.takt(dt,null);return;}
   const a=p.symAn ? symAngriff(p.attack) : null;
   let nah=false;
   if(p.symAn)for(const e of enemies)if(!e.dead && !e.anWand && e.pos.distanceToSquared(p.pos)<64){nah=true;break;}
-  SYMB.takt(dt,{darf,pos:p.pos,facing:heroVisual.root.rotation.y,knochen:heroVisual.knochen,angriff:a,
+  SYMB.takt(dt,{darf,pos:p.pos,facing:heroVisual.root.rotation.y,knochen:heroVisual.knochen,angriff:p.symGriff ? null : a,
+    wand:symWand(), tritt:symTritt, griff:symGriffBild(),
     kampf:p.symAn && (nah || p.comboTimer>1.2),
     auf:p.symAn && p.symBlitz>0 ? 1-p.symBlitz/SYM_AUF : -1, zu:p.symAn ? 0 : p.symBlitz/.4});
 }
+/* ---- Klettern auf sechs Armen ----
+   Die Punkte an der Wand kommen aus derselben Tiefenkarte, auf der auch
+   die Haende klettern: die Spitzen sitzen auf der sichtbaren Fassade. */
+const _symWand={n:new THREE.Vector3(),v:new THREE.Vector3(),punkt:null}, _symAlt=new THREE.Vector3();
+let symTrittCd=0;
+function symWand() {
+  const p=player, w=p.wallInfo||p.wall;
+  if(p.state!=='climb' || !p.symAn || !w || !w.col){_symAlt.copy(p.pos);return null;}
+  const c=w.col, dt=Math.max(1/240,clamp(elapsed-symWandZeit,0,.1)); symWandZeit=elapsed;
+  _symWand.n.set(w.nx,0,w.nz);
+  _v1.subVectors(p.pos,_symAlt).multiplyScalar(1/dt); _symAlt.copy(p.pos);
+  if(_v1.length()<40)_symWand.v.lerp(_v1,.35);
+  _symWand.punkt=(q,aus)=>{
+    const t=w.nx!==0 ? clamp(q.z,c.z0+.05,c.z1-.05) : clamp(q.x,c.x0+.05,c.x1-.05), y=clamp(q.y,.05,c.h-.04);
+    let tief=typeof fassadenTiefe==='function' ? fassadenTiefe(c,w.nx,w.nz,y,t) : 0;
+    if(!(tief<1.1))tief=.1;                       // Fensterloch: die Spitze greift an die Kante
+    const e=w.nx>0?c.x1:w.nx<0?c.x0:w.nz>0?c.z1:c.z0;
+    if(w.nx!==0)aus.set(e-w.nx*(tief-.02),y,t); else aus.set(t,y,e-w.nz*(tief-.02));
+  };
+  return _symWand;
+}
+let symWandZeit=0;
+function symTritt(ort,v) {
+  if(elapsed<symTrittCd)return;
+  symTrittCd=elapsed+.07;
+  if(SFX.symTritt)SFX.symTritt(clamp(v/9,.2,1));
+}
+
+/* ---- Packen mit den Armen (G) ----
+   Die Arme reichen zwoelf Meter weit und holen bis zu drei Gegner auf
+   einmal (den Boss allein). Danach gilt dieselbe Bedienung wie beim
+   Packen mit der Hand: G schleudern, Klick zu Boden, Leertaste hoch,
+   Strg los. */
+const SYM_GRIFF_WEIT=12;
+function symPacken() {
+  const p=player, f=camForward();
+  p.facing=Math.atan2(f.x,f.z);
+  const liste=[];
+  for(const e of enemies){
+    if(e.dead || e.anWand || e.gehalten || e.iFrames>0)continue;
+    const dx=e.pos.x-p.pos.x, dz=e.pos.z-p.pos.z, d=Math.hypot(dx,dz);
+    if(d>SYM_GRIFF_WEIT || Math.abs(e.pos.y-p.pos.y)>5)continue;
+    const dot=(dx*f.x+dz*f.z)/(d||1);
+    if(d>2.4 && dot<.45 || !nahkampfZielFrei(e))continue;
+    liste.push({e,wert:dot*4-d*.35-(e===p.ziel ? -3 : 0)});
+  }
+  if(!liste.length){popupScreen('Niemand in Reichweite der Arme');return;}
+  liste.sort((a,b)=>b.wert-a.wert);
+  let wahl=liste.map(q=>q.e);
+  const boss=wahl[0].boss;
+  wahl=boss ? [wahl[0]] : wahl.filter(e=>!e.boss).slice(0,3);
+  /* Wer links steht, kommt nach links: sonst kreuzen sich die Arme. */
+  const quer=e=>(e.pos.x-p.pos.x)*-f.z+(e.pos.z-p.pos.z)*f.x;
+  const haupt=wahl[0], rest=wahl.slice(1).sort((a,b)=>quer(a)-quer(b));
+  const arme=boss || wahl.length===1 ? [[0,1,2,3,4,5]] : wahl.length===2 ? [quer(rest[0])<0 ? [1,3,5] : [0,2,4]] : [[4,5]];
+  const opfer=[{e:haupt,platz:0,arme:arme[0]}];
+  if(rest.length===1)opfer.push({e:rest[0],platz:quer(rest[0])<0?-1:1,arme:quer(rest[0])<0 ? [0,2,4] : [1,3,5]});
+  if(rest.length===2)opfer.push({e:rest[0],platz:-1,arme:[0,2]},{e:rest[1],platz:1,arme:[1,3]});
+  for(const o of opfer){
+    const e=o.e;
+    o.von=e.pos.clone(); o.dreh=(Math.random()-.5)*2;
+    brichAngriffAb(e); e.gehalten=true; e.attack=null; e.warnT=0; e.schlagPlan=null; e.blockT=0;
+    e.staggerT=Math.max(e.staggerT,.8); e.vel.set(0,0,0);
+  }
+  p.haeltGegner=haupt; p.griffT=4.5;
+  p.symGriff={t:0,opfer,gepackt:false,schmettern:null,ende:0};
+  p.attackCd=.35;
+  if(heroVisual.attackOneShot)heroVisual.attackOneShot(0,'wurf',.5);
+  SFX.symHieb(1);
+}
+/* Wo haengt Opfer o, solange die Arme es halten? */
+function symGriffPlatz(o,aus) {
+  const p=player.pos, sx=Math.sin(player.facing), cz=Math.cos(player.facing), n=player.symGriff.opfer.length;
+  const quer=o.platz*(n===2 ? 1.5 : 2.0)+(n===2 && !o.platz ? -player.symGriff.opfer[1].platz*.75 : 0), vor=o.platz ? 1.5 : 2.35;
+  /* Vom Helden aus gesehen rechts ist lokal -x. */
+  aus.set(p.x+sx*vor-cz*quer, p.y+(o.platz ? 1.25 : 1.05)+.10*Math.sin(elapsed*5+o.platz*2), p.z+cz*vor+sx*quer);
+  return aus;
+}
+function symGriffSchritt(dt) {
+  const p=player, G=p.symGriff;
+  if(G.ende>0){                                   // nur noch das Nachschwingen der Arme
+    G.ende-=dt; if(G.ende<=0)p.symGriff=null; return;
+  }
+  if(!p.symAn || p.dead || p.state==='climb' || p.state==='zip' || p.state==='swing'){gegnerLoslassen('los');return;}
+  G.t+=dt; p.griffT-=dt;
+  if(p.griffT<=0){popupWorld('Losgerissen!',p.haeltGegner.pos,'#ffd0a8');gegnerLoslassen('los');return;}
+  if(!G.gepackt && G.t>=.16){
+    G.gepackt=true; hitstop(.07); camShake=Math.max(camShake,.14);
+    for(const o of G.opfer){ damageEnemy(o.e,6,'punch'); if(SYMB && EINST.effekte==='dynamisch')SYMB.treffer('leicht',_v1.set(o.e.pos.x,o.e.pos.y+1.1,o.e.pos.z),o.e.pos.x-p.pos.x,o.e.pos.z-p.pos.z); }
+    SFX.symTreff(.8);
+    popupScreen(G.opfer.length>1 ? G.opfer.length+' gepackt - G schleudern · Klick Boden · Leertaste hoch' : 'Gepackt - G schleudern · Klick Boden · Leertaste hoch');
+  }
+  const zieh=glatt01((G.t-.16)/.34), S=G.schmettern;
+  if(S)S.t+=dt;
+  for(const o of G.opfer){
+    const e=o.e; if(e.dead)continue;
+    symGriffPlatz(o,_v1);
+    if(S){
+      /* erst hoch ueber den Kopf, dann in einem Bogen in den Boden */
+      const hoch=glatt01(S.t/.16), ab=clamp((S.t-.17)/.11,0,1), b=groundY(_v1.x,_v1.z,p.pos.y+.4) ?? p.pos.y;
+      _v1.y=lerp(lerp(_v1.y,p.pos.y+3.1,hoch),b+.05,ab*ab);
+    }
+    e.pos.lerpVectors(o.von,_v1,zieh); if(zieh<1)e.pos.y+=Math.sin(zieh*Math.PI)*.9;
+    e.vel.set(0,0,0); e.facing=p.facing+Math.PI+.35*Math.sin(elapsed*7+o.dreh*4);
+    e.staggerT=Math.max(e.staggerT,.3); e.attack=null; e.warnT=0; e.schlagPlan=null; e.blockT=0; e.onGround=false;
+  }
+  if(S && S.t>=.28){
+    for(const o of G.opfer){
+      const e=o.e, b=groundY(e.pos.x,e.pos.z,e.pos.y+.6); e.gehalten=false; e.pos.y=b+.02;
+      e.vel.set(0,3.5,0); e.geworfen=0; e.staggerT=Math.max(e.staggerT,1.4);
+      damageEnemy(e,30,'kick');
+      if(EINST.effekte==='dynamisch' && SYMB)SYMB.treffer('pranke',_v1.set(e.pos.x,b+.1,e.pos.z),Math.sin(p.facing),Math.cos(p.facing),b);
+      if(EINST.effekte!=='aus' && !bruchStart(_v1.set(e.pos.x,b,e.pos.z),.8,true))staubWolke(e.pos,1.6);
+    }
+    hitstop(.10); camShake=Math.max(camShake,.26); megaKamImpuls(1); SFX.symBoden();
+    addScore(40*G.opfer.length,'Niedergeschmettert!',p.haeltGegner.pos);
+    symGriffEnde();
+  }
+}
+function glatt01(x){x=clamp(x,0,1);return x*x*(3-2*x);}
+function symGriffEnde() {
+  const p=player, G=p.symGriff;
+  for(const o of G.opfer)o.e.gehalten=false;
+  p.haeltGegner=null; p.griffT=0; G.ende=.26;
+}
+/* Loslassen auf eine der vier Arten. Laeuft ueber gegnerLoslassen, damit
+   Klick, Leertaste, Strg und G wie beim Packen mit der Hand gelten. */
+function symLoslassen(art) {
+  const p=player, G=p.symGriff, f=camForward();
+  if(G.ende>0)return false;
+  if(art==='boden'){ if(!G.schmettern && G.gepackt){G.schmettern={t:0}; p.attackCd=.5; p.griffT=2; SFX.symHieb(1); if(heroVisual.attackOneShot)heroVisual.attackOneShot(0,'stampfen',.5);} return true; }
+  if(art!=='los' && !G.gepackt)return true;
+  G.wurf=art; G.f={x:f.x,z:f.z};
+  const frei=enemies.filter(o=>!o.dead && !o.gehalten && !o.anWand);
+  for(const o of G.opfer){
+    const e=o.e; e.gehalten=false; if(e.dead)continue;
+    e.staggerT=Math.max(e.staggerT,1.1);
+    if(art==='wurf'){
+      /* Jeder fliegt auf einen anderen: erst freie Gegner in der Richtung, sonst auseinander. */
+      const w=o.platz*.42, fx=f.x*Math.cos(w)-f.z*Math.sin(w), fz=f.z*Math.cos(w)+f.x*Math.sin(w), tempo=e.boss ? 11 : 31;
+      let ziel=null, best=.25;
+      for(const q of frei){ const dx=q.pos.x-e.pos.x, dz=q.pos.z-e.pos.z, d=Math.hypot(dx,dz); if(d>30 || q.symZiel===G)continue; const s=(dx*fx+dz*fz)/(d||1)-d*.012; if(s>best){best=s;ziel=q;} }
+      if(ziel && !e.boss){ ziel.symZiel=G; const dx=ziel.pos.x-e.pos.x, dz=ziel.pos.z-e.pos.z, d=Math.hypot(dx,dz)||1; e.vel.set(dx/d*tempo,2.2+d*.18+(ziel.pos.y-e.pos.y)*.6,dz/d*tempo); e.wurfZiel=ziel; }
+      else e.vel.set(fx*tempo,e.boss ? 4 : 6.5,fz*tempo);
+      e.geworfen=e.boss ? .6 : 1.5;
+      damageEnemy(e,16,'kick'); e.schwerK=1;
+    } else if(art==='hoch'){
+      e.vel.set(f.x*2+o.platz*-f.z*2,17,f.z*2+o.platz*f.x*2); e.geworfen=1.2; e.staggerT=Math.max(e.staggerT,1.6); damageEnemy(e,8,'kick');
+      if(!o.platz && !e.dead && !e.boss)starteLuftkombo(e);
+    } else e.vel.set(f.x*3,2,f.z*3);
+  }
+  if(art!=='los'){
+    SFX.symHieb(1); SFX.symTreff(1); hitstop(.06); camShake=Math.max(camShake,.22); megaKamImpuls(.9);
+    popupWorld(art==='wurf' ? 'Geschleudert!' : 'Hoch damit!',p.haeltGegner.pos,'#b69bff');
+  }
+  symGriffEnde();
+  return true;
+}
+/* Fuer das Bild: welche Arme halten wen, und wie weit sind sie ausgefahren? */
+const _symOrte=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+function symGriffBild() {
+  const G=player.symGriff;
+  if(!G)return null;
+  return G.opfer.map((o,i)=>{
+    const q=_symOrte[i];
+    if(G.ende>0){
+      /* nach dem Wurf peitschen die Arme noch der Richtung nach */
+      const u=1-G.ende/.26, f=G.f;
+      if(f && G.wurf==='wurf')symGriffPlatzFrei(o,q).addScaledVector(_v2.set(f.x,.12,f.z),2.4*Math.sin(Math.min(1,u*1.6)*Math.PI/2));
+      else if(o.letzt)q.copy(o.letzt); else symGriffPlatzFrei(o,q);
+      return {arme:o.arme,ort:q,k:1-glatt01((u-.35)/.65),wucht:1-u};
+    }
+    q.set(o.e.pos.x,o.e.pos.y+1.12,o.e.pos.z); (o.letzt||(o.letzt=new THREE.Vector3())).copy(q);
+    return {arme:o.arme,ort:q,k:glatt01(G.t/.16),wucht:G.schmettern ? 1 : G.t<.5 ? 1 : .15};
+  });
+}
+function symGriffPlatzFrei(o,q){ symGriffPlatz(o,q); q.y+=1.0; return q; }
+
 /* Der Treffer im verwandelten Zustand: Spritzer, Boden, Schub, Ton. */
 function symTreffer(a, e, ort) {
   if(!SYMB || !player.symAn)return;
@@ -43595,6 +43786,63 @@ function schlagErreichtHeld(e,a) {
   return x*a.vorX+z*a.vorZ >= kegel*d;
 }
 
+/* ---- K.O. mit Koerperphysik (sturz.js) ----
+   Der Gegner faellt aus der Haltung heraus, in der er getroffen wurde.
+   Womit und wo er getroffen wurde, bestimmt den ersten Schwung. */
+let STURZ=null;
+const STURZ_AN=typeof window !== 'undefined' && !!window.CITY_STURZ && !/[?&]sturz=alt/.test(window.location ? window.location.search : '');
+const STURZ_ART={ hook:['kopf',3.4,1.6,4.2], hook2:['kopf',3.4,1.6,-4.2], uppercut:['kopf',2.0,5.4,.6], kick:['brust',6.2,1.9,1.2], luftangriff:['brust',6.0,1.2,1.4],
+  feger:['beine',4.6,2.4,2.2], knie:['bauch',3.6,2.2,.8], stampfen:['alle',3.2,4.6,2.0], punch3:['brust',5.0,2.4,1.4], punch:['kopf',3.0,1.0,1.0], punch2:['brust',3.6,1.2,-1.4] };
+function sturzWucht(e) {
+  const a=player.attack, w={blick:e.facing,vx:clamp(e.vel.x,-17,17),vy:clamp(e.vel.y,-14,11),vz:clamp(e.vel.z,-17,17)};
+  let x=e.pos.x-player.pos.x, z=e.pos.z-player.pos.z; const v=Math.hypot(e.vel.x,e.vel.z), d=Math.hypot(x,z);
+  if(v>2.5 || d>6){ x=e.vel.x; z=e.vel.z; if(v<.3){x=-Math.sin(e.facing);z=-Math.cos(e.facing);} }
+  const l=Math.hypot(x,z)||1; w.x=x/l; w.z=z/l;
+  const k=a && d<6 ? STURZ_ART[a.hebt ? 'uppercut' : a.tritt?.art==='feger' ? 'feger' : a.art] || (a.type==='kick' ? STURZ_ART.kick : null) : null;
+  const schwer=e.boss ? .5 : e.typ.groesse>1.15 ? .7 : 1, wild=e.geworfen>0 || v>9;
+  /* Was der Rueckstoss schon mitbringt, wird nicht doppelt gegeben. */
+  const [art,stoss,hoch,dreh]=wild ? ['alle',1.2,1.0,3] : k || ['brust',3,1.4,1];
+  w.art=art; w.stoss=Math.max(.6,stoss*schwer-v*.55); w.hoch=Math.max(0,hoch*schwer-Math.max(0,e.vel.y)*.6);
+  w.dreh=dreh*(a && a.arm==='L' ? -1 : 1);
+  return w;
+}
+function sturzSchritt(e, dt) {
+  if(!STURZ_AN || !e.visual || !e.visual.knochen || e.visual.procedural || e.sturz===null)return false;
+  if(!e.sturz){
+    if(e.liegt || e.anWand)return false;
+    if(!STURZ)STURZ=window.CITY_STURZ(THREE,{boden:(x,z,y)=>groundY(x,z,y),
+      waende:(x,z,r)=>collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)});
+    e.sturz=STURZ.start(e.visual.knochen,e.visual.root,sturzWucht(e));
+    if(!e.sturz)return false;                     // Skelett ohne alle Knochen: alte Fallbewegung
+    e.deadT=Math.max(e.deadT,3.4); e.liegt=false; e.geworfen=0;
+    if(e.warn)e.warn.visible=false; if(e.blockZ)e.blockZ.visible=false;
+  }
+  const S=e.sturz, auf=STURZ.schritt(S,dt), h=S.p[0], v=S.v[0];
+  if(auf){
+    const gy=groundY(h.x,h.z,h.y+.4); e.pos.set(h.x,Math.min(h.y,gy===null||gy===undefined ? h.y : Math.max(gy,h.y-.9)),h.z);
+    e.vel.copy(v);
+    if(typeof MANOEVER !== 'undefined' && MANOEVER && Math.hypot(v.x,v.z)>6 && !e.gewandet)MANOEVER.leiche(e,dt);
+    if(auf==='auf'){ const w=Math.min(1,v.length()/9); staubWolke(h,.7+.6*w); if(SFX.koerper)SFX.koerper(w); }
+    if(S.still){e.liegt=true;e.vel.set(0,0,0);}
+  }
+  if(h.y<-30)e.deadT=Math.min(e.deadT,.3);
+  e.deadT-=S.still || S.t>1.6 ? dt : dt*.4;
+  if(e.deadT<.6)stadtOptik(()=>koerperBlende(e,clamp(e.deadT/.6,0,1)));
+  return true;
+}
+/* Beim Verschwinden bekommt nur dieser Koerper durchsichtige Kopien
+   seiner Materialien - die Originale teilen sich alle. */
+function koerperBlende(e, a) {
+  if(!e.blendMats){
+    e.blendMats=[];
+    e.visual.root.traverse((o)=>{
+      if(!o.isMesh && !o.isSkinnedMesh)return;
+      const neu=[].concat(o.material).map((m)=>{ if(!m)return m; const k=m.clone(); if(Object.prototype.hasOwnProperty.call(m,'onBeforeCompile')){k.onBeforeCompile=m.onBeforeCompile;k.customProgramCacheKey=m.customProgramCacheKey;} k.transparent=true; e.blendMats.push(k); return k; });
+      o.material=Array.isArray(o.material) ? neu : neu[0];
+    });
+  }
+  for(const m of e.blendMats)m.opacity=a;
+}
 function updateEnemies(dtBild) {
   /* Der Klingenbogen gehört immer nur zum gerade laufenden Hieb. */
   if (klingenBogen) klingenBogen.visible = false;
@@ -43611,6 +43859,7 @@ function updateEnemies(dtBild) {
        Helden zu den Raeumen am Kartenrand nachzulaufen. */
     if (nebenDrinnen()) continue;
     if (CITY_LOOK) CITY_LOOK.dressEnemy(e.visual, e.boss ? (bossProfil(e).look || 'enforcer') : e.typ.art);
+    if (!e.boss && e.visual.rolleZeug !== undefined && e.visual.rolleZeug !== e.typ.art && typeof gegnerZeug === 'function') gegnerZeug(e.visual, e.typ.art);
     /* Siehe zeigeWickel: die Netzwickel haengen an den Knochen und
        folgen der Sichtbarkeit der Kokongruppe nicht von selbst. Hier
        oben, vor jedem continue - sonst bliebe ein Wickel an einem
@@ -43644,6 +43893,10 @@ function updateEnemies(dtBild) {
       continue;
     }
     if (e.netzWand) { enemies.splice(i, 1); continue; }     // haengt besiegt an der Wand, siehe updateNetzWand
+    if (e.dead && !e.luftFinish && typeof sturzSchritt === 'function' && sturzSchritt(e, dt)) {
+      if (e.deadT <= 0) { scene.remove(e.visual.root); enemies.splice(i, 1); }
+      continue;
+    }
     if (e.dead) {
       /* ---- Der Körper fällt zu Ende ----
          Vorher wurde e.pos beim Tod nicht mehr angefasst: wer in der Luft
@@ -43683,7 +43936,8 @@ function updateEnemies(dtBild) {
         const a = clamp(e.deadT / 0.6, 0, 1);
         if (!e.blendMats) {
           e.blendMats = [];
-          /* Die Materialien werden zwischen allen Gegnern GETEILT - das
+          /* (dieselbe Ueberblendung nutzt sturzSchritt)
+             Die Materialien werden zwischen allen Gegnern GETEILT - das
              Modell wird geklont, three.js hängt dabei dieselben Materialien
              an alle Kopien. Wer hier einfach transparent setzt, macht
              deshalb JEDEN Gegner durchsichtig, und weil die Deckung nach
@@ -43697,7 +43951,7 @@ function updateEnemies(dtBild) {
             const neu2 = [];
             for (const m of war) {
               if (!m) { neu2.push(m); continue; }
-              const k = m.clone();
+              const k = /^Gegner ·/.test(o.name) ? stadtOptik(() => m.clone()) : m.clone();
               k.transparent = true;
               neu2.push(k);
               e.blendMats.push(k);
@@ -44902,6 +45156,16 @@ function updateEnemies(dtBild) {
       lage.dreh(b.spine2,0,-.24*e.gangDreh,0);
       lage.dreh(b.head,0,-.30*e.gangDreh,0);
     }
+    /* Jede Rolle traegt sich anders (gegner.js). Im Schlag, in der Deckung
+       und beim Taumeln gilt allein die Kampfbewegung. */
+    if (GEGNER_LOOK && !fern && !e.boss && e.visual.rolleZeug) {
+      const frei2 = !e.attack && !(e.warnT > 0) && !(e.blockT > 0) && !(e.paradeT > 0) && !e.schlagPlan && !(e.kippT > 0) && !e.visual.einmalLaeuft && e.onGround;
+      e.haltW = lerp(e.haltW === undefined ? 1 : e.haltW, frei2 ? 1 : 0, 1 - Math.exp(-dt * (frei2 ? 7 : 24)));
+      const kampfnah = e.state === 'chase' && Math.abs(e.pos.x - player.pos.x) + Math.abs(e.pos.z - player.pos.z) < 7;
+      e.haltR = lerp(e.haltR === undefined ? 1 : e.haltR, kampfnah ? (e.typ.art === 'waechter' || e.typ.art === 'duellant' ? .75 : .3) : 1, 1 - Math.exp(-dt * 5));
+      if (e.haltW > .01) GEGNER_LOOK.haltung(e.visual, e.typ.art, bewegungsPose(e.visual), { w: e.haltW, ruhig: e.haltR, tempo: clamp(e.gangTempo / 5, 0, 1),
+        schritt: Math.sin((e.gangWeg = (e.gangWeg || 0) + e.gangTempo * dt) * 4.1), zeit: elapsed + e.phase });
+    }
     /* M5: im Rauch nicht zu sehen (play() schaltet die Figur sonst an). */
     // Am Boden federt der Oberkörper zuerst ab. Die Füße bleiben unter
     // der reduzierten Neigung des ganzen Körpers stabiler.
@@ -44926,6 +45190,7 @@ function updateEnemies(dtBild) {
     }
     else if (e.schlagPlan && e.warnT>0 && e.onGround) e.visual.gegnerStand?.(e,e.schlagPlan,false);
     else if(e.attack?.start && e.attack.blick!=null && e.onGround && !e.boss)e.visual.gegnerHieb?.(e,e.attack);
+    if (e.visual.schild) GEGNER_LOOK.schild(e.visual, (e.schildW = lerp(e.schildW || 0, e.blockT > 0 || e.paradeT > 0 ? 1 : 0, 1 - Math.exp(-dt * 16))));
     // HP-Balken zur Kamera & ausblenden wenn voll
     e.hpBar.g.visible = e.hp < (e.hpMax || CFG.enemyHP);
   }
@@ -55451,6 +55716,7 @@ function updateGriff(dt) {
       if (s.t <= 0) schmetterEnde();
     }
   }
+  if (player.symGriff) { symGriffSchritt(dt); return; }
   const e = player.haeltGegner;
   if (!e) return;
   if (e.dead || player.dead || player.state === 'swing' || player.state === 'climb' ||

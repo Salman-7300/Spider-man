@@ -34,6 +34,7 @@ function seeTiefe(x, z) {                                // > 0 im Wasser, Meter
   let t = -99;
   for (const s of SEE) {
     const c = Math.cos(s.d), n = Math.sin(s.d), u = (x - s.x) * c + (z - s.z) * n, v = -(x - s.x) * n + (z - s.z) * c;
+    const fern = (1.2 - Math.hypot(u / s.a, v / s.b)) * Math.min(s.a, s.b); if (fern < -40) { t = Math.max(t, fern); continue; }   // weit weg: grob reicht
     const w = Math.atan2(v / s.b, u / s.a), rand = 1 + .13 * Math.sin(w * 3 + s.x) + .07 * Math.sin(w * 7 + s.z);
     t = Math.max(t, (rand - Math.hypot(u / s.a, v / s.b)) * Math.min(s.a, s.b));
   }
