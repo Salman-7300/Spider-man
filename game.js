@@ -18815,11 +18815,11 @@ function baueTouch() {
       zeig: () => player.symEnergie > 0.001 || player.symAn,
       tun: () => symbiontStart() },
 
-    { id: 'tFokusHeil', sym: '✚1', bez: 'Heilen', reihe: 1, art: 'tipp', hilfe: 'Ein Fokus-Feld gegen 40 Leben tauschen',
+    { id: 'tFokusHeil', sym: '✚1', bez: 'Heilen', reihe: 4, art: 'tipp', hilfe: 'Ein Fokus-Feld gegen 40 Leben tauschen',
       zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= .999 && player.hp < CFG.playerHP - 5, tun: () => MANOEVER.heilen() },
-    { id: 'tFokusEnde', sym: '✦', bez: 'Abschluss', reihe: 1, art: 'tipp', hilfe: 'Ein Fokus-Feld: Spezialabschluss auf den nächsten Gegner',
+    { id: 'tFokusEnde', sym: '✦', bez: 'Abschluss', reihe: 4, art: 'tipp', hilfe: 'Ein Fokus-Feld: Spezialabschluss auf den nächsten Gegner',
       zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= .999, tun: () => MANOEVER.abschluss() },
-    { id: 'tFokusWelle', sym: '🕸✦', bez: 'Netzwelle', reihe: 1, art: 'tipp', hilfe: 'Zwei Fokus-Felder: alle Gegner ringsum einspinnen',
+    { id: 'tFokusWelle', sym: '🕸✦', bez: 'Netzwelle', reihe: 4, art: 'tipp', hilfe: 'Zwei Fokus-Felder: alle Gegner ringsum einspinnen',
       zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= 1.999, tun: () => MANOEVER.welle() },
 
     { id: 'tTritt', sym: '🦶', bez: 'Tritt', reihe: 3, gross: true, art: 'tipp',
@@ -41240,7 +41240,8 @@ function machBoss(e, name, profil) {
   e.bossProfil = P;
   /* Eigene Werte statt "Ganove mal fuenf". */
   e.typ = P.typ;
-  e.hpMax = P.typ.hp; e.hp = e.hpMax;
+  /* Mit Sprungangriff und Fokus trifft der Held oefter. Der Boss haelt dafuer mehr aus. */
+  e.hpMax = Math.round(P.typ.hp * (typeof MANOEVER !== 'undefined' && MANOEVER ? MANOEVER.WERTE.boss : 1)); e.hp = e.hpMax;
   e.guard = P.typ.guard;
   e.poiseRest = P.typ.poise;
   e.bossPhase = -1;

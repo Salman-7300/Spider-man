@@ -14,9 +14,10 @@ const WERTE = {
   sprung:  { ab: 3.3, bis: 8.5, tempo: 20, kurz: .17, lang: .40, flugAb: 4.6, hub: .62, blick: .80 },
   kette:   { fenster: 1.7, weiter: 1.35, weite: 9, schaden: [1.35, 1.6, 2.1], zeitlupe: .16 },
   rund:    { von: .20, bis: 1.05, ab: 2, radius: 3.8, schaden: 13, stoss: 8.5, hoch: 4.4, taumel: 1.15 },
-  fokus:   { max: 3, jeSchaden: .0062, konter: .34, rund: .10, umgebung: .12, ko: .07, heilung: 40, boss: 85, welle: 8.5 },
+  fokus:   { max: 3, jeSchaden: .0042, konter: .34, rund: .10, umgebung: .12, ko: .07, heilung: 40, boss: 45, welle: 8.5 },
   umgebung:{ ab: 3.8, sockel: 9, jeTempo: 1.7, max: 30, taumel: 1.4, pause: .7, dominoAb: 7.2 },
   schleuder: { abschluss: 15.5, kette: 18, fokus: 20 },
+  boss: 1.3,                                             // Lebensfaktor fuer Bosse
   stil:    [[8, 'STARK'], [15, 'WILD'], [25, 'IRRE'], [40, 'LEGENDE']],
 };
 
@@ -39,6 +40,8 @@ window.CITY_KAMPF = function (T, o) {
     #fokus .fhilfe{margin-top:4px;opacity:.42;transition:opacity .2s}#fokus.geht .fhilfe{opacity:1}
     #fokus .fhilfe b{display:inline-block;min-width:13px;text-align:center;margin:0 4px 0 7px;padding:0 3px;border-radius:3px;background:#ffffff24;font-size:11px}#fokus .fhilfe b:first-child{margin-left:0}
     body.touch #fokus .fhilfe{display:none}
+    #tknoepfe .treihe.r4{order:-1}
+    @media (max-width:400px){body.touch #kampfHinweis:not([hidden]){bottom:calc(252px + env(safe-area-inset-bottom,0px))}}
     #perfekt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 150px 30px #54c8ffb0}
     #stil{display:block;font-size:15px;letter-spacing:3px;color:#7fe0ff;font-style:normal;min-height:18px}
     #combo.takt #comboN{color:#7fe0ff}`;

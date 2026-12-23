@@ -90,9 +90,12 @@ weicht aus, wenn jemand zwischen ihr und dem Helden steht.
 - Zufallskampf an acht Orten, 7.200 Schritte: keine Fehler.
 - Alles ausgeschaltet ergibt dieselbe Stadt mit gleich vielen Kollisionskörpern.
 - Straßenblick 3,09 -> 2,93 Mio. Dreiecke, Zeichenaufrufe 1.131 -> 1.260.
+- Bosskampf mit vier Zufallsfolgen: im Schnitt 33 s, vorher 30 s. Bosse haben dafür
+  30 % mehr Leben (`WERTE.boss`), weil der Sprungangriff öfter trifft.
+- Geschichte m1 bis m8 und die Nebenreihe mit SCHATTEN laufen durch (Prüf-Bot,
+  Anfahrten gesetzt). Touch-Knöpfe in drei Bildschirmgrößen ohne Überlappung.
 - **Nicht geprüft:** Bildrate auf echter Grafikkarte, Klang nach Gehör,
-  Spielgefühl durch einen Menschen, Handy, Controller, Bosskämpfe und die
-  Geschichte von Anfang bis Ende.
+  Spielgefühl durch einen Menschen, echtes Handy, Controller.
 
 ## 6. Vorschläge in Reihenfolge
 
