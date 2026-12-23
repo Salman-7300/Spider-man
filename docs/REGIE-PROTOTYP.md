@@ -208,8 +208,8 @@ Erledigt oder teilweise erledigt: 2, 3, 10 (Alarm, noch keine Dellen), 11, 12.
   Schwingen, harte Landungen und Treffer schaden dem Koffer.
 - **Werkzeuge:** `tools/figuren-schlank.py`, `tools/netz-schlank.mjs`, `tools/fernmodelle.mjs`.
 - **Nicht geprüft:** Bildrate beim Spielen auf echter Grafikkarte, Fahren mit Controller und
-  Handy, Klang nach Gehör. Die Aufträge hat bisher nur ein Testprogramm gespielt. Beim
-  U-Bahn-Auftrag wurde es auf die Bahnsteige gesetzt, die Fahrt selbst fehlt also.
+  Handy, Klang nach Gehör. Die Aufträge hat bisher nur ein Testprogramm gespielt, kein
+  Mensch. Den Weg von der Straße zum Bahnsteig ist es dabei nicht gelaufen.
 
 ## 10. Nächste Vorschläge
 
