@@ -479,6 +479,9 @@ function bauen(T, o) {
     m.geometry.boundingSphere = new T.Sphere(new T.Vector3((x0 + x1) / 2, 6, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0) / 2 + 16); m.name = name; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; gruppe.add(m); return m; };
   orte.forEach((felder, art) => felder.forEach((l) => { if (!l.length) return; instanz(SORTEN[art].s, vfarbe, l, 'NY Staemme'); instanz(SORTEN[art].k, laubMat, l, 'NY Laub').customDepthMaterial = laubTief; }));
 
+  /* Dieselben Baeume fuer andere Orte: art 0..2, liste [x, y, z, groesse, dreh] */
+  aus.pflanze = (art, liste, name) => { instanz(SORTEN[art].s, vfarbe, liste, name + ' Staemme'); instanz(SORTEN[art].k, laubMat, liste, name + ' Laub').customDepthMaterial = laubTief; };
+
   /* Alte Stadtbaeume: Klumpenkronen gegen Blattkarten tauschen (nach dem Setzen aufrufen) */
   aus.stadtlaub = function (szene, createTree) {
     if (!createTree) return 0;

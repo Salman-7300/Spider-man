@@ -252,6 +252,7 @@ function bauen(T, o) {
         // Auch die fernen Türme stehen auf Land. Die Blickachse
         // zwischen den beiden Kaimauern bleibt auf Wasserhöhe offen.
         if (axis==='z' && x+w/2>shore-2 && x-w/2<opposite+2) continue;
+        if (axis==='z' && o.westfluss && x-w/2-2<o.westfluss[1]+2 && x+w/2+2>o.westfluss[0]-2) continue;
         const focus=Math.exp(-Math.pow((q-15)/151,2));
         const icon=(row===1 && (j===side-3 || j===7-side)) || (side===3 && row===0 && j===-3);
         const h=icon ? (side===3 && j===-3 ? 194 : 119+focus*47+sample(12)*32) : 22+Math.pow(sample(5),1.85)*(76+focus*45)+row*8;
@@ -306,7 +307,7 @@ function bauen(T, o) {
   }
   silhouette('z',north-66,-1,-9,9,1);
   silhouette('z',south+66,1,-9,9,2);
-  silhouette('x',west-75,-1,-7,7,3);
+  silhouette('x',o.westfluss?o.westfluss[0]-26:west-75,-1,-7,7,3);
   silhouette('x',bank+72,1,-7,7,4);
 
   // Ein Atlas für alle Strassennamen, Ladenzeilen und zwei Stockwerke
@@ -550,7 +551,7 @@ function bauen(T, o) {
       varying vec2 p;
       void main(){
         float pool=1.-smoothstep(.0,1.,dot(p,p));
-        gl_FragColor=vec4(1.,.70,.40,.40*pool*pool*streetLight*nearLamp);
+        gl_FragColor=vec4(1.,.70,.40,${o.lichtkarte?'.10':'.40'}*pool*pool*streetLight*nearLamp);
       }`
   }),(o.laternen||[]).length);
   pools.frustumCulled=false;
@@ -560,6 +561,9 @@ function bauen(T, o) {
     const y=o.bruecke&&px>o.bruecke.x0&&px<o.bruecke.x1&&Math.abs(pz-o.bruecke.z)<10?.322:fuss>(o.slab||.25)+.04?fuss+.14:.04;
     pools.setMatrixAt(i,new T.Matrix4().makeRotationX(-Math.PI/2).setPosition(px,y,pz));
   }
+  // Die Strassenleuchten auf den Ampelmasten, siehe licht.js.
+  const mastStart=strength.length;
+  if(o.lichtkarte)for(const m of o.mastlampen||[])dot(m[0],m[1],m[2],1.5);
   const lampEnd=strength.length;
   pools.name='Laternenlicht';group.add(pools);
   if(o.bruecke){
@@ -838,7 +842,9 @@ function bauen(T, o) {
       const p=signs.attributes.position;
       for(let k=i*16;k<i*16+16;k++){const weg=p.getY(k)<-50;if(an===weg)p.setY(k,p.getY(k)+(an?200:-200));}
       p.needsUpdate=true;
+      if(o.lichtkarte&&o.mastlampen){const q=glow.attributes.power;q.setX(mastStart+i,an?1.5:0);q.needsUpdate=true;}
     },
+    laeden:lichtFelder,
     leuchte(i,an){const p=glow.attributes.power;p.setX(lampStart+i,an?1.42:0);p.needsUpdate=true;},
     verkehr:fernverkehr(T,group,merge),
     update(dt,light,dusk,rain,dir,far,blue=0,rooms=1-light,lamp=1-light){

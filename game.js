@@ -240,7 +240,10 @@ const LUFT_Z1 = RASTER_Z1 - 5;                   //  170
    200, Tiefe 400 und 420. Das war genau das 7x7-Raster plus Rand. Sobald
    die Stadt waechst, endet sonst der Asphalt mitten in einem Bezirk und
    der Fluss hoert vor dem noerdlichsten Block auf. */
-const BODEN_X0 = RASTER_X0 - 32;                 // -207  Westrand des Asphalts
+/* Westufer: Promenade, Fluss und Piers hinter der letzten Avenue, siehe westufer.js. */
+const WESTUFER = typeof window !== 'undefined' && window.CITY_WESTUFER || null;
+let westBau = null;
+const BODEN_X0 = WESTUFER ? WESTUFER.KAI : RASTER_X0 - 32;                 // -207  Westrand des Asphalts
 const BODEN_X1 = RASTER_X1 + 18;                 //  193  Ostrand, an der Promenade
 const WELT_Z0 = RASTER_Z0 - 25;                  // -200  Nord- und Suedrand von
 const WELT_Z1 = RASTER_Z1 + 25;                  //  200  Wasser, Kai und Promenade
@@ -1677,6 +1680,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null;
+let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 /* Selbst fahren (auto.js) */
 let FAHREN = null;
 function imAuto() { return !!(FAHREN && FAHREN.auto); }
@@ -1810,7 +1814,7 @@ let metropole = null;
 const SAUM_NACHT={ value:0 }, NY_FENSTER={ value:0 };
 const TAG = { dauer: 1800, zeit: .704, licht: 1, fenster: 0, laternen: 0 };   // 0 = Mitternacht, 0.5 = Mittag
 /* Grundlicht in der tiefen Nacht. Siehe updateTagNacht. */
-let NACHT_SONNE = .236, NACHT_HIMMEL = .545;
+let NACHT_SONNE = .28, NACHT_HIMMEL = .74;
 // Umlauf und Schattenlicht haben getrennte Richtungen. Die sichtbare
 // Sonne kann den Horizont schneiden, die Schatten bleiben dabei stabil.
 const SONNENSCHEIBE = new THREE.Vector3();
@@ -1916,11 +1920,13 @@ function updateTagNacht(dt) {
   SAUM_NACHT.value=Math.max(TAG.fenster,.66*gold,.7*daemmer);
   NY_FENSTER.value=TAG.fenster;
   if(typeof nyStadt!=='undefined'&&nyStadt)nyStadt.takt(dt,TAG,cars,player.pos);
+  if(typeof westBau!=='undefined'&&westBau)westBau.takt(dt,player.pos,SAUM_NACHT.value);
   if(typeof BRUNNEN!=='undefined'&&BRUNNEN){
     const nah=BRUNNEN.takt(dt,player.pos,TAG.fenster,renderer.domElement.height/(2*Math.tan(camera.fov*Math.PI/360)));
     SFX.plaetschern(Math.pow(clamp(1-nah/34,0,1),2)*.075);
   }
   TAG.laternen = 1 - blendWert(-.14,.105,hoch);
+  if (typeof window !== 'undefined' && window.CITY_LICHT) window.CITY_LICHT.staerke.x = TAG.laternen * 1.55;
   // Bei Mitternacht schließt die Bahn an ihrem Ausgangspunkt.
   SONNENSCHEIBE.set(Math.sin(w),hoch,.46*Math.sin(w)+.23*hoch).normalize();
   SONNE_RICHTUNG.set(Math.sin(w),Math.max(.115,hoch),.46*Math.sin(w)+.23*hoch).normalize();
@@ -3075,6 +3081,7 @@ function bridgeGehwegY(x) {
   return bridgeY(x) + BR_GEH_H * t;
 }
 function inWater(x, z) {
+  if (typeof WESTUFER !== 'undefined' && WESTUFER && x < WESTUFER.KAI) return WESTUFER.imWasser(x, z);
   return x > RIVER_X0 && x < RIVER_X1 && !onBridge(x, z);
 }
 /* Eine ordentliche Bank: zwei gusseiserne Wangen, drei Sitzlatten, eine
@@ -3842,6 +3849,7 @@ function groundY(x, z, yRef) {
   if (x >= PROM_X0 && x <= RIVER_X0 && z > PROM_Z0 - 8 && z < PROM_Z1 + 8 &&
       !onBridge(x, z)) return SLAB_H;
   if (typeof NY !== 'undefined' && NY && z < NY.P.z1 && NY.imPark(x, z)) return NY.hoehe(x, z);
+  if (typeof WESTUFER !== 'undefined' && WESTUFER && x < WESTUFER.BORD) return WESTUFER.boden(x, z, SLAB_H, WATER_Y);
   /* ---- Die aeussere Schale ----
      Hier standen -195 und +/-195, also die Spielergrenze der alten
      7x7-Stadt. Beim Wachsen blieb sie stehen: in den neuen Randbloecken
@@ -4955,6 +4963,11 @@ function buildCity() {
       platz: (x, y, z, ry, sitz) => { merkeInnenPlatz(x, y, z, ry, sitz); INNEN_PLAETZE[INNEN_PLAETZE.length - 1].weit = 70; },
       pitch: PITCH, x0: RASTER_X0, x1: RASTER_X1, z0: RASTER_Z0, z1: RASTER_Z1, dampf: DAMPF_STELLEN,
       nahKollider: collidersNear, bodenTex: [asphaltTex, sidewalkTex] });
+  });
+  if (WESTUFER) stadtOptik(() => {
+    westBau = WESTUFER.bauen(THREE, { gruppe: cityGroup, merge: verschmelzeBoxen, mergeTeile: verschmelzeTeile, addCollider, slab: SLAB_H, wasserY: WATER_Y, nacht: SAUM_NACHT, sonne: { value: SONNE_RICHTUNG }, nebel: scene.fog,
+      asphalt: asphaltTex, pflaster: sidewalkTex, laterne: addLamp, bank: baueBank, pflanze: nyStadt && nyStadt.pflanze,
+      leinwand: (w, h, malen) => { const c = document.createElement('canvas'); c.width = w; c.height = h; malen(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; } });
   });
   if (window.CITY_BRUNNEN) stadtOptik(() => {
     const liste = parks.map((p) => ({ x: p.x, y: SLAB_H, z: p.z, r: 2.82, wasser: SLAB_H + 0.445, oben: SLAB_H + 0.5 }));
@@ -7375,13 +7388,13 @@ function baueKulisse() {
      eine, 6 cm unter Null - und der Fluss liegt bei -2,6 m. Die Platte
      haette ihn also zugedeckt. Es ist deshalb ein RING mit einem Loch,
      das Spielflaeche UND Fluss samt Gegenufer frei laesst. */
-  const LOCH = { x0: WELT_X0, x1: SHORE_X1 + 14, z0: WELT_Z0, z1: WELT_Z1 };
+  const LOCH = { x0: WESTUFER ? WESTUFER.KAI : WELT_X0, x1: SHORE_X1 + 14, z0: WELT_Z0, z1: WELT_Z1 };
   const aussen = (Math.max(KUL_WEST, KUL_NORD, KUL_SUED) + KULISSE_TIEFE) * 1.4;
   const platten = [];
   const platte = (x0, x1, z0, z1) => platten.push({
     w: x1 - x0, h: 3.8, d: z1 - z0,
     x: (x0 + x1) / 2, y: -1.919, z: (z0 + z1) / 2, farbe: 0x363945, ry: 0, rz: 0 });
-  platte(-aussen, LOCH.x0, -aussen, aussen);              // Westen
+  platte(-aussen, WESTUFER ? WESTUFER.DRUEBEN : LOCH.x0, -aussen, aussen);              // Westen
   platte(LOCH.x1, aussen, -aussen, aussen);               // Osten
   // Der Fluss läuft auch hinter der Spielgrenze offen weiter. Beide
   // Ufersockel reichen bis unter die Wasseroberfläche. Keine Sichtfuge
@@ -7403,13 +7416,19 @@ function baueKulisse() {
   if (window.CITY_MANHATTAN) {
     const keim = ZUFALL_SEED;
     try {
+      /* Auf jedem Ampelmast eine Strassenleuchte ueber der Kreuzung, siehe licht.js. */
+      const LK = window.CITY_LICHT, masten = LK ? AMPEL_STELLEN.map(([x, z, dx, dz]) => ({ x, y: SLAB_H + AMPEL_HOCH, z, dreh: Math.atan2(Math.sin(dx) + Math.sin(dz), Math.cos(dx) + Math.cos(dz)) })) : [];
       metropole = window.CITY_MANHATTAN.bauen(THREE, {
+        lichtkarte: !!LK, mastlampen: masten.map((m) => [m.x + Math.cos(m.dreh) * LK.ARM, m.y + LK.HOCH, m.z - Math.sin(m.dreh) * LK.ARM]),
         scene, group: cityGroup, merge: verschmelzeBoxen, hash: hfHash,
         houses: HAUS_KISTEN, poles: AMPEL_STELLEN, laternen:LATERNE_STELLEN, arm:LATERNE_ARM, birne:LATERNE_LICHT, pitch: PITCH, slab: SLAB_H,
-        west: WELT_X0, north: NY ? NY.P.z0 : WELT_Z0, south: WELT_Z1,
+        west: WELT_X0, westfluss: WESTUFER ? [WESTUFER.DRUEBEN, WESTUFER.KAI] : null, north: NY ? NY.P.z0 : WELT_Z0, south: WELT_Z1,
         shore: RIVER_X0, opposite: SHORE_X0, bank: SHORE_X1, water: WATER_Y, river: waterMesh,
         bruecke: { x0: BR_X0,x1: BR_X1,z: BRIDGE_Z,pfeiler: PYL_X,breite: BRIDGE_HW+.5, seilY: tragseilHoehe }
       });
+      if (LK) stadtOptik(() => LK.baue({ szene: cityGroup, laternen: LATERNE_STELLEN.map(([x, z, d]) => [x + Math.cos(d) * LATERNE_ARM, z - Math.sin(d) * LATERNE_ARM]), masten, laeden: metropole.laeden,
+        /* Der Platz der Lichter faerbt die ganze Kreuzung. */
+        tafeln: nyStadt ? [[25, 60, [255, 206, 224], .46], [-26, 46, [140, 182, 255], .44], [76, 46, [255, 142, 186], .42]].map(([z, r, farbe, k]) => ({ x: -125, z, r, farbe, k })) : [] }));
       KULISSE_MESHES.push(...metropole.towers);
       return;
     } finally { zufallKeimSetzen(keim); }
@@ -8517,6 +8536,7 @@ function buildRiverAndBridge() {
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.set((RIVER_X0 + RIVER_X1) / 2, WATER_Y + 0.1, WELT_MITTE_Z);
   cityGroup.add(waterMesh);
+  if (westBau) waterMesh.material = westBau.fluss;             // dieselben Wellen wie im Westen
 
   // Uferkante (Kaimauer)
   const quayMat = new THREE.MeshLambertMaterial({ color: 0x6b6f75 });
@@ -19011,6 +19031,20 @@ function uferDachWahl(){
   return best;
 }
 const dachStartKnopf=document.getElementById('eastBank');
+/* Aus dem Menue direkt auf den Trainingspier */
+const uebungsKnopf = document.getElementById('trainingKnopf');
+if (uebungsKnopf) uebungsKnopf.addEventListener('click', () => {
+  if (!UEBUNG || !actorsReady) return; const grund = uebungGesperrt(), text = uebungsKnopf.lastChild;
+  if (grund && !UEBUNG.an) { const alt = text.textContent; text.textContent = grund; setTimeout(() => { text.textContent = alt; }, 2200); return; }
+  if (!UEBUNG.an) { innenSpielerSetzen({ x: -357, y: SLAB_H, z: -48 }, -Math.PI / 2); camera.position.copy(camPos); UEBUNG.start(); }
+  document.getElementById('clickmsg').click();
+});
+function uebungGesperrt() {
+  if (typeof imAuto === 'function' && imAuto()) return 'Erst aussteigen';
+  if (MISSION.art || STORY.aktiv) return 'Erst den Auftrag beenden';
+  if (MISSION_INTERIOR.active || player.dead) return 'Gerade nicht möglich';
+  return '';
+}
 if(dachStartKnopf)dachStartKnopf.addEventListener('click',()=>{
   if(dachStartKnopf.hidden||STORY.aktiv||!actorsReady)return;
   const p=uferDachWahl();if(!p)return;
@@ -25429,6 +25463,7 @@ function resolveAttackHit() {
 function damagePlayer(dmg, srcPos) {
   if (typeof imAuto === 'function' && imAuto()) return;      // im Wagen geschuetzt
   if (player.iFrames > 0 || player.dead) return;
+  if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) dmg *= .3;
   player.hp -= dmg;
   if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.getroffen();
   player.combo = player.stufe = player.comboTimer = 0;
@@ -25570,6 +25605,7 @@ function wendeStufeAn(neu, mitMeldung) {
 }
 function stufeFrei(name) {
   /* Welche Spezialbewegung ist schon verfügbar? */
+  if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) return true;                // im Training darf man alles ausprobieren
   if (name === 'uppercut') return stufe >= 1;
   if (name === 'wurf') return stufe >= 2;
   /* Der Wandlauf war frueher an Stufe 3 gebunden. Das passte nicht zusammen:
@@ -26228,6 +26264,7 @@ function rufFaktor() { return 0.6 + (ruf / 100) * 0.65; }
    nur eine Aufgabe dazu. */
 function addScore(n, label, worldPos) {
   if (n > 0) n = Math.round(n * rufFaktor());
+  if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an && !UEBUNG.zahlt) n = 0;      // im Training zaehlt nur die gemeisterte Uebung
   /* Der Punktestand kann durch Abzüge sinken, aber nicht ins Minus. */
   player.score = Math.max(0, player.score + n);
   if (player.score > PROG.bestPunkte) {
@@ -28210,7 +28247,7 @@ function updatePlayer(dt) {
     SFX.splash();
     popupScreen('💦 Platsch! Zurück ans Ufer...');
     if(player.state==='swing')stopSwing(false);
-    player.pos.set(RIVER_X0 - 6, 0.1, clamp(player.pos.z, -180, 180));
+    player.pos.set(WESTUFER && player.pos.x < 0 ? WESTUFER.KAI + 3 : RIVER_X0 - 6, WESTUFER && player.pos.x < 0 ? SLAB_H + 0.02 : 0.1, player.pos.x < 0 ? clamp(player.pos.z, -270, 290) : clamp(player.pos.z, -180, 180));
     player.vel.set(0, 0, 0);
     player.hp = Math.max(1, player.hp - 5);
     player.state = 'ground';
@@ -28226,7 +28263,7 @@ function updatePlayer(dt) {
     player.pos.x = clamp(player.pos.x, g.x0, g.x1);
     player.pos.z = clamp(player.pos.z, g.z0, g.z1);
   } else {
-    player.pos.x = clamp(player.pos.x, SPIEL_X0, SHORE_X1 - 5);
+    player.pos.x = clamp(player.pos.x, WESTUFER ? WESTUFER.minX : SPIEL_X0, SHORE_X1 - 5);
     /* Noerdlich der letzten Strasse liegt der Stadtpark, nicht der Fluss. */
     player.pos.z = clamp(player.pos.z, NY && player.pos.x < NY.ost ? NY.norden : SPIEL_Z0, SPIEL_Z1);
   }
@@ -35874,13 +35911,18 @@ function updateMenge(dt) {
   if (player.pos.y > 45 || unterTage()) return;
   const grund = { niedrig: 24, mittel: 34, hoch: 46, ultra: 54 }[EINST.grafik] || 34;
   MENGE.soll = Math.round(grund * (typeof rechenZeit === 'number' && rechenZeit > 30 ? 0.6 : 1));
-  for (let v = 0; v < 6; v++) {
+  /* Im Wohnviertel war es menschenleer: die Menge verlief sich im Umkreis von
+     hundert Metern. Jetzt zaehlt, wer wirklich nahe ist; fehlt jemand, kommt
+     auch, wer schon ab 48 m ausser Sicht ist, und zwar um die naechste Ecke. */
+  let nahe = 0; for (const c of civilians) if (Math.abs(c.pos.x - player.pos.x) < 40 && Math.abs(c.pos.z - player.pos.z) < 40 && Math.abs(c.pos.y - player.pos.y) < 12) nahe++;
+  const leer = nahe < Math.round(MENGE.soll * .46), rand = leer ? 48 : 96; MENGE.nahe = nahe;
+  for (let v = 0; v < (leer ? 12 : 6); v++) {
     const c = MENGE.liste[MENGE.i = (MENGE.i + 1) % MENGE.liste.length];
     if (MENGE.i >= MENGE.soll || !ziviFreiVerfuegbar(c)) continue;
-    const weg = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z); if (weg < 96 || (weg < 130 && figurImBild(c.pos))) continue;
+    const weg = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z); if (weg < rand || (weg < 130 && figurImBild(c.pos))) continue;
     for (let t = 0; t < 14; t++) {
       /* Die meisten kommen dem Blick entgegen, der Rest von ringsum. */
-      const vorn = Math.random() < 0.62, w = vorn ? Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw)) + (Math.random() - 0.5) * 1.3 : Math.random() * TAU, d = vorn ? 60 + Math.random() * 28 : 24 + Math.random() * 46, ki = gehNaechster(player.pos.x + Math.cos(w) * d, player.pos.z + Math.sin(w) * d, 14); if (ki < 0) continue;
+      const vorn = Math.random() < (leer ? 0.25 : 0.62), w = vorn ? Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw)) + (Math.random() - 0.5) * 1.3 : Math.random() * TAU, d = vorn ? (leer ? 58 + Math.random() * 12 : 60 + Math.random() * 28) : 24 + Math.random() * (leer ? 18 : 46), ki = gehNaechster(player.pos.x + Math.cos(w) * d, player.pos.z + Math.sin(w) * d, 14); if (ki < 0) continue;
       const k = GEH.knoten[ki], e = Math.hypot(k.x - player.pos.x, k.z - player.pos.z); if (k.tot || k.insel !== GEH.knoten[GEH.hauptInsel || 0].insel || e < 22) continue;
       if (e < 58 && figurImBild({ x: k.x, y: k.y, z: k.z })) continue;                 // niemand erscheint vor der Nase
       if (civilians.some((o) => o !== c && Math.abs(o.pos.x - k.x) < 1.6 && Math.abs(o.pos.z - k.z) < 1.6)) continue;
@@ -35937,7 +35979,7 @@ function kippenHolen() {
     /* Mit der Laterne geht ihr Licht aus, mit der Ampel ihre Lampen. */
     licht: (e, an) => {
       for (let i = 0; i < LATERNE_STELLEN.length; i++) { const l = LATERNE_STELLEN[i]; if (Math.abs(l[0] - e.x) < 0.1 && Math.abs(l[1] - e.z) < 0.1) { laternenLichtAn(i, an); return; } }
-      for (const [n, a] of AMPEL_STELLEN.entries()) if (Math.abs(a[0] - e.x) < 0.6 && Math.abs(a[1] - e.z) < 0.6) { a.aus = !an; if (metropole && metropole.schild) metropole.schild(n, an); ampelLichtStand = ''; setzeAmpelLichter(); return; }
+      for (const [n, a] of AMPEL_STELLEN.entries()) if (Math.abs(a[0] - e.x) < 0.6 && Math.abs(a[1] - e.z) < 0.6) { a.aus = !an; if (metropole && metropole.schild) metropole.schild(n, an); if (window.CITY_LICHT) window.CITY_LICHT.schalte('m', n, an); ampelLichtStand = ''; setzeAmpelLichter(); return; }
     },
     fontaene: (p) => {
       if (!window.CITY_BRUNNEN) return; const y = groundY(p.x, p.z, 3);
@@ -35947,6 +35989,7 @@ function kippenHolen() {
 }
 function laternenLichtAn(i, an) {
   if (metropole && metropole.leuchte) metropole.leuchte(i, an);
+  if (window.CITY_LICHT) window.CITY_LICHT.schalte('l', i, an);
   /* Die Birne steckt in einem grossen verschmolzenen Netz: ihre Ecken
      werden versenkt und spaeter wieder gehoben. */
   const [lx, lz, d, fuss] = LATERNE_STELLEN[i], bx = lx + Math.cos(d) * LATERNE_ARM, bz = lz - Math.sin(d) * LATERNE_ARM, by = fuss + LATERNE_LICHT, v = new THREE.Vector3();
@@ -36417,6 +36460,18 @@ function baueGehnetz() {
         }
       }
     }
+  }
+  /* ---- 3b. Westufer: dasselbe am anderen Rand, dazu der Rummelpier ---- */
+  if (typeof WESTUFER !== 'undefined' && WESTUFER) {
+    const wk = []; let vor = -1;
+    for (let z = WESTUFER.Z0 + 8; z <= WESTUFER.Z1 - 8; z += 14) { const i = gehKnotenNahebei(-340.4, z, 'prom'); if (i >= 0) { if (vor >= 0) gehVerbinde(vor, i); wk.push(i); } vor = i; }
+    for (let bj = 0; bj < BLOCKS_Z; bj++) for (const name of ['sw', 'nw']) {
+      const e = ecken[0][bj][name]; if (e < 0) continue; const A = GEH.knoten[e]; let best = -1, bd = 26;
+      for (const i of wk) { const d = Math.abs(GEH.knoten[i].z - A.z); if (d < bd) { bd = d; best = i; } }
+      if (best >= 0) gehVerbinde(e, best, { ueberweg: true, achse: 'z', linie: RASTER_X0 });
+    }
+    const R = WESTUFER.RUMMEL, reihe = []; for (const x of [-347.5, -356, -364, -372, -379]) { const i = gehKnotenNahebei(x, 25, 'prom'); reihe.push(i); const n = reihe.length; if (n > 1 && reihe[n - 2] >= 0 && i >= 0) gehVerbinde(reihe[n - 2], i); }
+    if (reihe[0] >= 0) { let best = -1, bd = 20; for (const i of wk) { const d = Math.abs(GEH.knoten[i].z - 25); if (d < bd) { bd = d; best = i; } } if (best >= 0) gehVerbinde(best, reihe[0]); }
   }
   /* ---- 4. Bruecke ----
      Die Bruecke hat jetzt einen echten, erhoehten Gehweg von vier Metern
@@ -42476,6 +42531,7 @@ function imGebiet(x, z) {
      waehrend des Aufenthalts drinnen gesucht werden kann. */
   if (MISSION_INTERIOR.active && imInnenraum(x, z)) return true;
   if (imStadtpark(x, z)) return NY.seeTiefe(x, z) < 0;
+  if (typeof WESTUFER !== 'undefined' && WESTUFER && x < GEBIET_X0 && x > WESTUFER.minX) return z > WESTUFER.Z0 + 1 && z < WESTUFER.Z1 - 1 && !WESTUFER.imWasser(x, z);
   if (z < GEBIET_Z0 || z > GEBIET_Z1) return false;
   if (x >= GEBIET_X0 && x <= RIVER_X0 - 3) return true;
   if (x >= SHORE_X0 + 3 && x <= SHORE_X1 - 3) return true;
@@ -43191,6 +43247,7 @@ function damageEnemy(e, dmg, kind) {
   if (e.iFrames > 0) return;
   e.abfangZeit=undefined;
   e.antwort=e.abwehr=null;
+  if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) UEBUNG.treffer(e, kind);
   e.hp -= dmg;
   if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.schadenGemacht(e, dmg);
   /* Jeder Treffer fuellt den Symbiontenbalken. Voll wird er nach rund
@@ -45530,6 +45587,7 @@ function updateEnemies(dtBild) {
       speed=Math.hypot(e.schrittX,e.schrittZ);
       moveX=e.schrittX/(speed||1);moveZ=e.schrittZ/(speed||1);
     }else{e.schrittX=e.schrittZ=0;}
+    if (e.uebSteht) { speed = moveX = moveZ = 0; anim = 'idle'; }                     // Trainingspartner bleibt stehen
     e.vel.x = moveX * speed; e.vel.z = moveZ * speed;
     /* ---- Bei echter Flucht zeigt der Koerper dorthin, wo er WIRKLICH
        hinlaeuft ----
@@ -48371,6 +48429,7 @@ function megaAufraeumen(e) {
    erst wenn nichts davon in Reichweite ist, erste Hilfe wie bisher. */
 function megaInteraktionKandidat() {
   if (player.dead) return null;
+  if (typeof UEBUNG !== 'undefined' && UEBUNG) { const k = UEBUNG.kandidat(); if (k) return k; }
   const ort = megaOrtKandidat();          // M4: Tueren, Ausgang, Gespraeche
   if (ort) return ort;
   const neben = nebenKandidat();          // M5: Spuren, Koffer
@@ -55567,7 +55626,7 @@ function updateSpritzer(dt) {
    und wird mit 2 Bildpunkten je Meter gezeichnet - genau der Massstab,
    den die alte 840-Punkte-Karte hatte. */
 const KARTE_M = 2;                              // Bildpunkte je Meter
-const KARTE_X0 = BODEN_X0 - 10, KARTE_X1 = SHORE_X1 + 10;
+const KARTE_X0 = WESTUFER ? WESTUFER.DRUEBEN - 26 : BODEN_X0 - 10, KARTE_X1 = SHORE_X1 + 10;
 const KARTE_Z0 = (NY ? NY.P.z0 : WELT_Z0) - 10, KARTE_Z1 = WELT_Z1 + 10;
 const KARTE_PX_X = Math.round((KARTE_X1 - KARTE_X0) * KARTE_M);
 const KARTE_PX_Z = Math.round((KARTE_Z1 - KARTE_Z0) * KARTE_M);
@@ -55599,6 +55658,7 @@ function baueKarte() {
   for (const p of parks) g.fillRect(w2kx(p.x) - p.s * m / 2, w2kz(p.z) - p.s * m / 2, p.s * m, p.s * m);
 
   if (NY) NY.karte(g, w2kx, w2kz, m);
+  if (WESTUFER) WESTUFER.karte(g, w2kx, w2kz, m);
   /* Fluss und gegenüberliegendes Ufer. */
   g.fillStyle = '#16689a';
   g.fillRect(w2kx(RIVER_X0), 0, (SHORE_X0 - RIVER_X0) * m, KARTE_PX_Z);
@@ -55677,6 +55737,7 @@ function updateKarte() {
     if (c.state === 'hurt' && c.hilfeBar) zeichnePunkt(g, cx, cy, c.pos.x, c.pos.z, mp, '#ffffff', 3);
   }
   megaOrtKarte(g, cx, cy, mp);           // M4: Tueren der begehbaren Orte
+  if (UEBUNG) zeichnePunkt(g, cx, cy, -363, -48, mp, '#66d4ff', 5);
   const mz = MISSION.art ? missionZiel() : null;
   if (mz) {
     const px = cx + (mz.x - player.pos.x) * mp, py = cy + (mz.z - player.pos.z) * mp;
@@ -55945,7 +56006,7 @@ if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANO
   if (window.CITY_FAHREN && !/[?&]fahren=aus(?:&|$)/.test(window.location ? window.location.search : '')) FAHREN = fahrenAnlegen();
   if (FAHREN) FAHREN.gerammt = (c, a) => { if (c === FAHREN.auto) a.rammT = elapsed; };
   MANOEVER = stadtOptik(() => window.CITY_KAMPF(THREE, {
-    player, enemies, SFX, szene: scene, kamera: camera, regie: REGIE, hpMax: CFG.playerHP, held: () => heroVisual,
+    player, enemies, SFX, szene: scene, kamera: camera, regie: REGIE, get hpMax() { return CFG.playerHP; }, held: () => heroVisual,
     elapsed: () => elapsed, kraft: regieKraft, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, hitstop,
     popupWorld, popupScreen, schadeGegner: damageEnemy, netz: applyWeb, schwer: netzSchwer, hand: heroHandPos, fang: NETZ ? NETZ.fang : null, faden: flashWebShot, staub: staubWolke, bruch: bruchStart,
     funken: treffEffekt, frei: kampfFreierWeg, zielFrei: nahkampfZielFrei, boden: groundY, brichAb: brichAngriffAb,
@@ -55956,6 +56017,15 @@ if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANO
       hand: heroHandPos, faden: flashWebShot, staub: staubWolke, bruch: bruchStart, frei: kampfFreierWeg, boden: groundY, brichAb: brichAngriffAb, reaktion: setzeTrefferReaktion, richtung: trefferRichtung, punkte: addScore,
       kollider: collidersNear, mauern: netzMauern, anWand: netzAnWand, blick: camForward, sturz: (e) => { if (STURZ_AN && e.dead && !e.sturz) sturzSchritt(e, 1 / 240); }, ring: MANOEVER.ring, alarm: MANOEVER.alarmAn, versteckt: MANOEVER.Z.versteckt, haube: (c) => { sturzHaube = { c, bis: elapsed + 7 }; } });
     MANOEVER.finisher = FINISHER;
+  }
+  if (window.CITY_UEBUNG && WESTUFER && !/[?&]uebung=aus/.test(window.location ? window.location.search : '')) {
+    const T0 = WESTUFER.TRAINING;
+    UEBUNG = window.CITY_UEBUNG({ player, enemies, szene: scene, manoever: () => MANOEVER, finisherAn: () => !!(FINISHER && FINISHER.an), hpMax: () => CFG.playerHP, updateHUD, popup: popupScreen,
+      platz: { x0: -373, x1: -353, z0: T0.z0 + 4, z1: T0.z1 - 4, mx: -363, mz: (T0.z0 + T0.z1) / 2, y: SLAB_H }, aktiv: () => typeof isActive !== 'function' || isActive(), touch: () => touchAktiv, pad: () => padAktiv, gesperrt: uebungGesperrt,
+      spawn: (x, z, rolle) => { const g = spawnGang(x, z, 1, 'training', [rolle]); return g && g.enemies[0]; },
+      blockiere: (an) => { EV.ruheCd = an ? 1e9 : Math.min(EV.ruheCd, 20); missionCd = an ? 1e9 : Math.min(missionCd, 25); },
+      ton: (art) => { if (art === 'schritt') SFX.fokus?.(); else if (art === 'gut') SFX.perfekt?.(); else { SFX.perfekt?.(); SFX.symAuf?.(); } },
+      belohne: (n) => { UEBUNG.zahlt = true; addScore(n); UEBUNG.zahlt = false; } });
   }
 }
 
@@ -55993,9 +56063,9 @@ function lichtsaum(root) {
       }
       sh.fragmentShader='uniform float nacht;\n'+sh.fragmentShader.replace('#include <tonemapping_fragment>',`
         float randlicht=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.05);
-        vec3 saum=mix(vec3(.15,.128,.10),vec3(.385,.522,.724),nacht);
+        vec3 saum=mix(vec3(.15,.128,.10),vec3(.17,.235,.34),nacht);
         gl_FragColor.rgb+=saum*randlicht*clamp(.78+.46*normal.y-.29*normal.x,.21,1.);
-        gl_FragColor.rgb+=diffuseColor.rgb*(.091+.316*nacht)+vec3(.023,.026,.045)*nacht;
+        gl_FragColor.rgb+=diffuseColor.rgb*(.091+.15*nacht)+vec3(.008,.010,.018)*nacht;
         #include <tonemapping_fragment>`);
       if(anzug)sh.fragmentShader=sh.fragmentShader.replace('#include <tonemapping_fragment>',`
         gl_FragColor.rgb+=diffuseColor.rgb*(.18+.10*nacht);
@@ -56809,6 +56879,7 @@ function simuliere(dt) {
      Geisel mitten in ihrer Animation einfrieren. */
   updateCivilians(dt);
   updateEnemies(dt);
+  if (UEBUNG) UEBUNG.takt(dt);
   if (COMBAT_DEBUG) zeigeKampfTafel(dt);
   if (PED_DEBUG) zeigeGehnetz(dt);
   if (welt) { updateWeltEreignisse(dt); updateResponders(dt); }
@@ -58662,6 +58733,7 @@ if (window.__WEBHERO_TEST__ === true) {
     tempo: TEMPO,
     netzWand() { return NETZ_WAND; }, netzSchwer, naheWand, netzWandFuer,
     netzPunkt, zipZuNetzPunkt, netz: NETZ,
+    uebung() { return UEBUNG; },
     selbstFahren() { return FAHREN; }, fahrwerk() { return VERKEHR; }, umfahren() { return kippenHolen(); }, wagenBauen(farbe, art) { return stadtOptik(() => makeCarMesh(farbe, false, { variante: art })); }, handeln() { return interagieren(); }, menge: MENGE, parkWagen: PARK_AUTOS,
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },
