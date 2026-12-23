@@ -165,7 +165,8 @@ test('spurMitten liefert nur Spuren der gefragten Richtung', () => {
         const m = kasten2.spurMitten(achse, linie, dir);
         assert.ok(m.length >= 1, achse + ' ' + linie + ': keine Spur fuer Richtung ' + dir);
         for (const v of m)
-          assert.ok(Math.sign(v - linie) === dir,
+          /* Rechtsverkehr: nach +x liegt rechts +z, nach +z liegt rechts -x. */
+          assert.ok(Math.sign(v - linie) === (achse === 'x' ? -dir : dir),
             achse + ' ' + linie + ': Spur ' + v + ' gehoert nicht zu Richtung ' + dir);
       }
 });

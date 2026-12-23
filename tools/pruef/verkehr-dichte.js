@@ -151,7 +151,7 @@ async function einLauf(nr) {
         const qa = c.axis === 'x' ? 'z' : 'x';
         const o = qa === 'x' ? R.x0 : R.z0, nn = qa === 'x' ? R.blocksX : R.blocksZ;
         const kl = o + Math.max(0, Math.min(nn, Math.round((c.lane - o) / R.pitch))) * R.pitch;
-        const soll = c.lane > kl ? 1 : -1;
+        const soll = (c.lane > kl ? 1 : -1) * (qa === 'x' ? -1 : 1);
         if (!c.flucht && !c.notfall && !aufDeck(x, z) && c.kurve <= 0 && c.dir !== soll)
           Z.geisterfahrer++;
       }

@@ -133,7 +133,7 @@ const STREETSPUR = Number(process.argv[3]) || 0;   // Stufe 4.1: Kandidat
         vorher.set(c, [x, z]);
         /* Geisterfahrer: Spur und Richtung passen nicht zusammen. */
         const kl = linieNah(c.lane, quer(c.axis));
-        const soll = c.lane > kl ? 1 : -1;
+        const soll = (c.lane > kl ? 1 : -1) * (qa === 'x' ? -1 : 1);
         if (!c.flucht && !c.notfall && !onBridge(x, z) && c.kurve <= 0 && c.dir !== soll) {
           Z.geisterfahrer++; merk('geisterfahrer', x, z);
         }

@@ -831,7 +831,16 @@ function bauen(T, o) {
     group.add(boat); boats.push({boat,dir});
   }
   return {
-    towers,verkehr:fernverkehr(T,group,merge),
+    towers,
+    /* Umgefahrener Mast: seine Strassenschilder und sein Lichtpunkt gehen
+       mit. Je Ampelmast vier Flaechen zu vier Ecken, die ersten im Netz. */
+    schild(i,an){
+      const p=signs.attributes.position;
+      for(let k=i*16;k<i*16+16;k++){const weg=p.getY(k)<-50;if(an===weg)p.setY(k,p.getY(k)+(an?200:-200));}
+      p.needsUpdate=true;
+    },
+    leuchte(i,an){const p=glow.attributes.power;p.setX(lampStart+i,an?1.42:0);p.needsUpdate=true;},
+    verkehr:fernverkehr(T,group,merge),
     update(dt,light,dusk,rain,dir,far,blue=0,rooms=1-light,lamp=1-light){
       night.value=Math.min(1,Math.max(0,rooms*1.44+lamp*.24-.057));
       streetLight.value=lamp;

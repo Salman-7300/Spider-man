@@ -381,11 +381,18 @@ function strasseInfo(achse, linie) {
   return STR_KLASSEN[strasseKlasse(achse, linie)];
 }
 /* Alle Spurmitten einer Linie in EINER Fahrtrichtung, als Weltwert.
-   dir = +1 sind die positiven Abstaende, dir = -1 die negativen. */
+   ---- Rechtsverkehr auf beiden Achsen ----
+   Wer nach +x faehrt, hat rechts +z: dort liegt dir = +1 auf den
+   positiven Abstaenden. Wer nach +z faehrt, hat rechts aber -x. Bis
+   Dezember 2026 galt fuer beide Achsen dieselbe Regel, und auf allen
+   Avenuen herrschte Linksverkehr.
+   spurSeite rechnet Richtung in Strassenseite um und umgekehrt; achse
+   ist die Achse der RASTERLINIE ('x' = Linie x = const). */
+function spurSeite(achse, r) { return achse === 'x' ? -r : r; }
 function spurMitten(achse, linie, dir) {
-  const inf = strasseInfo(achse, linie);
+  const inf = strasseInfo(achse, linie), seite = achse === 'x' ? -dir : dir;
   const aus = [];
-  for (const m of inf.mitten) if ((m > 0 ? 1 : -1) === dir) aus.push(linie + m);
+  for (const m of inf.mitten) if ((m > 0 ? 1 : -1) === seite) aus.push(linie + m);
   return aus;
 }
 /* Die Spurmitte, die einem Wert am naechsten liegt - und ihre Richtung. */
@@ -396,7 +403,7 @@ function spurNah(achse, linie, wert) {
     const d = Math.abs(linie + m - wert);
     if (d < bd) { bd = d; best = m; }
   }
-  return { lane: linie + best, dir: best > 0 ? 1 : -1, abstand: bd };
+  return { lane: linie + best, dir: (best > 0 ? 1 : -1) * (achse === 'x' ? -1 : 1), abstand: bd };
 }
 /* Tempobereich einer Strasse. */
 function strasseTempo(achse, linie) {
@@ -1156,6 +1163,9 @@ const SFX = (() => {
     symTreff(v) { tone(92 - 30 * v, .20 + .22 * v, 'sine', .20 + .20 * v, .45); noise(.07 + .07 * v, .10 + .10 * v, 0, { tp: 760 }); noise(.05, .05 + .05 * v, 2300, { bei: .012 }); if (v > .9) tone(44, .55, 'triangle', .22, .6, { bei: .02 }); },
     symBoden() { tone(50, .62, 'sine', .34, .55); noise(.34, .17, 0, { tp: 420 }); noise(.20, .07, 1500, { bei: .05 }); },
     symAuf() { tone(54, .85, 'sawtooth', .10, 1.8); tone(57, .85, 'sawtooth', .08, 1.7); noise(.55, .08, 0, { tp: 620 }); tone(180, .5, 'sine', .07, .3, { bei: .1 }); tone(40, .6, 'sine', .30, .7, { bei: .14 }); },
+    /* Blech: ein paar unreine Obertoene. Glas: helles Klirren. */
+    blech(v) { for (const [f, d, k] of [[212, .22, 1], [367, .16, .7], [531, .12, .5], [893, .08, .35]]) tone(f * (.94 + Math.random() * .12), d, 'triangle', v * k, .82); noise(.08, v * .9, 900); },
+    glas(v) { noise(.22, v, 3200); for (let i = 0; i < 6; i++) tone(2100 + Math.random() * 3200, .05 + Math.random() * .08, 'sine', v * .35, .9, { bei: .02 + i * .028 }); },
     autotuer(v) { noise(0.05, v * 1.4, 0, { tp: 900 }); tone(88, 0.12, 'sine', v * 1.6, 0.55, { bei: 0.02 }); noise(0.03, v * 0.6, 2600, { bei: 0.06 }); },
     /* Der eigene Wagen: zwei Schwingungen durch einen Tiefpass, dazu
        Reifenquietschen aus dem Rauschpuffer. Ein Knotensatz fuer immer. */
@@ -13174,6 +13184,12 @@ function makeGlbVisual(m) {
       gliedZiel(arm,unten,knochen[seite+'hand'],ziel,pol,gewicht);
       faust(seite,gewicht);
     },
+    /* Hand an einen Punkt der Welt legen (Tuergriff). */
+    greif(seite, ziel, gewicht) {
+      const arm = knochen[seite + 'arm'], unten = knochen[seite + 'forearm'], hand = knochen[seite + 'hand']; if (!arm || !unten || !hand) return;
+      const s = seite === 'left' ? -1 : 1, pol = arm.getWorldPosition(new THREE.Vector3()).lerp(ziel, .5); pol.y -= .35; pol.x += -Math.cos(root.rotation.y) * s * .25; pol.z += Math.sin(root.rotation.y) * s * .25;
+      gliedZiel(arm, unten, hand, ziel, pol, gewicht); faust(seite, gewicht);
+    },
     halteDeckung(seite, sign, gewicht) {
       const arm = knochen[seite + 'arm'], unten = knochen[seite + 'forearm'];
       // Ziele in Spielmetern um die Schulter. Der vordere Arm steht weiter vor.
@@ -22961,7 +22977,7 @@ function zipHaltepunkt() {
      liegt genau geradeaus oft gar kein Haus, die Fassaden links und rechts
      aber schon. Ohne die Seitenproben ließ sich der Netz-Zip auf der
      Straße praktisch nie auslösen. */
-  const zipMax = 60 * skillWert('zipweite');
+  const zipMax = 28 * skillWert('zipweite');
   for (let s = 4; s <= zipMax; s += 1.5) {
     const y = player.pos.y + 1.4 + s * steig;
     for (const seit of [0, s * 0.14, -s * 0.14, s * 0.27, -s * 0.27, s * 0.38, -s * 0.38]) {
@@ -22985,7 +23001,7 @@ function zipHaltepunkt() {
    Haltepunkte. Das Netz zieht die Figur mit beiden Haenden heran, sie
    setzt kurz mit den Fuessen auf, und die Sprungtaste schleudert sie in
    Blickrichtung weiter. Wer nicht springt, bleibt in der Hocke sitzen. */
-const PUNKT = { weit: 52, kegel: 0.955, kegelMast: 0.94, setzen: 0.13, fenster: 0.9, schub: 28, hoch: 17.5 };
+const PUNKT = { weit: 27, kegel: 0.955, kegelMast: 0.94, setzen: 0.13, fenster: 0.9, schub: 28, hoch: 17.5 };
 const _npD = new THREE.Vector3(), _npB = new THREE.Vector3(), _npZ = new THREE.Vector3();
 function netzPunkt() {
   if (typeof NETZ === 'undefined' || !NETZ || unterTage() || MISSION_INTERIOR.active) return null;
@@ -23098,7 +23114,7 @@ function webZip() {
   if ((player.attack?.netzSchuss || player.attack?.zug) && kampfPuffern('netzZip',null)) return;
   const marke = netzZiel();
   const ramme = marke && nahkampfZielFrei(marke);
-  const enemy = ramme ? marke : coneTargetEnemy(34, 0.0) || nearestEnemy(10, -1, true);
+  const enemy = ramme ? marke : coneTargetEnemy(24, 0.0) || nearestEnemy(10, -1, true);
   if (!enemy) { const np = netzPunkt(); if (np) { player.netzChance = null; zipZuNetzPunkt(np); return; } }
   const target = enemy
     ? V3(enemy.pos.x, enemy.pos.y + 1.1, enemy.pos.z)
@@ -25477,7 +25493,7 @@ const SKILLS = {
     stelle: 'Ankersuche beim Schwingen (60 m / 95 m)' },
   zipweite: { zweig: 'bewegung', name: 'Langer Netz-Zug', stufen: 1, wert: [1, 1.20],
     text: 'Der Netz-Zug findet Halt auf 20 % größerer Entfernung.',
-    stelle: 'Tastweite von zipHaltepunkt (60 m)' },
+    stelle: 'Tastweite von zipHaltepunkt (28 m)' },
   schwungkunst: { zweig: 'bewegung', name: 'Schwungkunst', stufen: 1, wert: [1, 1.5],
     text: 'Perfekte Absprünge, Katapultstarts, Strecken und saubere Bewegungsketten geben halb so viel mehr Punkte.',
     stelle: 'Punkte fuer Absprung, Katapult, Herausforderung und (M6) Bewegungskette' },
@@ -31204,7 +31220,7 @@ function makeCarMesh(color, geparkt, flotte) {
   const bodenFarbe = 0x1b1d21, brettFarbe = 0x282c31;
   sitzTeil(1.70, 0.06, 3.00, 0, 0.72, -0.30, bodenFarbe);        // Bodenwanne
   sitzTeil(1.66, 0.30, 0.42, 0, 1.10, 0.86, brettFarbe);         // Armaturenbrett
-  sitzTeil(0.74, 0.16, 0.06, -0.44, 1.16, 0.66, 0x3b4048);       // Instrumente
+  sitzTeil(0.74, 0.16, 0.06, 0.44, 1.16, 0.66, 0x3b4048);       // Instrumente
   sitzTeil(0.34, 0.10, 0.32, 0, 0.86, -0.30, brettFarbe);        // Mittelkonsole
   for (const sx of [-1, 1]) {                                    // Tuerverkleidung
     sitzTeil(0.07, 0.34, 2.10, sx * 0.84, 1.00, -0.20, brettFarbe);
@@ -31214,8 +31230,8 @@ function makeCarMesh(color, geparkt, flotte) {
   {
     const ring = new THREE.TorusGeometry(0.17, 0.028, 6, 14);
     ring.rotateX(Math.PI / 2 - 0.35);
-    sitze.push({ geo: ring, farbe: 0x15171a, x: -0.44, y: 1.14, z: 0.60 });
-    sitzTeil(0.06, 0.06, 0.22, -0.44, 1.10, 0.70, 0x15171a);      // Lenksaeule
+    sitze.push({ geo: ring, farbe: 0x15171a, x: 0.44, y: 1.14, z: 0.60 });
+    sitzTeil(0.06, 0.06, 0.22, 0.44, 1.10, 0.70, 0x15171a);      // Lenksaeule
   }
   g.add(new THREE.Mesh(verschmelzeTeile(sitze),
                        new THREE.MeshLambertMaterial({ vertexColors: true })));
@@ -31228,7 +31244,7 @@ function makeCarMesh(color, geparkt, flotte) {
   }
   for (const sx of [-1, 1]) {
     if (sx > 0 && Math.random() < 0.35) continue;        // mal faehrt jemand allein
-    for (const t of sitzMensch(sx * 0.44, 0.96, 0.12, 0, 0.9)) leute.push(t);
+    for (const t of sitzMensch(-sx * 0.44, 0.96, 0.12, 0, 0.9)) leute.push(t);
   }
   if (Math.random() < 0.3) {                             // manchmal jemand hinten
     for (const t of sitzMensch(rand(-0.4, 0.4), 0.96, -1.05, 0, 0.9)) leute.push(t);
@@ -31246,7 +31262,7 @@ function makeCarMesh(color, geparkt, flotte) {
     g.userData.insassen = im;
   }
   /* Wo der Fahrer sitzt, in Wagenkoordinaten. */
-  g.userData.fahrerSitz = modern ? modern.userData.cockpit.seat : { x: -0.44, y: 0.96, z: 0.12 };
+  g.userData.fahrerSitz = modern ? modern.userData.cockpit.seat : { x: 0.44, y: 0.96, z: 0.12 };
   if (!modern) {
   const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 10);
   const wheelMat = new THREE.MeshLambertMaterial({ color: 0x17181c });
@@ -31625,7 +31641,7 @@ function makeFahrzeugMesh(typ, farbe, geparkt) {
       iTeil(0.05, 0.05, L - 3.4, sx * (B / 2 - 0.55), 2.12, -0.4, 0x8b929c);
     }
     /* Fahrerplatz: Sitz, Lenkrad, Trennwand. */
-    const fz = L / 2 - 1.3, fx = -(B / 2 - 0.55);
+    const fz = L / 2 - 1.3, fx = B / 2 - 0.55;
     iTeil(0.56, 0.10, 0.52, fx, BUS_BANK - 0.05, fz, 0x24272c);
     iTeil(0.54, 0.60, 0.10, fx, BUS_BANK + 0.32, fz - 0.28, 0x24272c);
     iTeil(B - 0.3, 0.34, 0.30, 0, BUS_BANK + 0.42, L / 2 - 0.55, 0x282c31);
@@ -31678,7 +31694,7 @@ function makeFahrzeugMesh(typ, farbe, geparkt) {
       seite.position.set(sx * (B / 2 - 0.03), (fUnten + fOben) / 2, kz); g.add(seite);
     }
     const leute = [];
-    for (const t of sitzMensch(-(B / 2 - 0.6), 1.12, kz - 0.15, 0, 0.78)) leute.push(t);
+    for (const t of sitzMensch(B / 2 - 0.6, 1.12, kz - 0.15, 0, 0.78)) leute.push(t);
     const truckCrew = new THREE.Mesh(verschmelzeTeile(leute),
       new THREE.MeshLambertMaterial({ vertexColors: true }));
     truckCrew.visible = false;               // siehe INSASSEN-REGEL
@@ -31697,7 +31713,7 @@ function makeFahrzeugMesh(typ, farbe, geparkt) {
        Der Pruefstand hat das NICHT gemeldet: "im Fahrzeug" war erfuellt,
        weil der Fahrer weder durch das Dach noch durch den Boden ragte.
        Gesehen hat es erst das Bild. */
-    g.userData.fahrerSitz = { x: -(B / 2 - 0.6), y: 1.12, z: kz - 0.15 };
+    g.userData.fahrerSitz = { x: B / 2 - 0.6, y: 1.12, z: kz - 0.15 };
     const kasten = new THREE.Mesh(new THREE.BoxGeometry(B + 0.1, 2.3, L - 2.6),
       new THREE.MeshLambertMaterial({ color: 0xd9dbe0 }));
     kasten.position.set(0, 1.6, -1.3); kasten.castShadow = true; g.add(kasten);
@@ -31840,8 +31856,10 @@ function setzeAmpelLichter() {
   const m = new THREE.Matrix4(), o = new THREE.Vector3();
   AMPEL_STELLEN.forEach(([px, pz, drehX, drehZ], i) => {
     moebelOrt(px, pz, drehX, AMPEL_ARM, AMPEL_LINSE[zx], AMPEL_VOR, o);
+    if (AMPEL_STELLEN[i].aus) o.y = -90;
     ampelX.setMatrixAt(i, m.makeTranslation(o.x, o.y, o.z));
     moebelOrt(px, pz, drehZ, AMPEL_ARM, AMPEL_LINSE[zz], AMPEL_VOR, o);
+    if (AMPEL_STELLEN[i].aus) o.y = -90;
     ampelZ.setMatrixAt(i, m.makeTranslation(o.x, o.y, o.z));
   });
   ampelX.instanceMatrix.needsUpdate = true;
@@ -33422,7 +33440,7 @@ function parkPlaetze() {
           aus.push({ s, seite, achse, linie, klasse,
                      /* Das Modell schaut bei ry = 0 nach +z. Die Strasse
                         laeuft auf der Querachse. */
-                     ry: achse === 'x' ? (seite > 0 ? 0 : Math.PI)
+                     ry: achse === 'x' ? (seite > 0 ? Math.PI : 0)
                                        : (seite > 0 ? Math.PI / 2 : -Math.PI / 2) });
         }
       }
@@ -34949,8 +34967,27 @@ function querverkehrWarten(car, dKreuz, liste) {
   return false;
 }
 
+/* ---- Verkehr: Fahrt und Bild ----
+   Abbiegen im Bogen, Blinker, Federung, Umfahren: siehe verkehr.js.
+   ?verkehr=alt schaltet zurueck auf das alte Umsetzen. */
+let VERKEHR = null;
+function verkehrAnlegen() {
+  if (VERKEHR || typeof window === 'undefined' || !window.CITY_VERKEHR || /[?&]verkehr=alt(?:&|$)/.test(window.location ? window.location.search : '')) return;
+  const linieVon = (c) => rasterLinieNah(c.lane, querAchse(c.axis));
+  VERKEHR = stadtOptik(() => window.CITY_VERKEHR(THREE, { szene: scene, cars, abstand: abstandZurKreuzung, grenzen: setzeAutoGrenzen,
+    lenke: (p, linie) => p.notfall && p.notfallEinsatz ? respLenke(p, linie) : autoKreuzung(p, linie),
+    weiter: (c, linie) => { const w = linie + c.dir * PITCH; return !(c.notfall && c.notfallEinsatz) && w > c.sMin - 1 && w < c.sMax + 1 && !(c.axis === 'x' && !autoAufBruecke(c) && w > AUTO_X_MAX); },
+    mitte: linieVon,
+    /* Aeussere Spur zum Rechts-, innere zum Linksabbiegen. */
+    einordnen: (c, rechts) => { const li = linieVon(c), l = spurMitten(querAchse(c.axis), li, c.dir); return l.length < 2 ? c.lane : l.sort((a, b) => Math.abs(b - li) - Math.abs(a - li))[rechts ? 0 : l.length - 1]; },
+    nachbar: (c) => { const l = spurMitten(querAchse(c.axis), linieVon(c), c.dir).filter((x) => Math.abs(x - c.lane) > 1); return l.length ? l.sort((a, b) => Math.abs(a - c.lane) - Math.abs(b - c.lane))[0] : null; },
+    gegenspur: (c) => { if (c.axis === 'x' && onBridge(c.s, c.lane)) return null; const l = spurMitten(querAchse(c.axis), linieVon(c), -c.dir); return l.length ? l.sort((a, b) => Math.abs(a - c.lane) - Math.abs(b - c.lane))[0] : null; } }));
+}
+
 function updateCars(dt) {
   updateAmpeln(dt);
+  if (!neueWagenDa) neueWagentypen();
+  fontaenenTakt(dt);
   const anteil = verkehrsAnteil();
   const aktiv = Math.round(cars.length * anteil);
   for (const car of cars) {
@@ -34965,10 +35002,11 @@ function updateCars(dt) {
     setzeAutoGrenzen(car);
     if (RESP.trace) car.bremse = null;
     let ziel = car.speed;
+    const VK = VERKEHR, bogen = VK ? (VK.plan(car), car.bogen) : null;
     const eigenLaenge = (car.typ ? car.typ.laenge : 4.4);
     /* Ein Fluchtauto hält weder an Ampeln noch hinter Vordermännern –
        sonst steht es beim ersten Rot und die Verfolgung ist vorbei. */
-    if (!car.flucht) {
+    if (!car.flucht && !bogen) {
       /* Vordermann: Abstand hängt jetzt von der Fahrzeuglänge ab. */
       for (const o of cars) {
         if (o === car || o.aus || o.axis !== car.axis || Math.abs(o.lane - car.lane) > 0.5) continue;
@@ -34978,7 +35016,10 @@ function updateCars(dt) {
                        ' dessenTempo=' + (o.tempoJetzt || 0).toFixed(2) +
                        ' dessenDir=' + o.dir + ' meinDir=' + car.dir;
         }
-        if (gap > 0 && gap < 9) ziel = Math.min(ziel, (o.tempoJetzt || 0) * 0.85);
+        /* Abstand halten wie ein Mensch: zwei Meter im Stand, dazu eine
+           gute Sekunde Fahrweg. */
+        if (VK) { const w = 2.1 + (car.tempoJetzt || 0) * 0.75; if (gap > 0 && gap < w + 14) ziel = Math.min(ziel, Math.max(0, (o.tempoJetzt || 0) + (gap - w) * 0.55)); }
+        else if (gap > 0 && gap < 9) ziel = Math.min(ziel, (o.tempoJetzt || 0) * 0.85);
         /* Ueberlappt der Vordermann mehr als 3 m, galt er hier als "hinten"
            (gap <= -3) - zwei Wagen, die an einer Kreuzung ineinander
            geraten waren, fuhren so bis zu 30 s ineinander weiter. Jetzt
@@ -34987,13 +35028,16 @@ function updateCars(dt) {
       }
 
       /* Ampel: vor der Haltelinie stehenbleiben, wenn nicht Grün. */
-      const zustand = ampelFuer(car.axis);
+      /* Nach dem Umschalten eine Sekunde Alles-Rot: die Kreuzung raeumt. */
+      const zustand = VK && AMPEL.t < 1.3 ? 'rot' : ampelFuer(car.axis);
       if (zustand !== 'gruen') {
         const d = abstandZurKreuzung(car) - (ROAD_HALF + eigenLaenge / 2 + 0.6);
-        const bremsweg = (car.tempoJetzt * car.tempoJetzt) / 16 + 2;
+        const vJ = car.tempoJetzt, bremsweg = VK ? vJ * vJ / 6 + 3 : (vJ * vJ) / 16 + 2;
         if (RESP.trace && d > -1.5 && d < bremsweg)
           car.bremse = 'ampel ' + zustand + ' d=' + d.toFixed(1);
-        if (d > -1.5 && d < bremsweg) ziel = Math.min(ziel, Math.max(0, d * 1.6));
+        /* Bei Gelb faehrt durch, wer nicht mehr ruhig halten kann. */
+        if (VK && zustand === 'gelb' && d < vJ * vJ / 11) { /* durch */ }
+        else if (d > -1.5 && d < bremsweg) ziel = Math.min(ziel, VK ? Math.sqrt(6 * Math.max(0, d)) : Math.max(0, d * 1.6));
       }
 
       /* ---- Fussgaenger auf der Fahrbahn ----
@@ -35056,27 +35100,34 @@ function updateCars(dt) {
        Das galt bisher nur fuer den Helden: Passanten wurden ueberfahren,
        ohne dass ein Auto auch nur langsamer wurde. Jetzt zaehlt jeder, der
        vor dem Wagen auf der Strasse steht. */
-    const px = car.axis === 'x' ? car.s : car.lane;
-    const pz = car.axis === 'x' ? car.lane : car.s;
-    let hindernis = 0;                 // Abstand nach vorn, 0 = keins
-    const pruefe = (ox, oz, oy) => {
+    const versatz = car.quer || 0;
+    const px = bogen ? car.mesh.position.x : car.axis === 'x' ? car.s : car.lane + versatz;
+    const pz = bogen ? car.mesh.position.z : car.axis === 'x' ? car.lane + versatz : car.s;
+    const hx = bogen ? Math.sin(car.mesh.rotation.y) : car.axis === 'x' ? car.dir : 0;
+    const hz = bogen ? Math.cos(car.mesh.rotation.y) : car.axis === 'x' ? 0 : car.dir;
+    let hindernis = 0, steher = 0;     // Abstand nach vorn, 0 = keins
+    const pruefe = (ox, oz, oy, steht) => {
       /* Nur wer auf der Strasse steht: die Fahrgaeste auf dem U-Bahnsteig
          (9 m darunter) hielten sonst jeden Wagen auf, der ueber sie
          hinwegfuhr - gemessen auf dem Boulevard z = 25, ein Wagen stand
          dort dauerhaft und die Spur dahinter staute sich. */
       if (oy > 2.2 || oy < -1.5) return;
       const dx2 = ox - px, dz2 = oz - pz;
-      const vorne2 = car.axis === 'x' ? dx2 * car.dir : dz2 * car.dir;
-      const seit2 = Math.abs(car.axis === 'x' ? dz2 : dx2);
-      if (vorne2 <= 0 || vorne2 > 14 || seit2 > 2.4) return;
-      if (!hindernis || vorne2 < hindernis) hindernis = vorne2;
+      const vorne2 = dx2 * hx + dz2 * hz;
+      const seit2 = Math.abs(dx2 * hz - dz2 * hx);
+      if (vorne2 <= 0 || vorne2 > 14 || seit2 > (steht ? 2.1 : 2.4)) return;
+      if (!hindernis || vorne2 < hindernis) { hindernis = vorne2; steher = steht || 0; }
     };
     if (!car.flucht) {
       /* Wer auf dem eigenen Dach steht, ist kein Hindernis - sonst bremst
          der Wagen sich selbst aus, sobald jemand mitfaehrt. */
       if (player.platform !== car) pruefe(player.pos.x, player.pos.z, player.pos.y);
       /* Vom Helden gefahrene oder abgestellte Wagen stehen, wo sie wollen. */
-      if (typeof FAHREN !== 'undefined' && FAHREN) for (const h of FAHREN.wagen) pruefe(h.mesh.position.x - (car.axis === 'x' ? car.dir * 2.6 : 0), h.mesh.position.z - (car.axis === 'z' ? car.dir * 2.6 : 0), h.mesh.position.y);
+      if (typeof FAHREN !== 'undefined' && FAHREN) for (const h of FAHREN.wagen) {
+        /* Das nahe Ende zaehlt, nicht die Mitte. */
+        const hq = h.mesh.position, k = VK ? Math.max(1, Math.abs(Math.sin(h.mesh.rotation.y) * hx + Math.cos(h.mesh.rotation.y) * hz) * h.typ.laenge / 2) : 2.6;
+        pruefe(hq.x - hx * k, hq.z - hz * k, hq.y, h.typ.laenge / 2 + k);
+      }
       /* Nur die Passanten in der Naehe pruefen - alle waeren bei
          zweiundzwanzig Leuten und achtzig Autos ueber tausend Vergleiche
          je Bild, ohne dass es besser wuerde. */
@@ -35095,7 +35146,9 @@ function updateCars(dt) {
     }
     if (hindernis) {
       if (RESP.trace) car.bremse = 'hindernis ' + hindernis.toFixed(1);
-      ziel = Math.min(ziel, Math.max(0, (hindernis - 4) * 1.2));
+      ziel = Math.min(ziel, VK ? Math.sqrt(Math.max(0, hindernis - eigenLaenge / 2 - 1.5) * 9) : Math.max(0, (hindernis - 4) * 1.2));
+      /* Steht da ein verlassener Wagen, geht es nach kurzem Warten aussen herum. */
+      if (VK && steher && car.tempoJetzt < 0.6 && !car.notfall) { car.umT = (car.umT || 0) + dt; if (car.umT > 1.4) { car.umT = 0.6; VK.umfahren(car, hindernis, steher); } }
       car.hupCd -= dt;
       if (car.hupCd <= 0) { klangHupe(px, pz); car.hupCd = rand(1.4, 3); }
     } else if (car.hupCd > 0) car.hupCd -= dt;
@@ -35131,13 +35184,15 @@ function updateCars(dt) {
       }
     }
     /* Weich beschleunigen und bremsen statt sprunghaft. */
-    const rampe = ziel < car.tempoJetzt ? 14 : 4.5;
+    if (VK) ziel = VK.tempo(car, ziel, dt);
+    const schwer = car.typ && (car.typ.art === 'bus' || car.typ.art === 'lkw');
+    const rampe = ziel < car.tempoJetzt ? 14 : VK && !car.flucht && !car.notfall ? (schwer ? 1.5 : 2.9) : 4.5;
     car.tempoJetzt = car.tempoJetzt + clamp(ziel - car.tempoJetzt, -rampe * dt, rampe * dt);
     const speed = car.tempoJetzt;
-    car.s += car.dir * speed * dt;
+    if (!VK || !VK.fahren(car, speed, dt)) car.s += car.dir * speed * dt;
     /* Auf einer Kreuzung? Dann wird ueber das Abbiegen entschieden. */
     const kIdx = Math.round((car.s - rasterO(car.axis)) / PITCH);
-    if (car.kreuzung !== kIdx && Math.abs(car.s - (rasterO(car.axis) + kIdx * PITCH)) < 1.4) {
+    if (!VK && car.kreuzung !== kIdx && Math.abs(car.s - (rasterO(car.axis) + kIdx * PITCH)) < 1.4) {
       car.kreuzung = kIdx;
       if (car.notfall && car.notfallEinsatz) respLenke(car, rasterO(car.axis) + kIdx * PITCH);
       else autoKreuzung(car, rasterO(car.axis) + kIdx * PITCH);
@@ -35146,10 +35201,11 @@ function updateCars(dt) {
        Ufer und hat dort keine Kreuzung mehr - dort bleibt es beim alten
        Umsetzen. Alle anderen kehren an der aeussersten Kreuzung um, statt
        quer durch die Stadt versetzt zu werden. */
-    if (car.s > car.sMax || car.s < car.sMin) {
+    if (VK ? !car.bogen && !car.plan && (car.dir > 0 ? car.s > car.sMax - 3.2 : car.s < car.sMin + 3.2) : car.s > car.sMax || car.s < car.sMin) {
       /* Umkehren statt versetzen - auch auf der Bruecke. Die Spur wird
          dabei gespiegelt (aus L+3 wird L-3), also die Gegenspur. */
-      car.s = clamp(car.s, car.sMin + 2, car.sMax - 2);
+      const alteLane = car.lane, alteDir = car.dir;
+      car.s = VK ? clamp(car.s, car.sMin, car.sMax) : clamp(car.s, car.sMin + 2, car.sMax - 2);
       car.dir = -car.dir;
       /* Gespiegelt an der Rasterlinie, nicht um feste 6 m versetzt: auf
          einer vierspurigen Strasse liegen die Gegenspuren woanders. */
@@ -35158,6 +35214,7 @@ function updateCars(dt) {
       car.tempoJetzt *= 0.4;
       car.kurve = 0.7;                         // Bild zieht weich nach
       car.kreuzung = null;
+      if (VK) { car.kurve = 0; VK.wenden(car, alteLane, alteDir); }
     }
     /* ---- Sicherheitsnetz gegen die Frontalsperre ----
        Fahren zwei Wagen auf derselben Spur gegeneinander, halten sich
@@ -35166,10 +35223,10 @@ function updateCars(dt) {
        Einbahnrichtung seiner Spur faehrt, ist der Falsche und wechselt
        auf die Gegenspur, wo er hingehoert. Greift nur im Stillstand,
        damit der laufende Verkehr unberuehrt bleibt. */
-    if ((car.tempoJetzt || 0) < 0.05) {
+    if (!car.bogen && (car.tempoJetzt || 0) < 0.05) {
       const qa = querAchse(car.axis);
       const kl = rasterLinieNah(car.lane, qa);
-      const soll = car.lane > kl ? 1 : -1;
+      const soll = spurSeite(qa, car.lane > kl ? 1 : -1);
       if (car.dir !== soll && spurNah(qa, kl, car.lane).abstand < 1.5) {
         car.stauT = (car.stauT || 0) + dt;
         if (car.stauT > 1.5) {
@@ -35202,7 +35259,8 @@ function updateCars(dt) {
        ueberhaupt erst auf die Bruecke kam: 1094 von 1094 Proben auf
        y = 0, also alle Raeder 30 cm im Deck. */
     const zh = onBridge(zx, zz) ? bridgeY(zx) : 0;
-    if (car.kurve > 0) {
+    if (VK) { VK.stellen(car, zx, zh, zz, zy, speed, dt); if (car.bogen) { car.vx = Math.sin(car.bogen.ry) * speed; car.vz = Math.cos(car.bogen.ry) * speed; } }
+    else if (car.kurve > 0) {
       const k = Math.min(1, dt * 7);
       car.mesh.position.x = lerp(car.mesh.position.x, zx, k);
       car.mesh.position.y = lerp(car.mesh.position.y, zh, k);
@@ -35235,6 +35293,7 @@ function updateCars(dt) {
       }
     }
   }
+  if (VERKEHR) VERKEHR.takt(dt, player.pos);
   if(metropole && metropole.verkehr)metropole.verkehr(cars,player.pos);
 }
 
@@ -35353,9 +35412,98 @@ function autoFahrerRaus(car, ort) {
   best.state = 'flee'; best.fleeT = 5; best.facing = Math.atan2(ort.x - car.mesh.position.x, ort.z - car.mesh.position.z);
   best.visual.root.position.copy(best.pos);
 }
+/* Die Figur beim Einsteigen: steht, greift, zieht, taucht in den Sitz.
+   E.sitz mischt zwischen dem Standort neben der Tuer und dem Sitzplatz. */
+const _seO = new THREE.Vector3(), _seZ = new THREE.Vector3();
+let _seFaden = null;
+function heldSteigtEin(c, w, dt, skala) {
+  const E = w.ein, v = heroVisual, r = v.root; if (!E || !E.ort) return;
+  if (E.sitz < 0.62) {
+    _seO.copy(r.position); r.scale.setScalar(skala); r.rotation.set(0, dampAngle(r.rotation.y, E.blick, 1), 0);
+    if (E.flug) { if (!E.sprung) { E.sprung = true; if (v.attackOneShot && v.hatClip && v.hatClip('frontflip') && E.art === 'netz') v.attackOneShot(0, 'frontflip', 0.62); } v.play(v.hatClip && v.hatClip('sturzflug') ? 'sturzflug' : 'jump', { t: elapsed }, dt); }
+    else v.play(E.gang ? 'run' : 'idle', { t: elapsed, speed: E.gang ? 6 : 0 }, dt);
+    r.position.copy(E.ort).lerp(_seO, E.sitz); r.position.y += E.bogen || 0;
+    if (E.lehn && v.knochen) { const m = bewegungsPose(v); m.reset(); r.updateMatrixWorld(true); m.dreh(v.knochen.spine, E.lehn, 0, 0); m.dreh(v.knochen.spine1, E.lehn * 0.5, 0, 0); }
+    r.updateMatrixWorld(true);
+    if (E.hand > 0.01 && v.greif) { const g = Math.min(1, E.hand); v.greif('right', E.griff, g); if (E.hand > 1) v.greif('left', _seZ.copy(E.griff).setY(E.griff.y + 0.12), E.hand - 1); }
+  } else if (E.bogen) r.position.y += E.bogen;
+  if (E.faden > 0) {
+    if (!_seFaden) _seFaden = [makeWebStrand(), makeWebStrand()];
+    for (let i = 0; i < 2; i++) { const h = heroHandPos(_v1, i ? 'L' : 'R'), z = _seZ.copy(h).lerp(E.griff, E.faden); _seFaden[i].visible = true; placeStrand(_seFaden[i], h, z, 0.05 * (1 - E.faden) + 0.004, 1.5); }
+  } else if (_seFaden) for (const f of _seFaden) f.visible = false;
+}
+/* Umgefahrene Strassenmoebel, siehe kippen.js. */
+let KIPPEN = null, fontaenen = null;
+function kippenHolen() {
+  if (KIPPEN) return KIPPEN;
+  ZIEH.forEach((z, i) => { if (i % 3 === 1) z.hydrant = true; });
+  KIPPEN = stadtOptik(() => window.CITY_KIPPEN(THREE, { szene: scene, felder: MOEBEL_FELDER, lose: ZIEH, nahe: collidersNear, boden: (x, z, y) => groundY(x, z, y), spieler: player.pos, funken: treffEffekt,
+    staub: (p) => staubWolke(p, 0.9), neuzeichnen: () => { moebelTakt = 0; },
+    klang: (art, v) => { const w = clamp(Math.abs(v) / 20, 0.15, 1); if (art === 'fall') SFX.blech(0.06 * w); else { SFX.crash(0.05 + 0.08 * w, 0); SFX.blech(art === 'mast' ? 0.10 : 0.05); } },
+    /* Mit der Laterne geht ihr Licht aus, mit der Ampel ihre Lampen. */
+    licht: (e, an) => {
+      for (let i = 0; i < LATERNE_STELLEN.length; i++) { const l = LATERNE_STELLEN[i]; if (Math.abs(l[0] - e.x) < 0.1 && Math.abs(l[1] - e.z) < 0.1) { laternenLichtAn(i, an); return; } }
+      for (const [n, a] of AMPEL_STELLEN.entries()) if (Math.abs(a[0] - e.x) < 0.6 && Math.abs(a[1] - e.z) < 0.6) { a.aus = !an; if (metropole && metropole.schild) metropole.schild(n, an); ampelLichtStand = ''; setzeAmpelLichter(); return; }
+    },
+    fontaene: (p) => {
+      if (!window.CITY_BRUNNEN) return; const y = groundY(p.x, p.z, 3);
+      fontaenen = fontaenen || []; fontaenen.push({ x: p.x, y, z: p.z, t: 14, n: 0 });
+    } }));
+  return KIPPEN;
+}
+function laternenLichtAn(i, an) {
+  if (metropole && metropole.leuchte) metropole.leuchte(i, an);
+  /* Die Birne steckt in einem grossen verschmolzenen Netz: ihre Ecken
+     werden versenkt und spaeter wieder gehoben. */
+  const [lx, lz, d, fuss] = LATERNE_STELLEN[i], bx = lx + Math.cos(d) * LATERNE_ARM, bz = lz - Math.sin(d) * LATERNE_ARM, by = fuss + LATERNE_LICHT, v = new THREE.Vector3();
+  cityGroup.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !o.material.color || !o.material.isMeshBasicMaterial || !o.geometry.attributes.position) return;
+    const p = o.geometry.attributes.position; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); if (o.material.color.getHex() !== 0xfff1b8 && !o.material.vertexColors) return;
+    const b = o.geometry.boundingBox; v.set(bx, by, bz); o.worldToLocal(v); if (v.x < b.min.x - 1 || v.x > b.max.x + 1 || v.z < b.min.z - 1 || v.z > b.max.z + 1) return; let n = 0;
+    for (let k = 0; k < p.count; k++) if (Math.abs(p.getX(k) - v.x) < 0.24 && Math.abs(p.getZ(k) - v.z) < 0.24) { const y = p.getY(k); if (!an && Math.abs(y - v.y) < 0.24) { p.setY(k, y - 200); n++; } else if (an && Math.abs(y + 200 - v.y) < 0.24) { p.setY(k, y + 200); n++; } }
+    if (n) p.needsUpdate = true;
+  });
+  scene.traverse((o) => { if (o.name !== 'Laternenlicht' || !o.isInstancedMesh || i >= o.count) return; const m = new THREE.Matrix4(); o.userData.ganz = o.userData.ganz || new Map(); if (!an) { o.getMatrixAt(i, m); o.userData.ganz.set(i, m); o.setMatrixAt(i, _fnull); } else if (o.userData.ganz.has(i)) o.setMatrixAt(i, o.userData.ganz.get(i)); o.instanceMatrix.needsUpdate = true; });
+}
+/* Abgefahrener Hydrant: Wasserstrahl aus Tropfen, ein Netz fuer alle. */
+let fontNetz = null; const fontT = [];
+function fontaenenTakt(dt) {
+  if (!fontaenen || !fontaenen.length && !(fontNetz && fontNetz.visible)) return;
+  if (!fontNetz) fontNetz = stadtOptik(() => { const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshPhongMaterial({ color: 0xcfe9f7, transparent: true, opacity: 0.72, shininess: 90, specular: 0xffffff, depthWrite: false }), 150); m.name = 'Hydrant · Wasser'; m.frustumCulled = false; scene.add(m); for (let i = 0; i < 150; i++) { fontT.push({ t: 0, p: new THREE.Vector3(), v: new THREE.Vector3() }); m.setMatrixAt(i, _fnull); } return m; });
+  fontNetz.visible = true; let da = false; const o = fontNetz.userData.o || (fontNetz.userData.o = new THREE.Object3D());
+  for (let i = fontaenen.length - 1; i >= 0; i--) { const f = fontaenen[i]; f.t -= dt; f.n += dt * 95 * clamp(f.t / 3, 0.15, 1); if (f.t <= 0) { fontaenen.splice(i, 1); continue; } while (f.n > 1) { f.n--; const q = fontT.find((x) => x.t <= 0); if (!q) { f.n = 0; break; } const w = Math.random() * 6.28, s = Math.random() * 1.3; q.t = 1.5; q.y = f.y; q.p.set(f.x, f.y + 0.3, f.z); q.v.set(Math.cos(w) * s, (9.5 + Math.random() * 2.5) * clamp(f.t / 4, 0.3, 1), Math.sin(w) * s); } }
+  fontT.forEach((q, i) => { if (q.t <= 0) return; q.t -= dt; q.v.y -= 15 * dt; q.p.addScaledVector(q.v, dt); if (q.t <= 0 || q.p.y < q.y) { q.t = 0; fontNetz.setMatrixAt(i, _fnull); return; } da = true; o.position.copy(q.p); const l = 0.05 + 0.02 * (i % 4); o.scale.set(l, l * (1 + Math.abs(q.v.y) * 0.22), l); o.updateMatrix(); fontNetz.setMatrixAt(i, o.matrix); });
+  fontNetz.instanceMatrix.needsUpdate = true; fontNetz.visible = da || fontaenen.length > 0;
+}
+/* ---- Andere Wagentypen im Verkehr ----
+   Der Stadtaufbau zieht seine Zufallszahlen fuer die alten sechs Bauarten;
+   damit die Stadt gleich bleibt, tauscht dies hinterher einen Teil der
+   Wagen gegen Pickup, Lieferwagen, Kleinwagen, Cabrio, Klassiker, Muscle. */
+const NEUE_LACKE = { 6: [0x8f2f2a, 0x2f4a63, 0x39443a], 7: [0xe6e4dc, 0xc9b48a, 0x3d5f7a], 8: [0x4f9d8c, 0xd98f4a, 0x9fb7c9], 9: [0x3f7fc4, 0xb23a3f, 0xe7dcc4], 10: [0x3f8aa8, 0x9c3f48, 0x4d7a5a], 11: [0xd97f1e, 0x1f2329, 0x2f6b3f] };
+let neueWagenDa = false;
+function neueWagentypen() {
+  if (neueWagenDa || !window.CITY_WAGEN || !cars.length) return; neueWagenDa = true;
+  if (/[?&]wagen=alt(?:&|$)/.test(window.location ? window.location.search : '')) return;
+  stadtOptik(() => {
+    let n = 0; const farbe = (k) => NEUE_LACKE[k][Math.floor(n / 6) % 3];
+    cars.forEach((c, i) => {
+      if (c.typ.art !== 'pkw' || c.held || c.eventId || c.notfall || i % 5 > 2) return;
+      const k = 6 + n % 6, alt = c.mesh, m = makeCarMesh(farbe(k), false, { variante: k }); n++;
+      m.position.copy(alt.position); m.rotation.copy(alt.rotation); m.visible = alt.visible; scene.remove(alt); c.mesh = m; c.typ = Object.assign({}, c.typ, { laenge: m.userData.laenge });
+    });
+    /* Auch am Strassenrand stehen welche. */
+    let p2 = 0; PARK_AUTOS.forEach((p, i) => {
+      if (p.art !== 'pkw' || p.weg || i % 11 !== 4 || p2 > 23) return; const k = 6 + p2 % 6, hl = window.CITY_WAGEN.V[k].hl; if (hl > 2.5 && p2 % 2) return; p2++;
+      parkWagenZeigen(p, false); if (p.kasten) { p.kasten.h = 1.55; p.kasten.y0 = 0; } p.weg = false;
+      const m = makeCarMesh(NEUE_LACKE[k][p2 % 3], true, { variante: k }); m.position.set(p.x, 0, p.z); m.rotation.y = p.ry; m.name = 'ParkNeu'; m.updateMatrixWorld(true);
+      p.mesh = m; p.stuecke = null; p.variante = k; p.lack = NEUE_LACKE[k][p2 % 3]; p.halbL = hl;
+    });
+  });
+}
 function fahrenAnlegen() {
   const P = player; let sitzSkala = null;
   return window.CITY_FAHREN(THREE, {
+    szene: scene, haelt: () => !!keys.KeyC, kippen: window.CITY_KIPPEN ? kippenHolen : null,
     player, cars, park: PARK_AUTOS, enemies, civilians, SFX, touch: istTouch, popupWorld, popupScreen, groundY,
     zeit: () => elapsed, wasser: inWater, nahe: collidersNear, funken: treffEffekt, staub: staubWolke, halt: hitstop, hupe: klangHupe,
     brichAb: brichAngriffAb, schadeGegner: damageEnemy, verletze: hurtCivilian, ausParken: autoAusParken, fahrerRaus: autoFahrerRaus,
@@ -35365,6 +35513,8 @@ function fahrenAnlegen() {
     wackel: (v) => { camShake = Math.max(camShake, v); },
     trick: () => { if (typeof schwungKunst === 'function') schwungKunst(5); },
     alarm: () => { SFX.autoAlarm(0.05, 0); },
+    schacht: (x, z) => !onBridge(x, z) && !inWater(x, z) && groundY(x, z, 1.2) < -0.1,
+    verkehrLos: (c) => { if (VERKEHR) VERKEHR.loesen(c); },
     raeder: (m, v, dt) => { if (CITY_LOOK) CITY_LOOK.updateCar(m, v, dt); },
     gefallen: (p) => p.y < -5,
     eingabe: () => {
@@ -35375,9 +35525,14 @@ function fahrenAnlegen() {
         hand: !!(k.Space || (padAktiv ? padFahrt.hand : swingHeld)) };
     },
     kamera: (gier, v, dt) => {
-      if (mausRuhe < 0.9 || Math.abs(v) < 1.5) return;
-      const k = 1 - Math.exp(-dt * 2.9 * clamp(Math.abs(v) / 9, 0.15, 1));
-      camYaw = dampAngle(camYaw, gier + Math.PI + (v < -3 ? Math.PI : 0), k); camPitch = lerp(camPitch, 0.2, k * 0.6);
+      /* Direkt nach dem Einsteigen schwenkt sie hinter den Wagen, danach
+         folgt sie, sobald die Maus ruht. In der Kurve schaut sie voraus.
+         Umgedreht wird erst, wenn man laenger rueckwaerts faehrt. */
+      const w = FAHREN.auto.held; if (w.ein) return;
+      const frisch = w.t < 1.5; w.rueck = v < -2.5 ? (w.rueck || 0) + dt : 0;
+      if (!frisch && (mausRuhe < 0.7 || Math.abs(v) < 0.8)) return;
+      const k = 1 - Math.exp(-dt * (frisch ? 5 : 3.6 * clamp(Math.abs(v) / 7, 0.3, 1)));
+      camYaw = dampAngle(camYaw, gier + clamp((w.dGier || 0) * 0.22, -0.32, 0.32) + Math.PI + (w.rueck > 1.4 ? Math.PI : 0), k); camPitch = lerp(camPitch, 0.24, k * 0.6);
     },
     /* Die Figur sitzt mit denselben Regeln am Steuer wie jeder Fahrer. */
     heldSitzt: (c, w, dt) => {
@@ -35395,7 +35550,8 @@ function fahrenAnlegen() {
       if (platz && platz.floor !== undefined && v.sitzKontakt) { const hip = _afP.clone(); hip.y += platz.y + .09; v.sitzKontakt(hip, _afP.y + platz.floor + .12, elapsed, 0, { seat: { y: hip.y - _afP.y, z: platz.z }, wheel: { y: 1.45, z: c.typ.laenge / 2 - .846, r: .20 } }); }
       else if (cockpit && v.sitzKontakt) { const hip = _afP.clone(); hip.y += sitz.y; v.sitzKontakt(hip, m.position.y + .412 + (v.sohlenHoehe ? v.sohlenHoehe() || .115 : .115), elapsed, 0, cockpit); }
       else if (v.poseSitzen) { v.poseSitzen(1, undefined, true); r.updateMatrixWorld(true); const h = v.knochen && v.knochen.hips; if (h) r.position.y += m.position.y + sitz.y + .2 - h.getWorldPosition(_v4).y; }
-      if (w.t < 0.38 && w.von) { const k = clamp(w.t / 0.38, 0, 1); r.position.lerpVectors(w.von, r.position.clone(), k * k * (3 - 2 * k)); }
+      if (w.ein) heldSteigtEin(c, w, dt, sitzSkala);
+      else if (w.t < 0.38 && w.von) { const k = clamp(w.t / 0.38, 0, 1); r.position.lerpVectors(w.von, r.position.clone(), k * k * (3 - 2 * k)); }
       r.updateMatrixWorld(true);
     },
     heldFrei: () => { const r = heroVisual.root; if (sitzSkala !== null) r.scale.setScalar(sitzSkala); sitzSkala = null; r.visible = true; r.rotation.set(0, P.facing, 0); if (heroVisual.brichOneShot) heroVisual.brichOneShot(0.05, heroVisual.einmalArt); },
@@ -47174,13 +47330,37 @@ function megaUnfallErweitern(e) {
   }
   e.rauchStufe = 0;
 }
+/* C am Unfallwagen: erst zieht der Held die Tuer aus den Angeln - von nah
+   mit den Haenden, von weiter weg am Netz -, dann kommt der Fahrer frei. */
+function megaTuerAuf(e) {
+  const W = window.CITY_WAGEN, car = e.auto;
+  if (!W || !car || !car.mesh || e.tuerT > 0) return megaFahrerBefreien(e, true);
+  if (typeof FAHREN !== 'undefined' && !FAHREN && window.CITY_FAHREN) W.richte(THREE, { szene: scene, boden: groundY });
+  /* Die Tuer auf der Seite, auf der er steht. */
+  const lp = car.mesh.worldToLocal(player.pos.clone()); e.tuerSeite = Math.sign(lp.x) || 1;
+  const t = W.tuer(THREE, car.mesh, car.typ.art, e.tuerSeite); if (t.weg) return megaFahrerBefreien(e, true);
+  const g = car.mesh.localToWorld(new THREE.Vector3(...t.griff)), dx = g.x - player.pos.x, dz = g.z - player.pos.z, weit = Math.hypot(dx, dz) > 1.9;
+  player.facing = Math.atan2(dx, dz); player.vel.set(0, 0, 0); e.tuerT = 0.52;
+  player.attack = { type: 'web', t: 0, dauer: 0.74, hitDone: true }; player.attackCd = 0.7;
+  if (heroVisual.attackOneShot) heroVisual.attackOneShot(0, heroVisual.hatClip && heroVisual.hatClip('ziehen') ? 'ziehen' : 'wurf', 0.72);
+  if (weit) { SFX.web(); const h = heroHandPos(new THREE.Vector3(), 'R'); flashWebShot(h, g, 'R', false); }
+  megaSpaeter.push({ t: 0.46, f: () => {
+    const v = new THREE.Vector3(player.pos.x - g.x, 0, player.pos.z - g.z); if (v.lengthSq() < 0.01) v.set(1, 0, 0); v.normalize().multiplyScalar(weit ? 8 : 5); v.x += Math.cos(car.mesh.rotation.y) * t.s * 3; v.z -= Math.sin(car.mesh.rotation.y) * t.s * 3; v.y = 5.4;
+    if (W.reissen(THREE, car.mesh, v)) { const l = W.flug[W.flug.length - 1]; if (l) l.klang = (n) => SFX.blech(0.1 / n); }
+    SFX.crash(0.13, 0); SFX.blech(0.12); treffEffekt(g, 1.3, 0xffd9a0); camShake = Math.max(camShake, 0.14); hitstop(0.05);
+  } }, { t: 0.72, f: () => { e.tuerT = 0; megaFahrerBefreien(e, true); } });
+  return true;
+}
+const megaSpaeter = [];
+function megaSpaeterTakt(dt) { for (let i = megaSpaeter.length - 1; i >= 0; i--) if ((megaSpaeter[i].t -= dt) <= 0) { const f = megaSpaeter.splice(i, 1)[0].f; f(); } if (window.CITY_WAGEN && !(FAHREN && FAHREN.schritt)) window.CITY_WAGEN.takt(THREE, dt); }
 function megaFahrerBefreien(e, vomSpieler) {
   const f = e.fahrer;
   if (!f || !f.imWagen) return false;
   const car = e.auto, p = car.mesh.position;
   const q = querAchse(car.axis);
   const seite = Math.sign(car.lane - rasterLinieNah(car.lane, q)) || 1;
-  const sx = car.axis === 'x' ? 0 : seite, sz = car.axis === 'x' ? seite : 0;
+  let sx = car.axis === 'x' ? 0 : seite, sz = car.axis === 'x' ? seite : 0;
+  if (vomSpieler && e.tuerSeite) { sx = Math.cos(car.mesh.rotation.y) * e.tuerSeite; sz = -Math.sin(car.mesh.rotation.y) * e.tuerSeite; }
   let x = p.x + sx * 1.9, z = p.z + sz * 1.9;
   if (inGebaeude(x, z)) { x = p.x - sx * 1.9; z = p.z - sz * 1.9; }
   f.imWagen = null;
@@ -47385,7 +47565,7 @@ function megaInteraktionKandidat() {
       const p = e.auto.mesh.position;
       if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 3.4 &&
           Math.abs(p.y - player.pos.y) < 2.4) {
-        return { text: 'Tür aufreißen', tun: () => megaFahrerBefreien(e, true) };
+        return { text: 'Tür aufreißen', tun: () => megaTuerAuf(e) };
       }
     }
     if (e.art === 'laden' && e.beute && e.beute.zustand === 'held') {
@@ -48617,7 +48797,7 @@ function respHaltepunktStufe(ort, belegt, fern, kreuz) {
       /* Die aeussere Spur dieser Richtung: dort haelt ein Einsatzwagen,
          nicht auf der Ueberholspur. Vorher stand hier fest linie +/- 3. */
       const mitten = spurMitten(qa, linie, seite);
-      const lane = mitten[seite > 0 ? mitten.length - 1 : 0];
+      const lane = mitten[spurSeite(qa, seite) > 0 ? mitten.length - 1 : 0];
       const dQuer = Math.abs(lane - quer);
       if (dQuer > fern) continue;
       /* So weit muss es laengs noch sein, damit der Abstand stimmt. */
@@ -48717,14 +48897,14 @@ function respStartpunkt(halt) {
      - nach dem Abbiegen ist seine neue Laengslage seine alte Spur, und
        die muss vor dem Halteplatz liegen (in dessen Fahrtrichtung). */
 function respStartQuer(halt, zLinie) {
-  const fahrt = halt.lane > zLinie ? 1 : -1;
+  const fahrt = spurSeite(querAchse(halt.achse), halt.lane > zLinie ? 1 : -1);
   const quer = halt.achse === 'x' ? 'z' : 'x';
   const kand = [];
   for (const linie of rasterLinien(halt.achse)) {
     for (const seite of [1, -1]) {
       /* Spur auf der Querachse - aus der Klasse dieser Linie. */
       const spurAus = spurMitten(halt.achse, linie, seite);
-      const spur = spurAus[seite > 0 ? spurAus.length - 1 : 0];
+      const spur = spurAus[spurSeite(halt.achse, seite) > 0 ? spurAus.length - 1 : 0];
       if ((halt.s - spur) * fahrt < 15) continue;  // nach dem Abbiegen zu spaet
       for (const weit of [70, 100, 45, 130]) {
         const st = zLinie - seite * weit;          // Anlauf bis zur Linie
@@ -48754,7 +48934,7 @@ function respStartQuer(halt, zLinie) {
 }
 
 function respStartAufSpur(halt, spur, zLinie) {
-  const fahrt = spur > zLinie ? 1 : -1;
+  const fahrt = spurSeite(querAchse(halt.achse), spur > zLinie ? 1 : -1);
   for (const weit of [110, 80, 150, 60, 140, 95, 170, 70]) {
     const s = halt.s - fahrt * weit;
     const px = halt.achse === 'x' ? s : spur;
@@ -49263,7 +49443,7 @@ function respLenke(car, linie) {
   const ziel = (ein && ein.zustand !== 'ABFAHRT') ? ein.halt : null;
   if (!ziel) { respSpur(ein, 'ohneZiel', car, linie); return autoKreuzung(car, linie); }
   const zLinie = rasterLinieNah(ziel.lane, querAchse(ziel.achse));
-  const ndZiel = ziel.lane > zLinie ? 1 : -1;
+  const ndZiel = spurSeite(querAchse(ziel.achse), ziel.lane > zLinie ? 1 : -1);
   const aufZielspur = car.axis === ziel.achse && Math.abs(car.lane - ziel.lane) < 0.6;
   /* Schon richtig unterwegs: geradeaus bis zum Halt. */
   if (aufZielspur && (ziel.s - car.s) * car.dir > -2) {
@@ -49439,7 +49619,7 @@ const RESP_STREIFE_MIN = 25;     // direkt daneben wirkt es wie gezaubert
    82 s. Deshalb dieselbe Erreichbarkeitsfrage wie beim Startpunkt. */
 function respStreifeTaugt(c, halt) {
   const zLinie = rasterLinieNah(halt.lane, querAchse(halt.achse));
-  const fahrt = halt.lane > zLinie ? 1 : -1;
+  const fahrt = spurSeite(querAchse(halt.achse), halt.lane > zLinie ? 1 : -1);
   if (c.axis === halt.achse) {
     /* Gleiche Achse: nur auf der Zielspur selbst, und noch weit genug
        davor. Alles andere waere der schwache Spurwechsel. */
@@ -54974,6 +55154,7 @@ function initActors() {
   heroVisual = makeCharacterVisual('hero', { hero: true });
   stadtOptik(()=>lichtsaum(heroVisual.root));
   if (typeof symFaecher === 'function') symFaecher();
+  if (typeof verkehrAnlegen === 'function') verkehrAnlegen();
   /* CITY V2, Stufe 6A: Strassenbaeume und Strassenmoebel - nach dem
      Gehnetz, vor dem ersten Passanten, im eigenen Zufallsstrom. */
   baueStrassenDetails();
@@ -55774,6 +55955,7 @@ function simuliere(dt) {
   updateSpinnenSinn(dt);
   kampfAnzeige();
   updateSymbiont(dt);
+  megaSpaeterTakt(dt);
   updateKlang(dt);
   /* Die Touch-Knöpfe zeigen an, was gerade geht. Das ändert sich nicht von
      Bild zu Bild – fünfmal je Sekunde reicht und kostet nichts. */
@@ -57575,7 +57757,7 @@ if (window.__WEBHERO_TEST__ === true) {
     tempo: TEMPO,
     netzWand() { return NETZ_WAND; }, netzSchwer, naheWand, netzWandFuer,
     netzPunkt, zipZuNetzPunkt, netz: NETZ,
-    selbstFahren() { return FAHREN; }, handeln() { return interagieren(); }, menge: MENGE, parkWagen: PARK_AUTOS,
+    selbstFahren() { return FAHREN; }, fahrwerk() { return VERKEHR; }, umfahren() { return kippenHolen(); }, wagenBauen(farbe, art) { return stadtOptik(() => makeCarMesh(farbe, false, { variante: art })); }, handeln() { return interagieren(); }, menge: MENGE, parkWagen: PARK_AUTOS,
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },
     fogFern() { return scene.fog.far; },

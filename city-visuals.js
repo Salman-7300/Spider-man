@@ -807,7 +807,8 @@ vec3 irScheibe( inout float alpha ) {
     const spec=premium || {name:['Fastback','Crossover','Sportkombi'][kind],
       roof:1.98,hip:.96,belt:1.13,nose:kind===1?.99:.91,a:.62,c:[-1,-1.23,-1.46][kind],
       tail:-1.65,width:.78,leather:0x3b4149};
-    const seat={x:-.44,y:spec.hip,z:premium?-.065:.12};
+    // Vorn ist +z, links also +x: dort sitzt der Fahrer.
+    const seat={x:.44,y:spec.hip,z:premium?-.065:.12};
     const wheel={x:seat.x,y:seat.y+.276,z:seat.z+.437,r:.174,tilt:.32};
     return {...spec,premium:!!premium,sport,suv,seat,wheel};
   }
@@ -824,8 +825,8 @@ vec3 irScheibe( inout float alpha ) {
         b.box(.017,.094,.017,x+s*.073,h+.423,z-.213,alloy);
       }
     }
-    b.softBox(1.48,.126,.46,0,h-.158,-1.007,leather);
-    b.softBox(1.45,sport?.361:.522,.14,0,h+.075,-1.285,leather);
+    if(!spec.zweisitzer){b.softBox(1.48,.126,.46,0,h-.158,-1.007,leather);
+    b.softBox(1.45,sport?.361:.522,.14,0,h+.075,-1.285,leather);}
     b.softBox(.256,.165,.973,0,h-.028,z+.35,dark);
     b.softBox(.24,.027,.342,0,h+.052,z+.227,leather);
     b.box(.15,.021,.18,0,h+.059,z+.54,alloy);
@@ -835,7 +836,7 @@ vec3 irScheibe( inout float alpha ) {
     b.box(.244,.118,.043,0,belt-.067,.659,0x142230);
     b.box(.154,.014,.006,0,belt-.068,.635,0x498ab0);
     for(const s of [-1,1]){
-      b.box(.04,.268,1.97,s*.859,belt-.173,-.248,dark);
+      b.box(.04,.268,spec.zweisitzer?1.12:1.97,s*.859,belt-.173,spec.zweisitzer?.177:-.248,dark);
       b.box(.038,.038,.61,s*.83,belt-.167,z,leather);
     }
     // Wheel plane tilted back toward the driver at its lower edge.
@@ -850,7 +851,7 @@ vec3 irScheibe( inout float alpha ) {
       b.beam([w.x,w.y-.014,w.z],[w.x+s*.047,w.y-.149,w.z-.049],.019,.022,alloy);
       b.box(.077,.037,.121,w.x+s*.104,.388,z+.704,0x33373f);
     }
-    b.softBox(.194,.052,.04,0,roof-.167,spec.a+.052,dark);
+    if(!spec.offen)b.softBox(.194,.052,.04,0,roof-.167,spec.a+.052,dark);
   }
 
   function premiumWheel(kind) {
@@ -991,8 +992,11 @@ vec3 irScheibe( inout float alpha ) {
     const result=[open.finish(),trim.finish(),glass.finish(),lights.finish()];
     carCache.set(key,result);return result;
   }
+  const werkstatt = { get Batch() { return Batch; }, materials, enamel, loft, cabin, wheel, premiumWheel };
   let editionSerial=0;
   function createCar(color, variant, fleet) {
+    // Weitere Bauarten (Pickup, Kleinbus, Cabrio ...) baut wagen.js.
+    if (variant >= 6 && window.CITY_WAGEN) return window.CITY_WAGEN.baue(THREE, werkstatt, variant, color);
     // Separate sequences keep the variety of civilian cars independent of taxis.
     const kind = variant === undefined ? (fleet ? [3,0,4,1,5,2,4,3,5][editionSerial++ % 9] : carSerial++ % 3)
       : ((variant % 6) + 6) % 6;
@@ -1152,7 +1156,7 @@ vec3 irScheibe( inout float alpha ) {
     }
     trim.box(1.65, 0.16, 0.30, 0, 1.44, 1.83, dark);
     const wheelRing = new THREE.TorusGeometry(0.18, 0.026, 6, 18).toNonIndexed();
-    trim.geometry(wheelRing, dark, new THREE.Matrix4().makeRotationX(1.18).setPosition(-0.44, 1.52, 1.61)); wheelRing.dispose();
+    trim.geometry(wheelRing, dark, new THREE.Matrix4().makeRotationX(1.18).setPosition(0.44, 1.52, 1.61)); wheelRing.dispose();
     g.add(body.mesh(materials.trim, 'AmbulanceBody'), trim.mesh(materials.trim, 'AmbulanceEquipment'),
       glass.mesh(materials.glass, 'AmbulanceCabGlass'), leds.mesh(materials.light, 'AmbulanceLED'));
     const beacons = new THREE.Group();
@@ -1163,7 +1167,7 @@ vec3 irScheibe( inout float alpha ) {
       beacons.add(b.mesh(materials.light, 'BlueBeacon'));
     }
     g.add(beacons); g.userData.blaulicht = beacons;
-    g.userData.fahrerSitz = { x: -0.44, y: 1.24, z: 1.18, scale: 0.85 };
+    g.userData.fahrerSitz = { x: 0.44, y: 1.24, z: 1.18, scale: 0.85 };
     const brake = new THREE.MeshBasicMaterial({ color: 0x8d292b });
     g.add(tail.mesh(brake, 'BrakeLights'));
     g.userData.cityMotion = { wheels: fleetWheels(g, 2.1, 1.76, -1.64, 0.41), brake, speed: 0, yaw: null, steering: 0, radius: 0.41 };
@@ -1205,18 +1209,18 @@ vec3 irScheibe( inout float alpha ) {
       interior.box(0.42, 0.045, 0.10, x, seatY + 0.525, z - 0.22, 0xc4cccc);
       seats.push({ x, y: seatY + 0.06, z, ry: 0, fahrer: driver, scale: 0.94, floor });
     };
-    addSeat(-0.65, front - 1.25, true);
+    addSeat(0.65, front - 1.25, true);
     // Interleave both sides so a bounded real-person pool fills the cabin evenly.
     for (const z of [-2.8, -1.55, -0.3, 0.95]) for (const sx of [-1, 1]) addSeat(sx * 0.75, z);
     interior.box(B - 0.26, 0.16, 0.45, 0, 1.43, front - 0.56, 0x27343c);
-    interior.box(0.61, 0.74, 0.055, -0.65, 0.97, front - 1.57, 0xb7c3c0);
-    interior.box(0.13, 0.20, 0.11, 0.55, 1.43, front - 1.28, 0x384c5b);
+    interior.box(0.61, 0.74, 0.055, 0.65, 0.97, front - 1.57, 0xb7c3c0);
+    interior.box(0.13, 0.20, 0.11, -0.55, 1.43, front - 1.28, 0x384c5b);
     const wheelRing = new THREE.TorusGeometry(0.2, 0.026, 6, 18).toNonIndexed();
-    interior.geometry(wheelRing, 0x1e2b32, new THREE.Matrix4().makeRotationX(1.18).setPosition(-0.65, 1.45, front - 0.846)); wheelRing.dispose();
+    interior.geometry(wheelRing, 0x1e2b32, new THREE.Matrix4().makeRotationX(1.18).setPosition(0.65, 1.45, front - 0.846)); wheelRing.dispose();
     // Front and centre folding-door seams and contrasting step edges.
     for (const z of [front - 0.73, -0.35]) {
-      for (const dz of [-0.48, 0, 0.48]) body.box(0.013, 1.78, 0.028, B / 2 + 0.004, 1.42, z + dz, 0x28383f);
-      interior.box(0.25, 0.012, 0.91, B / 2 - 0.20, floor + 0.006, z, 0xd8bd62);
+      for (const dz of [-0.48, 0, 0.48]) body.box(0.013, 1.78, 0.028, -B / 2 - 0.004, 1.42, z + dz, 0x28383f);
+      interior.box(0.25, 0.012, 0.91, 0.20 - B / 2, floor + 0.006, z, 0xd8bd62);
     }
     g.add(body.mesh(materials.trim, 'BusShell'), interior.mesh(materials.stone, 'BusInterior'),
       glass.mesh(materials.glass, 'BusGlass'), light.mesh(materials.light, 'BusCeilingLights'));
@@ -1906,7 +1910,7 @@ vec3 irScheibe( inout float alpha ) {
     return true;
   }
 
-  return { enabled, setzeFassadenTextur, createTower, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTree, createPark, createHelicopterShell,
+  return { enabled, werkstatt, setzeFassadenTextur, createTower, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTree, createPark, createHelicopterShell,
     trainDetails, updateTrain, dressCivilian, dressEnemy,
     towerStyles: TOWERS.map(t => t.name), carStyles: ['Fastback', 'Crossover', 'Sportkombi'],
     civilianStyles: OUTFITS.map(o => o.name), enemyStyles: Object.keys(ENEMIES) };
