@@ -129,7 +129,7 @@ function bauen(T, o) {
         diffuseColor.rgb*=1.-.10*smoothstep(.4,.9,hNY(vec3(floor(u.x*2.6),1.,vStil.w)))*(1.-scheibe);
       } else if(vNorm.y>.5) diffuseColor.rgb*=.86+.2*hNY(vec3(floor(vOrt.xz*2.),1.));
     `).replace('#include <tonemapping_fragment>', `
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,lichtNY*1.12,nyNacht*anNY*scheibe*.92);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,lichtNY*.86,nyNacht*anNY*scheibe*.92);
       #include <tonemapping_fragment>`);
     /* Nebel zuletzt, sonst leuchten ferne Fenster durch den Dunst */
   };

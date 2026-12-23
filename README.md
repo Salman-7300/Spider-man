@@ -74,12 +74,13 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **Maus** | Kamera |
 | **Shift** | Sprinten |
 | **Leertaste** | Springen (2× drücken = Doppelsprung) |
-| **Leertaste halten** (in der Luft) | 🕸️ **Netzschwung** |
+| **Leertaste halten** (in der Luft) | 🕸️ **Netzschwung** · mit **W** reiht sich Netz an Netz |
 | **Rechte Maustaste halten** | Netzschwung (alternativ) |
 | **Linksklick** | Schlag-Kombo (jeder 4. Treffer ist ein Finisher) |
 | **F** | Tritt (mehr Schaden, mehr Rückstoß) |
 | **Richtung + Linksklick / F** | Sprungangriff bis 8 m |
-| **1 / 2 / 3** | Fokus: heilen / Finale / Netzwelle |
+| **1 / 2 / 3** | Fokus: heilen / Finale (je nach Lage ein anderes) / Netzwelle |
+| **N / B** im Training | nächste / vorige Übung · **C** beendet |
 | **Q** | **Netzschuss** – wickelt einen Gegner ein (doppelter Schaden auf eingewickelte Gegner!) |
 | **E** | **Netz-Zip** – zieht dich nach vorn/oben; zielt ein Gegner im Fadenkreuz: fliegender **Netz-Angriff** |
 | **E, dann Leertaste** | an Kante, Laterne oder Ampel ziehen und nach vorn abspringen |
@@ -102,6 +103,12 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 Schwung aufzubauen, und am tiefsten Punkt die Leertaste loslassen – das gibt
 einen Geschwindigkeits-Boost. Mit `E` (Netz-Zip) kommst du schnell wieder
 nach oben.
+
+**Training:** Im Menü auf „Training“ oder auf dem Pier an der Westpromenade `C`
+drücken. Neun Übungen, jede sitzt nach drei sauberen Durchgängen.
+
+**Anzeige zu klein oder zu groß?** Sie wächst mit dem Bildschirm. Unter Esc,
+Einstellungen, „Größe der Anzeige“ geht es kleiner oder größer.
 
 ## 🌆 Was steckt drin?
 
@@ -128,6 +135,8 @@ nach oben.
 - **Verkehr**, der abbiegt, blinkt, Spuren wechselt und Platz macht. Straßenmöbel
   kippen um, wenn ein Wagen sie trifft
 - **Gegner mit eigener Gestalt je Rolle**, die beim K.O. mit Körperphysik fallen
+- **Trainingspier** mit neun Übungen für Kombos, Konter, Netz und Finale
+- **Westufer**: Promenade, Fluss, Piers und ein Rummel mit Riesenrad
 - **Großstadt** mit 49 Häuserblöcken, Wolkenkratzern, Wassertürmen,
   Straßenlampen, **Fluss samt Hängebrücke** und Skyline am anderen Ufer
 - Punkte, Rekord (wird lokal gespeichert), Lebensanzeige mit Regeneration,
@@ -143,7 +152,8 @@ nach oben.
 - `index.html` (Oberfläche), `game.js` (Spiel) und kleine Module: `newyork.js`, `innen.js`,
   `kampf.js`, `netz.js`, `auto.js`, `passanten.js`, `wasser.js`, `symbiont.js`, `regie.js`,
   `schutz.js`, `tempo.js`, `vorab.js`, `sicht.js`, `fern.js`, `verkehr.js`, `wagen.js`, `kippen.js`,
-  `gegner.js`, `sturz.js`, `auftrag.js`. Näheres in `docs/REGIE-PROTOTYP.md`
+  `gegner.js`, `sturz.js`, `auftrag.js`, `finisher.js`, `licht.js`, `westufer.js`, `uebung.js`,
+  `klar.js`, `stapel.js`, `figuren.js`, `formen.js`. Näheres in `docs/REGIE-PROTOTYP.md`
 
 ## ⚖️ Hinweis
 

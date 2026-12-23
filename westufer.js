@@ -23,7 +23,7 @@
       fragmentShader: `varying vec3 w; uniform float zeit, nacht, nebelN, nebelW; uniform vec3 sonne, nebelF;
         float h1(vec2 p){ p = mod(p, 289.); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float rau(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1., 0.)), f.x), mix(h1(i + vec2(0., 1.)), h1(i + 1.), f.x), f.y); }
-        float welle(vec2 p){ return rau(p * .16 + vec2(zeit * .10, zeit * .22)) * 1.7 + rau(p * .47 + vec2(-zeit * .28, zeit * .36)) * .62 + rau(p * 1.35 + vec2(zeit * .6, -zeit * .5)) * .20; }
+        float welle(vec2 p){ p = mat2(.86, .51, -.51, .86) * p; return rau(p * .16 + vec2(zeit * .10, zeit * .22)) * 1.7 + rau(p * .47 + vec2(-zeit * .28, zeit * .36)) * .62 + rau(p * 1.35 + vec2(zeit * .6, -zeit * .5)) * .20; }
         void main(){ vec3 b = cameraPosition - w; float d = length(b); vec3 v = b / d; float fein = 1. - smoothstep(60., 320., d), e = .35;
           float h = welle(w.xz); vec2 g = vec2(welle(w.xz + vec2(e, 0.)) - h, welle(w.xz + vec2(0., e)) - h) / e * mix(.25, 1., fein);
           vec3 n = normalize(vec3(-g.x * .30, 1., -g.y * .30)); float f = .03 + .97 * pow(1. - max(0., dot(n, v)), 5.);
@@ -34,8 +34,9 @@
           vec3 c = mix(tief, himmel, clamp(f * 1.12, 0., 1.));
           c += mix(vec3(1., .93, .78), vec3(.55, .62, .8), nacht) * pow(max(0., dot(r, normalize(sonne))), 220.) * mix(2.4, .5, nacht);
           /* Lange, zitternde Lichtsaeulen der Fenster am anderen Ufer */
-          float s = rau(vec2(w.z * .19 + g.y * 1.6, 3.)), t = rau(vec2(w.z * .55 + g.y * 2.4, 9.));
-          c += mix(vec3(1., .62, .28), vec3(.65, .8, 1.), step(.72, t)) * smoothstep(.55, .85, s * .6 + t * .5) * (.35 + .65 * smoothstep(.45, .8, h * .45)) * f * nacht * 1.1;
+          vec2 zu = -b.xz / max(d, .1); float kante = zu.x < 0. ? -474. : -344., weit = clamp((kante - w.x) / (zu.x < 0. ? min(zu.x, -.001) : max(zu.x, .001)), 0., 420.), quelle = w.z + zu.y * weit;
+          float s = rau(vec2(quelle * .19 + g.y * 1.1, 3.)), t = rau(vec2(quelle * .55 + g.y * 1.7, 9.));
+          c += mix(vec3(1., .62, .28), vec3(.65, .8, 1.), step(.72, t)) * smoothstep(.55, .85, s * .6 + t * .5) * (.35 + .65 * smoothstep(.45, .8, h * .45)) * f * nacht * 1.25 * exp(-weit * .010) * smoothstep(.03, .2, abs(zu.x));
           float schaum = smoothstep(1.55, 1.95, h) * smoothstep(.52, .74, rau(w.xz * 1.9 + vec2(zeit * .4, zeit * .25))) * (1. - smoothstep(25., 120., d)); c = mix(c, mix(vec3(.80, .88, .92), vec3(.13, .16, .23), nacht), schaum * .42);
           c = mix(c, nebelF, smoothstep(nebelN, nebelW, d)); gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
@@ -113,12 +114,13 @@
       const P = TRAINING, mx = -363, mz2 = (P.z0 + P.z1) / 2; gelaender(KAI, P.z0 + .3, P.x + .3, P.z0 + .3, S); gelaender(KAI, P.z1 - .3, P.x + .3, P.z1 - .3, S); gelaender(P.x + .3, P.z0 + .3, P.x + .3, P.z1 - .3, S);
       const matte = o.leinwand(1024, 1024, (g) => { g.fillStyle = '#17304a'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#6e2420'; g.fillRect(120, 120, 784, 784); g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = 3; for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, 1024); g.moveTo(0, i * 128); g.lineTo(1024, i * 128); g.stroke(); }
         g.strokeStyle = '#b9b2a2'; g.lineWidth = 10; g.beginPath(); g.arc(512, 512, 250, 0, 7); g.stroke(); g.strokeRect(120, 120, 784, 784); g.lineWidth = 9; g.beginPath(); g.arc(512, 512, 62, 0, 7); g.stroke(); for (let i = 0; i < 8; i++) { const w = i / 8 * 6.283; g.beginPath(); g.moveTo(512 + Math.cos(w) * 62, 512 + Math.sin(w) * 62); g.lineTo(512 + Math.cos(w) * 250, 512 + Math.sin(w) * 250); g.stroke(); } });
-      const mg = new T.PlaneGeometry(20, 20); mg.rotateX(-Math.PI / 2); mg.translate(mx, S + .05, mz2); ding(mg, new T.MeshLambertMaterial({ map: matte }), 'Matte'); k(20.3, .05, 20.3, mx, S + .02, mz2, 0x16283d);
+      const mg = new T.PlaneGeometry(20, 20); mg.rotateX(-Math.PI / 2); mg.translate(mx, S + .016, mz2); ding(mg, new T.MeshLambertMaterial({ map: matte, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 'Matte'); for (const q of [-1, 1]) { k(20.3, .02, .15, mx, S + .008, mz2 + q * 10.07, 0x16283d); k(.15, .02, 20.3, mx + q * 10.07, S + .008, mz2, 0x16283d); }
       const sack = []; for (const z of [-57, -48, -39]) { rohr0([-378.4, S, z - 1], [-378.4, S + 3.1, z - 1], .07, 0x3b4148, sack); rohr0([-378.4, S, z + 1], [-378.4, S + 3.1, z + 1], .07, 0x3b4148, sack); rohr0([-378.4, S + 3.05, z - 1.05], [-378.4, S + 3.05, z + 1.05], .07, 0x3b4148, sack); rohr0([-378.4, S + 3.05, z], [-378.4, S + 2.35, z], .02, 0x9aa0a6, sack); rohr0([-378.4, S + .85, z], [-378.4, S + 2.35, z], .24, z === -48 ? 0x222a33 : 0x7a2a24, sack); rohr0([-378.4, S + 1.95, z], [-378.4, S + 2.1, z], .25, 0xe9e2cf, sack); fest(-378.7, -378.1, z - .28, z + .28, 0, S + 2.4); }
       ding(o.mergeTeile(sack), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 'Sandsaecke', true);
       for (const [x, z] of [[-350.6, -59.4], [-352, -59.4], [-353.4, -59.4]]) { k(.10, .10, 1.5, x, S + .22, z, 0xa8adb2); for (const q of [-1, 1]) { k(.36, .42, .16, x, S + .21, z + q * .62, 0x23272c); k(.30, .34, .1, x, S + .21, z + q * .48, 0x23272c); } }
       for (const q of [-1, 1]) { k(.6, 5.4, .6, KAI - 1.2, S + 2.7, mz2 + q * 7.4, 0x1d3f63); k(.9, .3, .9, KAI - 1.2, S + 5.5, mz2 + q * 7.4, 0xffc15e); fest(KAI - 1.5, KAI - .9, mz2 + q * 7.4 - .3, mz2 + q * 7.4 + .3, 0, S + 5.6); }
       k(.24, 1.7, 14.2, KAI - 1.2, S + 4.9, mz2, 0x14283f); leuchtet.push(tafel(schild('TRAININGSPLATZ', 'NEUN ÜBUNGEN · EINTRITT FREI', '#17375a', '#ffd98a'), KAI - 1.06, S + 4.9, mz2, 13.4, 1.6));
+      const hinten = new T.PlaneGeometry(13.4, 1.6); hinten.rotateY(-Math.PI / 2); hinten.translate(KAI - 1.34, S + 4.9, mz2); leuchtet.push(ding(hinten, new T.MeshBasicMaterial({ map: schild('GUT GEKÄMPFT!', 'WESTPROMENADE · 40 METER', '#17375a', '#ffd98a') }), 'Schild'));
       for (const x of [-350, -376]) for (const z of [P.z0 + 1.4, P.z1 - 1.4]) o.laterne(x, z, z < mz2 ? -Math.PI / 2 : Math.PI / 2); for (const x of [-358, -363, -368]) o.bank(x, S, P.z1 - 1.5, false, undefined, 1);
     }
 

@@ -105,7 +105,10 @@ function bauen(T, o) {
           float dist = length(cameraPosition-ort);
           vec2 p = ort.xz;
           float t = time*.81;
+          /* Verzogen, sonst liegen die Wellen von oben wie ein Raster da */
+          p += vec2(sin(p.y*.071+p.x*.023),cos(p.x*.083-p.y*.037))*2.8+vec2(sin(p.y*.23-p.x*.11),cos(p.x*.19+p.y*.13))*.9;
           float w = sin(p.x*.62 + p.y*.31+t) + .42*cos(p.y*1.6+p.x*.72-t*1.4);
+          w *= 1.-.6*smoothstep(90.,330.,dist);
           float fein = sin(p.y*5.2+p.x*.9+w*3.+t*2.)*cos(p.x*3.1+w+t);
           fein *= 1.-smoothstep(70.,215.,dist);
           vec3 n = normalize(vec3(.045*w+.077*fein,1.,.026*w-.12*fein));
@@ -129,8 +132,13 @@ function bauen(T, o) {
         farbe+=vec3(1.,.352,.135)*bahn*(.38+.96*schaum);
         farbe+=vec3(1.,.71,.32)*bahn*pow(schaum,3.);
         farbe+=vec3(.95,.86,.61)*pow(max(dot(r,normalize(sunDir)),0.),114.)*light;
-        float streifen=pow(hash21(vec2(floor(.85*p.y+.45*w),5.)),6.);
-        farbe+=vec3(1.,.67,.31)*streifen*(.1+.77*schaum)*(.47+ufer*.47)*litRooms;
+        /* Die Lichter vom Ufer ziehen sich auf den Betrachter zu, nicht
+           quer ueber den Fluss: von welcher Stelle am Ufer kommt der Strahl? */
+        float zum=blick.x<0.?330.:192.;
+        float weit=clamp((zum-ort.x)/(blick.x<0.?max(-blick.x,.001):-max(blick.x,.001)),0.,420.);
+        float spur=(ort.z-blick.z*weit)*.31+.34*w+.45*fein, nr=floor(spur);
+        float streifen=pow(hash21(vec2(nr,5.)),4.)*smoothstep(.5,.10,abs(fract(spur)-.5))*exp(-weit*.012)*smoothstep(.04,.22,abs(blick.x));
+        farbe+=mix(vec3(1.,.64,.30),vec3(.72,.84,1.),step(.74,hash21(vec2(nr,9.))))*streifen*(.10+.95*schaum)*(.35+.65*fresnel)*1.25*litRooms;
         float unterBruecke=exp(-abs(p.y+25.)*.063);
         farbe+=vec3(1.,.58,.22)*unterBruecke*litRooms*(.057+.48*schaum*bruch);
         float kai=1.-smoothstep(.0,3.8,abs(abs(p.x-261.)-69.));

@@ -38,7 +38,7 @@ const assert = require('node:assert/strict');
         const g = d.spawnGang(x,z,1,'event').enemies[0];
         g.pos.set(x,d.groundYAt(x,z,2),z);
         Object.assign(g,{typ:d.mega.ganoven().find(t=>t.art==='schlaeger'),
-          hp:600,hpMax:600,state:'chase',target:'player',anfuehrer:false,blockT:0,
+          hp:600,hpMax:600,state:'chase',target:'player',anfuehrer:false,elite:false,antwortBis:1e9,blockT:0,
           blockCd:99,paradeCd:99,ausweichCd:99,attackCd:99,...werte});
         return g;
       };

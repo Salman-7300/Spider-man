@@ -34,7 +34,7 @@
 
   window.CITY_UEBUNG = function (o) {
     const p = o.player, G = o.enemies, P = o.platz, S = { an: false, nr: 0, i: 0, rest: 0, frist: 0, sauber: 0, partner: [], pause: 0, fertig: merk.lies(), ruhe: 0 };
-    let el = null, letzter = null, zael = {}, hielt = null, netzSumme = 0, meldT = 0, neuT = 0, pausiert = false;
+    let el = null, letzter = null, zael = {}, hielt = null, netzSumme = 0, meldT = 0, neuT = 0, freiT = 0, pausiert = false;
     const U = () => UEBUNGEN[S.nr], Z = () => o.manoever().Z;
     function feld() {
       if (el) return; const st = document.createElement('style'); st.textContent = STIL; document.head.appendChild(st); el = document.createElement('div'); el.id = 'uebung'; el.setAttribute('role', 'status'); (document.getElementById('hud') || document.body).appendChild(el);
@@ -52,8 +52,8 @@
     function platziere(e, i, n) {
       const u = U(), quer = n > 1 ? (i - (n - 1) / 2) * (u.id === 'rund' || u.id === 'welle' ? 1.9 : 1.0) : 0; let x = 0, z = 0, best = 1e9;
       /* Reicht der Platz in Blickrichtung nicht, steht er dort, wo er reicht. */
-      for (const v of [0, .6, -.6, 1.2, -1.2, 2, -2, 3.14]) { const w = p.facing + v + quer, a = Math.max(P.x0 + 1, Math.min(P.x1 - 1, p.pos.x + Math.sin(w) * u.ab)), b = Math.max(P.z0 + 1, Math.min(P.z1 - 1, p.pos.z + Math.cos(w) * u.ab)), f = Math.abs(Math.hypot(a - p.pos.x, b - p.pos.z) - u.ab) + Math.abs(v) * .15; if (f < best - .01) { best = f; x = a; z = b; } }
-      e.pos.set(x, P.y, z); e.vel.set(0, 0, 0); e.facing = Math.atan2(p.pos.x - x, p.pos.z - z); e.visual.root.position.copy(e.pos); e.visual.root.rotation.y = e.facing;
+      const blick = o.blick ? o.blick() : p.facing; for (const v of [0, .6, -.6, 1.2, -1.2, 2, -2, 3.14]) { const w = blick + v + quer, a = Math.max(P.x0 + 1, Math.min(P.x1 - 1, p.pos.x + Math.sin(w) * u.ab)), b = Math.max(P.z0 + 1, Math.min(P.z1 - 1, p.pos.z + Math.cos(w) * u.ab)), f = Math.abs(Math.hypot(a - p.pos.x, b - p.pos.z) - u.ab) + Math.abs(v) * .35; if (f < best - .01) { best = f; x = a; z = b; } }
+      e.pos.set(x, P.y, z); e.vel.set(0, 0, 0); e.facing = Math.atan2(p.pos.x - x, p.pos.z - z); e.visual.root.position.copy(e.pos); e.visual.root.rotation.y = e.facing; if (e.visual.play && !e.visual.procedural) e.visual.play('idle', { t: 0, speed: 0, speed01: 0, phase: 0 }, .02);
     }
     function hole(i, n) {
       const e = o.spawn(P.mx, P.mz, U().greiftAn ? 'schlaeger' : i % 2 ? 'schlaeger' : 'duellant'); if (!e) return null; e.training = true; e.gang.cleared = true; e.elite = e.anfuehrer = false; e.hp = e.hpMax = 260; platziere(e, i, n); return e;
@@ -85,7 +85,7 @@
     }
     function start() {
       if (S.an) return true; const grund = o.gesperrt(); if (grund) { o.popup(grund); return false; }
-      feld(); S.an = true; o.blockiere(true); el.hidden = false; const offen = UEBUNGEN.findIndex((u) => !S.fertig[u.id]); p.hp = o.hpMax(); o.updateHUD(); waehle(offen < 0 ? 0 : offen); return true;
+      feld(); S.an = true; o.blockiere(true); if (o.frei) o.frei(true); el.hidden = false; const offen = UEBUNGEN.findIndex((u) => !S.fertig[u.id]); p.hp = o.hpMax(); o.updateHUD(); waehle(offen < 0 ? 0 : offen); return true;
     }
     function ende(still) { if (!S.an) return; S.an = false; S.partner.forEach(weg); S.partner = []; if (el) el.hidden = true; o.blockiere(false); if (!still) o.popup('Training beendet'); }
 
@@ -93,6 +93,7 @@
       if (!S.an) return; const u = U(), draussen = p.pos.x > P.x1 + 7 || p.pos.x < P.x0 - 4 || p.pos.z < P.z0 - 6 || p.pos.z > P.z1 + 6; S.ruhe = draussen ? S.ruhe + dt : 0;
       if (p.dead || S.ruhe > 2.5) { ende(); return; }
       if (p.hp < o.hpMax()) { p.hp = Math.min(o.hpMax(), Math.max(35, p.hp + 30 * dt)); if ((neuT -= dt) <= 0) { neuT = .25; o.updateHUD(); } }
+      if (o.frei && (freiT -= dt) <= 0) { freiT = .3; o.frei(false); }
       if (meldT > 0 && (meldT -= dt) <= 0) el.querySelector('.um').textContent = '';
       /* Partner in Form halten */
       let liegen = 0; for (const e of S.partner) {

@@ -211,8 +211,48 @@ Erledigt oder teilweise erledigt: 2, 3, 10 (Alarm, noch keine Dellen), 11, 12.
   Handy, Klang nach Gehör. Die Aufträge hat bisher nur ein Testprogramm gespielt, kein
   Mensch. Den Weg von der Straße zum Bahnsteig ist es dabei nicht gelaufen.
 
-## 10. Nächste Vorschläge
+## 10. Dritte Runde: neun Punkte (23.12.2026, abends)
 
-1. Bildrate auf dem Rechner des Spielers messen und danach entscheiden, was noch weg muss.
-2. Kahle Seitenwände beleben, Nacht auf der Straße heller.
-3. Leere, dunkle Fläche westlich der 11th Avenue bebauen.
+| Datei | Inhalt | Abschalten |
+|---|---|---|
+| `licht.js` | eine Lichtkarte für alle Laternen, Ampelmasten und Läden | `?licht=alt` |
+| `westufer.js` | Promenade, Fluss, vier Piers, Rummel, Trainingspier | `?ufer=alt` |
+| `uebung.js` | neun Übungen mit Tastenanzeige | `?uebung=aus` |
+| `finisher.js` | fünf weitere Finale mit Greifen, Ausbruch bei der Verwandlung | `?finisher=alt` |
+| `stapel.js`, `figuren.js` | gleiche Häuser und ferne Figuren gemeinsam zeichnen | `?stapel=alt`, `?figuren=alt` |
+| `formen.js` | gleicher Bauplan für alle Passanten, Autos und Gegner | `?formen=alt` |
+
+- **Bildrate** auf dem Rechner mit Intel-Grafik (1920 x 957): im Stand 19 auf 28,4, im
+  Sprint 35,9 Bilder je Sekunde. Rechenzeit je Bild 19,3 auf 13,9 ms.
+- **Helligkeit** des Bodens bei Nacht (untere Bildhälfte): 27 auf 48 bis 93 von 255.
+
+## 11. Vierte Runde: Befunde aus zwei Videos des Spielers (24.12.2026)
+
+Beide Videos zeigen echtes Spielen auf 3392 x 1314 mit Grafik Ultra. Rund 27 von 30
+Videobildern je Sekunde sind neu, an der Bildrate lag es dort also nicht.
+
+| Gesehen | Geändert |
+|---|---|
+| Held nachts kaum zu erkennen | eigenes Formlicht im Shader (`lichtsaum`) |
+| alle wirken wie ausgeschnitten, nichts unter den Füßen | Kontaktflecken jetzt auch bei vollen Schatten, sobald es dunkel wird |
+| Hände am Kopf in der Kampfhaltung | `halteDeckung(..., stand)`: Fäuste vor dem Kinn |
+| Gegner warten auf den Zehenspitzen | `kampfBeine` auch für wartende Gegner im Umkreis von 9 m |
+| neue Figuren stehen kurz mit ausgebreiteten Armen da | allererste Bewegung ohne Überblendung |
+| rote Klötze und riesige Rauten über Gegnern | `klar.js`: Zeichen mit Obergrenze nah an der Kamera |
+| Gegner und Schirme verdecken den Helden | Fragmente vor dem Helden werden gerastert (`FIGUR_NAH`) |
+| Passanten laufen im Kampf mit | `kampfRing` hält einen Kreis frei |
+| fremde Bande und Leute auf dem Trainingspier | `trainingFrei` |
+| Anzeige winzig | `--hz` wächst mit dem Fenster, dazu eine Einstellung |
+| Auftragssäule wie eine rote Wand | weiche, leuchtende Säule (`KLAR.saeule`) |
+| Hochhäuser wie Schachbretter | Fenster verschieden hell, dunkle spiegeln den Himmel |
+| Lichtstreifen quer über den Fluss | Spiegelung läuft vom Ufer auf den Betrachter zu |
+| Teich als türkise Scheibe, Figuren stehen darauf | Wellen, Spiegelung, man steht bis zu den Waden darin |
+| Betonsplitter auf Holz und Matte | dort nur noch Staub |
+
+`?klar=alt` schaltet Zeichen, Durchsicht, Säulen, Teich und Anzeigegröße zurück.
+
+## 12. Nächste Vorschläge
+
+1. Bildrate auf schwächeren Rechnern: unbenannte Einzelteile zusammenfassen, geparkte Wagen
+   in der Ferne vereinfachen.
+2. Fahren mit Controller und Handy prüfen, Klang nach Gehör abstimmen.

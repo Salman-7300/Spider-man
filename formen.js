@@ -63,7 +63,7 @@
     this.bossName = undefined; this.bossT = undefined; this.slamBis = undefined; this.dominoBis = undefined; this.schleuder = undefined; this.gewandet = undefined;
     this.gefedert = undefined; this.sturz = undefined; this.ein = undefined; this.uebSteht = undefined; this.training = undefined; this.finish = undefined;
     this.netzWand = undefined; this.anWand = undefined; this.gehalten = undefined; this.luftFinish = undefined; this.wandFinish = undefined; this.kontaktZeit = undefined;
-    this.abfangZeit = undefined; this.antwort = undefined; this.abwehr = undefined;
+    this.abfangZeit = undefined; this.antwort = undefined; this.abwehr = undefined; this.standW = undefined;
   }
   /* Objekte werden an manchen Stellen gleich nach dem Bau verglichen oder
      gemerkt, deshalb immer VOR dem Einhaengen umwandeln. */

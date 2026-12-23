@@ -221,7 +221,7 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   float schalter = smoothstep( start, start + 0.21, uIrNacht );
   float warm = irH( s * 1.39 + 0.23 );
   licht = mix( licht, mix( vec3(1.0,0.87,0.69),vec3(1.0,0.56,0.235),warm ),
-               schalter * (stil < 0.5 ? 0.42 : 0.81) );
+               schalter * (stil < 0.5 ? 0.62 : 0.81) );
   float tag = 1.0 - uIrNacht;
   /* Kasten */
   float tx = r.x > 1e-4 ? ( W - p.x ) / r.x : ( r.x < -1e-4 ? -p.x / r.x : 1e6 );
@@ -433,7 +433,10 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
 #endif
   /* Licht im Raum: am Tag gedaempft gegen draussen, nachts an oder aus */
   float innenTag = stil > 1.5 && stil < 2.5 ? 0.72 : ( stil > 0.5 && stil < 1.5 ? 0.75 : ( stil > 3.5 ? 0.62 : 0.5 ) );
-  float nachtL = mix(.065, .91 + .58*warm, schalter);
+  /* Nicht jedes Fenster gleich hell: hinten im Buero brennt oft nur eine
+     Lampe. Sonst sah ein Hochhaus nachts aus wie ein Schachbrett. */
+  float daemmig = .40 + .64 * irH( s * 7.71 + 1.3 );
+  float nachtL = mix(.065, ( .80 + .52*warm ) * daemmig, schalter);
   float L = mix( an * nachtL + ( 1.0 - an ) * 0.025, innenTag * ( 0.5 + 0.5 * an ), tag );
   /* hinten dunkler - am Tag gegen das Licht von draussen, nachts weg von den Deckenleuchten */
   L *= 1.0 - mix( 0.25, 0.3, tag ) * clamp( tief, 0.0, 1.0 );
@@ -535,7 +538,7 @@ vec3 irScheibe( inout float alpha ) {
     vec3 nachtFarbe = mix( vec3( 0.03 ), vIrLicht * 0.3, an );
     return mix( tagFarbe, nachtFarbe, uIrNacht );
   }
-  irAuftrag( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, spiegel, clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + 0.14 * tag, 0.0, 0.9 ), 1.0 );
+  irAuftrag( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, spiegel, clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + 0.14, 0.0, 0.9 ), 1.0 );
   return vec3( 0.0 );
 }
 `;

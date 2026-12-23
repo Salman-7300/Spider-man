@@ -1683,6 +1683,7 @@ let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null;
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
+const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
 /* Selbst fahren (auto.js) */
 let FAHREN = null;
 function imAuto() { return !!(FAHREN && FAHREN.auto); }
@@ -1720,6 +1721,11 @@ function sichtEinrichten() { stadtOptik(() => { SICHT.einrichten(); if (STAPEL) 
 function zeichneBild() {
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
   const aus = figurenAusblenden();
+  if (KLAR && actorsReady) {
+    /* Nachzuegler (spaet geladene Farben): je Bild eine Figur nachsehen */
+    const e = enemies.length && enemies[taktBild % enemies.length], c = civilians.length && civilians[taktBild % civilians.length]; if (e) KLAR.figur(e.visual.root); if (c && c.visual) KLAR.figur(c.visual.root);
+    KLAR.vorBild(camera, renderer, player.pos, !player.dead && !(FINISHER && FINISHER.an) && !MISSION_INTERIOR.active);
+  }
   if (FIGUREN) figurStufen();
   if (STAPEL) { camera.updateMatrixWorld(); STAPEL.vor(camera, !(sun && sun.shadow && renderer.shadowMap.enabled) || !sun.castShadow ? false : sun.shadow.autoUpdate || sun.shadow.needsUpdate); }
   if (REGIE && EINST.grafik === 'ultra' && REGIE.bild.moeglich()) REGIE.bild.zeichne('hoch');
@@ -3886,7 +3892,17 @@ function groundY(x, z, yRef) {
   // Stadtraster: Gehweg-/Blocksockel
   const u = ((x - RASTER_X0) % PITCH + PITCH) % PITCH;
   const v = ((z - RASTER_Z0) % PITCH + PITCH) % PITCH;
-  if (u > ROAD_HALF && u < PITCH - ROAD_HALF && v > ROAD_HALF && v < PITCH - ROAD_HALF) return SLAB_H;
+  if (u > ROAD_HALF && u < PITCH - ROAD_HALF && v > ROAD_HALF && v < PITCH - ROAD_HALF) return typeof TEICHE !== 'undefined' && TEICHE.length ? SLAB_H - teichTiefe(x, z) : SLAB_H;
+  return 0;
+}
+/* Wer in den Parkteich laeuft, steht bis zu den Waden im Wasser statt
+   obendrauf. Dieselbe geschwungene Form wie in createPark. */
+var TEICHE = [];          // var: groundY fragt schon beim Aufbau danach
+function teichTiefe(x, z) {
+  for (const t of TEICHE) {
+    const a = (x - t.x) / (4.2 * t.k), b = (t.z - z) / (3.35 * t.k), r = Math.hypot(a, b); if (r > 1.35) continue; if (r < .01) return .24;
+    const u = a / r, v = b / r, q = r / (1 + .17 * Math.sin(5 * u + 1.6 * v) + .09 * v); return q >= 1 ? 0 : .24 * blendWert(0, .34, 1 - q);
+  }
   return 0;
 }
 
@@ -5002,6 +5018,8 @@ function bauePark(cx, cz, size) {
   if (CITY_LOOK && CITY_LOOK.createPark) {
     const park = CITY_LOOK.createPark(size, rasenTex, stadtOptik);
     park.position.set(cx, SLAB_H, cz); cityGroup.add(park);
+    if (KLAR && halb >= 14) { const k = Math.min(1, halb / 18); TEICHE.push({ x: cx - 7.65 * k, z: cz + 7.44 * k, k }); }
+    if (KLAR) park.traverse((m) => { if (m.name === 'ParkWater') m.material = stadtOptik(() => KLAR.teich({ nacht: SAUM_NACHT, nebel: scene.fog })); });
     for (const c of park.userData.solids) addCollider({
       x0: cx + c.x0, x1: cx + c.x1, z0: cz + c.z0, z1: cz + c.z1,
       h: SLAB_H + c.h, klein: true,
@@ -13270,13 +13288,16 @@ function makeGlbVisual(m) {
       const s = seite === 'left' ? -1 : 1, pol = arm.getWorldPosition(new THREE.Vector3()).lerp(ziel, .5); pol.y -= .35; pol.x += -Math.cos(root.rotation.y) * s * .25; pol.z += Math.sin(root.rotation.y) * s * .25;
       gliedZiel(arm, unten, hand, ziel, pol, gewicht); faust(seite, gewicht);
     },
-    halteDeckung(seite, sign, gewicht) {
+    halteDeckung(seite, sign, gewicht, stand) {
       const arm = knochen[seite + 'arm'], unten = knochen[seite + 'forearm'];
       // Ziele in Spielmetern um die Schulter. Der vordere Arm steht weiter vor.
       const vor = new THREE.Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
       const quer = new THREE.Vector3(-vor.z * sign, 0, vor.x * sign);
       const ziel = arm.getWorldPosition(new THREE.Vector3()).addScaledVector(vor, sign < 0 ? 0.39 : 0.27);
       ziel.y += sign < 0 ? 0.115 : 0.16;
+      /* Im Stand die Faeuste vor das Kinn, nicht an die Schlaefen: im Video
+         sah es aus, als hielte er sich den Kopf. */
+      if (stand) { ziel.addScaledVector(vor, sign < 0 ? .055 : .06).addScaledVector(quer, sign < 0 ? -.035 : -.045); ziel.y -= sign < 0 ? .165 : .20; }
       const pol = ziel.clone().addScaledVector(quer, 0.12); pol.y -= 0.44;
       gliedZiel(arm, unten, knochen[seite + 'hand'], ziel, pol, gewicht * 0.97);
       faust(seite, gewicht);
@@ -17151,7 +17172,10 @@ function makeGlbVisual(m) {
              Cliplaenge (0,29 m statt 0,45 m mittlerer Knochenabstand). */
           if (want === 'zip_zug') a.time = 0.625 * (a.getClip().duration || 1);
         }
-        blendeEin(a, hartRein ? 0.012 : 0.22, wAlt); a.play();
+        /* Die allererste Bewegung ohne Blende: sonst steht jede neue Figur
+           ein Fuenftel einer Sekunde mit ausgebreiteten Armen da. */
+        const erste = !root.userData.bewegt && key !== 'climb'; root.userData.bewegt = true;
+        blendeEin(a, hartRein || erste ? 0.012 : 0.22, erste ? 1 : wAlt); a.play();
         if (beideLauf) a.time = phase * (a.getClip().duration || 1);
         current = a;
       }
@@ -17601,6 +17625,7 @@ function makeCharacterVisual(kind, cfg) {
   v.modell = (kind === 'thug' && cfg && cfg.model) ? cfg.model
            : (m ? (Object.keys(glbModels).find((k) => glbModels[k] === m) || kind) : null);
   v.quelle = m ? (m.__quelle || null) : 'prozedural';
+  if (kind !== 'hero' && typeof KLAR !== 'undefined' && KLAR) KLAR.figur(v.root);
   scene.add(v.root);
   return v;
 }
@@ -18667,6 +18692,7 @@ function aufprallPunkt(a){
 function bruchStart(p,kraft,sym=false){
   if (EINST.effekte==='aus' || !freierBoden() || inWater(p.x,p.z) ||
       onBridge(p.x,p.z) || p.y<-.01) return false;
+  if (typeof WESTUFER !== 'undefined' && WESTUFER && p.x<WESTUFER.KAI+1.2) return false;       // Holzdeck und Matte splittern nicht wie Beton
   const dach=p.y>SLAB_H+.15;
   if (dach) {
     const fest=collidersNear(p.x,p.z).some(c=>!c.klein && !c.dachProp &&
@@ -19042,6 +19068,21 @@ if (uebungsKnopf) uebungsKnopf.addEventListener('click', () => {
   if (!UEBUNG.an) { innenSpielerSetzen({ x: -357, y: SLAB_H, z: -48 }, -Math.PI / 2); camera.position.copy(camPos); UEBUNG.start(); }
   document.getElementById('clickmsg').click();
 });
+/* Waehrend des Trainings gehoert der Pier dem Helden: Banden in der Naehe
+   verschwinden, Passanten kehren am Eingang um. */
+function trainingFrei(anfang) {
+  const P = WESTUFER.TRAINING, rand0 = WESTUFER.KAI + .6, drauf = (p) => p.x < rand0 && p.z > P.z0 - 1 && p.z < P.z1 + 1;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i]; if (e.training || e.policeCustody) continue; const nah = Math.hypot(e.pos.x + 363, e.pos.z + 48);
+    if (nah < 75 && (drauf(e.pos) || e.gang && e.gang.quelle === 'ambient')) { if (player.ziel === e) player.ziel = null; scene.remove(e.visual.root); enemies.splice(i, 1); if (e.gang) { const k = e.gang.enemies.indexOf(e); if (k >= 0) e.gang.enemies.splice(k, 1); if (!e.gang.enemies.length) e.gang.cleared = true; } }
+    else if (nah < 60 && e.target === 'player') { e.target = null; e.state = 'patrol'; }
+  }
+  for (const c of civilians) {
+    if (!c.visual || c.pos.x > rand0 || !drauf(c.pos) || c.geisel) continue;
+    if (anfang || c.pos.x < rand0 - 3) { if (c.saAnker) saAbbruch(c, 'gefahr', true); ziviVersetzen(c, -339 - Math.random() * 2, c.pos.z < -48 ? P.z0 - 8 - Math.random() * 20 : P.z1 + 8 + Math.random() * 20); }
+    else { c.pos.x = rand0; c.waypoint = null; }
+  }
+}
 function uebungGesperrt() {
   if (typeof imAuto === 'function' && imAuto()) return 'Erst aussteigen';
   if (MISSION.art || STORY.aktiv) return 'Erst den Auftrag beenden';
@@ -29068,11 +29109,12 @@ function schrittKontakt(v, tempo, dt) {
     player.schrittT = 1 / clamp(tempo * 0.75, 2, 6);
   }
   const leise = player.duckt || player.gang === 'schleichen';
-  const nass = REGEN.erlaubt && REGEN.staerke > 0.36 && freierBoden();
+  const imTeich = typeof TEICHE !== 'undefined' && TEICHE.length && fuss && player.pos.y < SLAB_H + .1 && teichTiefe(fuss.x, fuss.z) > .05;
+  const nass = imTeich || REGEN.erlaubt && REGEN.staerke > 0.36 && freierBoden();
   player.schrittNr++;
   SFX.schritt(leise ? 0.18 : clamp(tempo / CFG.sprintSpeed, 0.3, 1), leise, nass);
   if (fuss && nass && EINST.effekte !== 'aus') {
-    kontaktSpritzer(fuss.x, bodenHoeheFuerFuss(fuss.x, fuss.z), fuss.z, 1);
+    kontaktSpritzer(fuss.x, imTeich ? SLAB_H + .045 : bodenHoeheFuerFuss(fuss.x, fuss.z), fuss.z, imTeich ? 2.4 : 1);
   }
 }
 
@@ -29147,7 +29189,7 @@ function bodenHaltung(v, tempo, dt) {
     }
     if (m.deckung > 0.01 && arm && unter && hand) {
       m.merke(arm); m.merke(unter);
-      v.halteDeckung(seite, sign, m.deckung);
+      v.halteDeckung(seite, sign, m.deckung, true);
     }
     if (wucht > .001 && arm && unter && hand && v.symAusbruch) {
       m.merke(arm); m.merke(unter);
@@ -31330,6 +31372,8 @@ function festeSitzZuordnung(pool, plaetze) {
 
 function updateZugGaeste(dt) {
   if (!ZUG_GAST.length) { baueZugGaeste(); if (!ZUG_GAST.length) return; }
+  /* Oben auf der Strasse sieht niemand in den Tunnel. */
+  if (player.pos.y > 1 && camera.position.y > 1) { for (const g of ZUG_GAST) g.visual.root.visible = false; return; }
   /* Alle freien Plaetze aller sichtbaren Zuege einsammeln, nach Abstand
      zur Figur sortieren. */
   const plaetze = [];
@@ -31466,8 +31510,8 @@ function baueFlecken() {
   const tex = canvasTex(64, 64, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     const gr = g.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2);
-    gr.addColorStop(0, 'rgba(0,0,0,0.72)');
-    gr.addColorStop(0.55, 'rgba(0,0,0,0.42)');
+    gr.addColorStop(0, 'rgba(0,0,0,0.90)');
+    gr.addColorStop(0.45, 'rgba(0,0,0,0.56)');
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
@@ -31486,7 +31530,11 @@ function updateFlecken() {
   if (!fleckMesh) baueFlecken();
   /* Bei voller Grafik gibt es echte Schatten - dann waere der Fleck
      doppelt gemoppelt und wuerde unter der Figur dunkel durchschlagen. */
-  if (renderer.shadowMap.enabled) { fleckMesh.count = 0; return; }
+  /* Nachts wirft der Mond aber kaum einen, und die Laternen gar keinen:
+     ohne den Fleck standen alle wie ausgeschnitten auf der Strasse. */
+  const fleckKraft = renderer.shadowMap.enabled ? .82 * clamp((SAUM_NACHT.value - .15) / .55, 0, 1) : 1;
+  if (fleckKraft < .03) { fleckMesh.count = 0; return; }
+  fleckMesh.material.opacity = fleckKraft;
   let n = 0;
   const setze = (pos, breite) => {
     if (n >= FLECK_MAX) return;
@@ -31506,16 +31554,16 @@ function updateFlecken() {
   /* Die Stelle kommt aus der FIGUR, nicht aus dem Spielerpunkt: die
      Darstellung sitzt nicht immer genau darauf (Wandpose, Versatz beim
      Angriff), und ein Fleck neben den Fuessen ist schlimmer als keiner. */
-  setze(heroVisual && heroVisual.root ? heroVisual.root.position : player.pos, 1.15);
+  setze(heroVisual && heroVisual.root ? heroVisual.root.position : player.pos, 1.3);
   for (const e of enemies) {
     if (e.dead) continue;
     if (Math.abs(e.pos.x - player.pos.x) + Math.abs(e.pos.z - player.pos.z) > 55) continue;
-    setze(e.visual && e.visual.root ? e.visual.root.position : e.pos, 1.05);
+    setze(e.visual && e.visual.root ? e.visual.root.position : e.pos, 1.2);
   }
   for (const c of civilians) {
     if (c.eingestiegen > 0) continue;
     if (Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z) > 45) continue;
-    setze(c.visual && c.visual.root ? c.visual.root.position : c.pos, 0.95);
+    setze(c.visual && c.visual.root ? c.visual.root.position : c.pos, 1.05);
   }
   fleckMesh.count = n;
   fleckMesh.instanceMatrix.needsUpdate = true;
@@ -31902,9 +31950,10 @@ function makeHeliMesh() {
   /* Breites Ende oben in der Geometrie – nach dem Ausrichten zeigt es
      zum Boden, das schmale zum Hubschrauber. */
   const strahlGeo = new THREE.CylinderGeometry(6.5, 0.5, 1, 14, 1, true);
-  const strahl = new THREE.Mesh(strahlGeo, new THREE.MeshBasicMaterial({
+  let strahl = new THREE.Mesh(strahlGeo, new THREE.MeshBasicMaterial({
     color: 0xfff0c0, transparent: true, opacity: 0.13,
     side: THREE.DoubleSide, depthWrite: false }));
+  if (typeof KLAR !== 'undefined' && KLAR) strahl = stadtOptik(() => KLAR.saeule(new THREE.CylinderGeometry(6.5, 0.5, 1, 28, 1, true), 0xffeec4, { oben: 0, nah: 40, kraft: 1 }));
   scene.add(strahl);
   const fleck = new THREE.Mesh(new THREE.CircleGeometry(6.5, 20),
     new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true,
@@ -32002,6 +32051,7 @@ function updateHelis(dt) {
     const laenge = Math.max(4, y - boden);
     h.strahl.position.set((x + h.sucheX) / 2, boden + laenge / 2, (z + h.sucheZ) / 2);
     h.strahl.scale.set(1, laenge, 1);
+    if (typeof KLAR !== 'undefined' && KLAR) { h.strahl.material.opacity = .02 + .15 * SAUM_NACHT.value; h.fleck.material.opacity = .05 + .13 * SAUM_NACHT.value; }
     /* Kegel entlang der Verbindung Hubschrauber -> Bodenpunkt drehen. */
     const rx = h.sucheX - x, ry = boden - y, rz = h.sucheZ - z;
     const len = Math.hypot(rx, ry, rz) || 1;
@@ -39590,7 +39640,7 @@ const SCHIRM_FARBEN = [0x2a2e36, 0x2c5a8c, 0x9c2a2a, 0x3f7a44, 0x6b4a9c, 0xb8912
 const SCHIRM_TEILE = { mats: new Map() };
 function makeSchirm(farbe) {
   if (!SCHIRM_TEILE.dachGeo) {
-    SCHIRM_TEILE.dachGeo = new THREE.ConeGeometry(0.78, 0.36, 10, 1, true);
+    SCHIRM_TEILE.dachGeo = new THREE.ConeGeometry(0.60, 0.25, 10, 1, true);
     SCHIRM_TEILE.stockGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.78, 5);
     SCHIRM_TEILE.stockMat = new THREE.MeshLambertMaterial({ color: 0x6b5335 });
   }
@@ -39599,12 +39649,13 @@ function makeSchirm(farbe) {
   }
   const g = new THREE.Group();
   const dach = new THREE.Mesh(SCHIRM_TEILE.dachGeo, SCHIRM_TEILE.mats.get(farbe));
-  dach.position.y = 0.52;
+  dach.position.y = 0.56;
   g.add(dach);
   const stock = new THREE.Mesh(SCHIRM_TEILE.stockGeo, SCHIRM_TEILE.stockMat);
   stock.position.y = 0.24;
   g.add(stock);
   g.visible = false;
+  if (typeof KLAR !== 'undefined' && KLAR) KLAR.figur(g);
   return g;
 }
 
@@ -41128,8 +41179,19 @@ function ziviPause(c, ci, dtBild) {
   c.dtRest = (c.dtRest || 0) + dtBild; if (c.gleitX || c.gleitZ) { const p = c.visual.root.position; p.x += c.gleitX * dtBild; p.z += c.gleitZ * dtBild; }
   return true;
 }
+/* ---- Platz um einen Kampf ----
+   Fliehende blieben zwischen Held und Gegner stecken und verdeckten jeden
+   Schlag. Um die beiden herum bleibt jetzt ein Kreis frei. */
+const kampfRing = { an: false, x: 0, z: 0, y: 0, r: 0 };
+function kampfRingTakt() {
+  let best = null, bd = 5.2; kampfRing.an = false; if (player.dead || !player.onGround) return;
+  for (const e of enemies) { if (e.dead || e.webT > 0 || e.target !== 'player' && !e.training) continue; const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z); if (d < bd && Math.abs(e.pos.y - player.pos.y) < 2) { bd = d; best = e; } }
+  if (!best) return;
+  kampfRing.an = true; kampfRing.x = (player.pos.x + best.pos.x) / 2; kampfRing.z = (player.pos.z + best.pos.z) / 2; kampfRing.y = player.pos.y; kampfRing.r = Math.min(3.6, 1.9 + bd / 2);
+}
 function updateCivilians(dtBild) {
   taktBild++;
+  kampfRingTakt();
   ziviRasterBauen();
   sammleQuerer();
   gehBudget = 3;
@@ -41335,7 +41397,7 @@ function updateCivilians(dtBild) {
         c.schirmInHand = c.visual.inDieHand('L', c.schirm,
           _v3.set(0, 0.06, 0), { x: 0, y: 0, z: 0 });
       }
-      c.schirm.visible = REGEN.staerke > 0.25 && !c.handy.visible;
+      c.schirm.visible = REGEN.staerke > 0.25 && !c.handy.visible && c.state !== 'flee';   // wer rennt, klappt ihn zu
     }
     /* ---- Begegnungen ----
        Nicht in jedem Bild gesucht, sondern alle zwei bis sechs Sekunden -
@@ -41723,6 +41785,16 @@ function updateCivilians(dtBild) {
          halben Schritt zur Seite, mehr nicht. Der Schub ist zusaetzlich
          nach oben gedeckelt, sonst zittert eine Figur, die zwischen
          Spieler und Wand steht. */
+      if (kampfRing.an && c.state !== 'hurt') {
+        let kx = c.pos.x - kampfRing.x, kz = c.pos.z - kampfRing.z; const kd = Math.hypot(kx, kz);
+        if (kd < kampfRing.r && Math.abs(c.pos.y - kampfRing.y) < 1.6) {
+          if (kd < .05) { kx = Math.sin(c.phase || 0); kz = Math.cos(c.phase || 0); } else { kx /= kd; kz /= kd; }
+          /* Nach aussen und ein wenig zur Kamera quer, nie auf die Kamera zu */
+          const ax = c.pos.x - camera.position.x, az = c.pos.z - camera.position.z, q = Math.sign(ax * Math.cos(camYaw) - az * Math.sin(camYaw)) || 1, m = Math.min(5.4 * dt, kampfRing.r - kd + .02);
+          c.pos.x += kx * m + Math.cos(camYaw) * q * m * .35; c.pos.z += kz * m - Math.sin(camYaw) * q * m * .35; collideBody(c);
+          c.facing = dampAngle(c.facing, Math.atan2(kx, kz), dt * 9);
+        }
+      }
       if (c.state !== 'hurt' && !player.attack) {
         const px = c.pos.x - player.pos.x, pz = c.pos.z - player.pos.z;
         const pd = Math.hypot(px, pz);
@@ -42466,7 +42538,9 @@ function makeWarnzeichen() {
   punkt.position.y = 0.02; g.add(punkt);
   g.position.y = 2.15;
   g.visible = false;
-  return g;
+  /* Erst jetzt tauschen: der Bau oben zieht Zahlen aus dem Stadtstrom, und
+     ohne sie saehe die ganze Stadt anders aus. */
+  return typeof KLAR !== 'undefined' && KLAR ? stadtOptik(() => KLAR.warnzeichen()) : g;
 }
 /* ---- Elitezeichen ----
    Elite und Anfuehrer sind zwei verschiedene Dinge:
@@ -42479,7 +42553,7 @@ function machEliteZeichen() {
   const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.13),
     new THREE.MeshBasicMaterial({ color: 0xffb45c, transparent: true, opacity: 0.9 }));
   m.position.y = 2.06;
-  return m;
+  return typeof KLAR !== 'undefined' && KLAR ? stadtOptik(() => KLAR.rautenzeichen()) : m;
 }
 /* Elite bekommt bessere Werte im VERHALTEN, nicht mehr Lebenspunkte.
    Der Typ wird dafuer einmal kopiert - es gibt nur wenige davon. */
@@ -42713,11 +42787,12 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
      die den Unterschied zwischen Anfuehrer und Elite ausmacht. */
   for (const e of gang.enemies) {
     if (e.elite || e === gang.chef) continue;
-    if (Math.random() < 0.15) machElite(e);
+    if (Math.random() < 0.15 && quelle !== 'training') machElite(e);
   }
   /* Koerperbau und Zeug der Rolle zuletzt: was davor je Netz gewuerfelt
      wird, bleibt so unberuehrt. */
   if (typeof gegnerZeug === 'function') for (const e of gang.enemies) if (!e.boss) gegnerZeug(e.visual, e.typ.art);
+  if (typeof KLAR !== 'undefined' && KLAR) for (const e of gang.enemies) KLAR.figur(e.visual.root);
   gangs.push(gang);
   return gang;
 }
@@ -45788,6 +45863,12 @@ function updateEnemies(dtBild) {
          die Fussspitze anziehen, wie er mag. */
       if (e.onGround && e.visual.zehenAusgleich)
         e.visual.zehenAusgleich(groundY(e.pos.x, e.pos.z, e.pos.y), 1);
+      /* Wer im Kampf wartet, steht auf breiten Beinen statt auf den Zehen. */
+      if (!fern && e.visual.kampfBeine && !e.boss) {
+        const steht = e.onGround && !geht && !e.attack && !(e.warnT > 0) && !(e.staggerT > 0) && !(e.webT > 0) && !(e.kippT > 0) && !e.ein && !e.gehalten && Math.abs(e.pos.x - player.pos.x) + Math.abs(e.pos.z - player.pos.z) < 9 && (e.target === 'player' || e.training);
+        e.standW = lerp(e.standW || 0, steht ? 1 : 0, 1 - Math.exp(-dt * (steht ? 7 : 20)));
+        if (e.standW > .02 && !e.ein && !(e.kippT > 0)) e.visual.kampfBeine(e.pos, e.visual.root.rotation.y, e.standW * .92, elapsed + e.phase);
+      }
     }
     if ((e.blockT>0 || e.paradeT>0) && e.visual.halteDeckung && e.visual.knochen?.leftarm && e.visual.knochen.rightarm) {
       const m=bewegungsPose(e.visual);
@@ -45821,6 +45902,7 @@ function updateEnemies(dtBild) {
     if (e.dead || e.anWand || e.gepackt) continue;
     collideBody(e);
   }
+  if (typeof KLAR !== 'undefined' && KLAR) for (const e of enemies) if (!e.dead) KLAR.zeichen(e, camera);
   if (VALID._diag) {
     for (const e of enemies) {
       if (e.dead) continue;
@@ -45849,7 +45931,7 @@ function updateEnemies(dtBild) {
      blockieren, Abbau-Kandidaten dagegen stehen noch da und zaehlen mit.
      Genau diese Unterscheidung hat in Phase 10 gefehlt. */
   const alive = gegnerDauerhaft();
-  gangRespawnT -= dtBild;
+  if (!(typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an)) gangRespawnT -= dtBild;
   if (alive < CFG.maxEnemies - 3 && gangRespawnT <= 0) {
     spawnGangAwayFromPlayer();
     gangRespawnT = 12;
@@ -45863,10 +45945,11 @@ function updateEnemies(dtBild) {
 let gangRespawnT = 8;
 
 /* Roter Lichtstrahl über der Verbrechens-Gang */
-const beacon = new THREE.Mesh(
+let beacon = new THREE.Mesh(
   new THREE.CylinderGeometry(0.6, 1.4, 60, 10, 1, true),
   new THREE.MeshBasicMaterial({ color: 0xff2233, transparent: true, opacity: 0.3, side: THREE.DoubleSide })
 );
+if (typeof KLAR !== 'undefined' && KLAR) beacon = stadtOptik(() => KLAR.saeule(new THREE.CylinderGeometry(0.45, 1.15, 60, 20, 1, true), 0xff2233, { kraft: 2.4 }));
 beacon.visible = false;
 scene.add(beacon);
 
@@ -51304,7 +51387,7 @@ function entSaeule() {
   const g = new THREE.CylinderGeometry(0.7, 0.7, 60, 8, 1, true);
   const m = new THREE.MeshBasicMaterial({ color: 0x8fd6ff, transparent: true,
     opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  ENT.saeule = new THREE.Mesh(g, m);
+  ENT.saeule = typeof KLAR !== 'undefined' && KLAR ? stadtOptik(() => KLAR.saeule(new THREE.CylinderGeometry(0.4, 0.9, 60, 18, 1, true), 0x8fd6ff, { kraft: 2.2 })) : new THREE.Mesh(g, m);
   ENT.saeule.visible = false;
   scene.add(ENT.saeule);
   return ENT.saeule;
@@ -55487,6 +55570,9 @@ window.WEB_HERO_MENU.setHooks({
   maus.value = EINST.maus; ton.value = EINST.ton; graf.value = EINST.grafik;
   if (mus) mus.value = EINST.musik;
   if (kar) kar.value = EINST.karte;
+  const anz = document.getElementById('setAnzeige');
+  if (anz) { anz.value = EINST.anzeige || 'auto'; anz.addEventListener('change', () => { EINST.anzeige = anz.value; if (typeof KLAR !== 'undefined' && KLAR) KLAR.anzeige(EINST.anzeige); einstSpeichern(); }); }
+  if (typeof KLAR !== 'undefined' && KLAR) KLAR.anzeige(EINST.anzeige || 'auto');
   if (akam) akam.value = EINST.autokam;
   /* Auf dem Handy heißt der Regler nach dem, was man dort tut. */
   const lbl = document.getElementById('lblMaus');
@@ -55588,7 +55674,7 @@ function updateDampf(dt) {
 const SPRITZER_ANZ = 26;
 let spritzer = null;
 function baueSpritzer() {
-  const geo = new THREE.RingGeometry(0.05, 0.13, 10);
+  const geo = new THREE.RingGeometry(0.052, 0.068, 18);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({ color: 0xcfe4f2, transparent: true,
     opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
@@ -55626,8 +55712,8 @@ function updateSpritzer(dt) {
     }
     s.t += dt * 3.4;
     const w = clamp(s.t, 0, 1);
-    s.mesh.scale.setScalar((0.4 + w * 2.6) * s.radius);
-    s.mesh.material.opacity = (1 - w) * 0.45;
+    s.mesh.scale.setScalar((0.35 + w * 1.75) * s.radius);
+    s.mesh.material.opacity = (1 - w) * (0.42 - .20 * SAUM_NACHT.value);
     if (s.t >= 1) s.mesh.visible = false;
   }
 }
@@ -56046,6 +56132,7 @@ if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANO
     UEBUNG = window.CITY_UEBUNG({ player, enemies, szene: scene, manoever: () => MANOEVER, finisherAn: () => !!(FINISHER && FINISHER.an), hpMax: () => CFG.playerHP, updateHUD, popup: popupScreen,
       platz: { x0: -373, x1: -353, z0: T0.z0 + 4, z1: T0.z1 - 4, mx: -363, mz: (T0.z0 + T0.z1) / 2, y: SLAB_H }, aktiv: () => typeof isActive !== 'function' || isActive(), touch: () => touchAktiv, pad: () => padAktiv, gesperrt: uebungGesperrt,
       spawn: (x, z, rolle) => { const g = spawnGang(x, z, 1, 'training', [rolle]); return g && g.enemies[0]; },
+      frei: trainingFrei, blick: () => camYaw + Math.PI,
       blockiere: (an) => { EV.ruheCd = an ? 1e9 : Math.min(EV.ruheCd, 20); missionCd = an ? 1e9 : Math.min(missionCd, 25); },
       ton: (art) => { if (art === 'schritt') SFX.fokus?.(); else if (art === 'gut') SFX.perfekt?.(); else { SFX.perfekt?.(); SFX.symAuf?.(); } },
       belohne: (n) => { UEBUNG.zahlt = true; addScore(n); UEBUNG.zahlt = false; } });
@@ -56086,9 +56173,12 @@ function lichtsaum(root) {
       }
       sh.fragmentShader='uniform float nacht;\n'+sh.fragmentShader.replace('#include <tonemapping_fragment>',`
         float randlicht=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.05);
-        vec3 saum=mix(vec3(.15,.128,.10),vec3(.17,.235,.34),nacht);
+        vec3 saum=mix(vec3(.15,.128,.10),vec3(.30,.40,.56),nacht);
         gl_FragColor.rgb+=saum*randlicht*clamp(.78+.46*normal.y-.29*normal.x,.21,1.);
-        gl_FragColor.rgb+=diffuseColor.rgb*(.091+.15*nacht)+vec3(.008,.010,.018)*nacht;
+        /* Nachts ein eigenes Licht von schraeg oben, mit der Kamera: so
+           bleiben Rot und Blau satt und der Koerper hat trotzdem Form. */
+        float formlicht=clamp(dot(normal,normalize(vec3(-.38,.74,.55)))*.62+.38,0.,1.);
+        gl_FragColor.rgb+=diffuseColor.rgb*(.091+nacht*(.14+.82*formlicht*formlicht));
         #include <tonemapping_fragment>`);
       if(anzug)sh.fragmentShader=sh.fragmentShader.replace('#include <tonemapping_fragment>',`
         gl_FragColor.rgb+=diffuseColor.rgb*(.18+.10*nacht);
@@ -56125,7 +56215,7 @@ function lichtsaum(root) {
         }
         #include <tonemapping_fragment>`);
     };
-    clone.customProgramCacheKey=()=>'cs-saum-110-'+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
+    clone.customProgramCacheKey=()=>'cs-saum-111-'+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
     mats.set(m,clone);return clone;
   }
   root.traverse(k=>{if(k.isMesh)k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});
