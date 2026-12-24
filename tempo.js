@@ -173,8 +173,50 @@
       const WebGLRenderingProto = Object.getPrototypeOf(gl).getProgramParameter;
       naechstes(anstossen);
     }
+    /* ---- Im laufenden Spiel: neue Grafikstufe im Hintergrund ----
+       Vorher kam je Bild ein Programm dran, und dafuer sprang die Stufe in
+       jedem Bild hin und her. Danach prueft three.js jedes Material neu -
+       gemessen fiel die Bildrate so fuer zehn Sekunden auf vier. Jetzt gehen
+       alle Programme in wenigen Schueben an den Treiber, der uebersetzt
+       nebenher, und umgeschaltet wird erst, wenn alle fertig sind. */
+    function imSpiel(o, gl) {
+      const liste = proben(), lichter = [], frisch = [], FERTIG = 0x91B1, echtFrage = Object.getPrototypeOf(gl).getProgramParameter, P = renderer.properties, t0 = performance.now();
+      scene.traverseVisible((x) => { if (x.isLight) lichter.push(x); });
+      const bald = (f) => { if (document.hidden) setTimeout(f, 30); else requestAnimationFrame(f); }, weg = () => window.CITY_SCHUTZ && window.CITY_SCHUTZ.verloren;
+      let i = 0, pause = 0; aus.laeuft = true;
+      const anstossen = () => {
+        if (weg()) { aus.laeuft = false; return; }
+        if (pause-- > 0) return bald(anstossen);
+        pause = 6; const ende = performance.now() + (o.ms || 18), pruefen = renderer.debug.checkShaderErrors, vorher = new Set(renderer.info.programs), merk = new Map(), zurueck = o.zustand ? o.zustand() : null; let batch = null;
+        gl.getProgramParameter = function (p, n) { return n === gl.ACTIVE_UNIFORMS || n === gl.ACTIVE_ATTRIBUTES ? 0 : n === gl.LINK_STATUS ? true : echtFrage.call(gl, p, n); };
+        renderer.debug.checkShaderErrors = false; scene.traverseVisible = (f) => lichter.forEach(f); scene.traverse = (f) => f(batch);
+        try {
+          while (i < liste.length && performance.now() < ende) {
+            batch = liste[i++]; for (const m of [].concat(batch.material)) if (m && !merk.has(m)) { const q = P.get(m); merk.set(m, [q.currentProgram, q.uniformsList, q.lightsStateVersion]); }
+            try { renderer.compile(scene, camera); } catch (e) { /* zeigt sich beim Zeichnen */ }
+          }
+        } finally { delete gl.getProgramParameter; delete scene.traverseVisible; delete scene.traverse; renderer.debug.checkShaderErrors = pruefen; if (zurueck) zurueck(); }
+        /* Bis zum Umschalten zeichnet jedes Material mit seinem alten Programm
+           weiter. Wer noch keines hatte, fragt beim ersten Mal selbst nach. */
+        for (const [m, [p, u, v]] of merk) { const q = P.get(m); if (p) { q.currentProgram = p; q.uniformsList = u; q.lightsStateVersion = v; } else { q.lightsStateVersion = -1; q.__version = -1; } }
+        for (const p of renderer.info.programs) if (!vorher.has(p)) { const U = p.getUniforms().constructor; p.getUniforms = () => { const echt = new U(gl, p.program); p.getUniforms = () => echt; return echt; }; frisch.push(p); }
+        bald(i < liste.length ? anstossen : warten);
+      };
+      let k = 0, j = 0;
+      const warten = () => {
+        if (weg()) { aus.laeuft = false; return; }
+        if (++k % 4) return bald(warten);
+        const offen = frisch.some((p) => !(p.da || (p.da = !!echtFrage.call(gl, p.program, FERTIG))));
+        if (offen && performance.now() - t0 < 30000) return bald(warten);
+        einlesen();
+      };
+      /* Die Namen der Uniforms einlesen, auch das auf mehrere Bilder verteilt */
+      const einlesen = () => { const bis = performance.now() + 5; while (j < frisch.length && performance.now() < bis) { const p = frisch[j++]; delete p.da; p.getUniforms(); } if (j < frisch.length) return bald(einlesen); aus.laeuft = false; aus.wechsel = { programme: frisch.length, ms: Math.round(performance.now() - t0) }; if (o.fertig) o.fertig(); };
+      bald(anstossen);
+    }
     aus.vorwaermen = function (o) {
       const gl = renderer.getContext();
+      if (o.zustand && renderer.properties && gl.getExtension('KHR_parallel_shader_compile') && !/[?&]shader=einzeln/.test(window.location ? window.location.search : '')) return imSpiel(o, gl);
       if (o.nurAnstossen && aus.gleichzeitig !== undefined) return;
       if (o.gleichzeitig && renderer.properties && gl.getExtension('KHR_parallel_shader_compile') && !/[?&]shader=einzeln/.test(window.location ? window.location.search : '')) return gleichzeitig(o, gl);
       if (o.nurAnstossen) return;

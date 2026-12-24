@@ -1682,6 +1682,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null;
+let HELDEN = null, BASE = null;                     // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
 /* Selbst fahren (auto.js) */
@@ -9406,6 +9407,7 @@ function loadGlbAssets(done) {
         ladeStadtmoebel(loader);
         ladeHaeuser(loader);
         done();
+        baseLaden(loader);
         // Das optionale Modellpaket darf den Spielstart bei Netzproblemen
         // nicht blockieren. In diesem Fall stehen die Ersatzfassaden bereit.
         setTimeout(ladeFertigMelden, 4500);
@@ -28523,7 +28525,8 @@ function updatePlayer(dt) {
     /* ---- An der Kante hockt es sich anders ----
        Nur gesucht, wenn ueberhaupt still oben gestanden wird - der
        Strahlentest kostet sonst in jedem Bild acht Suchlaeufe. */
-    const hochGenug = player.pos.y - SLAB_H > 12;
+    /* In der Base steht man, statt wie auf einem Dach zu hocken. */
+    const hochGenug = player.pos.y - SLAB_H > 12 && !(typeof BASE !== 'undefined' && BASE && BASE.innen);
     player.dachKante = (hochGenug && player.onGround && hSpeed < 1.2 &&
                         !player.mastHocke && !aufFahrzeug)
                        ? dachKante(player.pos.x, player.pos.z, player.pos.y) : null;
@@ -48533,6 +48536,7 @@ function megaAufraeumen(e) {
 function megaInteraktionKandidat() {
   if (player.dead) return null;
   if (typeof UEBUNG !== 'undefined' && UEBUNG) { const k = UEBUNG.kandidat(); if (k) return k; }
+  if (BASE) { const k = BASE.kandidat(); if (k) return k; }
   const ort = megaOrtKandidat();          // M4: Tueren, Ausgang, Gespraeche
   if (ort) return ort;
   const neben = nebenKandidat();          // M5: Spuren, Koffer
@@ -55842,6 +55846,7 @@ function updateKarte() {
   for (const c of civilians) {
     if (c.state === 'hurt' && c.hilfeBar) zeichnePunkt(g, cx, cy, c.pos.x, c.pos.z, mp, '#ffffff', 3);
   }
+  if (BASE) BASE.karte(g, cx, cy, mp);
   megaOrtKarte(g, cx, cy, mp);           // M4: Tueren der begehbaren Orte
   if (UEBUNG) zeichnePunkt(g, cx, cy, -363, -48, mp, '#66d4ff', 5);
   const mz = MISSION.art ? missionZiel() : null;
@@ -56220,9 +56225,40 @@ function lichtsaum(root) {
   }
   root.traverse(k=>{if(k.isMesh)k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});
 }
+/* Heldenwechsel und Base: die Bausteine bekommen nur, was sie brauchen. */
+function heldenEinrichten() {
+  if (!window.CITY_HELDEN || !glbModels.hero || !heroVisual || heroVisual.procedural) return;
+  HELDEN = window.CITY_HELDEN({ T: THREE, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
+    frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0,
+    modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
+    gewechselt: (h, vorher) => heldGewechselt(h, vorher) });
+  HELDEN.start();
+  if (BASE) BASE.helden(HELDEN);
+}
+function heldGewechselt() { if (BASE) BASE.schilderNeu(); }
+function baseLaden(loader) {
+  if (!window.CITY_BASE || !HELDEN) return;
+  BASE = window.CITY_BASE({ T: THREE, szene: scene, helden: HELDEN, optik: stadtOptik, addCollider, boxen: HAUS_KISTEN, spieler: player,
+    boden: (x, z) => groundY(x, z, 2), blende: blendeMit, setze: innenSpielerSetzen, melde: popupScreen,
+    titel: (h, anzug) => popupScreen(h.id === 'haupt' ? 'Anzug: ' + anzug : 'Du bist jetzt ' + h.name),
+    klang: (k) => { if (k === 'an') { SFX.zip(); SFX.swoosh(); } else SFX.score(); },
+    halte: () => {},
+    gesperrt: () => player.symAn ? 'Erst zurückverwandeln (T)' : MISSION.art ? 'Erst den Auftrag beenden' : null,
+    betreten: () => { if (PROG.einmalig.indexOf('innen:base') < 0) { PROG.einmalig.push('innen:base'); popupScreen('Willkommen in deiner Base'); progTakt(); } },
+    lage: () => [['Stufe', stufe + 1], ['Ruf', Math.round(PROG.ruf)], ['Kapitel 1', STORY.fertig.length + ' von 8'], ['Gerettet', PROG.statistik.gerettet]] });
+  stadtOptik(() => { scene.add(BASE.gruppe); BASE.kollider(); BASE.lade(loader); });
+  /* Wo die Base steht, lag vielleicht eine Sammelmarke: sie wandert auf ihr Dach. */
+  for (const s of SAM.liste) if (!s.weg && Math.abs(s.x - BASE.X) < 13 && Math.abs(s.z - BASE.Z) < 15 && s.y > 119) { s.x = BASE.X + 4.4; s.y = BASE.Y + 7.1; s.z = BASE.Z - 9.5; s.mesh.position.set(s.x, s.y, s.z); }
+}
+/* Kurz schwarz, dazwischen fn - derselbe Weg wie in die Innenraeume. */
+function blendeMit(fn) {
+  const I = MISSION_INTERIOR; if (I.active || I.phase) return false;
+  I.ziel = 'fahrt'; I.nachWechsel = fn; I.phase = 'zu'; I.t = 0; I.sperre = true; return true;
+}
 function initActors() {
   heroVisual = makeCharacterVisual('hero', { hero: true });
   stadtOptik(()=>lichtsaum(heroVisual.root));
+  heldenEinrichten();
   if (typeof symFaecher === 'function') symFaecher();
   if (typeof verkehrAnlegen === 'function') verkehrAnlegen();
   /* CITY V2, Stufe 6A: Strassenbaeume und Strassenmoebel - nach dem
@@ -56947,7 +56983,7 @@ function simuliere(dt) {
      Pruefstand mit festen Schritten funktioniert. Waehrend er laeuft,
      nimmt das Spiel keine Eingabe an. */
   innenTakt(dt);
-  if (MISSION_INTERIOR.sperre) innenEingabeSperren();
+  if (MISSION_INTERIOR.sperre || BASE && BASE.beschaeftigt()) innenEingabeSperren();
   const bildZeit=dt, zeitFaktor=finaleTakt(dt);
   if (hitstopT > 0) { hitstopT -= dt; dt *= 0.12; }
   /* Zeitlupe nach einem geglückten Konter – der Moment soll sich groß
@@ -56993,6 +57029,7 @@ function simuliere(dt) {
   updateCivilians(dt);
   updateEnemies(dt);
   if (UEBUNG) UEBUNG.takt(dt);
+  if (BASE && welt) BASE.takt(dt);
   if (COMBAT_DEBUG) zeigeKampfTafel(dt);
   if (PED_DEBUG) zeigeGehnetz(dt);
   if (welt) { updateWeltEreignisse(dt); updateResponders(dt); }
@@ -58846,7 +58883,7 @@ if (window.__WEBHERO_TEST__ === true) {
     tempo: TEMPO,
     netzWand() { return NETZ_WAND; }, netzSchwer, naheWand, netzWandFuer,
     netzPunkt, zipZuNetzPunkt, netz: NETZ,
-    uebung() { return UEBUNG; },
+    uebung() { return UEBUNG; }, helden() { return HELDEN; }, base() { return BASE; },
     selbstFahren() { return FAHREN; }, fahrwerk() { return VERKEHR; }, umfahren() { return kippenHolen(); }, wagenBauen(farbe, art) { return stadtOptik(() => makeCarMesh(farbe, false, { variante: art })); }, handeln() { return interagieren(); }, menge: MENGE, parkWagen: PARK_AUTOS,
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },

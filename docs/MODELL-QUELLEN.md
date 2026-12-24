@@ -142,3 +142,17 @@ hier bewusst nicht mitgemacht.
 Kein `.smpcmod`, kein `.pak`, kein `.uasset` aus einem Spielordner, keine
 Datei aus einem kommerziellen Marvel- oder Sony-Titel. Die Regel dazu steht
 in `ANIMATION-QUELLEN.md` und gilt unverändert.
+
+## Eigene Helden und die Base (Dezember 2026)
+
+Diese Modelle sind eigene Entwürfe, im Projekt selbst gebaut. Es steckt kein
+fremdes Netz und keine fremde Textur darin:
+
+| Datei | Was | Wie gebaut |
+|---|---|---|
+| `held-anzug.glb` | Anzug „Nachtfaden“ für den Haupthelden | Abstandsfeld in C, Netz und UV in Blender, Texturen gebacken |
+| `base.glb`, `base-licht.jpg`, `base-ao.jpg` | Heldenbase auf dem Glasturm | Blender, Lampenlicht mit Cycles gebacken |
+
+Die Werkzeuge liegen in `tools/blender/`. Der Anzug benutzt dieselben Knochen
+und dieselbe Ruhehaltung wie `hero.glb`. `hero.glb` selbst bleibt unverändert:
+`helden.js` hängt nur eine andere Haut an das vorhandene Skelett.

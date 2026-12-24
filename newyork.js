@@ -181,7 +181,9 @@ function bauen(T, o) {
       kasten(kron, bw * .3, 3.2, bd * .36, x, y - 2.6, z, 0xffe2a8); kasten(kron, bw * .36, 3.2, bd * .3, x, y - 2.6, z, 0xffe2a8);
       kasten(zier, .6, 9, .6, x, y + 4.5, z, 0x9aa4ad); kasten(zier, .24, 11, .24, x, y + 13, z, 0xb4bcc4); kasten(kron, .5, .5, .5, x, y + 18.6, z, 0xff4a38);
     } else {                                              // Technikgeschoss mit Mast
-      block(bw * .6, 3.4, bd * .6, 0x4b525a); kasten(zier, .3, 13, .3, x + bw * .14, y + 6.5, z, 0x8b949c); kasten(kron, .45, .45, .45, x + bw * .14, y + 13.1, z, 0xff4a38);
+      block(bw * .6, 3.4, bd * .6, 0x4b525a);
+      /* Auf dem Glasturm in Midtown steht statt des Masts die Heldenbase (base.js). */
+      if (!window.CITY_BASE || Math.hypot(x - 101.5, z + 48.3) > 4) { kasten(zier, .3, 13, .3, x + bw * .14, y + 6.5, z, 0x8b949c); kasten(kron, .45, .45, .45, x + bw * .14, y + 13.1, z, 0xff4a38); }
     }
     return y;
   }

@@ -142,6 +142,15 @@ Einstellungen, „Größe der Anzeige“ geht es kleiner oder größer.
 - Punkte, Rekord (wird lokal gespeichert), Lebensanzeige mit Regeneration,
   Soundeffekte (WebAudio)
 
+### 🏢 Die Heldenbase
+
+Auf dem dunklen Glasturm in Midtown (Haussymbol auf der Minikarte) steht deine
+Base: Halle, Terrasse und fünf Podeste, mitten in der Stadt und ohne Ladebild.
+Du kommst mit Netz und Klettern hinauf oder unten an der Straße mit dem
+Aufzug „▲ BASE“ (Taste C). Am Podest wechselst du mit C den Anzug deines
+Haupthelden. Die anderen Helden stehen erst als Umriss da und kommen nach und
+nach mit den Kapiteln dazu.
+
 ## 🛠️ Technik
 
 - [Three.js](https://threejs.org/) (r128) für 3D-Rendering, Schatten, Nebel
