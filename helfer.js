@@ -31,6 +31,11 @@
       const da = (v) => { if (S.an !== F) return; F.v = v; if (!v) { S.an = null; return; } F.z = 'kommt'; F.t = 0; F.ein = false; v.root.visible = false; };
       if (figuren[id]) da(figuren[id]); else o.figur(id).then((v) => { figuren[id] = v; da(v); }).catch(() => { S.an = null; }); return true;
     };
+    /* Fuer Filmszenen (film.js): Figur vorher holen, danach uebernehmen */
+    S.lade = (id) => { if (!figuren[id]) o.figur(id).then((v) => { if (v) { figuren[id] = v; if (!S.an) v.root.visible = false; } }).catch(() => {}); };
+    S.figur = (id) => figuren[id] || null;
+    S.uebernimm = function (id, boss, ort, blick) { const K = o.kraft(id), v = figuren[id]; if (!K || !v) return false; if (S.an) S.geh(); S.an = { id, K, boss, z: 'kampf', t: 0, pos: ort.clone(), vel: V(), radius: .42, onGround: true, ry: blick || 0, naechster: 1.2, seite: 1, seiteT: 3, v, halb: true, anim: 'idle', speerT: 0, ein: true }; v.root.visible = true; S.zaehler.kam++; return true; };
+    S.nachFinale = function (ort, blick) { const F = S.an; if (!F) return; if (ort) F.pos.copy(ort); F.ry = blick || F.ry; F.z = 'sieg'; F.t = 3.4; F.vel.set(0, 0, 0); F.wurf = null; F.spaeter = null; reihe.length = 0; };
     S.geh = function () { const F = S.an; if (F && F.z !== 'weg') { F.z = 'weg'; F.t = 0; } };
 
     /* ---- Schaden ueber die Kraft des Helfers, ohne den Spieler zu zaehlen ---- */
@@ -44,7 +49,7 @@
     }
 
     /* ---- Der gemeinsame Schlag ---- */
-    S.kandidat = function () { const F = S.an; if (!F || F.z !== 'kampf' || !lebt(F.boss) || F.boss.hp > F.boss.hpMax * .25 || p.dead || !p.onGround || p.pos.distanceTo(F.boss.pos) > 8.5) return null; return { text: 'Gemeinsam zuschlagen!', tun: () => gemeinsam(F) }; };
+    S.kandidat = function () { const F = S.an; if (!F || F.z !== 'kampf' || !lebt(F.boss) || F.boss.hpMin || F.boss.hp > F.boss.hpMax * .25 || p.dead || !p.onGround || p.pos.distanceTo(F.boss.pos) > 8.5) return null; return { text: 'Gemeinsam zuschlagen!', tun: () => gemeinsam(F) }; };
     function gemeinsam(F) {
       const b = F.boss, d = tmp.set(p.pos.x - b.pos.x, 0, p.pos.z - b.pos.z); if (d.lengthSq() < .01) d.set(0, 0, 1); d.normalize(); F.z = 'zusammen'; F.t = 0; F.d = d.clone(); S.zaehler.gemeinsam++; o.brichAb(b); b.staggerT = 4; b.vel.set(0, 0, 0); p.iFrames = 4; p.attack = null; p.vel.set(0, 0, 0); p.facing = Math.atan2(-d.x, -d.z);
       const x = b.pos.x - d.x * 1.9, z = b.pos.z - d.z * 1.9; F.K.blitz(V(F.pos.x, F.pos.y + 1, F.pos.z), V(x, b.pos.y + 1, z), .16, .3, 3, .9); F.pos.set(x, o.boden(x, z, b.pos.y + 1), z); F.ry = Math.atan2(d.x, d.z); F.vonP = p.pos.clone(); F.zuP = V(b.pos.x + d.x * 1.35, p.pos.y, b.pos.z + d.z * 1.35); F.mitteX = b.pos.x; F.mitteZ = b.pos.z; F.bodenY = b.pos.y; ruhe(b.pos, 1.8); for (const e of G) if (lebt(e) && e !== b && !e.boss && !e.gehalten) { const w = e.pos.distanceTo(b.pos); if (w < 7) { const q = V(e.pos.x - b.pos.x, 0, e.pos.z - b.pos.z).normalize(); F.K.blitz(V(b.pos.x, b.pos.y + 1, b.pos.z), mitte(e), .07, .22, 1); F.K.A.stosse(e, q.x, q.z, 13 - w, 4.5); } } reihe.length = 0; zeileT = 0; spricht(TEXT[F.id].jetzt); o.zeitlupe(.5); F.stufe = 0; return true;
@@ -60,7 +65,7 @@
 
     /* ---- Je Bild ---- */
     S.takt = function (dt) {
-      redeTakt(dt); const F = S.an; if (!F || F.z === 'laedt') return; const v = F.v, K = F.K; K.helfer = true; F.t += F.z === 'zusammen' ? 0 : dt;
+      redeTakt(dt); const F = S.an; if (!F || F.z === 'laedt') return; if (o.film && o.film() && o.film().an) { if (F.speer) F.speer.visible = false; return; } const v = F.v, K = F.K; K.helfer = true; F.t += F.z === 'zusammen' ? 0 : dt;
       if (F.spaeter && (F.spaeter.t -= dt) <= 0) { const f = F.spaeter.f; F.spaeter = null; f(); }
       if (F.z === 'kommt') { if (!F.ein && F.t > .05) { F.ein = true; S.zaehler.kam++; const m = V(F.pos.x, F.pos.y + .4, F.pos.z); K.vomHimmel(m, 0, null); K.blitz(V(m.x - 4, m.y + 44, m.z + 3), m, .36, .45, 5, .75); K.A.welle(F.pos, 7, .8); K.A.flaeche(V(m.x, m.y + .5, m.z), 5.5, 14, 11, 5.5); o.staub(F.pos, 2); o.ruck(.34); ruhe(F.boss.pos, 1.7); o.brichAb(F.boss); F.boss.staggerT = Math.max(F.boss.staggerT || 0, 1.5); p.iFrames = Math.max(p.iFrames || 0, 1.7); o.zeitlupe(.35); v.root.visible = true; v.attackOneShot && v.attackOneShot(0, 'sturzland', 1.0); F.ry = Math.atan2(F.boss.pos.x - F.pos.x, F.boss.pos.z - F.pos.z); spricht(TEXT[F.id].kommt); } if (F.t > 1.3) { F.z = 'kampf'; F.t = 0; } }
       else if (F.z === 'kampf') {

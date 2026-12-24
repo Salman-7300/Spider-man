@@ -1,15 +1,16 @@
 /* ======================= ORKAN =======================
    Der Sturmheld: Blitzspeer, Wind und Gewitter.
 
-     Q   Speer werfen, noch einmal: zurueckrufen
-     E   Blitzsprung nach vorn - steckt der Speer irgendwo, springt er dorthin
+     Q   Speer werfen, noch einmal: zurueckrufen. Trifft er, bleibt er im Gegner stecken
+     E   Blitzsprung nach vorn. Ist der Speer unterwegs oder steckt er, springt
+         Orkan als Blitz zu ihm: in der Luft, an der Wand oder in den Gegner
      T   Gewitter: Blitze suchen sich die Gegner in der Umgebung
      G   Donnerschlag, in der Luft von oben
      Leertaste in der Luft: Windstoss (dreimal), halten: auf dem Wind reiten
      Jeder dritte Schlag springt als Kettenblitz weiter.                    */
 (function () {
   'use strict';
-  const W = { speer: { dmg: 40, tempo: 66, weit: 62, zurueck: 74, dmgZurueck: 24, steckt: 9, entladen: { takt: .75, weit: 4.8, dmg: 11 } }, sprung: { weit: 15, cd: 1.8, dmg: 20 }, sturm: { dauer: 9, cd: 24, takt: .36, dmg: 21, weit: 20 }, donner: { dmg: 24, weit: 6.2, cd: 3.4 }, sturz: { dmg: 44, weit: 7.5 }, kette: { dmg: 12, weit: 6.5, sprung: 3 }, wind: { zahl: 3, hoch: 12.5, vor: 11 }, ritt: { tempo: 25, turbo: 33 }, himmel: { dmg: 88, rand: 36, weit: 6.5, vor: .75 }, hose: { dauer: 5.2, weit: 11, dmg: 6, ende: 34 } };
+  const W = { speer: { dmg: 40, tempo: 66, weit: 62, zurueck: 74, dmgZurueck: 24, steckt: 9, entladen: { takt: .75, weit: 4.8, dmg: 11 } }, sprung: { weit: 15, cd: 1.8, dmg: 20 }, sturm: { dauer: 9, cd: 24, takt: .36, dmg: 21, weit: 20 }, donner: { dmg: 24, weit: 6.2, cd: 3.4 }, sturz: { dmg: 44, weit: 7.5 }, kette: { dmg: 12, weit: 6.5, sprung: 3 }, wind: { zahl: 3, hoch: 12.5, vor: 11 }, ritt: { tempo: 25, turbo: 33 }, teleport: { dmg: 46 }, himmel: { dmg: 88, rand: 36, weit: 6.5, vor: .75 }, hose: { dauer: 5.2, weit: 11, dmg: 6, ende: 34 } };
 
   window.CITY_ORKAN = function (T, o) {
     const p = o.player, G = o.enemies, A = window.CITY_KRAFT(T, o, { name: 'Orkan', hell: 0xc9b5ff, tief: 0x5a35ff, teilchen: 260 }), V = A.V, klemm = A.klemm, zu = A.zu, g = A.g, S = o.SFX;
@@ -55,7 +56,7 @@
     function speerTakt(dt, v) {
       SP.t += dt;
       if (SP.wo === 'flug') {
-        const a = tmp3.copy(SP.pos), b = V().copy(SP.pos).addScaledVector(SP.v, dt); for (const e of G.slice()) { if (!A.lebt(e) || SP.getroffen.has(e)) continue; const m = A.mitte(e), ab = V().copy(b).sub(a), u = klemm(V().copy(m).sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1); if (m.distanceTo(ab.multiplyScalar(u).add(a)) < .95) { speerTrifft(e, W.speer.dmg * (SP.zahl ? .7 : 1)); SP.zahl++; if (e.boss || SP.zahl >= 3) { SP.wo = 'steckt'; SP.t = 0; SP.an = e.dead ? null : e; SP.rel = V().copy(m).sub(e.pos); SP.pos.copy(m); SP.takt = .4; if (e.dead) SP.wo = 'zurueck'; return; } } }
+        const a = tmp3.copy(SP.pos), b = V().copy(SP.pos).addScaledVector(SP.v, dt); for (const e of G.slice()) { if (!A.lebt(e) || SP.getroffen.has(e)) continue; const m = A.mitte(e), ab = V().copy(b).sub(a), u = klemm(V().copy(m).sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1); if (m.distanceTo(ab.multiplyScalar(u).add(a)) < .95) { speerTrifft(e, W.speer.dmg * (SP.zahl ? .7 : 1)); SP.zahl++; if (!e.dead) { /* bleibt stecken und laehmt ihn */ SP.wo = 'steckt'; SP.t = 0; SP.an = e; SP.rel = V().copy(m).sub(e.pos).addScaledVector(tmp.copy(SP.v).normalize(), -.30); SP.pos.copy(m); SP.takt = .4; e.staggerT = Math.max(e.staggerT || 0, e.boss ? 1.1 : 2.6); if (!e.boss) e.betaeubtT = Math.max(e.betaeubtT || 0, 2.4); klang.steckt(); return; } if (SP.zahl >= 3) { SP.wo = 'zurueck'; SP.t = 0; return; } } }
         if (o.wagenTreffer && !SP.wagen && o.wagenTreffer(b, .7, 1)) { SP.wagen = true; A.kugel(b, 1.6, .8); A.spritzer(b, 16, 8); klang.treffer(); o.ruck(.18); SP.wo = 'zurueck'; SP.t = 0; return; }
         const f = o.trifft(a, b), y = o.boden(b.x, b.z, a.y + .5); if (f < 1 || b.y < y + .1) { SP.pos.copy(a).lerp(b, Math.min(1, f)); if (SP.pos.y < y + .1) SP.pos.y = y + .1; SP.pos.addScaledVector(tmp.copy(SP.v).normalize(), -.35); SP.wo = 'steckt'; SP.t = 0; SP.takt = .3; A.kugel(SP.pos, 1, .6); A.spritzer(SP.pos, 12, 6); A.welle(SP.pos, 2.4, .4); klang.steckt(); } else { SP.pos.copy(b); if (SP.t * W.speer.tempo > W.speer.weit + 8) { SP.wo = 'zurueck'; SP.t = 0; SP.getroffen.clear(); } } A.funke(SP.pos, tmp.set(zu(), zu(), zu()), .05, .3, null, false, 0);
       } else if (SP.wo === 'steckt') {
@@ -65,7 +66,8 @@
       } else if (SP.wo === 'zurueck') {
         const h = handOrt('R'), d = tmp.copy(h).sub(SP.pos), l = d.length(), s = Math.min(l, (W.speer.zurueck + SP.t * 60) * dt); SP.v.copy(d).multiplyScalar(1 / (l || 1)).multiplyScalar(W.speer.zurueck); for (const e of G.slice()) if (A.lebt(e) && !SP.getroffen.has(e) && A.mitte(e).distanceTo(SP.pos) < 1.2) speerTrifft(e, W.speer.dmgZurueck); SP.pos.addScaledVector(SP.v, s / W.speer.zurueck); A.funke(SP.pos, tmp2.set(zu(), zu(), zu()), .05, .3, null, false, 0); if (l < 1.1 || SP.t > 3) { SP.wo = 'hand'; SP.t = 0; A.kugel(h, .6, .6); klang.fang(); }
       }
-      if (SP.wo === 'hand') { /* auf dem Ruecken, beim Zielen in der Hand */
+      if (SP.wo === 'hand' && fechten(dt, v)) return;
+      if (SP.wo === 'hand') { /* auf dem Ruecken */
         const kn = v && v.knochen; if (!kn || !kn.spine2 || !kn.hips || !kn.leftarm) { speer.visible = false; return; } kn.spine2.getWorldPosition(tmp); kn.hips.getWorldPosition(tmp2); achse.copy(tmp).sub(tmp2).normalize(); const l = kn.leftarm.getWorldPosition(V()), r = kn.rightarm.getWorldPosition(V()); l.sub(r).normalize(); const h = V().crossVectors(l, achse).normalize(); /* vorn */
         speer.position.copy(tmp).addScaledVector(h, -.215).addScaledVector(achse, .02); speer.quaternion.setFromUnitVectors(hoch, V().copy(achse).addScaledVector(l, -.62).normalize()); speer.visible = true;
       } else { speer.visible = true; speer.position.copy(SP.pos); if (SP.wo !== 'steckt' || !SP.q.gesetzt) SP.q.setFromUnitVectors(hoch, tmp.copy(SP.v).normalize()); speer.quaternion.copy(SP.q); }
@@ -73,20 +75,84 @@
 
     /* ---- Kettenblitz ---- */
     function kette(von, sprung, schon) { let a = von; for (let i = 0; i < sprung; i++) { const e = A.nah(a.pos, W.kette.weit, schon); if (!e) break; schon.add(e); blitz(A.mitte(a), A.mitte(e), .07, .22, 1); A.schaden(e, W.kette.dmg, 'punch'); e.staggerT = Math.max(e.staggerT || 0, .5); A.spritzer(A.mitte(e), 4, 4, .035); K.zaehler.kette++; a = e; } if (a !== von) klang.knistern(); }
-    K.trifft = function (e, art) { if (!o.ist() || A.eigen || p.flug || (art !== 'punch' && art !== 'kick')) return; A.spritzer(A.mitte(e), 3, 4, .035); if (++K.schlag % 3) return; kette(e, W.kette.sprung, new Set([e])); };
+    K.trifft = function (e, art) { if (!o.ist() || A.eigen || p.flug || (art !== 'punch' && art !== 'kick')) return; const a = p.attack; if (a && a.stil && !imStil) stilTrifft(e, a); A.spritzer(A.mitte(e), 3, 4, .035); if (++K.schlag % 3) return; kette(e, W.kette.sprung, new Set([e])); };
 
     /* ---- Blitzsprung ---- */
     function sprung() {
-      if (K.sprungCd > 0) { klang.leer(); return true; } const a = V(p.pos.x, p.pos.y + 1, p.pos.z); let ziel = null, zumSpeer = false;
-      if (SP.wo === 'steckt') { zumSpeer = true; ziel = SP.pos.clone(); if (SP.an) { const d = V(p.pos.x - ziel.x, 0, p.pos.z - ziel.z).normalize(); ziel.addScaledVector(d, 1.3); ziel.y = SP.an.pos.y; } else { ziel.addScaledVector(tmp.copy(SP.v).setY(0).normalize(), -.7); ziel.y -= .9; } }
+      const imFlug = SP.wo === 'flug' && SP.t > .06; if (K.sprungCd > 0 && SP.wo !== 'steckt' && !imFlug) { klang.leer(); return true; } const a = V(p.pos.x, p.pos.y + 1, p.pos.z); let ziel = null, zumSpeer = false; const opfer = SP.wo === 'steckt' && SP.an && !SP.an.dead ? SP.an : null;
+      if (imFlug) { zumSpeer = true; ziel = SP.pos.clone().addScaledVector(tmp.copy(SP.v).normalize(), -.6); ziel.y -= 1; }
+      else if (SP.wo === 'steckt') { zumSpeer = true; ziel = SP.pos.clone(); if (SP.an) { const d = V(p.pos.x - ziel.x, 0, p.pos.z - ziel.z).normalize(); ziel.addScaledVector(d, 1.3); ziel.y = SP.an.pos.y; } else { ziel.addScaledVector(tmp.copy(SP.v).setY(0).normalize(), -.7); ziel.y -= .9; } }
       else { const wg = o.wagenZiel && o.wagenZiel(W.sprung.weit + 12, .86), e = wg ? { pos: V(wg.ort.x, wg.ort.y - .5, wg.ort.z) } : A.ziele(1, W.sprung.weit + 8, .90)[0], bl = A.blickHolen(); const d = e ? V(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) : V(bl.x, p.onGround ? 0 : klemm(bl.y + .18, -.7, .7), bl.z).normalize().multiplyScalar(W.sprung.weit); if (e) d.multiplyScalar(Math.max(0, 1 - 1.3 / (d.length() || 1))); const f = o.trifft(a, V().copy(a).add(d)); ziel = V().copy(p.pos).addScaledVector(d, Math.max(0, Math.min(1, f) - .7 / (d.length() || 1))); }
-      const y = o.boden(ziel.x, ziel.z, ziel.y + 1.2); if (ziel.y < y) ziel.y = y; K.sprungCd = W.sprung.cd; K.zaehler.sprung++; const hin = V(ziel.x - p.pos.x, 0, ziel.z - p.pos.z); if (hin.length() > .3) p.facing = Math.atan2(hin.x, hin.z);
+      const y = o.boden(ziel.x, ziel.z, ziel.y + 1.2); if (ziel.y < y) ziel.y = y; K.sprungCd = zumSpeer ? .45 : W.sprung.cd; K.zaehler.sprung++; const hin = V(ziel.x - p.pos.x, 0, ziel.z - p.pos.z); if (hin.length() > .3) p.facing = Math.atan2(hin.x, hin.z);
       /* wer auf dem Weg steht, bekommt einen Schlag */
       const b = V(ziel.x, ziel.y + 1, ziel.z); for (const e of G.slice()) { if (!A.lebt(e)) continue; const m = A.mitte(e), ab = V().copy(b).sub(a), u = klemm(V().copy(m).sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1); if (m.distanceTo(ab.multiplyScalar(u).add(a)) < 1.6) { o.brichAb(e); A.schaden(e, W.sprung.dmg, 'kick'); A.stosse(e, zu(), zu(), 5, 4); K.zaehler.treffer++; } }
       blitz(a, b, .20, .30, 3, .9); blitz(a, b, .10, .22, 0, 1.3); A.kugel(a, 1.2, .6); A.kugel(b, 1.6, .7); A.spritzer(b, 14, 7); p.pos.copy(ziel); p.vel.multiplyScalar(.2); if (ziel.y > y + .3) { p.state = 'air'; p.onGround = false; p.vel.y = 4.5; } else { p.pos.y = y; p.state = 'ground'; p.onGround = true; A.welle(p.pos, 3, .4); } p.attack = null; p.iFrames = Math.max(p.iFrames || 0, .45); K.boeen = 0; klang.sprung(); o.ruck(.14); o.sprungKamera && o.sprungKamera();
       if (o.wagenTreffer) o.wagenTreffer(b, 2, 1);
-      if (zumSpeer) { A.flaeche(b, 4.2, 26, 10, 5); SP.wo = 'hand'; SP.t = 0; klang.fang(); } return true;
+      if (zumSpeer) {
+        SP.wo = 'hand'; SP.t = 0; klang.fang(); K.zaehler.zumSpeer = (K.zaehler.zumSpeer || 0) + 1;
+        if (imFlug) { /* mitten im Flug gefangen: der Schwung bleibt */ const s = tmp.copy(SP.v).normalize(); p.vel.set(s.x * 21, Math.max(6.5, s.y * 16 + 6), s.z * 21); p.state = 'air'; p.onGround = false; p.jumps = 1; K.luftT = 0; windA = 1.2; o.hieb('wandsprung', .5); }
+        else if (opfer) einschlag(opfer); else A.flaeche(b, 4.2, 26, 10, 5);
+      } return true;
     }
+    /* Teleport-Angriff: als Blitz in den Gegner, Speer herausreissen */
+    function einschlag(e) {
+      const m = A.mitte(e), x = e.pos.x - p.pos.x, z = e.pos.z - p.pos.z, l = Math.hypot(x, z) || 1; p.facing = Math.atan2(x, z); K.hieb = { t: 0, d: .55, art: 'stoss' }; o.hieb('punch3', .42); K.zaehler.teleport = (K.zaehler.teleport || 0) + 1;
+      vomHimmel(m, 0, null); blitz(V(m.x + zu() * 6, m.y + 40, m.z + zu() * 6), m, .34, .40, 5, .75); A.kugel(m, 2.1, .9); A.welle(V(e.pos.x, e.pos.y, e.pos.z), 6, .6); o.staub(e.pos, 1.8); o.bruch(e.pos, .8); o.brichAb(e); imStil = true; A.schaden(e, W.teleport.dmg, 'kick'); imStil = false; A.stosse(e, x / l, z / l, 13, 6); K.zaehler.treffer++;
+      for (const q of G.slice()) if (q !== e && A.lebt(q) && q.pos.distanceTo(e.pos) < 4.6) { blitz(m, A.mitte(q), .08, .24, 1); A.schaden(q, 18, 'punch'); const dx = q.pos.x - e.pos.x, dz = q.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1; A.stosse(q, dx / d, dz / d, 7, 4); }
+      o.halt(.09); o.zeitlupe(.22); o.ruck(.30); p.iFrames = Math.max(p.iFrames || 0, .7); if (o.kombo) o.kombo(); o.popup('Blitzeinschlag!');
+    }
+
+    /* ======================= Kampfstil: Speerfechten =======================
+       Mit dem Speer sticht und schwingt Orkan, jeder Treffer laesst Blitze
+       springen. Ist der Speer geworfen, kommen sie aus den Faeusten. Auf
+       Abstand schiesst er als Blitz in den Gegner hinein. */
+    let imStil = false, hiebCd = 0, boltCd = 0, halteT = 0; const spitze = V(), spAlt = V(), SPN = 9, spurP = []; let spurA = 0;
+    const spurG = new T.BufferGeometry(), spurF = new Float32Array(SPN * 6), spurQ = new Float32Array(SPN * 2); { const ix = []; for (let i = 0; i < SPN - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); spurG.setAttribute('position', new T.BufferAttribute(spurF, 3).setUsage(T.DynamicDrawUsage)); for (let i = 0; i < SPN; i++) spurQ[i * 2] = spurQ[i * 2 + 1] = 1 - i / (SPN - 1); spurG.setAttribute('q', new T.BufferAttribute(spurQ, 1)); spurG.setIndex(ix); }
+    const spurM = new T.Mesh(spurG, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { a: { value: 0 } }, vertexShader: 'attribute float q;varying float w;void main(){w=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float a;varying float w;void main(){gl_FragColor=vec4(mix(vec3(.34,.20,1.),vec3(.95,.90,1.),w*w)*w*w*a,1.);}' })); spurM.frustumCulled = false; spurM.visible = false; spurM.renderOrder = 7; g.add(spurM);
+    function spurTakt(dt, an_, innen) {
+      spurA = klemm(spurA + (an_ ? dt * 12 : -dt * 6), 0, 1); if (an_) { spurP.unshift([spitze.clone(), innen.clone()]); if (spurP.length > SPN) spurP.length = SPN; } else if (spurP.length) spurP.pop(); spurM.visible = spurA > .02 && spurP.length > 2; if (!spurM.visible) return;
+      for (let i = 0; i < SPN; i++) { const s = spurP[Math.min(i, spurP.length - 1)]; spurF.set([s[0].x, s[0].y, s[0].z, s[1].x, s[1].y, s[1].z], i * 6); } spurG.attributes.position.needsUpdate = true; spurM.material.uniforms.a.value = spurA * .62;
+    }
+    /* Speer in der rechten Hand, solange gekaempft wird. */
+    function fechten(dt, v) {
+      const kn = v && v.knochen, s = p.attack && p.attack.stil; if (K.hieb) { K.hieb.t += dt; if (K.hieb.t > K.hieb.d) K.hieb = null; } if (s || K.hieb) halteT = 1.5; else halteT = Math.max(0, halteT - dt);
+      if (!kn || !kn.righthand || !kn.rightforearm || halteT <= 0 || K.flug || p.state === 'climb') { spurTakt(dt, false, spitze); return false; }
+      const h = kn.righthand.getWorldPosition(V()), el = kn.rightforearm.getWorldPosition(V()), r = V().copy(h).sub(el).normalize(), vor = V(Math.sin(p.facing), 0, Math.cos(p.facing)); const schwung = s && (s.schwung || p.attack.hebt), im = !!s || !!K.hieb, t = s ? p.attack.t : 1;
+      if (im) { if (!schwung) r.lerp(vor, .62).normalize(); else r.lerp(vor, .15).normalize(); } else r.set(vor.x * .55, .80, vor.z * .55).normalize();                  // locker, Spitze oben
+      if (!SP.hq) SP.hq = new T.Quaternion(); const zq = new T.Quaternion().setFromUnitVectors(hoch, r); SP.hq.slerp(zq, 1 - Math.exp(-dt * (im ? 30 : 9))); speer.visible = true; speer.quaternion.copy(SP.hq); const ax = tmp.set(0, 1, 0).applyQuaternion(SP.hq), vorschub = im && !schwung ? .30 : .05; speer.position.copy(h).addScaledVector(ax, vorschub);
+      spitze.copy(speer.position).addScaledVector(ax, 1.12); spurTakt(dt, im && t < .8 && t > .08, V().copy(speer.position).addScaledVector(ax, .74)); if (im && Math.random() < .35) blitz(spitze, V(spitze.x + zu() * .35, spitze.y + zu() * .35, spitze.z + zu() * .35), .02, .10, 0, 1.6); return true;
+    }
+    const faust = (a) => handOrt(a);
+    K.stil = {
+      get folge() { return SP.wo === 'hand' ? MIT : OHNE; }, kick: (s) => ({ art: 'kick', ziel: .48, arm: 'R', wind: true, finisher: s >= 4 }),
+      fern(type) {
+        if (o.zu() || p.attack || p.state === 'climb') return false;
+        /* Speer steckt im Gegner: jeder Schlag wird zum Teleport-Angriff */
+        if (SP.wo === 'steckt' && SP.an && !SP.an.dead && SP.an.pos.distanceTo(p.pos) > 2.6 && SP.an.pos.distanceTo(p.pos) < 70) return sprung();
+        if (type !== 'punch' || !p.onGround) return false; for (const e of G) if (A.lebt(e) && Math.abs(e.pos.y - p.pos.y) < 1.5 && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 3.4 && (e.pos.x - p.pos.x) * Math.sin(p.facing) + (e.pos.z - p.pos.z) * Math.cos(p.facing) > -.6) return false;
+        const e = A.ziele(1, 17, .80).filter((q) => o.frei(p.pos.x, p.pos.y + 1.2, p.pos.z, q.pos.x, q.pos.y + 1.1, q.pos.z))[0]; if (!e) return false; const x = e.pos.x - p.pos.x, z = e.pos.z - p.pos.z, l = Math.hypot(x, z) || 1; p.facing = Math.atan2(x, z);
+        if (hiebCd <= 0 && Math.abs(e.pos.y - p.pos.y) < .8) { hiebCd = 1.0; const a = V(p.pos.x, p.pos.y + 1, p.pos.z), s = l - 1.7, nx = p.pos.x + x / l * s, nz = p.pos.z + z / l * s, y = o.boden(nx, nz, p.pos.y + .8); if (Math.abs(y - p.pos.y) < .8) { p.pos.set(nx, y, nz); const b = V(nx, y + 1, nz); blitz(a, b, .15, .26, 2, .9); A.kugel(b, 1.1, .6); klang.sprung(); K.zaehler.blitzhieb = (K.zaehler.blitzhieb || 0) + 1; p.iFrames = Math.max(p.iFrames || 0, .25); return false; } }
+        if (boltCd > 0) return true; boltCd = .30; bolt(e, 11); return true;
+      }
+    };
+    function bolt(e, dmg) { const m = A.mitte(e), h = V(); K.links = !K.links; o.hand(h, K.links ? 'L' : 'R'); A.zeige(m, K.links ? 'L' : 'R', .24); blitz(h, m, .08, .20, 2, 1); A.kugel(m, .8, .7); A.spritzer(m, 6, 5); klang.knistern(); o.brichAb(e); imStil = true; A.schaden(e, dmg, 'punch'); imStil = false; e.staggerT = Math.max(e.staggerT || 0, .45); K.zaehler.treffer++; }
+    const MIT = [{ art: 'punch', ziel: .33, arm: 'R', reich: 1.65, stoss: true }, { art: 'hook2', ziel: .38, arm: 'R', reich: 1.55, schwung: true }, { art: 'punch3', ziel: .38, arm: 'R', reich: 1.65, stoss: true }, { art: 'hook2', ziel: .40, arm: 'R', reich: 1.55, schwung: true }, { art: 'punch3', ziel: .44, arm: 'R', reich: 1.65, stoss: true, himmel: true, finisher: true }];
+    const OHNE = [{ art: 'punch', ziel: .30, arm: 'R', bolz: true }, { art: 'hook', ziel: .34, arm: 'L', bolz: true }, { art: 'punch3', ziel: .37, arm: 'R', bolz: true }, { art: 'punch2', ziel: .33, arm: 'L', bolz: true }, { art: 'hook2', ziel: .40, arm: 'R', bolz: true, himmel: true, finisher: true }];
+    function stilTrifft(e, a) {
+      const s = a.stil, m = A.mitte(e), von = SP.wo === 'hand' && !s.wind ? spitze.clone() : s.wind ? V(p.pos.x, p.pos.y + .9, p.pos.z) : faust(s.arm), x = e.pos.x - p.pos.x, z = e.pos.z - p.pos.z, l = Math.hypot(x, z) || 1; imStil = true;
+      try {
+        if (s.wind) { A.welle(p.pos, 5, .4, 0xb8b0e8); klang.boe(); for (const q of G.slice()) { if (!A.lebt(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 5.2 && (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / d > .45) { A.stosse(q, dx / d, dz / d, 13 - d, 4); if (q !== e) A.schaden(q, 6, 'punch'); } } o.ruck(.10); }
+        else { blitz(von, m, .10, .22, 2, 1.2); blitz(m, V(m.x + x / l * 1.6 + zu(), m.y + zu(), m.z + z / l * 1.6 + zu()), .05, .18, 1, 1.5); A.kugel(m, .9, .7); A.spritzer(m, 6, 5, .04); klang.knistern(); if (A.lebt(e)) A.schaden(e, 4, 'punch'); }
+        if (s.schwung) for (const q of G.slice()) { if (q === e || !A.lebt(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 3 && (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / d > .1) { A.schaden(q, 10, 'punch'); q.staggerT = Math.max(q.staggerT || 0, .7); blitz(von, A.mitte(q), .06, .2, 1); } }
+        if (s.himmel) { vomHimmel(m, 0, null); A.welle(e.pos, 5, .5); o.staub(e.pos, 1.3); A.flaeche(V(e.pos.x, e.pos.y + .8, e.pos.z), 3.4, 12, 9, 4.5); o.ruck(.2); o.halt(.06); }
+        if (a.hebt) { blitz(V(e.pos.x + zu(), e.pos.y - .1, e.pos.z + zu()), V(m.x, m.y + 7, m.z), .16, .30, 3, .9); klang.donner(12); }
+      } finally { imStil = false; }
+    }
+    K.stilTakt = (dt) => { if (hiebCd > 0) hiebCd -= dt; if (boltCd > 0) boltCd -= dt; };
+
+    /* Zeichen am Speer: hierhin kannst du springen */
+    const marke = new T.Group(); { const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { z: A.uZ }, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float z;varying vec2 u;void main(){float r=length(u);float k=smoothstep(.06,.0,abs(r-.78+.05*sin(z*7.)));vec2 a=abs(u);float e=0.;if(u.x>-.24&&u.x<-.08&&a.y<.38)e=1.;if(u.x>-.24&&u.x<.24&&(abs(u.y)<.07||abs(u.y-.31)<.07||abs(u.y+.31)<.07))e=1.;float f=smoothstep(.80,.74,r)*.55;vec3 c=mix(vec3(.10,.06,.30),vec3(.86,.80,1.),max(k,e));gl_FragColor=vec4(c,max(max(k,e),f));}' })); m.renderOrder = 28; m.frustumCulled = false; marke.add(m); marke.visible = false; g.add(marke); }
+    K.markeTakt = () => { const da = SP.wo === 'steckt' && !p.dead, d = da ? SP.pos.distanceTo(p.pos) : 0; marke.visible = da && d > 2.6; if (!marke.visible) return; marke.position.set(SP.pos.x, SP.pos.y + (SP.an ? 1.35 : 1.0), SP.pos.z); marke.quaternion.copy(o.kamera.quaternion); marke.scale.setScalar(Math.max(.5, marke.position.distanceTo(o.kamera.position) * .042)); };
 
     /* ---- Gewitter ---- */
     const wolke = new T.Mesh(new T.CircleGeometry(46, 48), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { z: A.uZ, a: { value: 0 }, b: { value: 0 } }, vertexShader: 'varying vec2 q;void main(){q=position.xy/46.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -176,7 +242,7 @@
       if (an() && !K.flug && p.state === 'air' && !p.onGround && K.luftT > .30 && p.vel.y < 3.5 && (o.tasten.Space || o.schwungKnopf()) && !o.gesperrt()) ritt();
       const sicht = A.takt(dt, da); if (!sicht) return;
       for (const b of blitze) { if (b.t >= 1) { b.m.visible = false; continue; } b.t = Math.min(1, b.t + dt / b.d); if (++b.n % 3 === 0 && b.t < .7) form(b); b.m.material.uniforms.a.value = (1 - b.t) ** 1.2; }
-      if (da) K.ausbauTakt(dt, v); if (da) speerTakt(dt, v); else speer.visible = false; if (!da) { K.himmel = null; K.hose = null; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
+      if (da) { K.ausbauTakt(dt, v); K.stilTakt(dt); speerTakt(dt, v); K.markeTakt(); } else { speer.visible = marke.visible = spurM.visible = false; } if (!da) { K.himmel = null; K.hose = null; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
       windA = Math.max(0, windA - dt * 2.4); wind.visible = da && windA > .02; if (wind.visible) { wind.position.set(p.pos.x, p.pos.y + .45, p.pos.z); windMat.uniforms.a.value = Math.min(1, windA); }
       if (da && Math.random() < .05 && v && v.knochen && v.knochen.leftarm) { v.knochen.leftarm.getWorldPosition(tmp); tmp.y += .1; blitz(tmp, V(tmp.x + zu() * .25, tmp.y + .22, tmp.z + zu() * .25), .014, .12, 0, 2); }
     };
@@ -185,14 +251,14 @@
       switch (n) {
         case 'sprung': if (K.flug) return true; if (!p.onGround && p.state === 'air' && !o.gesperrt()) return boe(); return false;
         case 'schwung': p.keinHaltCd = Math.max(p.keinHaltCd || 0, .3); if (p.onGround && o.schwungKnopf() && !o.gesperrt()) { K.boeen = 0; boe(1.25); } return true;
-        case 'netz': return werfen(); case 'zug': return o.gesperrt() ? true : sprung(); case 'symbiont': return o.gesperrt() ? true : sturm(); case 'griff': return donner(false); case 'welle': return donner(true);
+        case 'netz': return werfen(); case 'zug': return o.zu() ? true : sprung(); case 'symbiont': return o.gesperrt() ? true : sturm(); case 'griff': return donner(false); case 'welle': return donner(true);
         case 'katapult': if (p.onGround && !o.gesperrt()) { K.boeen = 0; boe(2); } return true;
         case 'angriff': case 'haken': return K.flug ? werfen() : false; case 'ausweichen': return K.flug; case 'gleiten': case 'klettern': return true;
       } return false;
     };
-    K.anzeige = () => [{ k: 'Q', n: SP.wo === 'hand' ? 'Speer' : 'Zurück', v: 1, an: SP.wo !== 'hand' }, { k: 'E', n: SP.wo === 'steckt' ? 'Zum Speer' : 'Blitzsprung', v: 1 - K.sprungCd / W.sprung.cd, zu: K.sprungCd > 0 }, { k: 'G', n: 'Donner', v: 1 - K.donnerCd / W.donner.cd, zu: K.donnerCd > 0 }, { k: 'T', n: K.sturm > 0 ? 'Sturm ' + Math.ceil(K.sturm) : 'Gewitter', v: K.sturm > 0 ? K.sturm / W.sturm.dauer : 1 - K.sturmCd / W.sturm.cd, zu: K.sturmCd > 0 && K.sturm <= 0, an: K.sturm > 0 }];
+    K.anzeige = () => [{ k: 'Q', n: SP.wo === 'hand' ? 'Speer' : 'Zurück', v: 1, an: SP.wo !== 'hand' }, { k: 'E', n: SP.wo === 'steckt' && SP.an ? 'Einschlag' : SP.wo === 'steckt' || SP.wo === 'flug' ? 'Zum Speer' : 'Blitzsprung', v: SP.wo === 'steckt' || SP.wo === 'flug' ? 1 : 1 - K.sprungCd / W.sprung.cd, zu: K.sprungCd > 0 && SP.wo !== 'steckt' && SP.wo !== 'flug', an: SP.wo === 'steckt' || SP.wo === 'flug' }, { k: 'G', n: 'Donner', v: 1 - K.donnerCd / W.donner.cd, zu: K.donnerCd > 0 }, { k: 'T', n: K.sturm > 0 ? 'Sturm ' + Math.ceil(K.sturm) : 'Gewitter', v: K.sturm > 0 ? K.sturm / W.sturm.dauer : 1 - K.sturmCd / W.sturm.cd, zu: K.sturmCd > 0 && K.sturm <= 0, an: K.sturm > 0 }];
     K.knoepfe = { tSchwung: 'Wind', tNetz: 'Speer', tZip: 'Blitz', tWurf: 'Donner', tSymbiont: 'Gewitter', tKatapult: 'Böe', tGleiten: 'Schneller' };
-    K.hilfe = [['Q', 'Blitzspeer werfen, nochmal: zurück'], ['E', 'Blitzsprung, auch zum Speer'], ['T', 'Gewitter'], ['G', 'Donnerschlag, auch aus der Luft'], ['Leertaste in der Luft', 'Windstoß, bis zu dreimal'], ['Leertaste halten', 'auf dem Wind reiten'], ['Shift', 'schneller reiten'], ['V', 'Böensprung vom Boden'], ['Klick / F / R', 'Schläge mit Kettenblitz'], ['1', 'Sturmatem: heilen (ein Fokus-Feld)'], ['2', 'Himmelsspeer aus der Wolke'], ['3', 'Windhose (zwei Felder)']];
+    K.hilfe = [['Q', 'Blitzspeer werfen, er bleibt stecken; nochmal: zurück'], ['E', 'Blitzsprung; ist der Speer weg: als Blitz zu ihm'], ['Speer im Gegner', 'E oder Klick: Teleport-Angriff'], ['T', 'Gewitter'], ['G', 'Donnerschlag, auch aus der Luft'], ['Leertaste in der Luft', 'Windstoß, bis zu dreimal'], ['Leertaste halten', 'auf dem Wind reiten'], ['Shift', 'schneller reiten'], ['V', 'Böensprung vom Boden'], ['Klick', 'Speerfechten, auf Abstand als Blitz hinein'], ['F / R', 'Windtritt / Haken mit Blitz'], ['1', 'Sturmatem: heilen (ein Fokus-Feld)'], ['2', 'Himmelsspeer aus der Wolke'], ['3', 'Windhose (zwei Felder)']];
     /* ======================= Ausbau (koennen.js) ======================= */
     const W0 = JSON.parse(JSON.stringify(W)); K.haut = 0; let regnet = 0, hautT = 0;
     K.staerken = function (hat) {

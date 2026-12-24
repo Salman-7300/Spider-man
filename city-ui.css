@@ -149,3 +149,28 @@ body.touch #kampfHinweis:not([hidden]) { bottom:28%; font-size:12px; }
 @media(orientation:landscape) and (max-width:659px) {
   body.touch #kampfHinweis:not([hidden]) { left:calc(50% + 24px); top:12px; bottom:auto; font-size:10px; }
 }
+
+/* ---- Filmszenen (film.js) ---- */
+body.filmt #hud, body.filmt #touch { opacity:0 !important; pointer-events:none; }
+#film { position:fixed; inset:0; z-index:35; display:none; overflow:hidden; font-family:inherit; color:#fff; --m:clamp(1px,.111vh,1.9px); }
+#film.an { display:block; }
+#film > i { position:absolute; left:0; right:0; height:10.5%; background:#000; }
+#film .oben { top:0; animation:filmOben .35s ease-out; } #film .unten { bottom:0; animation:filmUnten .35s ease-out; }
+@keyframes filmOben { from { transform:translateY(-100%); } } @keyframes filmUnten { from { transform:translateY(100%); } }
+#film .blitz { position:absolute; inset:0; opacity:0; pointer-events:none; }
+#film .blitz.weiss { background:#fff; animation:filmBlitz .42s ease-out; } #film .blitz.weiss.kurz { animation-duration:.18s; }
+#film .blitz.gold { background:#ffd98a; animation:filmBlitz .35s ease-out; } #film .blitz.schwarz { background:#000; animation:filmBlitz .4s ease-out; }
+#film .blitz.comic { background:#fff; mix-blend-mode:difference; animation:filmComic .34s steps(1); }
+@keyframes filmBlitz { 0% { opacity:.92; } 100% { opacity:0; } } @keyframes filmComic { 0% { opacity:1; } 34% { opacity:0; } 48% { opacity:1; } 82% { opacity:0; } 100% { opacity:0; } }
+#film .titel { position:absolute; left:7%; bottom:17%; opacity:0; transform:translateX(-26px); transition:opacity .22s,transform .3s; text-shadow:0 2px 14px #000a; }
+#film .titel.an { opacity:1; transform:none; }
+#film .titel strong { display:block; font-size:calc(82*var(--m)); line-height:.95; font-weight:900; font-style:italic; letter-spacing:-.01em; text-transform:uppercase; }
+#film .titel strong::after { content:''; display:block; width:56%; height:calc(6*var(--m)); margin:calc(9*var(--m)) 0 calc(7*var(--m)); background:var(--ton); }
+#film .titel span { font-size:calc(23*var(--m)); font-weight:600; }
+#film .rede { position:absolute; left:50%; bottom:2.6%; transform:translateX(-50%); margin:0; font-size:calc(22*var(--m)); font-weight:600; opacity:0; transition:opacity .15s; width:max-content; max-width:92vw; text-align:center; }
+#film .rede.an { opacity:1; } #film .rede b { margin-right:.6em; font-weight:800; font-size:.8em; letter-spacing:.08em; }
+#film em { position:absolute; right:2.2%; top:3.6%; font-style:normal; font-size:calc(14*var(--m)); opacity:.55; }
+#film .qte { position:absolute; left:50%; top:80%; transform:translate(-50%,-50%) scale(.7); opacity:0; display:flex; align-items:center; gap:.5em; font-size:calc(34*var(--m)); font-weight:900; font-style:italic; transition:opacity .1s,transform .16s; text-shadow:0 2px 12px #000; }
+#film .qte.an { opacity:1; transform:translate(-50%,-50%); }
+#film .qte kbd { font:inherit; font-style:normal; min-width:1.7em; text-align:center; padding:.12em .3em; border-radius:.25em; background:#ffc15e; color:#1a1206; text-shadow:none; }
+@media (prefers-reduced-motion:reduce) { #film .blitz.comic, #film .blitz.weiss { animation-duration:.01s; } }
