@@ -33,10 +33,10 @@
        zeigen ihren Raum im Glas (innenraumPatch, Modus 1), die Lobby ist
        klares Glas vor dem echten, eingerichteten Raum (Modus 3). Deckkraft
        0,42 gilt fuer das klare Glas; die Raumscheiben decken im Shader. */
-    innenGlas: new THREE.MeshPhongMaterial({ color: 0x0a0c0e, shininess: 110, specular: 0xd8e6ee,
+    innenGlas: new THREE.MeshPhongMaterial({ color: 0x0a0c0e, shininess: 260, specular: 0x8a949c,
       transparent: true, opacity: 0.42, depthWrite: false, side: THREE.FrontSide }),
-    windows: new THREE.MeshPhongMaterial({ color: 0x718b99, transparent: true,
-      opacity: 0.25, depthWrite: false, shininess: 45 }),
+    windows: Object.assign(new THREE.MeshPhongMaterial({ color: 0x1b2730, transparent: true,
+      opacity: 0.50, depthWrite: false, shininess: 160, specular: 0x9aa6b0 }), { defines: { GLANZ_GLAS: '' } }),
     light: new THREE.MeshBasicMaterial({ vertexColors: true }),
     /* Ausruestung an Figuren - Rucksaecke, Westen, Gurte. Bewusst ein
        eigenes Material: sobald stone eine Fassadentextur bekommt,
@@ -48,6 +48,8 @@
        Metall; deshalb shininess 16 und ein dunkles Specular. */
     figur: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 13,
       specular: 0x232830 }),
+    /* Schutzzeug der Gegner: gebrauchtes Metall und Kunststoff mit Kratzern (glanz.js) */
+    ruest: Object.assign(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x3c434c, color: 0xc4c4c4 }), { defines: { GLANZ_METALL: '.150' } }),
   };
 
   /* Wie viele Meter eine Kachel der Oberflaechentextur abdeckt. Die UVs
@@ -86,9 +88,11 @@
     }
     box(w, h, d, x, y, z, color, ry = 0) {
       const q = new THREE.Quaternion().setFromAxisAngle(up, ry);
+      if (this.fase && typeof window !== 'undefined' && window.CITY_FASENBOX) { const e = window.CITY_FASENBOX(THREE, w, h, d, this.fase), g = e.toNonIndexed(); this.geometry(g, color, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1))); return; }
       this.geometry(box, color, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(w, h, d)));
     }
     softBox(w, h, d, x, y, z, color) {
+      if (this.fase && typeof window !== 'undefined' && window.CITY_FASENBOX) { this.box(w, h, d, x, y, z, color); return; }
       const b = new Batch();
       loft(b, [[-d / 2, w / 2, -h / 2, h / 2], [d / 2, w / 2, -h / 2, h / 2]], color);
       const geo = b.finish(); this.geometry(geo, color, new THREE.Matrix4().makeTranslation(x, y, z)); geo.dispose();
@@ -202,7 +206,11 @@ vec3 irSpiegel( vec3 rn ) {
   vec3 haeuser = himmel * 0.32 + vec3( 0.035 );
   vec3 strasse = vec3( 0.14, 0.15, 0.16 ) * ( 1.0 - 0.75 * uIrNacht );
   float y = rn.y;
-  vec3 oben = mix( haeuser, mix( himmel, zenit, smoothstep( 0.3, 0.9, y ) ), smoothstep( 0.05, 0.4, y ) );
+  /* gegenueber stehen Haeuser: eine gezackte Dachlinie mit Stockwerken */
+  float sw = atan( rn.x, max( rn.z, 0.02 ) ) * 5.0, sn = floor( sw ), sf = sw - sn;
+  float dach = 0.13 + 0.34 * irH( sn * 3.1 + 5.0 ) * ( 0.7 + 0.3 * step( 0.22, sf ) * step( sf, 0.8 ) );
+  vec3 stock = haeuser * ( 0.80 + 0.45 * irH( sn * 7.7 ) ) * ( 0.80 + 0.35 * step( 0.45, fract( y * 34.0 ) ) );
+  vec3 oben = mix( stock, mix( himmel, zenit, smoothstep( 0.3, 0.9, y ) ), smoothstep( dach - 0.012, dach + 0.012, y ) );
   vec3 unten = mix( haeuser, strasse, smoothstep( 0.0, 0.35, -y ) );
   return y > 0.0 ? oben : unten;
 }
@@ -539,7 +547,7 @@ vec3 irScheibe( inout float alpha ) {
     vec3 nachtFarbe = mix( vec3( 0.03 ), vIrLicht * 0.3, an );
     return mix( tagFarbe, nachtFarbe, uIrNacht );
   }
-  irAuftrag( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, spiegel, clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + 0.14, 0.0, 0.9 ), 1.0 );
+  irAuftrag( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, spiegel, clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + mix( 0.34, 0.10, uIrNacht ), 0.0, 0.92 ), 1.0 );
   return vec3( 0.0 );
 }
 `;
@@ -621,8 +629,16 @@ vec3 irScheibe( inout float alpha ) {
     { name: 'Silberband', wall: 0x526069, trim: 0xc8cdd0, glass: [0x46687f, 0x627f91, 0x365b73, 0x8199a4] },
   ];
   innenraumPatch(materials.innenGlas, 'turm');
+  for (const k of ['innenGlas', 'fassadenGlas']) if (materials[k]) materials[k].defines = Object.assign(materials[k].defines || {}, { GLANZ_OHNE_UMGEBUNG: '' });
   /* Lobby-Pflanze: ein grober Busch ueber dem Topf (einmal erzeugt). */
-  const busch = new THREE.IcosahedronGeometry(0.46, 0).toNonIndexed();
+  const busch = (() => {
+    /* Lange Blaetter, die aus der Mitte aufsteigen und ueberhaengen */
+    const P = [], g = new THREE.BufferGeometry(); let s = 11; const zf = () => (s = s * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < 30; i++) { const w = i * 2.4 + zf() * .5, hoch = .35 + zf() * .75, l = .52 + zf() * .30, b = .040 + zf() * .030, co = Math.cos(w), si = Math.sin(w), Q = [];
+      for (let k = 0; k <= 3; k++) { const t = k / 3, r = .04 + l * t * (.55 + .45 * t) * (1.15 - hoch * .55), y = -.36 + hoch * 1.05 * t - .42 * t * t * t, br = b * Math.sin(Math.PI * Math.min(1, .22 + t * .78)) + .004; Q.push([co * r - si * br, y, si * r + co * br], [co * r + si * br, y, si * r - co * br]); }
+      for (let k = 0; k < 3; k++) { const a = Q[k * 2], c = Q[k * 2 + 1], d = Q[k * 2 + 2], e = Q[k * 2 + 3]; for (const T of [[a, d, c], [c, d, e], [a, c, d], [c, e, d]]) for (const v of T) P.push(...v); } }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
+  })();
   /* Rueckspruenge ueber einem Hochhaus im selben Stil: gleiche Scheiben mit
      Raeumen dahinter, gleiche Pfeiler und Baender, aber ohne Lobby.
      stufen: [{ w, h, d, y }], y ueber dem Fuss der Gruppe. */
@@ -745,6 +761,12 @@ vec3 irScheibe( inout float alpha ) {
       if (kern > 1.2) {
         inside(rooms, kern * 0.72, lobby - 1.05, 0.05, 0, 0.12 + (lobby - 1.05) / 2 + 0.35, roomDepth - 0.025, wandStein);
         inside(lamps, kern * 0.72, 0.04, 0.03, 0, lobby - 0.42, roomDepth - 0.06, 0xfff0d6);
+        /* Holzlamellen vor der Steinwand, dazwischen ein grosses Bild */
+        const wb = kern * .72, latten = Math.min(26, Math.max(8, Math.round(wb / .34))), bild = Math.min(wb * .34, 2.6), my = 0.12 + (lobby - 1.05) / 2 + 0.35, hy = lobby - 1.15;
+        for (let i = 0; i < latten; i++) { const x = -wb / 2 + (i + .5) * wb / latten; if (Math.abs(x) < bild / 2 + .12) continue; inside(rooms, .10, hy, .05, x, my, roomDepth - .075, i % 3 ? 0x7a5236 : 0x6b4630); }
+        inside(rooms, bild, hy * .62, .04, 0, my, roomDepth - .07, 0x20262b);
+        const toene = [[0xc9723b, 0x2f5d73, 0xe4d3ae], [0x3f6f5a, 0xd9b04f, 0xe8e2d2], [0x8a3f4b, 0x25384f, 0xd8c3a0]][(kind + face) % 3];
+        inside(rooms, bild * .90, hy * .24, .012, 0, my + hy * .17, roomDepth - .096, toene[0]); inside(rooms, bild * .42, hy * .28, .012, -bild * .24, my - hy * .12, roomDepth - .096, toene[1]); inside(rooms, bild * .42, hy * .28, .012, bild * .24, my - hy * .12, roomDepth - .096, toene[2]);
       }
       inside(lamps, width - 1.0, 0.02, 0.1, 0, lobby - 0.03, roomDepth * 0.45, 0xf6f2ea);
       for (const sx of [-1, 1]) {
@@ -819,7 +841,7 @@ vec3 irScheibe( inout float alpha ) {
     { name:'Regent', roof:1.72, hip:.74, belt:1.035, nose:.865, a:.43, c:-1.12, tail:-1.76, width:.752, leather:0xb49571 },
     { name:'Summit', roof:1.87, hip:.855, belt:1.115, nose:1.005, a:.58, c:-1.46, tail:-1.78, width:.785, leather:0x69423c }
   ];
-  const enamel = new THREE.MeshPhongMaterial({vertexColors:true, shininess:74, specular:0x93a7bd});
+  const enamel = Object.assign(new THREE.MeshPhongMaterial({vertexColors:true, shininess:74, specular:0x93a7bd}),{defines:{GLANZ_LACK:''}});
   function carSpec(kind) {
     const premium=editions[kind-3], sport=kind===3, suv=kind===5;
     const spec=premium || {name:['Fastback','Crossover','Sportkombi'][kind],
@@ -1012,6 +1034,28 @@ vec3 irScheibe( inout float alpha ) {
   }
   const werkstatt = { get Batch() { return Batch; }, materials, enamel, loft, cabin, wheel, premiumWheel };
   let editionSerial=0;
+  /* ---- Gewoelbte Karosserien aus karosse.js ----
+     Je Bauart einmal gerechnet (weiss), der Lack kommt als Faerbung dazu. */
+  const karossen=new Map(), lacke=new Map(), raeder=new Map(), KA=typeof window!=='undefined'&&window.CITY_KAROSSE&&!/[?&]karosse=alt/.test(window.location?window.location.search:'')?window.CITY_KAROSSE:null;
+  function karosse(kind,S){
+    if(!karossen.has(kind)){
+      const k=KA.bauen(THREE,S,0xffffff,werkstatt,1), f=KA.bauen(THREE,S,0xffffff,werkstatt,.40);
+      k.teile.forEach((g,i)=>{g.userData.fernForm=f.teile[i];}); k.brems.userData.fernForm=f.brems;  karossen.set(kind,k);
+    }
+    return karossen.get(kind);
+  }
+  function gelackt(kind,S,farbe){
+    const key=kind+':'+farbe; if(lacke.has(key))return lacke.get(key);
+    const c=new THREE.Color(farbe), g=karosse(kind,S).teile[0], h=faerbe(g,c); if(g.userData.fernForm)h.userData.fernForm=faerbe(g.userData.fernForm,c); lacke.set(key,h); return h;
+  }
+  function faerbe(g,c){
+    const a=g.attributes.color.array, n=new Float32Array(a.length);
+    /* grau = Blech, alles andere (zweite Dachfarbe) bleibt */
+    for(let i=0;i<a.length;i+=3){ const b=Math.abs(a[i]-a[i+2])<.004; n[i]=a[i]*(b?c.r:1); n[i+1]=a[i+1]*(b?c.g:1); n[i+2]=a[i+2]*(b?c.b:1); }
+    const h=new THREE.BufferGeometry(); for(const k in g.attributes)h.setAttribute(k,g.attributes[k]); h.setAttribute('color',new THREE.BufferAttribute(n,3)); h.setIndex(g.index); h.boundingSphere=g.boundingSphere; return h;
+  }
+  function radNeu(S){ const art=S.art||(S.sport?'sport':S.suv?'suv':S.premium?'limo':'stadt'), r=S.rad||.35, key=art+r; if(!raeder.has(key)){ const g=KA.rad(THREE,art,1), f=KA.rad(THREE,art,.4), k=r/.35; g.scale(art==='muscle'?1.16:1,k,k); f.scale(art==='muscle'?1.16:1,k,k); g.userData.fernForm=f; raeder.set(key,g); } return raeder.get(key); }
+  Object.assign(werkstatt,{ka:KA,karosse,gelackt,radNeu});
   function createCar(color, variant, fleet) {
     // Weitere Bauarten (Pickup, Kleinbus, Cabrio ...) baut wagen.js.
     if (variant >= 6 && window.CITY_WAGEN) return window.CITY_WAGEN.baue(THREE, werkstatt, variant, color);
@@ -1020,20 +1064,22 @@ vec3 irScheibe( inout float alpha ) {
       : ((variant % 6) + 6) % 6;
     const spec=carSpec(kind);
     // Deeper lacquer tones leave headroom for specular highlights.
-    if(spec.premium)color=new THREE.Color(color).multiplyScalar(spec.sport?.66:.74).getHex();
-    const g = new THREE.Group(), parts = carParts(color, kind), wheels = [];
-    const mats = [spec.premium ? enamel : materials.trim, materials.trim, materials.windows, materials.light];
+    if(spec.premium || KA)color=new THREE.Color(color).multiplyScalar(spec.sport?.66:.74).getHex();
+    const neu = KA ? karosse(kind,spec) : null;
+    const g = new THREE.Group(), parts = neu ? [gelackt(kind,spec,color),neu.teile[1],neu.teile[2],neu.teile[3]] : carParts(color, kind), wheels = [];
+    const mats = [spec.premium || neu ? enamel : materials.trim, materials.trim, materials.windows, materials.light];
     parts.forEach((geo, i) => { const m = new THREE.Mesh(geo, mats[i]); m.name = ['Body', 'Trim', 'Windows', 'LED'][i]; m.castShadow = i < 2; m.receiveShadow = true; g.add(m); });
     for (const sx of [-1, 1]) for (const z of [1.36, -1.36]) {
-      const steer = new THREE.Group(), roll = new THREE.Mesh(spec.premium ? premiumWheel(kind) : wheel(), materials.trim);
-      steer.position.set(sx * 0.93, 0.35, z); steer.add(roll); g.add(steer);
+      const steer = new THREE.Group(), roll = new THREE.Mesh(neu ? radNeu(spec) : spec.premium ? premiumWheel(kind) : wheel(), materials.trim);
+      steer.position.set(sx * (neu ? 0.852 : 0.93), 0.35, z); steer.add(roll); g.add(steer);
       steer.name = (z > 0 ? 'Front' : 'Rear') + (sx < 0 ? 'Left' : 'Right');
       wheels.push({ steer, roll, front: z > 0 });
     }
     const brake = new THREE.MeshBasicMaterial({ color: 0x8d292b });
     const tail = new Batch();
     for (const sx of [-1, 1]) tail.box(0.415, 0.047, 0.022, sx * 0.51, spec.belt-.263, -2.308, 0xffffff);
-    g.add(tail.mesh(brake, 'BrakeLights'));
+    if (neu) { const m = new THREE.Mesh(neu.brems, brake); m.name = 'BrakeLights'; g.add(m); } else g.add(tail.mesh(brake, 'BrakeLights'));
+    if (neu) g.userData.seite = neu.seite;
     g.name = 'WEB_HERO_' + spec.name;
     g.userData.cockpit = spec;
     g.userData.visualKind = 'modern-car'; g.userData.lack = color; g.userData.variant = kind; g.userData.roofHeight = spec.roof;
@@ -1043,7 +1089,7 @@ vec3 irScheibe( inout float alpha ) {
   }
   /* Weisse Karosserie einer Bauart: geparkte Wagen werden instanziert und
      bekommen ihren Lack als Instanzfarbe (game.js, Parkstreifen). */
-  function parkKarosserie(kind) { return carParts(0xffffff, ((kind % 6) + 6) % 6)[0]; }
+  function parkKarosserie(kind) { const k=((kind % 6) + 6) % 6; if(KA)return karosse(k,carSpec(k)).teile[0]; return carParts(0xffffff, ((kind % 6) + 6) % 6)[0]; }
   function updateCar(g, speed, dt) {
     const m = g.userData.cityMotion;
     if (!m || !Number.isFinite(speed) || !Number.isFinite(dt) || dt <= 0) return;
@@ -1062,9 +1108,21 @@ vec3 irScheibe( inout float alpha ) {
   let utilityWheelGeometry;
   // Truck and bus bodies already contain working interiors. Refine their shell
   // and animate the existing axles without replacing passenger or traffic data.
-  function finishUtilityVehicle(g, type, color, wheels) {
+  function createTruck(type, color) {
+    if (!KA) return null;
+    const { g, wheels } = KA.laster(THREE, werkstatt, type, color);
+    finishUtilityVehicle(g, type, color, wheels, true); return g;
+  }
+  function finishUtilityVehicle(g, type, color, wheels, fertig) {
     const L = type.laenge, B = type.breite, cargo = type.art !== 'bus';
     const detail = new Batch(), lights = new Batch(), tail = new Batch();
+    if (fertig) {
+      for (const sx of [-1, 1]) { tail.box(0.30, 0.10, 0.04, sx * (B / 2 - 0.24), 0.62, -L / 2 + 0.0, 0xffffff); tail.box(0.16, 0.035, 0.03, sx * (B / 2 - 0.2), 2.60, -L / 2 + 0.0, 0xffffff); }
+      const brake = new THREE.MeshBasicMaterial({ color: 0x8d292b }); g.add(tail.mesh(brake, 'BrakeLights'));
+      g.userData.cityMotion = { wheels, brake, speed: 0, yaw: null, steering: 0, radius: 0.46 };
+      g.userData.visualKind = 'modern-truck'; g.userData.collisionHull = { halfWidth: B / 2 + 0.09, halfLength: L / 2 + 0.1, roof: 2.75 };
+      return;
+    }
     if (!utilityWheelGeometry) utilityWheelGeometry = wheel().clone().scale(1.25, 0.46 / 0.35, 0.46 / 0.35);
     const retiredWheelGeometry = new Set();
     for (const axle of wheels) {
@@ -1193,8 +1251,9 @@ vec3 irScheibe( inout float alpha ) {
     g.userData.visualKind = 'modern-ambulance';
     return g;
   }
+  let busZahl = 0;
   function createBus(type, color) {
-    const g = new THREE.Group(), body = new Batch(), interior = new Batch(), glass = new Batch(), light = new Batch();
+    const g = new THREE.Group(), body = new Batch(), interior = new Batch(), glass = new Batch(), light = new Batch(); if (KA) body.fase = .03;
     const L = type.laenge, B = type.breite, front = L / 2;
     const paint = new THREE.Color(color).lerp(new THREE.Color(0x34474b), 0.42).getHex();
     const floor = 0.57, seatY = 1.12, windowBottom = 1.16, windowTop = 2.43;
@@ -1206,6 +1265,7 @@ vec3 irScheibe( inout float alpha ) {
     body.box(B, 0.58, 0.08, 0, 0.86, -front + 0.04, paint);
     body.box(B - 0.08, 0.58, 0.10, 0, 0.86, front - 0.05, paint);
     body.box(B - 0.06, 1.32, 0.08, 0, 1.81, -front + 0.04, 0xd3d9d5);
+    if (KA) { body.box(B - .5, .78, .03, 0, 1.98, -front - .008, 0x10161b); body.box(1.5, .20, 2.2, 0, 2.76, -front + 2.4, 0xb9c0bf); body.box(1.2, .16, 1.4, 0, 2.75, front - 2.6, 0xb9c0bf); for (const s of [-1, 1]) body.box(.06, 1.24, .06, s * (B / 2 - .05), 1.81, -front + .02, 0x9aa3a5); }
     for (const sx of [-1, 1]) {
       body.box(0.08, 0.59, L - 0.15, sx * (B / 2 - 0.04), 0.865, 0, paint);
       body.box(0.022, 0.09, L - 0.3, sx * (B / 2 + 0.011), 1.105, 0, 0x9aaeb0);
@@ -1246,6 +1306,7 @@ vec3 irScheibe( inout float alpha ) {
     // Reuse the existing vehicle motion and conservative collision envelope.
     finishUtilityVehicle(g, type, paint, wheels);
     g.userData.sitzplaetze = seats; g.userData.floorHeight = floor;
+    if (KA) { const n = busZahl++ % 3; for (const s of [-1, 1]) g.add(KA.tafel(THREE, 'b' + (n + (s > 0 ? 1 : 0)) % 3, 2.7, .50, s * (B / 2 + .014), .80, -1.0, s * Math.PI / 2)); g.add(KA.tafel(THREE, 'b' + (n + 2) % 3, B - .5, .50, 0, .92, -front - .012, Math.PI)); }
     fleetSign(g, 'M4  CENTRAL', 1.55, 0.19, 0, 2.573, front + 0.008);
     fleetSign(g, 'NÄCHSTER HALT · CENTRAL', 1.33, 0.17, 0, 2.30, front - 0.36, Math.PI);
     return g;
@@ -1556,7 +1617,7 @@ vec3 irScheibe( inout float alpha ) {
   }
   function accessory(kind) {
     if (accessoryCache.has(kind)) return accessoryCache.get(kind);
-    const b = new Batch();
+    const b = new Batch(); b.fase = .02;
     if (kind === 'backpack') {
       b.softBox(0.29, 0.36, 0.14, 0, 1.3, -0.2, 0x334b54);
       b.softBox(0.25, 0.14, 0.04, 0, 1.19, -0.285, 0x54717a);
@@ -1717,7 +1778,7 @@ vec3 irScheibe( inout float alpha ) {
   const koepfe=new Map();
   function kopfschutz(rolle) {
     if(koepfe.has(rolle))return koepfe.get(rolle);
-    const b=new Batch(), {plate:p,color:c}=ENEMIES[rolle];
+    const b=new Batch(), {plate:p,color:c}=ENEMIES[rolle]; b.fase=.018;
     const glas=0x112133,stahl=0xb2bfc8;
     // Ellipsoide und Teilkugeln halten die Kontur auch im Profil rund.
     function schale(x,y,z,rx,ry,rz,f,ende=Math.PI,start=0){
@@ -1797,7 +1858,7 @@ vec3 irScheibe( inout float alpha ) {
     const pos=v.root.worldToLocal(k.getWorldPosition(new THREE.Vector3()));
     const m=new THREE.Matrix4().copy(k.matrixWorld).invert().multiply(v.root.matrixWorld)
       .multiply(new THREE.Matrix4().makeTranslation(pos.x,pos.y,pos.z));
-    const o=new THREE.Mesh(geo,materials.figur);
+    const o=new THREE.Mesh(geo,materials.ruest);
     o.name='EnemyHeadGear';
     m.decompose(o.position,o.quaternion,o.scale);
     k.add(o);v.kopfSchutz=o;
@@ -1806,7 +1867,7 @@ vec3 irScheibe( inout float alpha ) {
     const bone = v.knochen && (v.knochen.spine1 || v.knochen.spine || v.knochen.hips);
     if (!bone) return null;
     v.root.updateMatrixWorld(true);
-    const mesh = new THREE.Mesh(geometry, materials.figur); mesh.name = label; mesh.castShadow = false;
+    const mesh = new THREE.Mesh(geometry, label === 'EnemyRoleGear' ? materials.ruest : materials.figur); mesh.name = label; mesh.castShadow = false;
     // Geometry is authored in character coordinates; transform once into the torso's bind space.
     const matrix = new THREE.Matrix4().copy(bone.matrixWorld).invert().multiply(v.root.matrixWorld);
     matrix.decompose(mesh.position, mesh.quaternion, mesh.scale); bone.add(mesh); return mesh;
@@ -1822,12 +1883,15 @@ vec3 irScheibe( inout float alpha ) {
   // One shared mesh per colour and style. Only hair gets a tint when
   // clothing and skin share a texture atlas.
   const streetWear=new Map();
+  /* Nach Mass gebautes Zubehoer, siehe zubehoer.js */
+  let ZUB = null; const zubehoer = () => ZUB || (ZUB = typeof window !== 'undefined' && window.CITY_ZUBEHOER ? window.CITY_ZUBEHOER(THREE) : { keins: true });
   function streetDetail(v,nr) {
     const k=v.knochen?.head;
     if(!k || !nr || nr%7<3)return;
     if(v.modell==='civilian3')return; // lockiges Haar über der Krempe
     const style=nr%7===3?'cap':nr%7===4?'knit':'audio';
     const color=[0x243047,0xce7e46,0x732f42,0x315052,0xe0caa6][Math.floor(nr/3)%5];
+    { const Z=zubehoer(); if(!Z.keins && (style==='audio' ? Z.kopfhoerer(v,color) : Z.hut(v,style==='cap'?'cap':'beanie',color,nr%2?0xd8d2c4:0x23262d)))return; }
     const key=style+color;
     if(!streetWear.has(key)){
       const b=new Batch();
@@ -1896,7 +1960,7 @@ vec3 irScheibe( inout float alpha ) {
       });
       o.material = Array.isArray(o.material) ? changed : changed[0];
     });
-    if (!ohneTasche && outfit.accessory !== 'none') v.gepaeck=attachAtBind(v, accessory(outfit.accessory), 'CityAccessory');
+    if (!ohneTasche && outfit.accessory !== 'none') { const Z=zubehoer(), RF=[[0x2f4a63,0x22364a],[0x5b3f33,0x402b22],[0x3e5b47,0x2b4233],[0x6b2f38,0x4b2028],[0x4a4d55,0x32353c],[0x8a6b3f,0x5e4829]], q=RF[Math.abs(nr*7+kind)%6]; v.gepaeck=!Z.keins && (outfit.accessory==='backpack'?Z.rucksack(v,q[0],q[1]):outfit.accessory==='satchel'?Z.umhaenge(v,q[0],nr%2?1:-1):null) || attachAtBind(v, accessory(outfit.accessory), 'CityAccessory'); }
     streetDetail(v,nr);
     v.root.userData.cityOutfit = outfit.name;
   }
@@ -1928,8 +1992,8 @@ vec3 irScheibe( inout float alpha ) {
     return true;
   }
 
-  return { enabled, werkstatt, setzeFassadenTextur, createTower, createAufsatz, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTree, createPark, createHelicopterShell,
-    trainDetails, updateTrain, dressCivilian, dressEnemy,
+  return { enabled, werkstatt, setzeFassadenTextur, createTower, createAufsatz, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTruck, createTree, createPark, createHelicopterShell,
+    trainDetails, updateTrain, zubehoer, dressCivilian, dressEnemy,
     towerStyles: TOWERS.map(t => t.name), carStyles: ['Fastback', 'Crossover', 'Sportkombi'],
     civilianStyles: OUTFITS.map(o => o.name), enemyStyles: Object.keys(ENEMIES) };
 });

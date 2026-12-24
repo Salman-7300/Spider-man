@@ -9,6 +9,12 @@
      -> { kleide(v, art), haltung(v, art, lage, o), stand }              */
 (function () {
   'use strict';
+  /* Kasten mit runden Kanten: die Kante faengt Licht, das Teil wirkt gegossen statt ausgeschnitten */
+  function fasenBox(T, w, h, d, r) {
+      const g = new T.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, n = g.attributes.normal, H = [w / 2, h / 2, d / 2], R = Math.min(r || .022, w * .34, h * .34, d * .34), q = [0, 0, 0], k = [0, 0, 0];
+      for (let i = 0; i < p.count; i++) { const e = [p.getX(i), p.getY(i), p.getZ(i)]; let l = 0; for (let j = 0; j < 3; j++) { const s = Math.sign(e[j]); k[j] = s * (H[j] - R); q[j] = Math.abs(e[j]) > .4 ? s : 0; } const nv = [n.getX(i), n.getY(i), n.getZ(i)], rand = q[0] * q[0] + q[1] * q[1] + q[2] * q[2]; l = Math.sqrt(rand); if (rand > 1) p.setXYZ(i, k[0] + q[0] / l * R, k[1] + q[1] / l * R, k[2] + q[2] / l * R); else p.setXYZ(i, k[0] + nv[0] * R, k[1] + nv[1] * R, k[2] + nv[2] * R); if (rand > 1) n.setXYZ(i, q[0] / l, q[1] / l, q[2] / l); }
+      return g; }
+  window.CITY_FASENBOX = fasenBox;
   window.CITY_GEGNER = function (T, o) {
     const V = (x, y, z) => new T.Vector3(x, y, z), klemm = (x, a, b) => x < a ? a : x > b ? b : x;
 
@@ -49,14 +55,14 @@
     }
 
     /* ---- Zeug: kleine Netze mit Eckfarben ---- */
-    const mat = o.material || new T.MeshPhongMaterial({ vertexColors: true, shininess: 26, specular: 0x23272c, side: T.DoubleSide });
+    const mat = o.material || Object.assign(new T.MeshPhongMaterial({ vertexColors: true, shininess: 46, specular: 0x3c434c, color: 0xc4c4c4, side: T.DoubleSide }), { defines: { GLANZ_METALL: '.150' } });
     const glas = new T.MeshPhongMaterial({ color: 0xa9d6e6, transparent: true, opacity: .30, shininess: 120, specular: 0xffffff, side: T.DoubleSide, depthWrite: false });
     const leucht = new T.MeshBasicMaterial({ vertexColors: true });
     function bau() {
       const P = [], N = [], C = [], c = new T.Color(), v = V(), n = V(), nm = new T.Matrix3(), up = V(0, 1, 0);
       const B = {
         geo(g, farbe, m) { const q = g.index ? g.toNonIndexed() : g; m = m || new T.Matrix4(); nm.getNormalMatrix(m); c.setHex(farbe).multiplyScalar(.82); const p = q.attributes.position, w = q.attributes.normal; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); n.fromBufferAttribute(w, i).applyMatrix3(nm).normalize(); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(c.r, c.g, c.b); } if (q !== g) q.dispose(); g.dispose(); return B; },
-        kasten(w, h, d, x, y, z, f, rx, ry, rz) { return B.geo(new T.BoxGeometry(w, h, d), f, new T.Matrix4().makeRotationFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)).setPosition(x, y, z)); },
+        kasten(w, h, d, x, y, z, f, rx, ry, rz) { return B.geo(fasenBox(T, w, h, d), f, new T.Matrix4().makeRotationFromEuler(new T.Euler(rx || 0, ry || 0, rz || 0)).setPosition(x, y, z)); },
         rohr(a, b, r0, r1, f, s) { const A = V(...a), D = V(...b).sub(A), l = D.length(); return B.geo(new T.CylinderGeometry(r1, r0, l, s || 10, 1), f, new T.Matrix4().compose(A.addScaledVector(D, .5), new T.Quaternion().setFromUnitVectors(up, D.normalize()), V(1, 1, 1))); },
         kugel(x, y, z, rx, ry, rz, f, bis, rot) { const m = new T.Matrix4().makeScale(rx, ry, rz); if (rot) m.premultiply(new T.Matrix4().makeRotationFromEuler(rot)); return B.geo(new T.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, bis || Math.PI), f, m.setPosition(x, y, z)); },
         /* Stoffbahn mit Falten: w0 oben, w1 unten, l lang; biege(u, v) -> Zusatz [x, y, z] */

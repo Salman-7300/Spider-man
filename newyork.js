@@ -86,7 +86,7 @@ function bauen(T, o) {
   const netz = (geo, mat, name, schatten = true) => {
     const m = new T.Mesh(geo, mat); m.name = name; m.castShadow = m.receiveShadow = schatten; m.matrixAutoUpdate = false; gruppe.add(m); return m;
   };
-  const vfarbe = new T.MeshLambertMaterial({ vertexColors: true, color: 0xa2a2a2 });
+  const vfarbe = new T.MeshLambertMaterial({ vertexColors: true, color: 0xa2a2a2 }), rinde = Object.assign(new T.MeshLambertMaterial({ vertexColors: true, color: 0xa2a2a2 }), { defines: { GLANZ_RINDE: '' } });
   const leinwand = (w, h, malen, wdh) => {
     const c = document.createElement('canvas'); c.width = w; c.height = h; malen(c.getContext('2d'), w, h);
     const t = new T.CanvasTexture(c); if (wdh) t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t;
@@ -509,7 +509,7 @@ function bauen(T, o) {
     liste.forEach(([x, y, z, g, r], i) => { m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(UP, r), SK.set(g, g, g))); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); });
     // r128 schneidet InstancedMesh nach der Kugel der Einzelform weg - deshalb die Kugel des ganzen Feldes
     m.geometry.boundingSphere = new T.Sphere(new T.Vector3((x0 + x1) / 2, 6, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0) / 2 + 16); m.name = name; m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; gruppe.add(m); return m; };
-  orte.forEach((felder, art) => felder.forEach((l) => { if (!l.length) return; instanz(SORTEN[art].s, vfarbe, l, 'NY Staemme'); instanz(SORTEN[art].k, laubMat, l, 'NY Laub').customDepthMaterial = laubTief; }));
+  orte.forEach((felder, art) => felder.forEach((l) => { if (!l.length) return; instanz(SORTEN[art].s, rinde, l, 'NY Staemme'); instanz(SORTEN[art].k, laubMat, l, 'NY Laub').customDepthMaterial = laubTief; }));
 
   /* Dieselben Baeume fuer andere Orte: art 0..2, liste [x, y, z, groesse, dreh] */
   aus.pflanze = (art, liste, name) => { instanz(SORTEN[art].s, vfarbe, liste, name + ' Staemme'); instanz(SORTEN[art].k, laubMat, liste, name + ' Laub').customDepthMaterial = laubTief; };
@@ -557,6 +557,8 @@ function strasse(T, o, A) {
      Gleiche Kachelgroesse und gleicher Grundton wie vorher, nur mehr Zeichnung. */
   const neu = (tex, n, malen) => { const c = document.createElement('canvas'); c.width = c.height = n; malen(c.getContext('2d'), n); tex.image = c; tex.anisotropy = 8; tex.needsUpdate = true; };
   const [asphalt, gehweg] = o.bodenTex;
+  /* Gerechnete Bilder (Splitt, feine Risse, einzelne Platten); bis sie da sind, gilt die Zeichnung unten. */
+  const datei = (tex, pfad) => { if (typeof Image === 'undefined') return; const b = new Image(); b.onload = () => { tex.image = b; tex.anisotropy = 8; tex.needsUpdate = true; }; b.src = pfad; };
   const koernen = (g, n, k) => { const b = g.getImageData(0, 0, n, n), a = b.data; let s = 4711; for (let i = 0; i < a.length; i += 4) { s = (s * 1103515245 + 12345) & 0x7fffffff; const r = ((s >> 16) & 255) / 255 - .5, h = r * k; a[i] += h; a[i + 1] += h; a[i + 2] += h * 1.04; } g.putImageData(b, 0, 0); };
   neu(asphalt, 1024, (g, n) => {
     g.fillStyle = '#2f3035'; g.fillRect(0, 0, n, n);
@@ -578,6 +580,8 @@ function strasse(T, o, A) {
     for (let i = 0; i <= k; i++) for (const [f, b, d] of [['rgba(42,42,46,.95)', 7, 0], ['rgba(134,132,128,.5)', 2, 5]]) { g.fillStyle = f; g.fillRect(i * q - b / 2 + d, 0, b, n); g.fillRect(0, i * q - b / 2 + d, n, b); }
     koernen(g, n, 15);
   });
+
+  datei(asphalt, 'assets/texturen/asphalt2.webp'); datei(gehweg, 'assets/texturen/gehweg2.webp');
 
   /* ---------------- Platz der Lichter: 7 AV / W 42 ST ---------------- */
   const K = { x: -125, z: 25 };
@@ -684,8 +688,8 @@ function strasse(T, o, A) {
   const LN = 72, licht = (w, l, farbe, name) => { const g = new T.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const m = new T.InstancedMesh(g, new T.ShaderMaterial({ uniforms: { n: S.nacht, f: { value: new T.Color(farbe) } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
       vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
       fragmentShader: name === 'vorn' ? 'varying vec2 u; uniform float n; uniform vec3 f; void main(){ float l=1.-u.y, x=(u.x-.5)*2.; float a=0.; for(int i=0;i<2;i++){ float c=(i==0?-.26:.26)*(1.-.2*l), b=.16+.62*l; a+=exp(-pow((x-c)/b,2.)*2.2)*(1.-l)*smoothstep(0.,.12,l)*(1.-.45*l); } a*=smoothstep(1.,.7,abs(x)); gl_FragColor=vec4(f*a*.62*n,1.); }'
-        : 'varying vec2 u; uniform float n; uniform vec3 f; void main(){ vec2 q=(u-.5)*2.; float a=max(0.,1.-dot(q,q)); gl_FragColor=vec4(f*a*a*.5*n,1.); }' }), LN); m.name = 'NY Licht ' + name; m.frustumCulled = false; m.renderOrder = 3; m.count = 0; gruppe.add(m); return m; };
-  const vorn = licht(5.6, 13, 0xfff0d2, 'vorn'), hinten = licht(3.4, 3.6, 0xff2a1c, 'hinten');
+        : 'varying vec2 u; uniform float n; uniform vec3 f; void main(){ vec2 q=(u-.5)*2.; float a=max(0.,1.-dot(q,q)); gl_FragColor=vec4(f*a*a*.17*n,1.); }' }), LN); m.name = 'NY Licht ' + name; m.frustumCulled = false; m.renderOrder = 3; m.count = 0; gruppe.add(m); return m; };
+  const vorn = licht(5.6, 13, 0xfff0d2, 'vorn'), hinten = licht(2.6, 2.2, 0xff2a1c, 'hinten');
   /* ---------------- Wasser im Brunnen ---------------- */
   const wasser = []; if (A.brunnen && !window.CITY_BRUNNEN) { const { x, y, z } = A.brunnen, p = [], u = [], q = []; const strahl = (w, r0, h0, v, hoch, n) => { for (let i = 0; i <= n; i++) { const t = i / n, r = r0 + v * t, h = h0 + hoch * t - (hoch + h0 - .52) * t * t, b = .05 + .05 * t; for (const s of [-1, 1]) { p.push(x + Math.cos(w) * r - Math.sin(w) * b * s, y + h, z + Math.sin(w) * r + Math.cos(w) * b * s); u.push(s * .5 + .5, t); } if (i) { const k = p.length / 3; q.push(k - 4, k - 3, k - 2, k - 3, k - 1, k - 2); } } };
     for (let i = 0; i < 14; i++) strahl(i / 14 * 6.283, 2.7, 2.38, 1.7, .3, 9); for (let i = 0; i < 10; i++) strahl(i / 10 * 6.283 + .2, .2, 4.9, 2.1, 1.3, 11);

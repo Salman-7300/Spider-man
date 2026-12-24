@@ -12,6 +12,42 @@
    window.CITY_INNEN(THREE, { gruppe, raeume, kollider, kopien, canvasTex }) */
 (function () {
   'use strict';
+  /* ---- Schaufenster ----
+     Hinter den Scheiben der Laeden stand eine glatte Wand: von der Strasse
+     sah jedes Fenster aus wie ein zugezogener Vorhang. Jetzt rechnet die
+     Flaeche von aussen einen Raum mit Regalen, Ware, Lampen und Spiegelung;
+     von innen bleibt sie die Wand, die sie ist. */
+  const drin = { value: 0 }, nachtS = { value: 0 };
+  function schaufenster(T, mat, wand, akzent, art) {
+    if (mat.userData.schau) return; mat.userData.schau = true;
+    const alt = mat.onBeforeCompile, key = mat.customProgramCacheKey(), W = { value: new T.Color(wand) }, A = { value: new T.Color(akzent) }, typ = { buch: 1, arcade: 2, blumen: 3 }[art] || 0;
+    mat.onBeforeCompile = function (sh, r) {
+      if (alt) alt.call(this, sh, r); Object.assign(sh.uniforms, { schDrin: drin, schNacht: nachtS, schWand: W, schAkz: A });
+      sh.vertexShader = 'varying vec3 schW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nschW = ( modelMatrix * vec4( transformed, 1. ) ).xyz;');
+      sh.fragmentShader = `varying vec3 schW; uniform float schDrin, schNacht; uniform vec3 schWand, schAkz;
+        float schH( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+        vec3 schRaum( vec3 w, vec3 n ) {
+          vec3 v = normalize( w - cameraPosition ); float vn = max( .06, abs( dot( v, n ) ) ), tief = 1.9; vec3 q = w + v * tief / vn;
+          float u = abs( n.x ) > .5 ? q.z : q.x, y = q.y, licht = mix( .60, .98, schNacht ); vec3 c; float fach = .46;
+          if ( y < .18 ) { float s = ( w.y - .18 ) / max( .01, w.y - y ); vec3 b = w + ( q - w ) * s; vec2 f = floor( b.xz * 1.6 ); c = mix( vec3( .30, .21, .14 ), vec3( .36, .26, .18 ), schH( f ) ) * ( .55 + .45 * s ); }
+          else if ( y > 3.5 ) { float s = ( 3.5 - w.y ) / max( .01, y - w.y ); vec3 b = w + ( q - w ) * s; vec2 f = fract( b.xz * vec2( .55 ) ) - .5; c = schWand * .55 + vec3( 1., .86, .62 ) * 1.4 * smoothstep( .16, .05, length( f ) ); }
+          else { c = schWand * ( .50 + .16 * smoothstep( .2, 3.4, y ) ); float zone = smoothstep( .02, .06, abs( fract( u / 2.6 ) - .5 ) - .08 );
+            if ( y < 2.62 && zone > .5 ) { float reihe = floor( y / fach ), yy = fract( y / fach ) * fach, br = ${typ === 1 ? '.055' : typ === 2 ? '.62' : typ === 3 ? '.24' : '.17'}, z = floor( u / br ), h = schH( vec2( z, reihe ) ), hh = fach * ( .42 + .42 * schH( vec2( z + 3., reihe ) ) ); c = vec3( .20, .135, .09 );
+              if ( yy < .035 ) c = vec3( .40, .28, .18 ); else if ( yy < hh && h > .10 && fract( u / br ) > .10 ) { vec3 f = mix( mix( schAkz, vec3( .86, .80, .66 ), step( .38, h ) ), mix( vec3( .74, .33, .20 ), vec3( .24, .40, .50 ), step( .8, h ) ), step( .62, h ) ); c = f * ( .62 + .38 * smoothstep( .035, hh, yy ) ); ${typ === 2 ? 'c = mix( vec3( .05, .05, .09 ), .5 + .5 * cos( 6.28 * ( h + vec3( 0., .33, .67 ) ) ), step( .3, fract( u / br ) ) * step( .14, yy ) * step( yy, .34 ) ) * 1.3;' : ''} } }
+            c *= .72 + .5 * exp( -pow( abs( ( fract( u * .55 ) - .5 ) * 3.2 ), 2. ) ) * smoothstep( .4, 3.3, y ); }
+          /* Auslage auf dem Fensterbrett, dicht hinter der Scheibe */
+          c *= licht; float nahT = .34 / vn; vec3 b = w + v * nahT; float bu = abs( n.x ) > .5 ? b.z : b.x, zb = floor( bu / .42 ), hb = schH( vec2( zb, 7. ) ), oben = .98 + .10 + .34 * hb;
+          if ( b.y < .98 ) c = vec3( .33, .23, .15 ) * ( .7 + .3 * licht ); else if ( b.y < oben && abs( fract( bu / .42 ) - .5 ) < .16 + .14 * schH( vec2( zb, 3. ) ) && hb > .22 ) c = mix( schAkz, vec3( .88, .78, .58 ), step( .55, hb ) ) * ( .55 + .5 * ( b.y - .98 ) / .44 ) * ( .7 + .3 * licht );
+          return c;
+        }
+        ` + sh.fragmentShader.replace('#include <tonemapping_fragment>', `
+          { vec3 sn = normalize( cross( dFdx( schW ), dFdy( schW ) ) ); if ( schDrin < .5 && abs( sn.y ) < .3 && schW.y < 4.6 ) { sn = abs( sn.x ) > abs( sn.z ) ? vec3( sign( sn.x ), 0., 0. ) : vec3( 0., 0., sign( sn.z ) );
+            vec3 r = schRaum( schW, sn ); vec3 sv = normalize( cameraPosition - schW ); float f = .05 + .80 * pow( 1. - clamp( abs( dot( sv, sn ) ), 0., 1. ), 3.4 ); vec3 rr = reflect( -sv, sn ); float su = ( abs( sn.x ) > .5 ? schW.z + rr.z * 9. : schW.x + rr.x * 9. ), hk = 5. + 7. * schH( vec2( floor( su / 7. ), 1. ) ), ry = schW.y + rr.y * 14.;
+            vec3 spi = mix( mix( vec3( .20, .21, .23 ), vec3( .60, .72, .84 ), smoothstep( hk - .5, hk + .5, ry ) ), vec3( .05, .06, .10 ), schNacht ); gl_FragColor.rgb = mix( r, spi, f ) + spi * .05; } }
+          #include <tonemapping_fragment>`); };
+    mat.customProgramCacheKey = () => key + '-schau' + typ; mat.needsUpdate = true;
+  }
+  window.CITY_SCHAU = { drin, nacht: nachtS, schaufenster };
   window.CITY_INNEN = function (T, o) {
     const STILE = [
       { name: 'Café Linden', art: 'cafe', wand: 0xe9dcc3, holz: 0x7a5236, akzent: 0x2f6b52, boden: [0xd9cbb2, 0x8d6d52], schild: ['#24513f', '#f6ead2'], glut: 0x4a3a26 },
@@ -229,7 +265,7 @@
       if (kopie) kopie.traverse((m) => {
         if (!m.isMesh || !m.material || m.material.name !== 'MI_Innenraum') return;
         if (!S.innenMat) { S.innenMat = m.material.clone(); S.innenMat.onBeforeCompile = m.material.onBeforeCompile; S.innenMat.customProgramCacheKey = m.material.customProgramCacheKey;
-          S.innenMat.color.setHex(S.wand).multiplyScalar(.36); S.innenMat.emissive.setHex(S.wand).multiplyScalar(.30); S.innenMat.name = 'MI_Innenraum ' + S.art; }
+          S.innenMat.color.setHex(S.wand).multiplyScalar(.36); S.innenMat.emissive.setHex(S.wand).multiplyScalar(.30); S.innenMat.name = 'MI_Innenraum ' + S.art; schaufenster(T, S.innenMat, S.wand, S.akzent, S.art); }
         m.material = S.innenMat;
       });
     });

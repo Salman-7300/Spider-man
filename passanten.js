@@ -56,7 +56,7 @@
     const matCache = new Map();
     function stoff(mesh, mat, a, b, muster, maske, haut, hose) {
       const key = [mat.uuid, mesh.geometry.uuid, a, b, muster, haut || 0, hose || 0].join('|'); if (matCache.has(key)) return matCache.get(key);
-      const c = mat.clone(), g = mesh.geometry; c.color = new T.Color(0xffffff); if (!g.boundingBox) g.computeBoundingBox();
+      const c = mat.clone(), g = mesh.geometry; c.color = new T.Color(0xd4d4d4); if (!g.boundingBox) g.computeBoundingBox();
       const k = g.boundingBox, gr = k.max.clone().sub(k.min), U = { uFa: { value: new T.Color(a) }, uFb: { value: new T.Color(b) }, uHautF: { value: new T.Color(haut || 0xffffff) }, uMittel: { value: mittel(mesh, mat.map) },
         uMuster: { value: muster }, uMaske: { value: maske ? 1 : 0 }, uFc: { value: new T.Color(hose || 0) }, uHose: { value: maske ? .535 : 0 }, uKMin: { value: k.min.clone() }, uKGr: { value: gr } };
       c.onBeforeCompile = function (s) { s._passant = U; umfaerben(s); }; c.customProgramCacheKey = () => 'passant1'; Object.defineProperty(c.userData, 'passantU', { value: U, enumerable: false });
@@ -92,6 +92,7 @@
       _m.copy(k.matrixWorld).invert().multiply(v.root.matrixWorld).multiply(new T.Matrix4().makeTranslation(_p.x, _p.y, _p.z));
       const o = new T.Mesh(geo, zMat); o.name = 'Passant · ' + name; if (/Rock|Tuete|Aktentasche|Schirm/.test(name)) (v.nurStehend || (v.nurStehend = [])).push(o); _m.decompose(o.position, o.quaternion, o.scale); k.add(o); return o;
     }
+    const Z = window.WEB_HERO_VISUALS && window.WEB_HERO_VISUALS.zubehoer ? window.WEB_HERO_VISUALS.zubehoer() : null;
     const FRAU = { civilian2: 1, civilian4: 1, civilian5: 1 };
 
     function kleide(v, nr, sitzt) {
@@ -117,21 +118,23 @@
       const f = wahl(OBEN, u(12)), z = u(13);
       if (!hut && v.modell !== 'civilian3') {
         if (z < .16) F.hut = z < .09 ? f : 0xe2cf9f; else if (z < .2) F.hut = 0xf2b21d;
-        if (z < .09) an(v, 'head', hol('fedora' + f, () => bau().rohr(.108, .122, .11, 0, .175, -.012, f, 1.12).oval(0, .228, -.012, .108, .02, .122, f).rohr(.2, .2, .012, 0, .122, -.01, f, 1.1, false).rohr(.124, .125, .028, 0, .137, -.012, 0x1c1c20, 1.12).ende()), 'Hut');
+        const zu = Z && !Z.keins; if (zu && z < .60) { if (z < .09) Z.hut(v, 'hut', f, 0x1c1c20); else if (z < .16) Z.hut(v, 'sonne', 0xe2cf9f, f); else if (z < .20) Z.hut(v, 'helm', 0xf2b21d); else if (frau) Z.knoten(v, z < .42 ? 'dutt' : 'zopf', haar); }
+        else if (z < .09) an(v, 'head', hol('fedora' + f, () => bau().rohr(.108, .122, .11, 0, .175, -.012, f, 1.12).oval(0, .228, -.012, .108, .02, .122, f).rohr(.2, .2, .012, 0, .122, -.01, f, 1.1, false).rohr(.124, .125, .028, 0, .137, -.012, 0x1c1c20, 1.12).ende()), 'Hut');
         else if (z < .16) an(v, 'head', hol('sonne' + f, () => bau().oval(0, .125, -.015, .124, .12, .14, 0xe2cf9f, Math.PI * .52).rohr(.265, .28, .012, 0, .112, -.01, 0xe2cf9f, 1.05, false).rohr(.127, .128, .03, 0, .132, -.014, f, 1.12).ende()), 'Sonnenhut');
         else if (z < .20) an(v, 'head', hol('helm', () => bau().oval(0, .11, -.012, .135, .145, .155, 0xf2b21d, Math.PI * .5).rohr(.15, .16, .012, 0, .112, .01, 0xf2b21d, 1.18, false).kasten(.03, .03, .26, 0, .235, -.012, 0xf2b21d).ende()), 'Helm');
         else if (frau && z < .42) an(v, 'head', hol('dutt' + haar, () => bau().oval(0, .20, -.095, .06, .056, .058, haar).ring(.035, .011, 0, .172, -.075, 0x222226, new T.Matrix4().makeRotationX(.8)).ende()), 'Dutt');
         else if (frau && z < .60) an(v, 'head', hol('zopf' + haar, () => bau().oval(0, .10, -.145, .038, .045, .04, haar).oval(0, .0, -.165, .042, .115, .04, haar).oval(0, -.115, -.155, .03, .075, .028, haar).ende()), 'Zopf');
       }
-      if (u(14) < (alt ? .5 : .24)) { const s = u(15) < .5; an(v, 'head', hol('brille' + s, () => { const B = bau(); for (const q of [-1, 1]) { if (s) B.oval(q * .036, .062, .108, .031, .024, .008, 0x101216); else B.ring(.026, .004, q * .035, .062, .110, 0x2a2420, new T.Matrix4()); B.kasten(.005, .007, .11, q * .073, .066, .055, 0x1a1a1e); } return B.kasten(.018, .005, .006, 0, .066, .113, 0x1a1a1e).ende(); }), 'Brille'); }
-      if (!frau && u(16) < .38) an(v, 'head', hol('bart' + haar, () => bau().oval(0, -.028, .062, .058, .048, .046, haar, Math.PI, Math.PI * .42).ende()), 'Bart');
+      if (u(14) < (alt ? .5 : .24)) { const s = u(15) < .5; if (!(Z && !Z.keins && Z.brille(v, s))) an(v, 'head', hol('brille' + s, () => { const B = bau(); for (const q of [-1, 1]) { if (s) B.oval(q * .036, .062, .108, .031, .024, .008, 0x101216); else B.ring(.026, .004, q * .035, .062, .110, 0x2a2420, new T.Matrix4()); B.kasten(.005, .007, .11, q * .073, .066, .055, 0x1a1a1e); } return B.kasten(.018, .005, .006, 0, .066, .113, 0x1a1a1e).ende(); }), 'Brille'); }
+      if (!frau && u(16) < .38 && Z && !Z.keins) Z.bart(v, haar, u(16) < .22); else if (!frau && u(16) < .38) an(v, 'head', hol('bart' + haar, () => bau().oval(0, -.028, .062, .058, .048, .046, haar, Math.PI, Math.PI * .42).ende()), 'Bart');
       /* Hals und Rumpf */
       const w = u(17);
-      if (w < .17) an(v, 'neck', hol('schal' + f, () => bau().ring(.082, .034, 0, .015, .004, f).ring(.078, .03, 0, .052, .004, f).kasten(.062, .26, .026, .045, -.12, .112, f, .1).ende()), 'Schal');
+      const zu2 = Z && !Z.keins; if (zu2 && w < .27) { if (w < .17) Z.schal(v, f); else if (!frau) Z.krawatte(v, zwei); }
+      else if (w < .17) an(v, 'neck', hol('schal' + f, () => bau().ring(.082, .034, 0, .015, .004, f).ring(.078, .03, 0, .052, .004, f).kasten(.062, .26, .026, .045, -.12, .112, f, .1).ende()), 'Schal');
       else if (!frau && w < .27) an(v, 'neck', hol('krawatte' + zwei, () => bau().kasten(.03, .03, .018, 0, -.045, .112, zwei).kasten(.044, .27, .012, 0, -.20, .135, zwei).ende()), 'Krawatte');
       if (sitzt) return;
       /* Rock oder Mantelschoss */
-      if (frau && u(18) < .42) { const rock = wahl([0x23262d, 0x6b2433, 0x2c3e5e, 0x59633a, 0x8c6a48, 0x9a3f3a, 0x35605f, 0x6f6a7d, 0xb9a98a], u(19)), lang = .33 + .16 * u(20); F.rock = rock; an(v, 'hips', hol('rock' + rock + lang.toFixed(1), () => bau().rohr(.146, .178 + lang * .13, lang, 0, .03 - lang / 2, .004, rock, .86).ende()), 'Rock'); }
+      if (frau && u(18) < .42) { const rock = wahl([0x23262d, 0x6b2433, 0x2c3e5e, 0x59633a, 0x8c6a48, 0x9a3f3a, 0x35605f, 0x6f6a7d, 0xb9a98a], u(19)), lang = .33 + .16 * u(20); F.rock = rock; if (!(Z && !Z.keins && Z.rock(v, rock, lang))) an(v, 'hips', hol('rock' + rock + lang.toFixed(1), () => bau().rohr(.146, .178 + lang * .13, lang, 0, .03 - lang / 2, .004, rock, .86).ende()), 'Rock'); }
       /* In der Hand. In der Ruhehaltung zeigt der Arm zur Seite: "nach unten" ist dort "nach aussen". */
       const q = u(21), s = 'left', r = 1;
       if (q < .15) an(v, s + 'hand', hol('tuete' + s + f, () => bau().kasten(.30, .10, .24, r * .33, 0, 0, u(23) < .5 ? 0xc9a36b : f).kasten(.11, .008, .012, r * .13, .035, .05, 0x3a3026).kasten(.11, .008, .012, r * .13, .035, -.05, 0x3a3026).ende()), 'Tuete');

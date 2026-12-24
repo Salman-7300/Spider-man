@@ -1655,6 +1655,9 @@ renderer.shadowMap.enabled = true;
 /* PCFSoftShadowMap ist der teuerste Filter; auf schwacher Grafik kostet
    er sichtbar Bildrate, ohne dass man den Unterschied im Spiel bemerkt. */
 renderer.shadowMap.type = THREE.PCFShadowMap;
+/* ---- GLANZ: Stadtschatten, Himmelslicht, Naesse (glanz.js) ---- */
+const GLANZ = typeof window !== 'undefined' && window.CITY_GLANZ || null;
+if (GLANZ) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1; }
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -1699,30 +1702,58 @@ const FIGUREN = SICHT && window.CITY_FIGUREN && !/[?&]figuren=alt/.test(window.l
 let figurTakt = 0; const knochenAus = new WeakSet();
 function figurStufen() {
   if (!actorsReady) return; const k = camera.position; figurTakt++; FIGUREN.budget = FIGUREN.viel || (figurTakt % 3 ? 0 : 1); FIGUREN.beginn();
-  const eine = (v, ab, schatten) => {
+  const eine = (v, ab, schatten, nah) => {
     const r = v && v.root; if (!r || !r.visible || v.procedural) return; if (!knochenAus.has(v)) { knochenAus.add(v); FIGUREN.knochen(r); if (!schatten) r.traverse((m) => { if (m.isMesh) m.castShadow = false; }); }
-    const p = r.position; FIGUREN.figur(v, Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z), ab, schatten);
+    const p = r.position; FIGUREN.figur(v, Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z), ab, schatten, nah);
   };
   stadtOptik(() => {
     const L = rechenLast;
-    for (const c of civilians) eine(c.visual, 14 - 2.5 * L, 32 - 10 * L);
-    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L);
-    for (const g of AUTO_FAHRER) eine(g.visual, 7, 0);
-    for (const g of BUS_GAST) eine(g.visual, 9, 0);
-    for (const g of ZUG_GAST) eine(g.visual, 10, 0);
+    for (const c of civilians) eine(c.visual, 15 - 2.5 * L, 32 - 10 * L, 6.5 - 1.5 * L);
+    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L, 10 - 2 * L);
+    for (const g of AUTO_FAHRER) eine(g.visual, 9, 0, 3.4);
+    for (const g of BUS_GAST) eine(g.visual, 9, 0, 4);
+    for (const g of ZUG_GAST) eine(g.visual, 10, 0, 5);
     for (const g of INNEN_LEUTE) eine(g.visual, 14, 0);
     for (const c of cars) { const m = c.mesh; if (!m || c.aus || !m.visible) continue; const a = c.typ && c.typ.art, p = m.position, b = m.children[0];
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
-      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : 26 - 8 * L); }
+      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L); }
   });
 }
-function sichtEinrichten() { stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); }
+/* Haeuser und Baeume werfen ihren Schatten jetzt aus der Stadtkarte. In der
+   laufenden Schattenkarte bleibt nur, was sich bewegt oder klein ist. */
+const GLANZ_STATISCH = /Building_|Downtown_|Brownstone|Structure|Office|TreeBranches|TreeFoliage|Laub|Staemme|StrassenBaum|Hochhaus|Kulisse|Uferbau|BusShell_Haus/;
+function glanzEinrichten() {
+  if (!GLANZ || GLANZ.dran) return; GLANZ.dran = true;
+  const kronen = [], M = new THREE.Matrix4(), B = new THREE.Box3();
+  scene.updateMatrixWorld();
+  scene.traverse((m) => {
+    if (!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
+    if (/TreeFoliage|Laub$/.test(m.name)) {
+      const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox();
+      const rein = (w) => { B.copy(g.boundingBox).applyMatrix4(w); if (B.max.y > 2 && B.max.x - B.min.x < 30) kronen.push([B.min.x, B.min.y, B.min.z, B.max.x, B.max.y, B.max.z]); };
+      if (m.isInstancedMesh) { for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); rein(M.premultiply(m.matrixWorld)); } } else rein(m.matrixWorld);
+    }
+  });
+  GLANZ.anlegen({ renderer, kasten: colliders, kronen, sofort: !!window.__WEBHERO_TEST__ });
+  if (!GLANZ.an()) return;
+  scene.traverse((m) => { if (!m.isMesh || !m.castShadow || m.isSkinnedMesh) return; let q = m, st = GLANZ_STATISCH.test(m.name); while (!st && q.parent && q.parent !== scene) { q = q.parent; if (GLANZ_STATISCH.test(q.name)) st = true; } if (st) m.castShadow = false; });
+}
+const _glanzB = new THREE.Vector3();
+function glanzTakt() {
+  if (window.CITY_SCHAU) { window.CITY_SCHAU.drin.value = imKitHaus(camera.position) ? 1 : 0; window.CITY_SCHAU.nacht.value = SAUM_NACHT.value; }
+  if (!GLANZ || !GLANZ.dran) return;
+  GLANZ.takt({ zeit: elapsed, sonne: SONNE_RICHTUNG, tag: TAG.licht, nass: REGEN.staerke, dunst: scene.fog.color, himmel: scene.background, drin: typeof MISSION_INTERIOR !== 'undefined' && !!MISSION_INTERIOR.active || player.pos.y < -1.2 || imKitHaus(player.pos),
+    bald(v) { const w = (TAG.zeit + 1.1 / 360) * Math.PI * 2, h = -Math.cos(w); v.set(Math.sin(w), Math.max(.115, h), .46 * Math.sin(w) + .23 * h); } });
+}
+function sichtEinrichten() { glanzEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); }
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
+  if (GLANZ) renderer.toneMappingExposure = EINST.grafik === 'ultra' && REGIE && REGIE.bild.moeglich() ? -1 : 1.06;
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
   const aus = figurenAusblenden();
+  if (GLANZ && actorsReady && heroVisual && taktBild % 15 === 0) GLANZ.figur(heroVisual.root);
   if (KLAR && actorsReady) {
     /* Nachzuegler (spaet geladene Farben): je Bild eine Figur nachsehen */
     const e = enemies.length && enemies[taktBild % enemies.length], c = civilians.length && civilians[taktBild % civilians.length]; if (e) KLAR.figur(e.visual.root); if (c && c.visual) KLAR.figur(c.visual.root);
@@ -1930,8 +1961,8 @@ function updateTagNacht(dt) {
   TAG.fenster = 1 - blendWert(-.225,.33,hoch);
   SAUM_NACHT.value=Math.max(TAG.fenster,.66*gold,.7*daemmer);
   NY_FENSTER.value=TAG.fenster;
-  if(typeof nyStadt!=='undefined'&&nyStadt)nyStadt.takt(dt,TAG,cars,player.pos);
-  if(typeof westBau!=='undefined'&&westBau)westBau.takt(dt,player.pos,SAUM_NACHT.value);
+  if(typeof nyStadt!=='undefined'&&nyStadt)nyStadt.takt(dt,TAG,cars,BLICK);
+  if(typeof westBau!=='undefined'&&westBau)westBau.takt(dt,BLICK,SAUM_NACHT.value);
   if(typeof BRUNNEN!=='undefined'&&BRUNNEN){
     const nah=BRUNNEN.takt(dt,player.pos,TAG.fenster,renderer.domElement.height/(2*Math.tan(camera.fov*Math.PI/360)));
     SFX.plaetschern(Math.pow(clamp(1-nah/34,0,1),2)*.075);
@@ -1959,6 +1990,7 @@ function updateTagNacht(dt) {
   const lampe = Math.max(unten, drin * 0.85);
   untenLicht.intensity = lampe * (2.2 - 1.19*unten);
   untenLicht.position.set(player.pos.x, player.pos.y + 3.0, player.pos.z);
+  if (GLANZ && GLANZ.dran && GLANZ.an() && !drin) { const k = 1 - unten; himmel.intensity *= 1 + (.52 + .55 * (1 - tagAnteil)) * k; sun.intensity *= 1 + .14 * k * tagAnteil; window.CITY_LICHT.staerke.x *= 1.45; }   // die Karte nimmt Licht weg, hier kommt es auf den Plaetzen dazu
   himmel.intensity = lerp(himmel.intensity,1.05,unten);
   sun.intensity *= 1 - unten * 0.7;
 
@@ -1982,6 +2014,7 @@ function updateTagNacht(dt) {
        zappenduster. */
     sun.intensity *= 1 - REGEN.staerke * 0.25;
   }
+  glanzTakt();
   if (metropole) metropole.update(dt,tagAnteil,daemmer,REGEN.staerke,SONNENSCHEIBE,FOG_FERN_MAX,blau,TAG.fenster,TAG.laternen);
   window.__nacht = tagAnteil < 0.35; window.__nachtMass = 1 - tagAnteil;
 }
@@ -2257,7 +2290,7 @@ function baumSichtMaterial(m) {
   if(Array.isArray(m))return m.map(baumSichtMaterial);
   if(laubKopien.has(m))return laubKopien.get(m);
   const neu=m.clone();
-  neu.transparent=true;
+  neu.transparent=true; neu.defines=Object.assign({},m.defines,{GLANZ_RINDE:''});
   neu.onBeforeCompile=sh=>{
     sh.uniforms.csFokus=sichtZiel;
     sh.vertexShader='varying float laubSicht; uniform vec3 csFokus;\n'+sh.vertexShader.replace(
@@ -3091,7 +3124,10 @@ function bridgeGehwegY(x) {
   const t = clamp(Math.min(x - BR_X0, BR_X1 - x) / BR_GEH_RAMPE, 0, 1);
   return bridgeY(x) + BR_GEH_H * t;
 }
+/* Die Suedkante der Stadt: Kai und Hafen, siehe westufer.js. */
+const SUED_KAI = RASTER_Z1 + 19;
 function inWater(x, z) {
+  if (typeof WESTUFER !== 'undefined' && WESTUFER && z > SUED_KAI + .6) return true;
   if (typeof WESTUFER !== 'undefined' && WESTUFER && x < WESTUFER.KAI) return WESTUFER.imWasser(x, z);
   return x > RIVER_X0 && x < RIVER_X1 && !onBridge(x, z);
 }
@@ -3998,8 +4034,8 @@ function markiereLinie(achse, linie, a, b, v, farbe, durch, y, auslassen) {
   const box = (s0, s1) => {
     const m = (s0 + s1) / 2;
     if (auslassen && auslassen(m)) return;
-    if (achse === 'x') deko(MARK_B, 0.04, s1 - s0, linie + v, y, m, farbe);
-    else deko(s1 - s0, 0.04, MARK_B, m, y, linie + v, farbe);
+    if (achse === 'x') deko(MARK_B, 0.012, s1 - s0, linie + v, y - .006, m, farbe);      // flach wie Farbe, nicht wie eine Leiste
+    else deko(s1 - s0, 0.012, MARK_B, m, y - .006, linie + v, farbe);
   };
   if (b - a < MARK_STRICH) return;
   if (durch) { box(a, b); return; }
@@ -4665,7 +4701,7 @@ function buildCity() {
        gerechnet. */
     /* Nur die OBERE Treppe durchbricht den Gehweg - ueber der
        Zwischenebene und der unteren Treppe liegt eine Decke. */
-    const teile = flaecheMitLoechern(BODEN_X0, BODEN_X1, WELT_Z0, WELT_Z1, ubahnLoecher('oben'));
+    const teile = flaecheMitLoechern(BODEN_X0, BODEN_X1, WELT_Z0, WESTUFER ? RASTER_Z1 + ROAD_HALF + .2 : WELT_Z1, ubahnLoecher('oben'));
     const pos = new Float32Array(teile.length * 18);
     const nor = new Float32Array(teile.length * 18);
     const uv = new Float32Array(teile.length * 12);
@@ -4802,9 +4838,9 @@ function buildCity() {
         /* Streifen quer zur x-Straße (nördlich und südlich der Kreuzung) */
         for (let k = -5; k <= 5; k++) {
           if (!querRandX)
-            deko(0.55, 0.03, 4.2, cx + k * 1.05, 0.025, cz + seite * (ROAD_HALF + 2.4), 0x828482);
+            deko(0.55, 0.012, 4.2, cx + k * 1.05, 0.016, cz + seite * (ROAD_HALF + 2.4), 0x828482);
           if (!querRandZ)
-            deko(4.2, 0.03, 0.55, cx + seite * (ROAD_HALF + 2.4), 0.025, cz + k * 1.05, 0x828482);
+            deko(4.2, 0.012, 0.55, cx + seite * (ROAD_HALF + 2.4), 0.016, cz + k * 1.05, 0x828482);
         }
         if (!querRandX)
           merkeZebra(cx - 5.8, cx + 5.8,
@@ -4988,7 +5024,7 @@ function buildCity() {
   });
   if (WESTUFER) stadtOptik(() => {
     westBau = WESTUFER.bauen(THREE, { gruppe: cityGroup, merge: verschmelzeBoxen, mergeTeile: verschmelzeTeile, addCollider, slab: SLAB_H, wasserY: WATER_Y, nacht: SAUM_NACHT, sonne: { value: SONNE_RICHTUNG }, nebel: scene.fog,
-      asphalt: asphaltTex, pflaster: sidewalkTex, laterne: addLamp, bank: baueBank, pflanze: nyStadt && nyStadt.pflanze,
+      sued: { von: RASTER_Z1 + ROAD_HALF + .2, rand: SUED_KAI, ost: BODEN_X1 }, asphalt: asphaltTex, pflaster: sidewalkTex, laterne: addLamp, bank: baueBank, pflanze: nyStadt && nyStadt.pflanze,
       leinwand: (w, h, malen) => { const c = document.createElement('canvas'); c.width = w; c.height = h; malen(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; } });
   });
   if (window.CITY_BRUNNEN) stadtOptik(() => {
@@ -7424,7 +7460,7 @@ function baueKulisse() {
   // Ufersockel reichen bis unter die Wasseroberfläche. Keine Sichtfuge
   // von einem hohen Dach aus, auch bei schrägem Blick entlang des Kais.
   for (const [von,bis] of [[-aussen,LOCH.z0],[LOCH.z1,aussen]]) {
-    platte(LOCH.x0,RIVER_X0,von,bis);
+    platte(LOCH.x0,RIVER_X0,WESTUFER && von === LOCH.z1 ? SUED_KAI + 231 : von,bis);
     platte(RIVER_X1,LOCH.x1,von,bis);
     for(const [x,richtung] of [[RIVER_X0,-1],[RIVER_X1,1]]) {
       platten.push({x:x+2*richtung,y:-2,z:(von+bis)*.5,w:4,h:4,d:bis-von,farbe:0x505460});
@@ -7446,7 +7482,7 @@ function baueKulisse() {
         lichtkarte: !!LK, mastlampen: masten.map((m) => [m.x + Math.cos(m.dreh) * LK.ARM, m.y + LK.HOCH, m.z - Math.sin(m.dreh) * LK.ARM]),
         scene, group: cityGroup, merge: verschmelzeBoxen, hash: hfHash,
         houses: HAUS_KISTEN, poles: AMPEL_STELLEN, laternen:LATERNE_STELLEN, arm:LATERNE_ARM, birne:LATERNE_LICHT, pitch: PITCH, slab: SLAB_H,
-        west: WELT_X0, westfluss: WESTUFER ? [WESTUFER.DRUEBEN, WESTUFER.KAI] : null, north: NY ? NY.P.z0 : WELT_Z0, south: WELT_Z1,
+        west: WELT_X0, westfluss: WESTUFER ? [WESTUFER.DRUEBEN, WESTUFER.KAI] : null, north: NY ? NY.P.z0 : WELT_Z0, south: WESTUFER ? SUED_KAI + 231 : WELT_Z1,
         shore: RIVER_X0, opposite: SHORE_X0, bank: SHORE_X1, water: WATER_Y, river: waterMesh,
         bruecke: { x0: BR_X0,x1: BR_X1,z: BRIDGE_Z,pfeiler: PYL_X,breite: BRIDGE_HW+.5, seilY: tragseilHoehe }
       });
@@ -9350,6 +9386,10 @@ function loadGlbAssets(done) {
            sonst greift keine Animation. */
         gltf.scene.traverse((o) => {
           if (o.isBone) o.name = knochenName(o.name);
+          /* Wie bei den Haeusern: das Spiel rechnet in Anzeigewerten. Mit sRGB
+             wurden Haut und Stoff doppelt dunkel, Gesichter kamen als
+             dunkles Ziegelrot heraus. Beim Helden bleibt es, wie es ist. */
+          if (slot !== 'hero' && o.isMesh) for (const q of Array.isArray(o.material) ? o.material : [o.material]) if (q && q.map && q.map.encoding === THREE.sRGBEncoding) { q.map.encoding = THREE.LinearEncoding; q.map.needsUpdate = true; if (q.color) q.color.multiplyScalar(.80); q.needsUpdate = true; }
         });
         bindeSteuerteileAnSkelett(gltf.scene);
         const mass = messeModell(gltf.scene);
@@ -16946,7 +16986,7 @@ function makeGlbVisual(m) {
       }
       /* Detailstufe nach Entfernung: Skelett-Animation ist teuer, deshalb
          weit entfernte Figuren ausblenden bzw. seltener animieren. */
-      const dist2 = root.position.distanceToSquared(player.pos);
+      const dist2 = root.position.distanceToSquared(BLICK);
       if (dist2 > LOD_WEITE * LOD_WEITE) { root.visible = false; return; }
       root.visible = true;
       /* Jede schattenwerfende Figur wird ein zweites Mal gezeichnet, für
@@ -18934,6 +18974,10 @@ const WL_LOG = { an: false, ring: [], kopf: 0 };
    kostet sonst nichts): welcher Kasten, wie tief, wohin gedrueckt. */
 const KOLL_LOG = { an: false, liste: [] };
 
+/* Um welchen Ort herum gerechnet wird: der Held - oder die Drohne, solange
+   man sie fliegt. Vorher zaehlte immer der Held; am anderen Ende der Drohne
+   liefen deshalb nur die Fernfiguren herum, und halbe Leute steckten im Boden. */
+const BLICK = new THREE.Vector3();
 const player = {
   pos: V3(25, 0.05, 25),
   vel: V3(0, 0, 0),
@@ -19028,7 +19072,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.17.1 · Helden-Level';
+const BAU_STAND = '1.18.0 · Neues Licht';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -31298,8 +31342,8 @@ function updateAutoFahrer(dt) {
       continue;
     }
     const p = c.mesh.position;
-    const d2 = (p.x - player.pos.x) * (p.x - player.pos.x) +
-               (p.z - player.pos.z) * (p.z - player.pos.z);
+    const d2 = (p.x - BLICK.x) * (p.x - BLICK.x) +
+               (p.z - BLICK.z) * (p.z - BLICK.z);
     if (d2 > AUTO_FAHRER_WEITE * AUTO_FAHRER_WEITE) continue;
     nah.push({ c, d2 });
   }
@@ -31368,8 +31412,8 @@ function updateBusGaeste(dt) {
   for (const c of cars) {
     if (c.aus || !c.mesh || !c.mesh.userData.sitzplaetze) continue;
     const p = c.mesh.position;
-    const d2 = (p.x - player.pos.x) * (p.x - player.pos.x) +
-               (p.z - player.pos.z) * (p.z - player.pos.z);
+    const d2 = (p.x - BLICK.x) * (p.x - BLICK.x) +
+               (p.z - BLICK.z) * (p.z - BLICK.z);
     if (d2 < bd) { bd = d2; bester = c; }
   }
   if (busGastBus !== bester) busGastBus = bester;   // Blockfiguren bleiben aus
@@ -31460,8 +31504,8 @@ function updateZugGaeste(dt) {
       /* Genau wie beim Einsteigen gerechnet: der Zug faehrt laengs der
          x-Achse, die Platzangaben sind schon Weltversaetze. */
       const wx = t.x + pl.dx, wz = t.z + pl.dz;
-      const d2 = (wx - player.pos.x) * (wx - player.pos.x) +
-                 (wz - player.pos.z) * (wz - player.pos.z);
+      const d2 = (wx - BLICK.x) * (wx - BLICK.x) +
+                 (wz - BLICK.z) * (wz - BLICK.z);
       if (d2 > ZUG_GAST_WEITE * ZUG_GAST_WEITE) continue;
       plaetze.push({ x: wx, z: wz, ry: pl.ry, d2,
         key: t.mesh.uuid + ':' + k, rolle: (k + ZUEGE.indexOf(t) * 3) % ZUG_GAST_MAX });
@@ -31514,8 +31558,8 @@ function updateInnenLeute(dt) {
   if (!INNEN_LEUTE.length) { baueInnenLeute(); if (!INNEN_LEUTE.length) return; }
   _innenNah.length = 0;
   for (const p of INNEN_PLAETZE) {
-    const dx = p.x - player.pos.x, dz = p.z - player.pos.z, dy = p.boden - player.pos.y;
-    if(Math.abs(dy)>14 || (player.pos.y<-2 && p.boden>=0))continue;
+    const dx = p.x - BLICK.x, dz = p.z - BLICK.z, dy = p.boden - BLICK.y;
+    if(Math.abs(dy)>14 || (BLICK.y<-2 && p.boden>=0))continue;
     if(p.boden===UB_MITTE){
       const gleis=25+100*Math.round((p.z-25)/100);
       if(player.pos.y<-6 || player.pos.y>-.6 || (p.z-gleis)*(player.pos.z-gleis)<0)continue;
@@ -31596,7 +31640,26 @@ function baueFlecken() {
   scene.add(fleckMesh);
 }
 
+/* ---- Dunkel unter den Wagen ----
+   Unter einem Auto kommt kaum Himmelslicht an. Ohne diese weiche dunkle
+   Flaeche schweben die Wagen, auch wenn sie einen Sonnenschatten werfen.
+   Alle zusammen kosten einen Zeichenaufruf. */
+let wagenFleck = null, wagenFleckTakt = 0; const WAGENFLECK_MAX = 72;
+function updateWagenFlecken() {
+  if (!wagenFleck) {
+    const tex = canvasTex(64, 128, (g, w, h) => { const d = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = Math.abs(x / (w - 1) - .5) * 2, v = Math.abs(y / (h - 1) - .5) * 2, a = 1 - THREE.MathUtils.smoothstep(Math.hypot(Math.max(0, u - .52) / .48, Math.max(0, v - .74) / .26), 0, 1); d.data[(y * w + x) * 4 + 3] = 205 * a; } g.putImageData(d, 0, 0); });
+    const geo = new THREE.PlaneGeometry(2.72, 5.5); geo.rotateX(-Math.PI / 2);
+    wagenFleck = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: true }), WAGENFLECK_MAX);
+    wagenFleck.name = 'Wagen · Fleck'; wagenFleck.renderOrder = 1; wagenFleck.frustumCulled = false; wagenFleck.raycast = () => {}; wagenFleck.count = 0; scene.add(wagenFleck);
+  }
+  let n = 0; const bx = BLICK.x, bz = BLICK.z, setze = (x, y, z, yaw, kippt, l) => { if (n >= WAGENFLECK_MAX || Math.abs(x - bx) + Math.abs(z - bz) > 78) return; if (kippt) return; _flP.set(x, y + .024, z); _flQ.setFromAxisAngle(THREE.Object3D.DefaultUp, yaw); _flS.set(1, 1, l || 1); _flM.compose(_flP, _flQ, _flS); wagenFleck.setMatrixAt(n++, _flM); };
+  for (const c of cars) if (c.mesh && c.mesh.visible && c.art !== 'bus') { const m = c.mesh.position, b = groundY(m.x, m.z, m.y + .5); if (m.y - b < .5) setze(m.x, b, m.z, c.mesh.rotation.y, Math.abs(c.mesh.rotation.x) + Math.abs(c.mesh.rotation.z) > .5, c.typ && c.typ.halbL ? c.typ.halbL / 2.3 : 1); }
+  for (const p of PARK_AUTOS) if (!p.weg) setze(p.x, .012, p.z, p.ry || 0, false, p.halbL ? p.halbL / 2.3 : 1);
+  wagenFleck.count = n; wagenFleck.instanceMatrix.needsUpdate = true;
+}
+
 function updateFlecken() {
+  updateWagenFlecken();
   if (!fleckMesh) baueFlecken();
   /* Bei voller Grafik gibt es echte Schatten - dann waere der Fleck
      doppelt gemoppelt und wuerde unter der Figur dunkel durchschlagen. */
@@ -32153,6 +32216,29 @@ function collidePlayerHelis(prevY) {
 /* Baut ein Fahrzeug nach Typ. Alles aus Kisten, damit es zum Stil passt. */
 /* geparkt: ohne (unsichtbare) Insassen, Sitze aus einer gemeinsamen
    Geometrie - die Parkstreifen verschmelzen die Wagen ohnehin. */
+/* Streifen, die der gewoelbten Flanke folgen: Schachbrett am Taxi, Blau an der Polizei */
+const bandForm = new Map();
+function seitenBand(seite, art) {
+  if (bandForm.has(art + seite.length) && bandForm.get(art + seite.length).von === seite) return bandForm.get(art + seite.length).g;
+  const P = [], C = [], N = [], c = new THREE.Color(), feld = (z0, z1, y0, y1, f, s) => { c.setHex(f); const n = Math.max(1, Math.round((z1 - z0) / .22)); for (let i = 0; i < n; i++) { const a = z0 + (z1 - z0) * i / n, b = z0 + (z1 - z0) * (i + 1) / n, E = [[a, y0], [b, y0], [b, y1], [a, y1]].map(([z, y]) => seite(z, y, s)); for (const k of s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) { const e = E[k]; P.push(e[0] + e[3] * .0045, e[1] + e[4] * .0045, e[2] + e[5] * .0045); N.push(e[3], e[4], e[5]); C.push(c.r, c.g, c.b); } } };
+  for (const s of [-1, 1]) {
+    if (art === 'taxi') { for (let i = 0; i < 24; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2 === 0) feld(-.92 + i * .075, -.92 + (i + 1) * .075, .66 + j * .062, .66 + (j + 1) * .062, 0x15171a, s); }
+    else { feld(-.92, .90, .50, .74, 0x1c3f8c, s); feld(-.92, .90, .765, .785, 0xc79a3a, s); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeBoundingSphere();
+  bandForm.set(art + seite.length, { von: seite, g }); return g;
+}
+let taxiForm = null, taxiStoff = null;
+function taxiZeichen(auto, schild) {
+  if (!taxiForm) {
+    const tex = canvasTex(256, 96, (g, w, h) => { const v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, '#fff6d0'); v.addColorStop(1, '#f4d98a'); g.fillStyle = v; g.fillRect(0, 0, w, h); g.fillStyle = '#1a1a1c'; g.font = '900 68px Arial, Helvetica, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', w / 2, h / 2 + 4); });
+    taxiForm = new THREE.BoxGeometry(.60, .19, .20); const p = taxiForm.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * .90); p.setZ(i, p.getZ(i) * .62); } taxiForm.computeVertexNormals();
+    const u = taxiForm.attributes.uv; for (let i = 0; i < 16; i++) u.setXY(i, .02, .5);   // Seiten, Deckel, Boden ohne Schrift
+    taxiStoff = new THREE.MeshBasicMaterial({ map: tex, color: 0xe8e2cc });
+  }
+  schild.geometry.dispose(); schild.geometry = taxiForm; schild.material = taxiStoff; schild.position.y = (auto.userData.roofHeight || 1.98) + .10; auto.add(schild);
+  auto.add(new THREE.Mesh(seitenBand(auto.userData.seite, 'taxi'), seitenBand.stoff || (seitenBand.stoff = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x5a6470 }))));
+}
 function makeFahrzeugMesh(typ, farbe, geparkt) {
   if (typ.art === 'pkw') return makeCarMesh(farbe, geparkt, true);
   if (typ.art === 'bus' && CITY_LOOK && CITY_LOOK.createBus) {
@@ -32165,6 +32251,14 @@ function makeFahrzeugMesh(typ, farbe, geparkt) {
     crew.name = 'DistantBusPassengers'; crew.visible = false;   // siehe INSASSEN-REGEL
     bus.add(crew); bus.userData.insassen = crew;
     scene.add(bus); return bus;
+  }
+  if (typ.art === 'lkw' && CITY_LOOK && CITY_LOOK.createTruck) {
+    const wagen = CITY_LOOK.createTruck(typ, farbe);
+    if (wagen) {
+      const mann = new THREE.Mesh(verschmelzeTeile(sitzMensch(typ.breite / 2 - 0.6, 1.12, typ.laenge / 2 - 1.3, 0, 0.78)), new THREE.MeshLambertMaterial({ vertexColors: true }));
+      mann.visible = false; wagen.add(mann); wagen.userData.insassen = mann;   // siehe INSASSEN-REGEL
+      scene.add(wagen); return wagen;
+    }
   }
   const g = new THREE.Group();
   const L = typ.laenge, B = typ.breite;
@@ -32179,6 +32273,7 @@ function makeFahrzeugMesh(typ, farbe, geparkt) {
     const schild = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 0.35),
       new THREE.MeshBasicMaterial({ color: 0xfff3c0 }));
     schild.position.set(0, (auto.userData.roofHeight || 1.98) + 0.14, -0.2);
+    if (auto.userData.seite) { taxiZeichen(auto, schild); return auto; }
     auto.add(schild);
     for (const sz of [1, -1]) {                       // Schachbrettstreifen
       const streifen = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 2.6),
@@ -32190,7 +32285,8 @@ function makeFahrzeugMesh(typ, farbe, geparkt) {
   }
   if (typ.art === 'polizei') {
     const auto = makeCarMesh(0xf0f0f2, geparkt);
-    for (const sz of [1, -1]) {
+    if (auto.userData.seite) auto.add(new THREE.Mesh(seitenBand(auto.userData.seite, 'polizei'), seitenBand.stoff || (seitenBand.stoff = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: 0x5a6470 }))));
+    else for (const sz of [1, -1]) {
       const tuer = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 2.4),
         new THREE.MeshLambertMaterial({ color: 0x1c3f8c }));
       tuer.position.set(sz * 0.97, 0.62, 0);
@@ -34246,7 +34342,7 @@ function updateParkAutos(dt) {
   }
   const g2 = PARK_SICHT * PARK_SICHT;
   for (const p of PARK_AUTOS) {
-    const dx = p.x - player.pos.x, dz = p.z - player.pos.z;
+    const dx = p.x - BLICK.x, dz = p.z - BLICK.z;
     p.mesh.visible = dx * dx + dz * dz < g2;
   }
 }
@@ -34485,6 +34581,7 @@ function parkAutosVerschmelzen() {
       const g = new THREE.BufferGeometry();
       for (const n of Object.keys(T.geo.attributes)) g.setAttribute(n, T.geo.attributes[n]);
       if (T.geo.index) g.setIndex(T.geo.index);
+      g.userData.fernForm = T.geo.userData.fernForm;
       if (!T.geo.boundingSphere) T.geo.computeBoundingSphere();
       const bs = T.geo.boundingSphere;
       const m = new THREE.InstancedMesh(g, T.mat, T.liste.length);
@@ -35265,7 +35362,7 @@ function aktUpdate(dt) {
       const f = a.figur;
       f.visual.root.position.set(f.pos.x, f.pos.y, f.pos.z);
       f.visual.root.rotation.y = f.facing;
-      const fern = Math.hypot(f.pos.x - player.pos.x, f.pos.z - player.pos.z) > AKT_SICHT;
+      const fern = Math.hypot(f.pos.x - BLICK.x, f.pos.z - BLICK.z) > AKT_SICHT;
       /* Weit weg wird nur noch dagestanden, kein Mixer (Vorgabe 51). */
       if (!fern) f.visual.play('warten', { t: elapsed + f.phase }, dt);
     }
@@ -35628,7 +35725,7 @@ function verkehrAnlegen() {
 let wagenBild = 0;
 function wagenTakt(car) {
   if (typeof figurSpar === 'undefined' || !figurSpar || car.flucht || car.notfall || car.jagdZiel || car.held || player.platform === car) return 1;
-  const p = car.mesh.position, dx = p.x - player.pos.x, dz = p.z - player.pos.z, d2 = dx * dx + dz * dz;
+  const p = car.mesh.position, dx = p.x - BLICK.x, dz = p.z - BLICK.z, d2 = dx * dx + dz * dz;
   const last = typeof rechenLast === 'number' ? rechenLast : 0, nah = 35 - 17 * last;
   if (d2 < nah * nah) return 1;
   if (!figurImBild(p, 5)) return last > .5 ? 5 : 3;
@@ -35954,7 +36051,7 @@ function updateCars(dtBild) {
       }
     }
   }
-  if (VERKEHR) VERKEHR.takt(dtBild, player.pos);
+  if (VERKEHR) VERKEHR.takt(dtBild, BLICK);
   if(metropole && metropole.verkehr)metropole.verkehr(cars,player.pos);
 }
 
@@ -35977,7 +36074,7 @@ function autoAusParken(p) {
   const typ = FAHRZEUGE.find((t) => t.art === p.art) || FAHRZEUGE[0];
   const mesh = stadtOptik(() => {
     if (typ.art !== 'pkw') return makeFahrzeugMesh(typ, typ.art === 'taxi' ? 0xf2c12e : pick(CAR_COLORS), true);
-    const dunkler = p.cockpit && p.cockpit.premium ? (p.cockpit.sport ? 0.66 : 0.74) : 1;
+    const dunkler = p.cockpit && p.cockpit.sport ? 0.66 : p.cockpit && p.cockpit.premium || window.CITY_KAROSSE ? 0.74 : 1;
     const f = p.lack === undefined ? pick(CAR_COLORS) : new THREE.Color(p.lack).multiplyScalar(1 / dunkler).getHex();
     return makeCarMesh(f, true, { variante: p.variante });
   });
@@ -36019,12 +36116,12 @@ function baueMenge() {
 }
 function mengeFernAnlegen() {
   const abstand = (a, b) => { const r = ((a >> 16) & 255) - ((b >> 16) & 255), g = ((a >> 8) & 255) - ((b >> 8) & 255), l = (a & 255) - (b & 255); return r * r + g * g + l * l; };
-  const F = PASSANTEN.fern({ scene, player, knoten: GEH.knoten, naechster: gehNaechster, echte: () => civilians, imBild: (p) => figurImBild(p),
+  const F = PASSANTEN.fern({ scene, player: { pos: BLICK }, knoten: GEH.knoten, naechster: gehNaechster, echte: () => civilians, imBild: (p) => figurImBild(p),
     tauschFuer: (l) => {
       let best = null, w = 1e9;
       for (let i = 0; i < MENGE.soll && i < MENGE.liste.length; i++) {
         const c = MENGE.liste[i]; if (!ziviFreiVerfuegbar(c) || !c.visual.passant) continue;
-        const d = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z), da = figurImBild(c.pos); if (d < (da ? 44 : 13)) continue;
+        const d = Math.hypot(c.pos.x - BLICK.x, c.pos.z - BLICK.z), da = figurImBild(c.pos); if (d < (da ? 44 : 13)) continue;
         const p = c.visual.passant, k = abstand(p.oben, l.F.oben) + 0.5 * abstand(p.hose, l.F.hose) + ((p.rock < 0) !== (l.F.rock < 0) ? 9000 : 0) + (da ? 6000 : 0) + (d < 30 ? 3000 : 0);
         if (k < w) { w = k; best = c; }
       }
@@ -36038,27 +36135,27 @@ function updateMenge(dt) {
   if (PASSANTEN && MENGE.fern === undefined) { MENGE.fern = null; try { MENGE.fern = stadtOptik(mengeFernAnlegen); } catch (e) { window.__mengeFehler = String(e && e.stack || e); } }
   if (MENGE.fern) { MENGE.fern.netz.visible = !unterTage(); if (!unterTage()) MENGE.fern.takt(dt, ({ niedrig: 110, mittel: 160, hoch: 210, ultra: 250 }[EINST.grafik] || 160)); }
   if ((MENGE.cd -= dt) > 0) return; MENGE.cd = 0.22;
-  if (player.pos.y > 45 || unterTage()) return;
+  if (BLICK.y > 45 || unterTage()) return;
   const grund = { niedrig: 24, mittel: 34, hoch: 46, ultra: 54 }[EINST.grafik] || 34;
   MENGE.soll = Math.round(grund * (typeof rechenZeit === 'number' && rechenZeit > 30 ? 0.6 : 1));
   /* Im Wohnviertel war es menschenleer: die Menge verlief sich im Umkreis von
      hundert Metern. Jetzt zaehlt, wer wirklich nahe ist; fehlt jemand, kommt
      auch, wer schon ab 48 m ausser Sicht ist, und zwar um die naechste Ecke. */
-  let nahe = 0; for (const c of civilians) if (Math.abs(c.pos.x - player.pos.x) < 40 && Math.abs(c.pos.z - player.pos.z) < 40 && Math.abs(c.pos.y - player.pos.y) < 12) nahe++;
+  let nahe = 0; for (const c of civilians) if (Math.abs(c.pos.x - BLICK.x) < 40 && Math.abs(c.pos.z - BLICK.z) < 40 && Math.abs(c.pos.y - BLICK.y) < 12) nahe++;
   const leer = nahe < Math.round(MENGE.soll * .46), rand = leer ? 48 : 96; MENGE.nahe = nahe;
   for (let v = 0; v < (leer ? 12 : 6); v++) {
     const c = MENGE.liste[MENGE.i = (MENGE.i + 1) % MENGE.liste.length];
     if (MENGE.i >= MENGE.soll || !ziviFreiVerfuegbar(c)) continue;
-    const weg = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z); if (weg < rand || (weg < 130 && figurImBild(c.pos))) continue;
+    const weg = Math.hypot(c.pos.x - BLICK.x, c.pos.z - BLICK.z); if (weg < rand || (weg < 130 && figurImBild(c.pos))) continue;
     for (let t = 0; t < 14; t++) {
       /* Die meisten kommen dem Blick entgegen, der Rest von ringsum. */
-      const vorn = Math.random() < (leer ? 0.25 : 0.62), w = vorn ? Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw)) + (Math.random() - 0.5) * 1.3 : Math.random() * TAU, d = vorn ? (leer ? 58 + Math.random() * 12 : 60 + Math.random() * 28) : 24 + Math.random() * (leer ? 18 : 46), ki = gehNaechster(player.pos.x + Math.cos(w) * d, player.pos.z + Math.sin(w) * d, 14); if (ki < 0) continue;
-      const k = GEH.knoten[ki], e = Math.hypot(k.x - player.pos.x, k.z - player.pos.z); if (k.tot || k.insel !== GEH.knoten[GEH.hauptInsel || 0].insel || e < 22) continue;
+      const vorn = Math.random() < (leer ? 0.25 : 0.62), w = vorn ? Math.atan2(-Math.cos(camYaw), -Math.sin(camYaw)) + (Math.random() - 0.5) * 1.3 : Math.random() * TAU, d = vorn ? (leer ? 58 + Math.random() * 12 : 60 + Math.random() * 28) : 24 + Math.random() * (leer ? 18 : 46), ki = gehNaechster(BLICK.x + Math.cos(w) * d, BLICK.z + Math.sin(w) * d, 14); if (ki < 0) continue;
+      const k = GEH.knoten[ki], e = Math.hypot(k.x - BLICK.x, k.z - BLICK.z); if (k.tot || k.insel !== GEH.knoten[GEH.hauptInsel || 0].insel || e < 22) continue;
       if (e < 58 && figurImBild({ x: k.x, y: k.y, z: k.z })) continue;                 // niemand erscheint vor der Nase
       { let dicht = 0; for (const o of civilians) if (o !== c && Math.abs(o.pos.x - k.x) < 8 && Math.abs(o.pos.z - k.z) < 8) dicht += Math.abs(o.pos.x - k.x) < 1.6 && Math.abs(o.pos.z - k.z) < 1.6 ? 9 : 1; if (dicht > 3) continue; }   // nicht dorthin, wo schon Leute stehen
       ziviVersetzen(c, k.x, k.z, ki);
       /* Unter vier Zielen das, dessen Weg am dichtesten am Helden vorbeifuehrt. */
-      const qx = player.pos.x - Math.sin(camYaw) * 16, qz = player.pos.z - Math.cos(camYaw) * 16; let best = null, bd = 1e9; const budget = gehBudget; gehBudget = 9;
+      const qx = BLICK.x - Math.sin(camYaw) * 16, qz = BLICK.z - Math.cos(camYaw) * 16; let best = null, bd = 1e9; const budget = gehBudget; gehBudget = 9;
       for (let r = 0; r < 4; r++) { c.route = null; c.knoten = ki; if (gehNeuesZiel(c) === false || !c.route) continue; let m = 1e9; for (const i of c.route) { const g = GEH.knoten[i]; if (g) m = Math.min(m, Math.hypot(g.x - qx, g.z - qz)); } m += Math.random() * 45; if (m < bd) { bd = m; best = [c.route, c.routeI]; } if (m < 14) break; }
       gehBudget = budget; if (best) { c.route = best[0]; c.routeI = best[1]; }
       MENGE.versetzt++; return;
@@ -41054,7 +41151,7 @@ function biBauen() {
         tief = t;
       }
       if (tief < 1.5) { biVerwirf('vorplatz:kurz'); continue; }
-      biBoden(G, x0, x1, z0, z0 + tief, SLAB_H + 0.004, BI_M.GRANIT, 0x8f9195, A);
+      biBoden(G, x0, x1, z0, z0 + tief, SLAB_H + 0.004, BI_M.GRANIT, 0x676b71, A);
       biMerke({ art: 'vorplatz', bezirk: art, haus: HAUS_KISTEN.indexOf(K), x: K.x, z: z0 + tief / 2,
                 x0, x1, z0, z1: z0 + tief, y: SLAB_H + 0.004 });
     }
@@ -41335,7 +41432,7 @@ function updateCivilians(dtBild) {
       metroGast(c,dtBild);
       continue;
     }
-    const weg = Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z);
+    const weg = Math.abs(c.pos.x - BLICK.x) + Math.abs(c.pos.z - BLICK.z);
     /* Wer nicht im Bild ist, rechnet schon ab 22 m seltener. */
     const fern = weg > FERN || (typeof figurSpar !== 'undefined' && figurSpar && weg > 22 && c.state !== 'hurt' && !c.geisel && !c.imWagen && !figurImBild(c.pos));
     /* Live wird nach Entfernung gestaffelt: weit weg jedes zweite bis vierte
@@ -42147,11 +42244,14 @@ function hurtCivilian(c, attacker) {
        Erst nach einer langen Weile rappelt sich jemand selbst hoch. */
     c.hurtT = 40;
     c.hilfeBar = true;
-    setzeRuf(-6, 'Ruf −6', c.pos, 25);
-    addScore(-40, 'Zivilist verletzt', c.pos);
+    /* Was eine Bande drei Strassen weiter anrichtet, konnte der Held nicht
+       verhindern - das kostet nichts. Wer daneben steht und zusieht, verliert
+       etwas Ansehen, aber nicht so viel wie fuer eigene Fehler. */
+    const nah = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) < 45;
+    if (nah) { setzeRuf(attacker ? -2 : -6, attacker ? 'Ruf −2' : 'Ruf −6', c.pos, 25); addScore(attacker ? -15 : -40, 'Zivilist verletzt', c.pos); }
   } else {
     c.state = 'flee'; c.fleeT = 4;
-    setzeRuf(-1, null, null, 40);
+    if (!attacker) setzeRuf(-1, null, null, 40);
   }
 }
 
@@ -55443,6 +55543,11 @@ try {
      am meisten. Wer es anders will, stellt es einmal um; die Wahl bleibt
      dann gespeichert. */
   else if (istTouch || TEMPO && TEMPO.schwach && !window.__WEBHERO_TEST__) EINST.grafik = 'mittel';
+  /* Die alte Notbremse hat "niedrig" fest gespeichert, auch wenn gar nicht
+     die Grafikkarte bremste. Einmal zuruecknehmen; wer selbst waehlt, dessen
+     Wahl bleibt (grafikSelbst). */
+  if (g && !g.grafikSelbst && !g.grafikStand && !istTouch && g.grafik === 'niedrig' && !(window.CITY_SCHUTZ && window.CITY_SCHUTZ.stufe > 0)) EINST.grafik = 'mittel';
+  EINST.grafikStand = 1;
   /* Auf dem Handy hat man beim Schwingen keine Hand frei, um die Kamera zu
      wischen. Dort zieht sie deshalb von sich aus mit, sobald der Daumen
      einen Moment ruht. Am Rechner bleibt es bei "nur beim Schwingen und
@@ -55454,8 +55559,9 @@ if (!['dynamisch', 'reduziert', 'aus'].includes(EINST.effekte)) EINST.effekte = 
 /* Nach einem Aussetzer der Grafikkarte sparsam starten, siehe schutz.js */
 if (window.CITY_SCHUTZ && window.CITY_SCHUTZ.stufe > 0 && EINST.grafik !== 'niedrig') EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel';
 const settingsEl = document.getElementById('settings');
+let grafikNot = null;                   // gewaehlte Stufe, solange die Notbremse eine kleinere haelt
 function einstSpeichern() {
-  try { localStorage.setItem('webhero_einst', JSON.stringify(EINST)); } catch (e) {}
+  try { localStorage.setItem('webhero_einst', JSON.stringify(grafikNot ? Object.assign({}, EINST, { grafik: grafikNot }) : EINST)); } catch (e) {}
 }
 function wendeKarteAn() {
   karteAn = EINST.karte === 'an';
@@ -55777,7 +55883,7 @@ window.WEB_HERO_MENU.setHooks({
   zeige();
   maus.addEventListener('input', () => { EINST.maus = +maus.value; zeige(); einstSpeichern(); });
   ton.addEventListener('input', () => { EINST.ton = +ton.value; zeige(); wendeTonAn(); einstSpeichern(); });
-  graf.addEventListener('change', () => { EINST.grafik = graf.value;
+  graf.addEventListener('change', () => { EINST.grafik = graf.value; EINST.grafikSelbst = true; grafikNot = null;
     if (window.CITY_SCHUTZ && (graf.value === 'hoch' || graf.value === 'ultra')) window.CITY_SCHUTZ.zurueck();
     if (typeof wechsleGrafik === 'function') wechsleGrafik(); else wendeGrafikAn();
     einstSpeichern(); });
@@ -56602,13 +56708,14 @@ function initActors() {
   baueParkStreifen();
   /* Zusatzverkehr - ganz zuletzt, siehe spawnZusatzVerkehr */
   spawnZusatzVerkehr();
+  glanzEinrichten();
   actorsReady = true;
 }
 if (window.CITY_SCHUTZ) window.CITY_SCHUTZ.wache(renderer.domElement, {
   lage() { return EINST.grafik + (TEMPO && TEMPO.laeuft ? ', beim Vorbereiten' : '') + ', ' + renderer.info.programs.length + ' Shader, Ort ' +
     Math.round(player.pos.x) + '/' + Math.round(player.pos.y) + '/' + Math.round(player.pos.z); },
   vorher() { EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel'; einstSpeichern(); progSofort(); },
-  wieder() { wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.grafik;
+  wieder() { if (GLANZ && GLANZ.dran) GLANZ.neu(); wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.grafik;
     const da = () => { window.CITY_SCHUTZ.warten = false; popupScreen('Grafik läuft wieder, jetzt auf "' + EINST.grafik + '"'); };
     /* Nach der Rueckkehr sind alle Shader weg - auch dann einen nach dem anderen. */
     if (TEMPO && !TEMPO.laeuft) { window.CITY_SCHUTZ.warten = true; TEMPO.vorwaermen({ fertig: da }); } else da(); },
@@ -56680,11 +56787,14 @@ function regleQualitaet(msJetzt) {
      (unter 38 Bildern je Sekunde), geht zusaetzlich die Grafikstufe eine
      Stufe herunter: erst fallen die Schatten weg, dann kommt die
      Sichtweite herein. */
-  if (bildZeit > 26 && pixelStufe <= unten + 0.01 && EINST.grafik !== 'niedrig') {
+  /* Nur wenn wirklich die Grafikkarte wartet: rechnet der Prozessor zu lange,
+     bringt eine schlechtere Grafik nichts. Die Stufe gilt fuer diese Sitzung,
+     gespeichert wird nur, was der Spieler selbst einstellt. */
+  if (bildZeit > 30 && rechenZeit < bildZeit * .62 && pixelStufe <= unten + 0.01 && EINST.grafik !== 'niedrig') {
     if (++stufeSchlecht >= 3) {
-      stufeSchlecht = 0;
+      stufeSchlecht = 0; grafikNot = grafikNot || EINST.grafik;
       EINST.grafik = EINST.grafik === 'ultra' ? 'hoch' : EINST.grafik === 'hoch' ? 'mittel' : 'niedrig';
-      wechsleGrafik('Grafik auf "' + EINST.grafik + '" gestellt - es ruckelte'); einstSpeichern();
+      wechsleGrafik('Grafik auf "' + EINST.grafik + '" gestellt - es ruckelte');
       const w = document.getElementById('setGrafik');
       if (w) w.value = EINST.grafik;
     }
@@ -57306,6 +57416,7 @@ const BEIN_HOCH_CLIPS = new Set(['sturzflug', 'wandsprung', 'fall',
                                  'frontflip', 'backflip', 'fallrolle']);
 
 function simuliere(dt) {
+  BLICK.copy(DROHNE && DROHNE.steuert() ? DROHNE.pos : player.pos);
   updateGamepad();
   /* Der Uebergang zwischen Aussenwelt und Missionsinnenraum laeuft hier -
      vor allem anderen und mit echter Spielzeit, damit er auch im
@@ -59229,7 +59340,7 @@ if (window.__WEBHERO_TEST__ === true) {
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },
     fogFern() { return scene.fog.far; },
-    schattenAn() { return renderer.shadowMap.enabled; },
+    renderer, fernfiguren() { return FIGUREN; }, schattenAn() { return renderer.shadowMap.enabled; },
     frier(an) { gefroren = !!an; },
     kamNah(d) { kamZwang = d || 0; },
     /* Freie Kameraaufnahme fuer Tests: Position und Blickziel setzen und

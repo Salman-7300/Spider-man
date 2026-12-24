@@ -48,6 +48,7 @@
     const fernVon = new Map();
     function fernGeo(g) {
       if (fernVon.has(g)) return fernVon.get(g);
+      if (g.userData.fernForm) { const f = g.userData.fernForm; if (!f.boundingSphere) f.computeBoundingSphere(); f.userData.wagen = true; fernVon.set(g, f); return f; }
       const b = g.index && (window.CITY_FERN || {})[g.attributes.position.count + '/' + g.index.count / 3]; let h = null;
       if (b) {
         const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
@@ -76,7 +77,7 @@
       const mk = (n, w) => { const a = new T.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(T.DynamicDrawUsage); a.updateRange = { offset: 0, count: 0 }; return a; };
       P.mB = mk(16); P.mS = P.sch ? mk(16) : null; P.fB = m.instanceColor ? mk(3) : null;
       let geo = m.geometry; const wohin = Q ? scene : m;
-      if (Q) { geo = P.g = new T.BufferGeometry(); for (const k in m.geometry.attributes) geo.setAttribute(k, m.geometry.attributes[k]); if (m.geometry.index) geo.setIndex(m.geometry.index); geo.computeBoundingSphere(); P.q = new Float32Array(cap * 16); if (m.instanceColor) P.fq = new Float32Array(cap * 3); }
+      if (Q) { geo = P.g = new T.BufferGeometry(); geo.userData.fernForm = m.geometry.userData.fernForm; for (const k in m.geometry.attributes) geo.setAttribute(k, m.geometry.attributes[k]); if (m.geometry.index) geo.setIndex(m.geometry.index); geo.computeBoundingSphere(); P.q = new Float32Array(cap * 16); if (m.instanceColor) P.fq = new Float32Array(cap * 3); }
       const v = new T.InstancedMesh(geo, m.material, 1);
       v.name = (m.name || 'Netz') + ' · Sicht'; v.frustumCulled = false; v.matrixAutoUpdate = false; v.receiveShadow = m.receiveShadow; v.castShadow = P.sch; v.renderOrder = m.renderOrder;
       if (m.customDepthMaterial) v.customDepthMaterial = m.customDepthMaterial;
@@ -89,7 +90,7 @@
       P.maske = m.layers.mask; for (const q of Q || [m]) q.layers.mask = 0; wohin.add(v); P.v = v; paare.push(P);
       const h = fernGeo(geo);
       if (h) {                               // zweiter Stellvertreter: einfacheres Modell fuer weiter weg und den Schatten
-        P.mF = mk(16); P.fF = m.instanceColor ? mk(3) : null; P.nF = 0; P.weit = h.userData.nurSchatten ? Infinity : Q ? 26 : 40;
+        P.mF = mk(16); P.fF = m.instanceColor ? mk(3) : null; P.nF = 0; P.weit = h.userData.nurSchatten ? Infinity : h.userData.wagen ? 19 : Q ? 26 : 40;
         const f = new T.InstancedMesh(h, m.material, 1); f.name = v.name + ' fern'; f.frustumCulled = false; f.matrixAutoUpdate = false; f.receiveShadow = v.receiveShadow; f.castShadow = P.sch; f.renderOrder = v.renderOrder;
         if (m.customDepthMaterial) f.customDepthMaterial = m.customDepthMaterial;
         Object.defineProperties(f, { material: { get: () => m.material }, instanceMatrix: { get: () => schatten && P.mS ? P.mS : P.mF }, instanceColor: { get: () => P.fF }, count: { get: () => schatten ? P.nS : P.nF } });

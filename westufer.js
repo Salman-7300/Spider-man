@@ -158,6 +158,23 @@
     const liegt = boot(faehre(0x2f6fb0), 'Faehre am Pier'); liegt.position.set(-392, W + .1, HALLEN[1].z1 + 6.4); liegt.rotation.y = Math.PI / 2;
     const flotte = [[boot(faehre(0xd9622e), 'Faehre'), -418, 5.2, .1], [boot(segler(0x24476b), 'Segler'), -452, 2.6, .55], [boot(segler(0x8c2f2a), 'Segler'), -398, -2.1, .8]];
 
+    /* ---- Suedkai ----
+       Hinter der letzten Strasse kam nur noch leere Flaeche, ueber die man
+       mit dem Auto ins Nichts fahren konnte. Dort ist jetzt der Hafen. */
+    if (o.sued) {
+      const { von, rand, ost } = o.sued, xa = BORD, l = ost - xa, mx = (xa + ost) / 2, ende = rand + 230;
+      streif(xa, ost, 0, o.pflaster, 4, 0xeae4da, 'Suedkai', von, rand); k(l, .5, 3.6, mx, -.27, rand + 1.7, 0x6a6f74); k(l, 4.4, .9, mx, -2.5, rand + 3.2, 0x50565c);
+      for (const [h, d] of [[1.06, .075], [.74, .035], [.42, .035]]) k(l, d, d, mx, h, rand + .1, 0x2f4a45); for (let x = xa + 1; x < ost; x += 2.4) k(.07, 1.08, .07, x, .54, rand + .1, 0x2a403c);
+      const st2 = []; for (let i = 0; i < l / 1.35; i++) for (let j = 0; j < 2; j++) { const q = i * 2 + j; st2.push({ geo: bg[q % 3], farbe: [0x5d615f, 0x6b6e6a, 0x4d5254, 0x747068][(hash(q, 61) * 4) | 0], x: xa + i * 1.35 + hash(q, 62) * .9, y: W + .35 + (1 - j) * .7 + hash(q, 63) * .4, z: rand + 4.0 + j * 1.5 + hash(q, 64) * .7, ry: hash(q, 65) * 6, sx: .6 + hash(q, 66) * .55, sy: .5 + hash(q, 67) * .4, sz: .6 + hash(q, 68) * .5 }); }
+      ding(o.mergeTeile(st2), vf, 'Steine');
+      const wg2 = new T.PlaneGeometry(l + 34, ende - rand - 3); wg2.rotateX(-Math.PI / 2); wg2.translate(mx - 2, W + .09, (rand + 3 + ende) / 2); ding(wg2, fluss, 'Hafen').receiveShadow = false; k(l + 40, 4.4, 2, mx, -2.2, ende + .6, 0x5a5f68);
+      const L3 = [[], []]; for (let x = xa + 12, i = 0; x < ost - 6; x += 12.5, i++) { const g = .60 + .18 * hash(i, 71); L3[i % 2].push([x, -.05, von + 4.6, g, hash(i, 72) * 6.28]); fest(x - .22, x + .22, von + 4.38, von + 4.82, 0, 3.6); k(1.5, .03, 1.5, x, .016, von + 4.6, 0x3a3128);
+        if (i % 2 === 0) o.laterne(x + 6.2, von + 1.6, Math.PI / 2); if (i % 2) o.bank(x + 6.2, 0, rand - 1.9, false, undefined, 1); }
+      L3.forEach((q, i) => { if (q.length && o.pflanze) o.pflanze(i ? 2 : 0, q, 'Suedkai'); });
+      /* Bojen und eine Ausflugsfaehre vor Anker */
+      const anker = boot(faehre(0x2c6e63), 'Ausflugsschiff'); anker.position.set(mx + 40, W + .1, rand + 74); anker.rotation.y = 1.2; for (let i = 0; i < 9; i++) k(.8, 1.6, .8, xa + 40 + i * 54, W + .5, rand + 34 + 22 * hash(i, 73), i % 2 ? 0xc8402f : 0x2f8a55);
+    }
+
     ding(o.merge(K), vf, 'Bauten', true).receiveShadow = false;
     /* Je Bild: Wasser, Rad, Schiffe */
     const M = new T.Matrix4(); let t = 0;

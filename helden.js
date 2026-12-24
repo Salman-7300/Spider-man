@@ -41,7 +41,7 @@
     function lade(datei) {
       if (!holen[datei]) holen[datei] = new Promise((ja, nein) => {
         const l = new T.GLTFLoader();
-        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); }); }); ja(g); } catch (e) { nein(e); } }, undefined, nein);
+        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; const me = /kobalt/.test(datei) ? [.30, .62] : null; s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (me && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzMetall = me[0]; k.material.roughness *= me[1]; } }); }); ja(g); } catch (e) { nein(e); } }, undefined, nein);
       }).catch((e) => { delete holen[datei]; throw e; });
       return holen[datei];
     }

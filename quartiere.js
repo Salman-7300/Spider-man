@@ -257,6 +257,7 @@ function fassade(T,obj,haus){
   if(!mat||!mat.isMeshStandardMaterial)return;
   const glas=haus&&mat.name==='MI_FakeInterior',ziegel=haus&&mat.name==='MI_RedBrick_Pale';
   if(glas)scheiben(T,obj.geometry);
+  if(haus&&mat.name==='MI_Innenraum'&&window.CITY_SCHAU&&!mat.userData.schau)window.CITY_SCHAU.schaufenster(T,mat,0xcdb99a,0x9a4a32,'laden');
   if(behandelt.has(mat))return;
   behandelt.add(mat);
   if(haus&&mat.map){

@@ -95,6 +95,8 @@ function runtime(source = fs.readFileSync(path.join(root, 'game.js'), 'utf8')) {
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), onGround: false, state: 'air' };
   const env = {
     THREE, console, Math, Set, Map, player,
+    /* Bezugspunkt fuer Entfernungen: der Held, beim Drohnenflug die Drohne */
+    BLICK: player.pos,
     clamp: (v, a, b) => Math.min(b, Math.max(a, v)), lerp: (a, b, t) => a + (b - a) * t,
     V3: (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
     CFG: { sprintSpeed: 11 }, dist2: 0, LOD_WEITE: 130, ZIELE_ALT: false,

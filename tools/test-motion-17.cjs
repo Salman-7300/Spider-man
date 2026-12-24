@@ -86,7 +86,7 @@ test('Licht, Himmel und Dunst sind im Tageslauf bei Sonne und Regen stetig, auch
   const light=()=>({color:new THREE.Color(),groundColor:new THREE.Color(),position:V()});
   const env={THREE,clamp:(v,a,b)=>Math.max(a,Math.min(v,b)),lerp:(x,y,t)=>x+(y-x)*t,
     player:{pos:V(0,20,0)},sun:light(),himmel:light(),untenLicht:light(),imKitHaus:()=>false,biLichtSetzen:()=>{},
-    scene:{background:new THREE.Color(),fog:light()},CITY_LOOK:null,FOG_FERN_MAX:550,REGEN:{staerke:0},window:{},metropole:null};
+    scene:{background:new THREE.Color(),fog:light()},CITY_LOOK:null,FOG_FERN_MAX:550,REGEN:{staerke:0},window:{},metropole:null,GLANZ:null,glanzTakt:()=>{}};
   vm.runInNewContext(part('const SAUM_NACHT=', 'if (typeof window !== "undefined") window.__setzeZeit')+
     part('function updateTagNacht(dt)', 'function canvasTex(')+
     'this.tag=TAG;this.sonne=SONNENSCHEIBE;',env);

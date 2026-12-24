@@ -167,7 +167,7 @@
     }
 
     /* ---- Blinker: ein Netz fuer alle ---- */
-    const MAX = 96, blink = new T.InstancedMesh(new T.BoxGeometry(.24, .13, .10), new T.MeshBasicMaterial({ color: 0xffa21c, toneMapped: false }), MAX), hilf = new T.Matrix4(), l = new T.Matrix4();
+    const MAX = 96, blink = new T.InstancedMesh(new T.BoxGeometry(.13, .045, .05), new T.MeshBasicMaterial({ color: 0xffa21c, toneMapped: false }), MAX), hilf = new T.Matrix4(), l = new T.Matrix4();
     blink.name = 'Verkehr · Blinker'; blink.frustumCulled = false; blink.instanceMatrix.setUsage(T.DynamicDrawUsage); blink.count = 0; o.szene.add(blink);
     let zeit = 0;
     function takt(dt, spieler) {
@@ -176,7 +176,7 @@
         const P = c.plan || c.will || c.bogen && c.bogen.plan, s = c.blinkt || (P ? (P.rechts ? -1 : 1) : c.um ? Math.sign(c.um.q) * (c.axis === "x" ? -c.dir : c.dir) : 0); if (!s || c.aus || c.flucht || n > MAX - 3) continue;
         const m = c.mesh; if (Math.abs(m.position.x - spieler.x) > 95 || Math.abs(m.position.z - spieler.z) > 95) continue;
         const H = m.userData.collisionHull, hb = H ? H.halfWidth : c.typ.breite / 2, hl = H ? H.halfLength : c.typ.laenge / 2, y = c.typ.art === 'bus' || c.typ.art === 'lkw' ? .95 : .70;
-        m.updateMatrix(); for (const q of s === 2 ? [1, -1] : [s]) for (const e of [1, -1]) { if (n >= MAX) break; l.makeTranslation(q * (hb - .19), y, e * (hl - .07)); hilf.multiplyMatrices(m.matrix, l); blink.setMatrixAt(n++, hilf); }
+        m.updateMatrix(); for (const q of s === 2 ? [1, -1] : [s]) for (const e of [1, -1]) { if (n >= MAX) break; l.makeTranslation(q * (hb - .25), y, e * (hl - .06)); hilf.multiplyMatrices(m.matrix, l); blink.setMatrixAt(n++, hilf); }
       }
       blink.count = n; blink.visible = n > 0; if (n) blink.instanceMatrix.needsUpdate = true;
       if (boegen.length) boegen = boegen.filter((c) => c.bogen && !c.held && !c.aus);

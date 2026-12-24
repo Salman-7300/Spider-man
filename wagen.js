@@ -134,12 +134,12 @@
     return radGeo.get(kind);
   }
   function baue(T, W, kind, color) {
-    W.T = T; const S = spec(kind), g = new T.Group(), P = teile(W, kind, new T.Color(color).multiplyScalar(.80).getHex()), mats = [W.enamel, W.materials.trim, W.materials.windows, W.materials.light], wheels = [];
+    W.T = T; const S = spec(kind), neu = W.ka ? W.karosse(kind, S) : null, lack = new T.Color(color).multiplyScalar(.80).getHex(), g = new T.Group(), P = neu ? [W.gelackt(kind, S, lack), neu.teile[1], neu.teile[2], neu.teile[3]] : teile(W, kind, lack), mats = [W.enamel, W.materials.trim, W.materials.windows, W.materials.light], wheels = [];
     P.forEach((geo, i) => { const m = new T.Mesh(geo, mats[i]); m.name = ['Body', 'Trim', 'Windows', 'LED'][i]; m.castShadow = i < 2; m.receiveShadow = true; g.add(m); });
-    for (const z of S.rz) for (const sx of [-1, 1]) { const steer = new T.Group(), roll = new T.Mesh(rad(W, S, kind), W.materials.trim); steer.position.set(sx * .90, S.rad, z); steer.add(roll); g.add(steer); steer.name = (z > 0 ? 'Front' : 'Rear') + (sx < 0 ? 'Left' : 'Right'); wheels.push({ steer, roll, front: z > 0 }); }
+    for (const z of S.rz) for (const sx of [-1, 1]) { const steer = new T.Group(), roll = new T.Mesh(neu ? W.radNeu(S) : rad(W, S, kind), W.materials.trim); steer.position.set(sx * (neu ? .845 : .90), S.rad, z); steer.add(roll); g.add(steer); steer.name = (z > 0 ? 'Front' : 'Rear') + (sx < 0 ? 'Left' : 'Right'); wheels.push({ steer, roll, front: z > 0 }); }
     const brake = new T.MeshBasicMaterial({ color: 0x8d292b }), tail = new W.Batch(), y = S.art === 'pickup' ? .98 : S.art === 'van' ? 1.02 : S.belt - .27, w = S.art === 'pickup' || S.art === 'van' ? .12 : .30, h = S.art === 'pickup' || S.art === 'van' ? .30 : .075;
     for (const sx of [-1, 1]) tail.box(w, h, .024, sx * (S.art === 'pickup' ? .90 : S.art === 'van' ? .82 : .58), y, -S.hl - .012, 0xffffff);
-    g.add(tail.mesh(brake, 'BrakeLights')); g.name = 'WEB_HERO_' + S.name;
+    if (neu) { const m = new T.Mesh(neu.brems, brake); m.name = 'BrakeLights'; g.add(m); } else g.add(tail.mesh(brake, 'BrakeLights')); if (neu) g.userData.seite = neu.seite; g.name = 'WEB_HERO_' + S.name;
     Object.assign(g.userData, { cockpit: S, visualKind: 'modern-car', lack: color, variant: kind, roofHeight: S.offen ? 1.3 : S.roof, laenge: S.hl * 2, collisionHull: { halfWidth: 1.06, halfLength: S.hl + .04, roof: S.offen ? 1.2 : S.roof }, cityMotion: { wheels, brake, speed: 0, yaw: null, steering: 0, radius: S.rad } });
     return g;
   }
