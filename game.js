@@ -972,7 +972,7 @@ const SFX = (() => {
     /* Der Klick auf "Spielen" - erst ab hier gibt es Ton. */
     init() { freigegeben = true; return ac(); },
     /* Für die Musik: laufender Kontext und die aktuelle Lautstärke. */
-    kontext: ac,
+    kontext: ac, ausgang, tone, noise,
     pegel() { return muted ? 0 : lautstaerke; },
     stumm() { return muted; },
     /* Fuer die Pruefstaende: was gerade klingt. */
@@ -1682,7 +1682,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null;
-let HELDEN = null, BASE = null;                     // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let HELDEN = null, BASE = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
 /* Selbst fahren (auto.js) */
@@ -19204,7 +19204,7 @@ document.addEventListener('keydown', (e) => {
     case 'KeyR': uppercut(); break;
     case 'KeyG': packenUndWerfen(); break;
     case 'KeyV': katapultStart(); break;
-    case 'KeyC': if (!interagieren()) popupScreen('Hier gibt es gerade nichts zu tun'); break;
+    case 'KeyC': if (!heldAktion('hand') && !interagieren()) popupScreen('Hier gibt es gerade nichts zu tun'); break;
     case 'KeyT': symbiontStart(); break;
     case 'Digit1': if (MANOEVER) MANOEVER.heilen(); break;
     case 'Digit2': if (MANOEVER) MANOEVER.abschluss(); break;
@@ -19465,7 +19465,7 @@ function baueTouch() {
     { id: 'tSymbiont', sym: '🕷', bez: 'Symbiont', reihe: 2, art: 'tipp',
       hilfe: 'Schwarzer Anzug: 22 Sekunden lang deutlich mehr Wucht. ' +
              'Der Balken fuellt sich beim Kaempfen; erst wenn er voll ist, geht es.',
-      zeig: () => player.symEnergie > 0.001 || player.symAn,
+      zeig: () => player.symEnergie > 0.001 || player.symAn || !!heldKraft(),
       tun: () => symbiontStart() },
 
     { id: 'tFokusHeil', sym: '✚1', bez: 'Heilen', reihe: 4, art: 'tipp', hilfe: 'Ein Fokus-Feld gegen 40 Leben tauschen',
@@ -20915,6 +20915,7 @@ function updateCamera(dt) {
   const targetDist = kamZwang > 0 ? kamZwang
                    : typeof imAuto === 'function' && imAuto() ? FAHREN.kamDist
                    : MISSION_INTERIOR.active ? INNEN_KAM_DIST
+                   : player.flug ? 5.6 + 1.3 * clamp(speed / 47, 0, 1)
                    : wand ? (player.state==='kante' ? 4.43 : 4.32 + .32*weit)
                    : (player.state === 'swing' ? 5.35 + schwungWeit * .6
                                               : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt + 1.17*weite + (rahmen ? rahmen.dist : 0));
@@ -21104,7 +21105,7 @@ function updateCamera(dt) {
      Hinterkopf das halbe Bild. Dann schaut sie ihm ueber die Schulter:
      hoeher und zur Seite, laengs der Wand ist dort Platz. */
   const eng = !wand && !topAktiv && !finale && !MISSION_INTERIOR.active && player.state !== 'swing' && player.state !== 'zip'
-    ? clamp((3.1 - camera.position.distanceTo(target)) / 1.5, 0, 1) : 0;
+    ? Math.max(clamp((3.1 - camera.position.distanceTo(target)) / 1.5, 0, 1), typeof heldKraft === 'function' && heldKraft() && heldKraft().zielt ? .8 : 0) : 0;
   KAM_POSE.schulter = lerp(KAM_POSE.schulter || 0, eng, 1 - Math.exp(-dt * 6));
   if (KAM_POSE.schulter > .01) {
     const q = KAM_POSE.schulter, rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
@@ -21121,6 +21122,13 @@ function updateCamera(dt) {
   _kamBlick.copy(target);
   _kamBlick.y += kamPoseTiefe(dt, wand) - .55*nahsicht;
   if (KAM_POSE.schulter > .01) { const q = KAM_POSE.schulter; _kamBlick.x += Math.cos(camYaw) * .34 * q; _kamBlick.z -= Math.sin(camYaw) * .34 * q; _kamBlick.y -= .12 * q; }
+  /* Zielt ein Held mit eigener Kraft, rueckt er aus der Bildmitte - sonst
+     verdeckt er seinen eigenen Strahl. */
+  const zielQuer = KAM_POSE.zielQuer = lerp(KAM_POSE.zielQuer || 0, typeof heldKraft === 'function' && heldKraft() && heldKraft().zielt ? 1 : 0, 1 - Math.exp(-dt * 7));
+  if (zielQuer > .01) {
+    const rx = Math.cos(camYaw) * .95 * zielQuer, rz = -Math.sin(camYaw) * .95 * zielQuer; _ksA.copy(camera.position); _ksA.x += rx * 1.3; _ksA.z += rz * 1.3;
+    if (weltTreffer(camera.position, _ksA) >= 1) { camera.position.x += rx; camera.position.z += rz; _kamBlick.x += rx; _kamBlick.z += rz; }
+  }
   const fokus = oben && duell && bewegt && !wand ? 1 : 0;
   // Den Aufschlag mit im Bild behalten. Vor dem Kontakt nur leicht
   // absenken, danach die halbe Höhendifferenz unter beiden verfolgen.
@@ -21746,6 +21754,7 @@ const BODEN_OWNER_ALT = typeof window !== 'undefined' && !!window.__WEBHERO_BODE
 /* Darf von hier aus an col angeklebt werden? Nein, wenn Becken oder Fuss
    schon im Gebaeude dieser Wand stehen. */
 function ankletternVonAussen(col) {
+  if (typeof heldAktion === 'function' && heldAktion('klettern')) return false;
   const b = bauVon(col);
   if (!b || KLETTER_V2_ALT) return true;
   const drin = BODEN_OWNER_ALT ? imBauVolumen : bauBelegt;
@@ -22910,6 +22919,7 @@ function schwungGriff(s,tempo,bogen) {
 }
 
 function startSwing(wand = null) {
+  if (typeof heldAktion === 'function' && heldAktion('schwung')) return false;
   /* Im Missionsinnenraum gibt es keinen Anker, an dem ein Netz sinnvoll
      haelt - 30 x 22 m sind keine Schwungstrecke. Dieselbe Regel wie unter
      Tage, und aus demselben Grund. Springen, Ausweichen und Kampf bleiben
@@ -23280,6 +23290,7 @@ function netzRammenTreffer(e) {
 }
 
 function webShot() {
+  if (typeof heldAktion === 'function' && heldAktion('netz')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (metroBesetzt()) return;
   if (!heroVisual || player.dead) return;
@@ -23512,6 +23523,7 @@ function punktSprung() {
 }
 
 function webZip() {
+  if (typeof heldAktion === 'function' && heldAktion('zug')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (metroBesetzt()) return;
   if (player.dead) return;
@@ -23708,6 +23720,7 @@ const KOJOTE = 0.13, SPRUNG_PUFFER = 0.15, SCHWUNG_PUFFER = 0.22;
    ist im naechsten Moment da. */
 const KAMPF_NAH = 7;
 function tryJump() {
+  if (typeof heldAktion === 'function' && heldAktion('sprung')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (player.kabine) return;
   if (player.dead) return;
@@ -24006,6 +24019,7 @@ function konterVersuch() {
 }
 
 function dodge() {
+  if (typeof heldAktion === 'function' && heldAktion('ausweichen')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (!heroVisual || player.dead || player.dodgeT > 0 || player.state === 'climb') return;
   /* Mit jemandem in der Hand laesst Strg ihn einfach los. */
@@ -24123,6 +24137,7 @@ const KOMBO = [
 ];
 
 function uppercut(richtung = inputDir()) {
+  if (typeof heldAktion === 'function' && heldAktion('haken')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (!heroVisual || player.dead || player.state === 'climb' || player.haeltGegner) return;
   if (!stufeFrei('uppercut')) { popupScreen('🔒 Aufwärtshaken ab Stufe 2'); return; }
@@ -24196,6 +24211,7 @@ function gegnerLoslassen(art) {
 }
 
 function packenUndWerfen() {
+  if (typeof heldAktion === 'function' && heldAktion('griff')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (!heroVisual || player.dead || player.state === 'climb') {
     /* Verworfen statt ausgefuehrt - das ist die Eingabe, die im Spiel
@@ -24600,6 +24616,7 @@ function schlagZiel(a) {
 }
 
 function tryAttack(type, richtung = inputDir(), gebunden = null) {
+  if (typeof heldAktion === 'function' && heldAktion('angriff', type)) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (!heroVisual || player.dead || player.state === 'climb') return;
   /* Mit jemandem in der Hand ist der Schlag ein Schmettern zu Boden. */
@@ -25507,6 +25524,7 @@ function resolveAttackHit() {
 }
 
 function damagePlayer(dmg, srcPos) {
+  if (typeof heldSchutz === 'function' && heldSchutz(dmg)) return;       // Schild des Ruestungshelden
   if (typeof imAuto === 'function' && imAuto()) return;      // im Wagen geschuetzt
   if (player.iFrames > 0 || player.dead) return;
   if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) dmg *= .3;
@@ -26472,6 +26490,7 @@ function updatePlayer(dt) {
     return;
   }
 
+  if (typeof heldFlug === 'function' && heldFlug(dt)) return;           // KOBALT fliegt, siehe kobalt.js
   player.fangPause = Math.max(0, (player.fangPause || 0) - dt);
   if (player.wandTrag && player.state !== 'climb') player.wandTrag = null;
   const dir = inputDir();
@@ -27416,7 +27435,7 @@ function updatePlayer(dt) {
      Einmal in der Luft darf der Flug auch tiefer weitergehen; nur der
      Start braucht die Höhe. */
   const gleitHoehe = player.gleiten ? 2.5 : 8;
-  const willGleiten = gleitTaste() && !player.onGround &&
+  const willGleiten = gleitTaste() && !(typeof heldAktion === 'function' && heldAktion('gleiten')) && !player.onGround &&
                       player.state === 'air' && !player.zip && player.rollT <= 0 &&
                       hoeheUeberGrund > gleitHoehe && (player.gleiten || player.vel.y < 2);
   if (willGleiten && !player.gleiten) {
@@ -30757,6 +30776,7 @@ function katapultAnker() {
 }
 
 function katapultStart() {
+  if (typeof heldAktion === 'function' && heldAktion('katapult')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (unterTage()) return;
   if (metroBesetzt()) return;
@@ -36099,7 +36119,7 @@ function neueWagentypen() {
 }
 function fahrenAnlegen() {
   const P = player; let sitzSkala = null;
-  return window.CITY_FAHREN(THREE, {
+  return window.CITY_FAHREN(THREE, { ohneNetz: () => !!heldKraft(),
     szene: scene, haelt: () => !!keys.KeyC, kippen: window.CITY_KIPPEN ? kippenHolen : null,
     player, cars, park: PARK_AUTOS, enemies, civilians, SFX, touch: istTouch, popupWorld, popupScreen, groundY,
     zeit: () => elapsed, wasser: inWater, nahe: collidersNear, funken: treffEffekt, staub: staubWolke, halt: hitstop, hupe: klangHupe,
@@ -41452,7 +41472,7 @@ function updateCivilians(dtBild) {
            bekommt keine Zurufe. */
         c.filmt = sichtbar && Math.random() < 0.45 * (c.neugier || 0.5) * 2;
         if (sichtbar && Math.random() < 0.25 * (c.neugier || 0.5) * 2)
-          popupWorld(pick(RUFE), c.pos, '#ffe9a8');
+          popupWorld(typeof heldRuf === 'function' ? heldRuf(pick(RUFE)) : pick(RUFE), c.pos, '#ffe9a8');
       }
       c.staunT -= dt;
       c.gafft = true;
@@ -43752,6 +43772,7 @@ function symTreffer(a, e, ort) {
 }
 
 function symbiontStart() {
+  if (typeof heldAktion === 'function' && heldAktion('symbiont')) return;
   if (!player.symAn && !player.dead && player.symEnergie >= .999 && FINISHER && EINST.effekte === 'dynamisch' && !(typeof imAuto === 'function' && imAuto())) {
     /* Am Boden mit Auftritt, in der Luft und an der Wand sofort. */
     if (FINISHER.an) return false;
@@ -53756,6 +53777,8 @@ function storyStarte(id, abPhase) {
   const d = laufDef(id);                // M5: auch die Nebenreihe
   if (!d || STORY.aktiv) return false;
   if (!d.frei()) return false;
+  /* Die Geschichte ist die des Haupthelden. */
+  if (HELDEN && HELDEN.jetzt !== 'haupt') { heldZurueck(); popupScreen('Diese Mission spielt dein Hauptheld'); }
   /* Ein laufender Zufallsauftrag wird sauber beendet, nicht ueberschrieben. */
   if (MISSION.art) missionEnde(false, '');
   MISSION.art = 'story';
@@ -56035,7 +56058,7 @@ function updateHUD() {
      vor dem ersten Kampf waere er nur ein leeres Feld. */
   if (symbEl) {
     const e = clamp(player.symEnergie, 0, 1);
-    if (e < 0.01 && !player.symAn) symbEl.style.opacity = 0;
+    if (e < 0.01 && !player.symAn || typeof heldKraft === 'function' && heldKraft()) symbEl.style.opacity = 0;
     else {
       symbEl.style.opacity = 1;
       const voll = e >= 0.999 && !player.symAn;
@@ -56125,9 +56148,9 @@ if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANO
     popupWorld, popupScreen, schadeGegner: damageEnemy, netz: applyWeb, schwer: netzSchwer, hand: heroHandPos, fang: NETZ ? NETZ.fang : null, faden: flashWebShot, staub: staubWolke, bruch: bruchStart,
     funken: treffEffekt, frei: kampfFreierWeg, zielFrei: nahkampfZielFrei, boden: groundY, brichAb: brichAngriffAb,
     reaktion: setzeTrefferReaktion, richtung: trefferRichtung, punkte: addScore, updateHUD, kamImpuls: megaKamImpuls,
-    mut: mutSenken, kollider: collidersNear, angriff: tryAttack, eingabe: inputDir, blick: camForward }));
+    mut: mutSenken, kollider: collidersNear, angriff: tryAttack, eingabe: inputDir, blick: camForward, eigeneWelle: () => heldAktion('welle') }));
   if (window.CITY_FINISHER && !/[?&]finisher=alt(?:&|$)/.test(window.location ? window.location.search : '')) {
-    FINISHER = window.CITY_FINISHER(THREE, { player, enemies, SFX, regie: REGIE, held: () => heroVisual, kraft: regieKraft, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, hitstop, popupWorld, schadeGegner: damageEnemy,
+    FINISHER = window.CITY_FINISHER(THREE, { ohneNetz: () => !!heldKraft(), player, enemies, SFX, regie: REGIE, held: () => heroVisual, kraft: regieKraft, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, hitstop, popupWorld, schadeGegner: damageEnemy,
       hand: heroHandPos, faden: flashWebShot, staub: staubWolke, bruch: bruchStart, frei: kampfFreierWeg, boden: groundY, brichAb: brichAngriffAb, reaktion: setzeTrefferReaktion, richtung: trefferRichtung, punkte: addScore,
       kollider: collidersNear, mauern: netzMauern, anWand: netzAnWand, blick: camForward, sturz: (e) => { if (STURZ_AN && e.dead && !e.sturz) sturzSchritt(e, 1 / 240); }, ring: MANOEVER.ring, alarm: MANOEVER.alarmAn, versteckt: MANOEVER.Z.versteckt, haube: (c) => { sturzHaube = { c, bis: elapsed + 7 }; } });
     MANOEVER.finisher = FINISHER;
@@ -56232,10 +56255,70 @@ function heldenEinrichten() {
     frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0,
     modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
     gewechselt: (h, vorher) => heldGewechselt(h, vorher) });
+  kraefteEinrichten();
   HELDEN.start();
   if (BASE) BASE.helden(HELDEN);
 }
-function heldGewechselt() { if (BASE) BASE.schilderNeu(); }
+function heldGewechselt(h, vorher) {
+  if (BASE) BASE.schilderNeu();
+  if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
+  if (vorher !== h.id) { stopSwing(false); player.zip = null; player.attack = null; if (player.state !== 'ground') player.state = 'air'; }
+  heldKnoepfe(); if (KRAFT[h.id]) heldHilfe(h);
+}
+/* ---- Die Kraefte des gespielten Helden ----
+   Der Hauptheld hat keine eigene Kraft hier: fuer ihn laeuft alles wie
+   immer. Jeder andere faengt die Tasten ab, die bei ihm etwas anderes tun. */
+function heldKraft() { return HELDEN && HELDEN.jetzt !== 'haupt' ? KRAFT[HELDEN.jetzt] || null : null; }
+function heldAktion(n, a) { const k = heldKraft(); return !!(k && k.aktion(n, a)); }
+function heldSchutz(dmg) { const k = heldKraft(); return !!(k && k.schutz && k.schutz(dmg)); }
+function heldFlug(dt) { const k = heldKraft(); if (!k || !k.flug || !k.schritt(dt)) return false; updateHeroVisual(dt); k.pose(heroVisual, dt); return true; }
+function heldRuf(t) { const k = heldKraft(); return k && t === RUFE[0] ? HELDEN.held(HELDEN.jetzt).name + '!' : t; }
+function heldZurueck() { const id = HELDEN.jetzt; if (KRAFT[id] && KRAFT[id].ende) KRAFT[id].ende(false); HELDEN.waehle('haupt'); }
+/* Wie weit kommt man geradeaus, bis eine Wand im Weg ist? 0..1 */
+function weltTreffer(von, nach) {
+  let f = 1; const s = weltTreffer.s || (weltTreffer.s = new Set()); s.clear();
+  const i0 = Math.floor((Math.min(von.x, nach.x) - HASH_O) / PITCH), i1 = Math.floor((Math.max(von.x, nach.x) - HASH_O) / PITCH), j0 = Math.floor((Math.min(von.z, nach.z) - HASH_O) / PITCH), j1 = Math.floor((Math.max(von.z, nach.z) - HASH_O) / PITCH);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const c of colliderGrid.get(i + ',' + j) || []) { if (s.has(c)) continue; s.add(c); const t = kameraKastenTreffer(von, nach, c, 0); if (t < f) f = t; }
+  if (nach.y < SLAB_H && von.y > SLAB_H) f = Math.min(f, (von.y - SLAB_H) / (von.y - nach.y));
+  return f;
+}
+function kraefteEinrichten() {
+  if (!HELDEN || !window.CITY_KOBALT) return;
+  KRAFT.kobalt = stadtOptik(() => window.CITY_KOBALT(THREE, {
+    player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === 'kobalt',
+    kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: () => !!keys.KeyQ,
+    gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
+    boden: groundY, koerper: collideBody, trifft: weltTreffer, frei: freieSicht, schaden: damageEnemy, brichAb: brichAngriffAb, funken: treffEffekt, hand: heroHandPos,
+    staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, popup: popupScreen, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },
+    grenzen() {
+      player.pos.x = clamp(player.pos.x, WESTUFER ? WESTUFER.minX : SPIEL_X0, SHORE_X1 - 5);
+      player.pos.z = clamp(player.pos.z, NY && player.pos.x < NY.ost ? NY.norden : SPIEL_Z0, SPIEL_Z1);
+      if (inWater(player.pos.x, player.pos.z) && player.pos.y < WATER_Y + 1.5) { player.pos.y = WATER_Y + 1.5; player.vel.y = Math.max(0, player.vel.y); player.onGround = false; }
+    },
+    landeBild: () => { player.landT = .3; if (heroVisual.attackOneShot && heroVisual.hatClip && heroVisual.hatClip('land')) heroVisual.attackOneShot(0, 'land', .55); } }));
+}
+/* Kleine Leiste mit den Faehigkeiten, nur fuer Helden mit eigener Kraft. */
+let heldLeiste = null, heldLeisteT = 0, heldHilfeT = 0;
+function heldAnzeige(dt) {
+  if (typeof document === 'undefined') return; const k = heldKraft();
+  if (heldHilfeT > 0 && (heldHilfeT -= dt) <= 0) { const h = document.getElementById('heldHilfe'); if (h) h.style.opacity = 0; }
+  if (!k || !k.anzeige) { if (heldLeiste && heldLeiste.style.display !== 'none') heldLeiste.style.display = 'none'; return; }
+  if ((heldLeisteT -= dt) > 0) return; heldLeisteT = .1;
+  if (!heldLeiste) { heldLeiste = document.createElement('div'); heldLeiste.id = 'heldLeiste'; document.getElementById('hud').appendChild(heldLeiste); }
+  heldLeiste.style.display = 'flex'; const f = k.anzeige();
+  while (heldLeiste.children.length < f.length) { const e = document.createElement('div'); e.innerHTML = '<i></i><b></b><span></span>'; heldLeiste.appendChild(e); }
+  f.forEach((q, i) => { const e = heldLeiste.children[i], [a, b, c] = e.children; const h = Math.round(clamp(q.v, 0, 1) * 100) + '%'; if (a.style.height !== h) a.style.height = h; if (b.textContent !== q.k) b.textContent = q.k; if (c.textContent !== q.n) c.textContent = q.n; const n = q.an ? 'an' : q.zu ? 'zu' : ''; if (e.className !== n) e.className = n; });
+}
+function heldHilfe(h) {
+  const k = KRAFT[h.id]; if (!k || !k.hilfe || typeof document === 'undefined' || istTouch) return; let e = document.getElementById('heldHilfe');
+  if (!e) { e = document.createElement('div'); e.id = 'heldHilfe'; document.getElementById('hud').appendChild(e); }
+  e.innerHTML = '<strong>' + h.name + '</strong>' + k.hilfe.map(([a, b]) => '<div><b>' + a + '</b><span>' + b + '</span></div>').join(''); e.style.opacity = 1; heldHilfeT = 16;
+}
+/* Beschriftung der Daumenknoepfe */
+function heldKnoepfe() {
+  if (typeof document === 'undefined') return; const k = heldKraft(), n = k ? { tSchwung: 'Fliegen', tNetz: 'Strahl', tZip: 'Raketen', tWurf: 'Stoß', tSymbiont: 'Schild', tKatapult: 'Start', tGleiten: 'Turbo' } : { tSchwung: 'Schwung', tNetz: 'Netz', tZip: 'Zip', tWurf: 'Wurf', tSymbiont: 'Symbiont', tKatapult: 'Katapult', tGleiten: 'Gleiten' };
+  for (const id in n) { const e = document.querySelector('#' + id + ' .tbez'); if (e) e.textContent = n[id]; }
+}
 function baseLaden(loader) {
   if (!window.CITY_BASE || !HELDEN) return;
   BASE = window.CITY_BASE({ T: THREE, szene: scene, helden: HELDEN, optik: stadtOptik, addCollider, boxen: HAUS_KISTEN, spieler: player,
@@ -57030,6 +57113,8 @@ function simuliere(dt) {
   updateEnemies(dt);
   if (UEBUNG) UEBUNG.takt(dt);
   if (BASE && welt) BASE.takt(dt);
+  if (KRAFT.kobalt) KRAFT.kobalt.takt(dt, heroVisual);
+  heldAnzeige(dt);
   if (COMBAT_DEBUG) zeigeKampfTafel(dt);
   if (PED_DEBUG) zeigeGehnetz(dt);
   if (welt) { updateWeltEreignisse(dt); updateResponders(dt); }
@@ -58883,7 +58968,7 @@ if (window.__WEBHERO_TEST__ === true) {
     tempo: TEMPO,
     netzWand() { return NETZ_WAND; }, netzSchwer, naheWand, netzWandFuer,
     netzPunkt, zipZuNetzPunkt, netz: NETZ,
-    uebung() { return UEBUNG; }, helden() { return HELDEN; }, base() { return BASE; },
+    uebung() { return UEBUNG; }, helden() { return HELDEN; }, base() { return BASE; }, kraft() { return KRAFT; }, tasten: keys,
     selbstFahren() { return FAHREN; }, fahrwerk() { return VERKEHR; }, umfahren() { return kippenHolen(); }, wagenBauen(farbe, art) { return stadtOptik(() => makeCarMesh(farbe, false, { variante: art })); }, handeln() { return interagieren(); }, menge: MENGE, parkWagen: PARK_AUTOS,
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },

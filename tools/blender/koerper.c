@@ -26,6 +26,7 @@ static const v3 F[5][3]={{{.747f,1.543f,.207f},{.743f,1.522f,.254f},{.729f,1.508
 /* Lage an einem Glied: t laengs 0..1, w Winkel um die Achse (0 = aussen, positiv nach vorn) */
 static void lage(v3 p,v3 a,v3 b,v3 aussen,float*t,float*w,float*r){v3 d=sub(b,a);float l2=dot(d,d);*t=dot(sub(p,a),d)/l2;v3 q=sub(p,add(a,mul(d,*t)));v3 n=mul(d,1/sqrtf(l2));v3 u=sub(aussen,mul(n,dot(aussen,n)));u=mul(u,1/len(u));v3 s=V(n.y*u.z-n.z*u.y,n.z*u.x-n.x*u.z,n.x*u.y-n.y*u.x);if(s.z<0)s=mul(s,-1);*w=atan2f(dot(q,s),dot(q,u));*r=len(q);}
 enum{STOFF,PLATTE,LINIE,DUNKEL,VISIER,KAPUZE,SOHLE,METALL};
+static const float C[8][5]={{.060f,.070f,.086f,.82f,.05f},{.165f,.182f,.208f,.48f,.35f},{.10f,.80f,.78f,.35f,0},{.020f,.023f,.030f,.70f,.10f},{.030f,.115f,.130f,.12f,.30f},{.105f,.112f,.126f,.90f,0},{.070f,.076f,.086f,.85f,0},{.255f,.275f,.305f,.34f,.75f}};
 typedef struct{int m;float h,l;}flaeche;   /* Material, Hoehe der Auflage, Leuchten */
 static float kopfD(v3 p){float d=ell(p,V(0,2.365f,.020f),V(.100f,.135f,.122f));d=smin(d,ell(p,V(0,2.285f,.052f),V(.074f,.088f,.082f)),.05f);d=smin(d,ell(p,V(0,2.245f,.098f),V(.036f,.030f,.030f)),.04f);
   /* Wangen etwas flacher, Kinn kantig */
@@ -134,7 +135,7 @@ static float fein(v3 p){flaeche f=gewand(p);return feld0(p)-f.h-relief(p,f.m);}
 static float rausch(v3 p){float n=sinf(p.x*127.1f+p.y*311.7f+p.z*74.7f)*43758.5453f;return n-floorf(n);}
 /* Farbe, Leuchten, Rauheit/Metall, Normale je Punkt */
 void malen(const float*P,const float*Nn,int n,float*farbe,float*licht,float*rm,float*norm){
-  static const float C[8][5]={{.060f,.070f,.086f,.82f,.05f},{.165f,.182f,.208f,.48f,.35f},{.10f,.80f,.78f,.35f,0},{.020f,.023f,.030f,.70f,.10f},{.030f,.115f,.130f,.12f,.30f},{.105f,.112f,.126f,.90f,0},{.070f,.076f,.086f,.85f,0},{.255f,.275f,.305f,.34f,.75f}};
+
 #pragma omp parallel for schedule(dynamic,512)
   for(int i=0;i<n;i++){v3 p=V(P[3*i],P[3*i+1],P[3*i+2]),nn=V(Nn[3*i],Nn[3*i+1],Nn[3*i+2]);
     for(int k=0;k<3;k++){float d=feld0(p);p=sub(p,mul(nn,cl(d,-.01f,.01f)));}

@@ -12,7 +12,7 @@
     { id: 'haupt', name: 'HAUPTHELD', rolle: 'Netz und Tempo', farbe: 0x35e6dc, wer: 'faden',
       text: 'Schwingen, klettern, einwickeln, verwandeln' },
     { id: 'kobalt', name: 'KOBALT', rolle: 'Flug und Technik', farbe: 0xffa63d, wer: 'kobalt', datei: 'assets/held-kobalt.glb',
-      text: 'Fliegen, Energiestrahl, Raketen, Schild', fehlt: 'Kommt als Nächstes' },
+      text: 'Fliegen, Energiestrahl, Raketen, Schild' },
     { id: 'orkan', name: 'ORKAN', rolle: 'Blitz und Wucht', farbe: 0x9d8bff, wer: 'orkan', datei: 'assets/held-orkan.glb',
       text: 'Blitzspeer werfen und zurückrufen, Gewitter', schloss: 'Kapitel 1', fehlt: 'Kommt mit Kapitel 1' },
     { id: 'sehne', name: 'SEHNE', rolle: 'Abstand und Tricks', farbe: 0x9be25a, wer: 'sehne', datei: 'assets/held-sehne.glb',
@@ -33,7 +33,7 @@
     H.offen = (id) => { const h = held(id); return !h.schloss || o.frei(id); };
     H.fertig = (id) => { const h = held(id); return !h.datei || !!H.bereit[id]; };
     /* Welche Modelle es schon gibt. */
-    H.bereit = { haupt: true, nachtfaden: true };
+    H.bereit = { haupt: true, nachtfaden: true, kobalt: true };
     H.ist = (id) => H.jetzt === id;
 
     /* ---- Modell holen (einmal) ---- */

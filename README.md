@@ -148,8 +148,25 @@ Auf dem dunklen Glasturm in Midtown (Haussymbol auf der Minikarte) steht deine
 Base: Halle, Terrasse und fünf Podeste, mitten in der Stadt und ohne Ladebild.
 Du kommst mit Netz und Klettern hinauf oder unten an der Straße mit dem
 Aufzug „▲ BASE“ (Taste C). Am Podest wechselst du mit C den Anzug deines
-Haupthelden. Die anderen Helden stehen erst als Umriss da und kommen nach und
-nach mit den Kapiteln dazu.
+Haupthelden oder den Helden selbst. Drei Helden stehen erst als Umriss da und
+kommen nach und nach mit den Kapiteln dazu.
+
+**KOBALT – der Rüstungsheld** (von Anfang an spielbar)
+
+| Taste | Aktion |
+|---|---|
+| Leertaste in der Luft, rechte Maustaste | Triebwerke an |
+| W A S D + Maus | fliegen, wohin du schaust |
+| Leertaste / C | steigen / sinken |
+| Shift | Turbo, rammt Gegner |
+| V | Raketenstart, im Flug Triebwerke aus |
+| Q halten | Energiestrahl, wird heiß |
+| E | vier Zielraketen |
+| T | Schild |
+| G | Stoßwelle, hoch in der Luft Einschlag |
+| Linksklick im Flug | Impuls |
+
+Die Kapitel spielt weiterhin dein Hauptheld.
 
 ## 🛠️ Technik
 

@@ -64,7 +64,7 @@
       if (k) return { text: (schnell && WG && art(k) !== 'bus' ? 'Durchs Fenster · ' : 'Einsteigen · ') + NAME[art(k)] + (WG && !o.touch && !schnell ? ' (halten: Tür abreißen)' : ''), tun: () => {
         if (!WG) return ein(k); if (schnell && art(k) !== 'bus') return ein(k, 'fenster');
         if (o.haelt()) F.druck = { k, t: 0 }; else ein(k, 'normal'); } };
-      const f = fernes(); if (f) return { text: 'Tür mit dem Netz aufreißen · ' + NAME[art(f)], tun: () => ein(f, 'netz') };
+      const f = o.ohneNetz && o.ohneNetz() ? null : fernes(); if (f) return { text: 'Tür mit dem Netz aufreißen · ' + NAME[art(f)], tun: () => ein(f, 'netz') };
       return null;
     }
 

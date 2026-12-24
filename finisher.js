@@ -127,7 +127,7 @@ window.CITY_FINISHER = function (T, o) {
     if (S.an || !e || e.dead || e.boss || (e.typ && e.typ.groesse > 1.32) || !p.onGround || p.state !== 'ground' || !e.onGround || !e.visual || !e.visual.marionette || !o.held().marionette || e.visual.procedural || o.held().procedural) return false;
     const O = e.pos.clone(); if (Math.abs(O.y - p.pos.y) > .5) return false; let f = V(O.x - p.pos.x, 0, O.z - p.pos.z); const weit = f.length(); if (weit < .05) f.set(Math.sin(p.facing), 0, Math.cos(p.facing)); f.normalize();
     const start = V(O.x - f.x, O.y, O.z - f.z); const plan = {};
-    if (!wunsch || wunsch === 'wand') plan.wand = S.zuletzt !== 'wand' || wunsch ? wandSuchen(O) : null; if (!wunsch || wunsch === 'haube') plan.haube = S.zuletzt !== 'haube' || wunsch ? autoSuchen(O) : null;
+    if (!wunsch || wunsch === 'wand') plan.wand = (S.zuletzt !== 'wand' || wunsch) && !(o.ohneNetz && o.ohneNetz()) ? wandSuchen(O) : null; if (!wunsch || wunsch === 'haube') plan.haube = S.zuletzt !== 'haube' || wunsch ? autoSuchen(O) : null;
     for (const k of ['wand', 'haube']) if (plan[k] && !frei(p.pos, V(O.x - plan[k].f.x, O.y, O.z - plan[k].f.z), .3)) plan[k] = null;
     let art = wunsch; if (!art) { if (plan.haube && plan.wand) art = S.zahl & 1 ? 'haube' : 'wand'; else if (plan.haube) art = 'haube'; else if (plan.wand) art = 'wand';
       else { const l = ['salto', 'wurf', 'karussell', null].filter((n) => n !== S.zuletzt || n === null); S.runde = ((S.runde || 0) + 1); art = l[S.runde % l.length]; if (art === 'karussell' && !rundum(O, 2.7)) art = 'wurf'; if (art === null) { S.zuletzt = ''; return false; } } }

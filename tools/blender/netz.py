@@ -57,6 +57,8 @@ for i,k in enumerate(K):
     if 'Left' in k:D[V[:,0]<-.02,i]=9
     if 'Right' in k:D[V[:,0]>.02,i]=9
 kopf=(V[:,1]>2.225)&(abs(V[:,0])<.2);D[kopf]=9;D[kopf,K.index('Head')]=.02
+if hasattr(L,'fest'):
+    q=np.ascontiguousarray(V,np.float32);r=np.zeros(len(V),np.int32);L.fest(q.ctypes.data_as(vp),len(V),r.ctypes.data_as(vp));D[r==1]=9;D[r==1,K.index('Spine2')]=0
 nah=D.argmin(1);dm=np.maximum(D.min(1),0)+np.array([RAD.get(K[i].replace('Left','').replace('Right',''),.019) for i in nah])
 # Waermeleitung ueber die Haut
 E=[];w=[]
@@ -66,5 +68,5 @@ I=np.concatenate([e[0] for e in E]);J=np.concatenate([e[1] for e in E]);w=np.con
 A=sp.coo_matrix((np.r_[w,w],(np.r_[I,J],np.r_[J,I])),(n,n)).tocsr();Lp=sp.diags(np.asarray(A.sum(1)).ravel())-A
 ar=np.zeros(n);fl=np.linalg.norm(np.cross(V[T[:,1]]-V[T[:,0]],V[T[:,2]]-V[T[:,0]]),axis=1)/6
 for a in range(3):np.add.at(ar,T[:,a],fl)
-H=ar*1.6/np.maximum(dm,.01)**2;S=sl.splu((Lp+sp.diags(H+1e-9)).tocsc());P=np.zeros((n,len(K)));P[np.arange(n),nah]=H;W=np.clip(S.solve(P),0,1).astype(np.float32);print('gewichte',time.time()-t)
+starr=(r==1) if hasattr(L,'fest') else np.zeros(n,bool);H=ar*1.6/np.maximum(dm,.01)**2;H[starr]*=400;S=sl.splu((Lp+sp.diags(H+1e-9)).tocsc());P=np.zeros((n,len(K)));P[np.arange(n),nah]=H;W=np.clip(S.solve(P),0,1).astype(np.float32);print('gewichte',time.time()-t)
 np.savez(name+'_netz.npz',V=V,T=T,U=U,W=W,K=np.array(K));print('leer',(W.sum(1)<.01).sum(),len(V),len(T))

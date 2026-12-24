@@ -114,6 +114,14 @@
     border-radius:3px; background:rgba(255,255,255,.18); vertical-align:middle; overflow:hidden; }
   #ruf .rufbalken i { display:block; height:100%; border-radius:3px; transition:width .3s; }
   /* Symbiontenbalken: fuellt sich beim Kaempfen, blinkt wenn er voll ist. */
+  #heldLeiste { position:fixed; left:22px; bottom:calc(20px + env(safe-area-inset-bottom)); display:none; gap:10px; pointer-events:none; z-index:28; }
+  #heldLeiste > div { position:relative; width:74px; height:52px; border-radius:10px; overflow:hidden; background:rgba(8,13,20,.72); border:1px solid rgba(255,166,61,.55); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; transition:opacity .2s; }
+  #heldLeiste i { position:absolute; left:0; right:0; bottom:0; background:linear-gradient(rgba(255,166,61,.42),rgba(255,130,40,.20)); transition:height .1s linear; }
+  #heldLeiste b { position:relative; font:800 17px/1 system-ui,sans-serif; color:#fff; } #heldLeiste span { position:relative; font:600 11px/1 system-ui,sans-serif; color:#ffdfb8; white-space:nowrap; }
+  #heldLeiste .zu { opacity:.62; border-color:rgba(255,255,255,.18); } #heldLeiste .an { box-shadow:0 0 14px rgba(255,166,61,.75); border-color:#ffc27a; }
+  #heldHilfe { position:fixed; right:22px; top:50%; transform:translateY(-50%); min-width:290px; padding:14px 16px; border-radius:12px; background:rgba(8,13,20,.80); border:1px solid rgba(255,166,61,.5); color:#eef4f8; opacity:0; transition:opacity .5s; pointer-events:none; z-index:29; font:500 13.5px/1.35 system-ui,sans-serif; }
+  #heldHilfe strong { display:block; font:800 19px/1 system-ui,sans-serif; color:#ffb45c; letter-spacing:.06em; margin-bottom:9px; } #heldHilfe div { display:flex; justify-content:space-between; gap:18px; padding:2.5px 0; } #heldHilfe span { color:#b9c8d3; text-align:right; }
+  @media (max-width:760px) { #heldLeiste { bottom:auto; top:64px; gap:6px; } #heldLeiste > div { width:58px; height:40px; } }
   #symb { margin-top:4px; opacity:0; transition:opacity .3s; }
   #symb .sbalken { display:inline-block; width:80px; height:6px; margin-left:6px;
     background:rgba(255,255,255,.18); border-radius:3px; vertical-align:middle; overflow:hidden; }
@@ -605,8 +613,9 @@
 <script src="fern.js?v=1"></script>
 <script src="licht.js?v=1"></script>
 <script src="klar.js?v=1"></script>
-<script src="helden.js?v=1"></script>
-<script src="base.js?v=1"></script>
+<script src="helden.js?v=2"></script>
+<script src="kobalt.js?v=1"></script>
+<script src="base.js?v=2"></script>
 <script src="formen.js?v=2"></script>
 <script src="stapel.js?v=2"></script>
 <script src="figuren.js?v=1"></script>
@@ -626,15 +635,15 @@
 <script src="wagen.js?v=1"></script>
 <script src="kippen.js?v=1"></script>
 <script src="verkehr.js?v=1"></script>
-<script src="auto.js?v=3"></script>
+<script src="auto.js?v=4"></script>
 <script src="passanten.js?v=2"></script>
 <script src="sturz.js?v=2"></script>
 <script src="auftrag.js?v=1"></script>
 <script src="gegner.js?v=1"></script>
 <script src="symbiont.js?v=3"></script>
 <script src="regie.js?v=3"></script>
-<script src="kampf.js?v=4"></script>
-<script src="finisher.js?v=1"></script>
-<script src="game.js?v=1340"></script>
+<script src="kampf.js?v=5"></script>
+<script src="finisher.js?v=2"></script>
+<script src="game.js?v=1350"></script>
 </body>
 </html>

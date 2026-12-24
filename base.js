@@ -173,7 +173,7 @@
       if (!B.drin || !p.onGround || Math.abs(rel.y) > 1.2) return null;
       if (Math.hypot(rel.x - AUFZUG.x, rel.z - AUFZUG.z) < 1.5) return { text: 'Mit dem Aufzug zur Straße', tun: () => B.runter() };
       for (const h of H.LISTE) {
-        const q = PODEST[PLATZ[h.id]]; if (Math.hypot(rel.x - q.x, rel.z - q.z) > 2.15) continue;
+        const q = PODEST[PLATZ[h.id]]; if (Math.hypot(rel.x - q.x, rel.z - q.z) > 2.6) continue;
         if (!H.offen(h.id)) return { text: h.name + ' – wird mit ' + h.schloss + ' frei', tun: () => o.melde('🔒 ' + h.name + ' hilft dir in ' + h.schloss + '. Danach kannst du ihn spielen.') };
         if (!H.fertig(h.id)) return { text: h.name + ' – ' + h.fehlt, tun: () => o.melde(h.name + ': ' + h.text + '. ' + h.fehlt + '.') };
         if (H.jetzt === h.id) {

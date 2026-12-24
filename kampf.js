@@ -164,6 +164,7 @@ window.CITY_KAMPF = function (T, o) {
     if (!bereit()) return; if (Z.fokus < 1.999) { nimm(2); return; }
     const l = G.filter((e) => da(e) && abst(e) < W.fokus.welle && Math.abs(e.pos.y - p.pos.y) < 3).sort((a, b) => abst(a) - abst(b)).slice(0, 8);
     if (!l.length) { o.popupScreen('Kein Gegner in Reichweite'); return; } nimm(2); Z.zaehler.welle++;
+    if (o.eigeneWelle && o.eigeneWelle()) return;             // Helden ohne Netz, siehe kobalt.js
     /* Erst sammeln (Arme an die Brust, Knie beugen), dann aufreissen: die
        Netze fliegen genau im Moment, in dem sich die Arme oeffnen. */
     p.attack = { type: 'web', art: 'netzwelle', t: 0, dauer: .66, hitDone: true }; p.attackCd = .6; p.iFrames = Math.max(p.iFrames, .7);
