@@ -113,7 +113,7 @@
     }
     function zielPunkt(weit, min) {
       const e = besteZiele(1, weit, min)[0]; if (e && o.frei(p.pos.x, p.pos.y + 1.3, p.pos.z, e.pos.x, e.pos.y + 1.1, e.pos.z)) return { e, ort: V(e.pos.x, e.pos.y + 1.12 * ((e.typ && e.typ.groesse) || 1), e.pos.z) };
-      blickHolen(); const ende = von.clone().addScaledVector(blick, weit + 6), f = o.trifft(von, ende); return { e: null, ort: von.clone().lerp(ende, Math.min(1, f)) };
+      blickHolen(); const vorn = klemm(tmp.set(p.pos.x - von.x, p.pos.y + 1.2 - von.y, p.pos.z - von.z).dot(blick) + .4, 0, 9); von.addScaledVector(blick, vorn); const ende = von.clone().addScaledVector(blick, weit + 6), f = o.trifft(von, ende); return { e: null, ort: von.clone().lerp(ende, Math.min(1, f)) };
     }
 
     /* ---- Impuls: kurzer Schuss aus der Hand ---- */
@@ -309,6 +309,7 @@
       return false;
     };
     K.anzeige = () => [{ k: 'Q', n: 'Strahl', v: 1 - K.strahl.hitze, zu: K.strahl.zu }, { k: 'E', n: 'Raketen', v: 1 - K.raketenCd / W.raketen.cd, zu: K.raketenCd > 0 }, { k: 'G', n: K.flug ? 'Einschlag' : 'Stoß', v: 1 - K.stossCd / W.stoss.cd, zu: K.stossCd > 0 }, { k: 'T', n: K.schild > 0 ? 'Schild ' + Math.ceil(K.schild) : 'Schild', v: K.schild > 0 ? K.schild / W.schild.dauer : 1 - K.schildCd / W.schild.cd, zu: K.schildCd > 0 && K.schild <= 0, an: K.schild > 0 }];
+    K.knoepfe = { tSchwung: 'Fliegen', tNetz: 'Strahl', tZip: 'Raketen', tWurf: 'Stoß', tSymbiont: 'Schild', tKatapult: 'Start', tGleiten: 'Turbo' };
     K.hilfe = [['Leertaste in der Luft', 'Triebwerke an'], ['W A S D + Maus', 'fliegen, wohin du schaust'], ['Leertaste / C', 'steigen / sinken'], ['Shift', 'Turbo'], ['V', 'Raketenstart, im Flug Triebwerke aus'], ['Q halten', 'Energiestrahl'], ['E', 'vier Zielraketen'], ['T', 'Schild'], ['G', 'Stoßwelle, im Flug Einschlag'], ['Linksklick im Flug', 'Impuls']];
     K.W = W; return K;
   };

@@ -1682,7 +1682,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null;
-let HELDEN = null, BASE = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let HELDEN = null, BASE = null, HELFER = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
 /* Selbst fahren (auto.js) */
@@ -43368,6 +43368,7 @@ function damageEnemy(e, dmg, kind) {
   if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) UEBUNG.treffer(e, kind);
   e.hp -= dmg;
   if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.schadenGemacht(e, dmg);
+  if (typeof heldTrifft === 'function') heldTrifft(e, kind);
   /* Jeder Treffer fuellt den Symbiontenbalken. Voll wird er nach rund
      zwanzig sauberen Schlaegen - lange genug, dass es sich verdient
      anfuehlt, kurz genug fuer eine Gang. */
@@ -48557,6 +48558,7 @@ function megaAufraeumen(e) {
 function megaInteraktionKandidat() {
   if (player.dead) return null;
   if (typeof UEBUNG !== 'undefined' && UEBUNG) { const k = UEBUNG.kandidat(); if (k) return k; }
+  if (HELFER) { const k = HELFER.kandidat(); if (k) return k; }
   if (BASE) { const k = BASE.kandidat(); if (k) return k; }
   const ort = megaOrtKandidat();          // M4: Tueren, Ausgang, Gespraeche
   if (ort) return ort;
@@ -53640,7 +53642,12 @@ const STORY_DEF = [
                       chef.state = 'chase'; chef.target = 'player'; }
           m.kampfBegonnen = true;
         },
-        pruef: (m) => {
+        pruef: (m, dt) => {
+          /* Kapitel 1: Sobald der Boss angeschlagen ist, kommt ORKAN dazu. */
+          if (m.boss && !m.boss.dead && HELFER && !m.helfer) {
+            m.bossT = (m.bossT || 0) + dt;
+            if (m.boss.hp < m.boss.hpMax * .68 || m.bossT > 45) m.helfer = HELFER.rufe('orkan', m.boss);
+          }
           if (m.boss && m.boss.dead) return 'weiter';
           if (m.boss && enemies.indexOf(m.boss) < 0) return 'weiter';
           return null;
@@ -56252,8 +56259,9 @@ function lichtsaum(root) {
 function heldenEinrichten() {
   if (!window.CITY_HELDEN || !glbModels.hero || !heroVisual || heroVisual.procedural) return;
   HELDEN = window.CITY_HELDEN({ T: THREE, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
-    frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0,
-    modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
+    /* Orkan kommt mit dem Sieg ueber den ENFORCER, Sehne mit dem ueber SCHATTEN. */
+    frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0 || (id === 'orkan' ? STORY.fertig.indexOf('m7') >= 0 : id === 'sehne' ? !!(PROG.neben && PROG.neben.fertig.indexOf('s3') >= 0) : false),
+    neueFigur: () => makeCharacterVisual('hero', { hero: true }), modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
     gewechselt: (h, vorher) => heldGewechselt(h, vorher) });
   kraefteEinrichten();
   HELDEN.start();
@@ -56284,8 +56292,8 @@ function weltTreffer(von, nach) {
 }
 function kraefteEinrichten() {
   if (!HELDEN || !window.CITY_KOBALT) return;
-  KRAFT.kobalt = stadtOptik(() => window.CITY_KOBALT(THREE, {
-    player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === 'kobalt',
+  const mit = (id) => ({
+    player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === id,
     kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: () => !!keys.KeyQ,
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     boden: groundY, koerper: collideBody, trifft: weltTreffer, frei: freieSicht, schaden: damageEnemy, brichAb: brichAngriffAb, funken: treffEffekt, hand: heroHandPos,
@@ -56295,7 +56303,27 @@ function kraefteEinrichten() {
       player.pos.z = clamp(player.pos.z, NY && player.pos.x < NY.ost ? NY.norden : SPIEL_Z0, SPIEL_Z1);
       if (inWater(player.pos.x, player.pos.z) && player.pos.y < WATER_Y + 1.5) { player.pos.y = WATER_Y + 1.5; player.vel.y = Math.max(0, player.vel.y); player.onGround = false; }
     },
-    landeBild: () => { player.landT = .3; if (heroVisual.attackOneShot && heroVisual.hatClip && heroVisual.hatClip('land')) heroVisual.attackOneShot(0, 'land', .55); } }));
+    landeBild: () => { player.landT = .3; heldBewegung('land', .55); }, schlagBild: () => heldBewegung('stampfen', .6) });
+  KRAFT.kobalt = stadtOptik(() => window.CITY_KOBALT(THREE, mit('kobalt')));
+  if (window.CITY_ORKAN) KRAFT.orkan = stadtOptik(() => window.CITY_ORKAN(THREE, mit('orkan')));
+  if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
+    figur: (id) => HELDEN.figur(id).then((v) => { if (v) scene.add(v.root); return v; }), zeit: () => elapsed, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },
+    staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, heldSchlag: heldBewegung, klang: (k) => { if (k === 'schlag') SFX.wucht ? SFX.wucht(1) : SFX.kick(); else SFX.kick(); } });
+}
+function heldBewegung(clip, dauer) { if (heroVisual && heroVisual.attackOneShot && heroVisual.hatClip && heroVisual.hatClip(clip)) heroVisual.attackOneShot(0, clip, dauer); }
+function heldTrifft(e, art) { const k = heldKraft(); if (k && k.trifft) k.trifft(e, art); }
+/* ---- Neu freigeschaltet ----
+   Schaut nur nach, welcher Held inzwischen offen ist, und zeigt es einmal.
+   So kommt die Karte auch bei einem alten Spielstand, in dem der ENFORCER
+   schon geschlagen ist. */
+let heldFreiT = 3;
+function heldNeuFrei(dt) {
+  if (!HELDEN || (heldFreiT -= dt) > 0) return; heldFreiT = 1; if (typeof document === 'undefined' || HELFER && HELFER.an || MISSION.art === 'story') return;
+  for (const h of HELDEN.LISTE) {
+    if (!h.schloss || !HELDEN.offen(h.id) || !HELDEN.fertig(h.id) || PROG.einmalig.indexOf('gesehen:' + h.id) >= 0) continue;
+    PROG.einmalig.push('gesehen:' + h.id); progMerken(); if (BASE) BASE.schilderNeu(); const e = document.createElement('div'); e.className = 'heldFrei'; const f = '#' + h.farbe.toString(16).padStart(6, '0');
+    e.style.setProperty('--held', f); e.innerHTML = '<small>Neuer Held freigeschaltet</small><strong>' + h.name + '</strong><span>' + h.rolle + ' · ' + h.text + '</span><em>In deiner Base auf dem Glasturm wählbar</em>'; document.getElementById('hud').appendChild(e); requestAnimationFrame(() => e.classList.add('da')); setTimeout(() => e.classList.remove('da'), 7500); setTimeout(() => e.remove(), 8400); SFX.score(); heldFreiT = 9; return;
+  }
 }
 /* Kleine Leiste mit den Faehigkeiten, nur fuer Helden mit eigener Kraft. */
 let heldLeiste = null, heldLeisteT = 0, heldHilfeT = 0;
@@ -56305,7 +56333,7 @@ function heldAnzeige(dt) {
   if (!k || !k.anzeige) { if (heldLeiste && heldLeiste.style.display !== 'none') heldLeiste.style.display = 'none'; return; }
   if ((heldLeisteT -= dt) > 0) return; heldLeisteT = .1;
   if (!heldLeiste) { heldLeiste = document.createElement('div'); heldLeiste.id = 'heldLeiste'; document.getElementById('hud').appendChild(heldLeiste); }
-  heldLeiste.style.display = 'flex'; const f = k.anzeige();
+  heldLeiste.style.display = 'flex'; const f = k.anzeige(), ton = '#' + HELDEN.held(HELDEN.jetzt).farbe.toString(16).padStart(6, '0'); if (heldLeiste.ton !== ton) { heldLeiste.ton = ton; document.documentElement.style.setProperty('--held', ton); }
   while (heldLeiste.children.length < f.length) { const e = document.createElement('div'); e.innerHTML = '<i></i><b></b><span></span>'; heldLeiste.appendChild(e); }
   f.forEach((q, i) => { const e = heldLeiste.children[i], [a, b, c] = e.children; const h = Math.round(clamp(q.v, 0, 1) * 100) + '%'; if (a.style.height !== h) a.style.height = h; if (b.textContent !== q.k) b.textContent = q.k; if (c.textContent !== q.n) c.textContent = q.n; const n = q.an ? 'an' : q.zu ? 'zu' : ''; if (e.className !== n) e.className = n; });
 }
@@ -56316,7 +56344,7 @@ function heldHilfe(h) {
 }
 /* Beschriftung der Daumenknoepfe */
 function heldKnoepfe() {
-  if (typeof document === 'undefined') return; const k = heldKraft(), n = k ? { tSchwung: 'Fliegen', tNetz: 'Strahl', tZip: 'Raketen', tWurf: 'Stoß', tSymbiont: 'Schild', tKatapult: 'Start', tGleiten: 'Turbo' } : { tSchwung: 'Schwung', tNetz: 'Netz', tZip: 'Zip', tWurf: 'Wurf', tSymbiont: 'Symbiont', tKatapult: 'Katapult', tGleiten: 'Gleiten' };
+  if (typeof document === 'undefined') return; const k = heldKraft(), n = Object.assign({ tSchwung: 'Schwung', tNetz: 'Netz', tZip: 'Zip', tWurf: 'Wurf', tSymbiont: 'Symbiont', tKatapult: 'Katapult', tGleiten: 'Gleiten' }, k && k.knoepfe);
   for (const id in n) { const e = document.querySelector('#' + id + ' .tbez'); if (e) e.textContent = n[id]; }
 }
 function baseLaden(loader) {
@@ -56328,10 +56356,16 @@ function baseLaden(loader) {
     halte: () => {},
     gesperrt: () => player.symAn ? 'Erst zurückverwandeln (T)' : MISSION.art ? 'Erst den Auftrag beenden' : null,
     betreten: () => { if (PROG.einmalig.indexOf('innen:base') < 0) { PROG.einmalig.push('innen:base'); popupScreen('Willkommen in deiner Base'); progTakt(); } },
-    lage: () => [['Stufe', stufe + 1], ['Ruf', Math.round(PROG.ruf)], ['Kapitel 1', STORY.fertig.length + ' von 8'], ['Gerettet', PROG.statistik.gerettet]] });
+    kapitel: baseKapitel, lage: () => [['Stufe', stufe + 1], ['Ruf', Math.round(PROG.ruf)], ['Kapitel 1', STORY.fertig.length + ' von 8'], ['Gerettet', PROG.statistik.gerettet]] });
   stadtOptik(() => { scene.add(BASE.gruppe); BASE.kollider(); BASE.lade(loader); });
   /* Wo die Base steht, lag vielleicht eine Sammelmarke: sie wandert auf ihr Dach. */
   for (const s of SAM.liste) if (!s.weg && Math.abs(s.x - BASE.X) < 13 && Math.abs(s.z - BASE.Z) < 15 && s.y > 119) { s.x = BASE.X + 4.4; s.y = BASE.Y + 7.1; s.z = BASE.Z - 9.5; s.mesh.position.set(s.x, s.y, s.z); }
+}
+/* Am Hologrammtisch: die naechste Mission oder Kapitel 1 noch einmal. */
+function baseKapitel() {
+  if (MISSION.art || STORY.aktiv) return null; const d = storyOffen();
+  if (d) return { text: 'Kapitel 1 · Mission ' + d.nr + ': ' + d.titel, tun: () => storyStarte(d.id) };
+  return { text: 'Kapitel 1 noch einmal: ENFORCER', tun: () => storyStarte('m7') };
 }
 /* Kurz schwarz, dazwischen fn - derselbe Weg wie in die Innenraeume. */
 function blendeMit(fn) {
@@ -57066,7 +57100,7 @@ function simuliere(dt) {
      Pruefstand mit festen Schritten funktioniert. Waehrend er laeuft,
      nimmt das Spiel keine Eingabe an. */
   innenTakt(dt);
-  if (MISSION_INTERIOR.sperre || BASE && BASE.beschaeftigt()) innenEingabeSperren();
+  if (MISSION_INTERIOR.sperre || BASE && BASE.beschaeftigt() || HELFER && HELFER.beschaeftigt()) innenEingabeSperren();
   const bildZeit=dt, zeitFaktor=finaleTakt(dt);
   if (hitstopT > 0) { hitstopT -= dt; dt *= 0.12; }
   /* Zeitlupe nach einem geglückten Konter – der Moment soll sich groß
@@ -57113,8 +57147,9 @@ function simuliere(dt) {
   updateEnemies(dt);
   if (UEBUNG) UEBUNG.takt(dt);
   if (BASE && welt) BASE.takt(dt);
-  if (KRAFT.kobalt) KRAFT.kobalt.takt(dt, heroVisual);
-  heldAnzeige(dt);
+  for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
+  if (HELFER) HELFER.takt(dt);
+  heldAnzeige(dt); heldNeuFrei(dt);
   if (COMBAT_DEBUG) zeigeKampfTafel(dt);
   if (PED_DEBUG) zeigeGehnetz(dt);
   if (welt) { updateWeltEreignisse(dt); updateResponders(dt); }
@@ -57138,6 +57173,7 @@ function simuliere(dt) {
   megaKamNach(dt);
   if (REGIE) REGIE.takt(bildZeit, begrenzeKamera);
   if (FINISHER) FINISHER.kamera(camera, begrenzeKamera, bildZeit);
+  if (HELFER) HELFER.kamera(camera, begrenzeKamera, bildZeit);
   if (MANOEVER) MANOEVER.takt(bildZeit, dt);
   poseLogSchreibe(dt);
   updateEffekte(dt); staubTakt(dt);
@@ -58968,7 +59004,7 @@ if (window.__WEBHERO_TEST__ === true) {
     tempo: TEMPO,
     netzWand() { return NETZ_WAND; }, netzSchwer, naheWand, netzWandFuer,
     netzPunkt, zipZuNetzPunkt, netz: NETZ,
-    uebung() { return UEBUNG; }, helden() { return HELDEN; }, base() { return BASE; }, kraft() { return KRAFT; }, tasten: keys,
+    uebung() { return UEBUNG; }, helden() { return HELDEN; }, base() { return BASE; }, kraft() { return KRAFT; }, helfer() { return HELFER; }, tasten: keys,
     selbstFahren() { return FAHREN; }, fahrwerk() { return VERKEHR; }, umfahren() { return kippenHolen(); }, wagenBauen(farbe, art) { return stadtOptik(() => makeCarMesh(farbe, false, { variante: art })); }, handeln() { return interagieren(); }, menge: MENGE, parkWagen: PARK_AUTOS,
     setzeBrueckenSog(v) { BRUECKEN_SOG = v; },
     brueckenSog() { return BRUECKEN_SOG; },

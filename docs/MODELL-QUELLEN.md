@@ -152,6 +152,7 @@ fremdes Netz und keine fremde Textur darin:
 |---|---|---|
 | `held-anzug.glb` | Anzug „Nachtfaden“ für den Haupthelden | Abstandsfeld in C, Netz und UV in Blender, Texturen gebacken |
 | `held-kobalt.glb` | Rüstungsheld KOBALT | wie der Anzug, eigener Körper in `kobalt.c` |
+| `held-orkan.glb` | Sturmheld ORKAN | wie der Anzug, eigener Körper in `orkan.c`; der Speer entsteht in `orkan.js` |
 | `base.glb`, `base-licht.jpg`, `base-ao.jpg` | Heldenbase auf dem Glasturm | Blender, Lampenlicht mit Cycles gebacken |
 
 Die Werkzeuge liegen in `tools/blender/`. Der Anzug benutzt dieselben Knochen

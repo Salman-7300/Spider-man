@@ -172,6 +172,7 @@
       if (Math.abs(rel.x) < 14 && Math.abs(rel.z) < 16 && rel.y < -2.5 && rel.y > -8 && p.onGround) return { text: 'Hinauf in die Base', tun: () => B.hoch() };
       if (!B.drin || !p.onGround || Math.abs(rel.y) > 1.2) return null;
       if (Math.hypot(rel.x - AUFZUG.x, rel.z - AUFZUG.z) < 1.5) return { text: 'Mit dem Aufzug zur Straße', tun: () => B.runter() };
+      if (o.kapitel && Math.hypot(rel.x, rel.z + 2.6) < 2.4) { const k = o.kapitel(); if (k) return k; }
       for (const h of H.LISTE) {
         const q = PODEST[PLATZ[h.id]]; if (Math.hypot(rel.x - q.x, rel.z - q.z) > 2.6) continue;
         if (!H.offen(h.id)) return { text: h.name + ' – wird mit ' + h.schloss + ' frei', tun: () => o.melde('🔒 ' + h.name + ' hilft dir in ' + h.schloss + '. Danach kannst du ihn spielen.') };

@@ -33,7 +33,7 @@
     H.offen = (id) => { const h = held(id); return !h.schloss || o.frei(id); };
     H.fertig = (id) => { const h = held(id); return !h.datei || !!H.bereit[id]; };
     /* Welche Modelle es schon gibt. */
-    H.bereit = { haupt: true, nachtfaden: true, kobalt: true };
+    H.bereit = { haupt: true, nachtfaden: true, kobalt: true, orkan: true };
     H.ist = (id) => H.jetzt === id;
 
     /* ---- Modell holen (einmal) ---- */
@@ -130,6 +130,17 @@
       const id = LISTE.some((h) => h.id === e.held) && H.offen(e.held) && H.fertig(e.held) ? e.held : 'haupt';
       if (id === 'haupt' && H.anzug === 'klassisch') return Promise.resolve(true);
       return H.waehle(id, H.anzug);
+    };
+
+    /* ---- Zweite Figur desselben Helden: Helfer im Kampf ----
+       o.neueFigur baut eine vollstaendige Spielfigur mit allen Bewegungen,
+       sie bekommt nur eine andere Haut. */
+    H.figur = function (id) {
+      const h = held(id);
+      return lade(h.datei).then((g) => o.optik(() => {
+        const v = o.neueFigur(); let vorbild = null; const weg = []; v.root.traverse((q) => { if (q.isSkinnedMesh) { vorbild = vorbild || q; weg.push(q); } }); if (!vorbild) return null;
+        const teile = haut(g, v.root, vorbild); for (const m of teile) { m.material.name = 'Helferhaut'; vorbild.parent.add(m); } for (const q of weg) q.visible = false; return v;
+      }));
     };
 
     /* ---- Standfigur fuer die Base ----

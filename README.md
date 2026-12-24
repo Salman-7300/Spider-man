@@ -148,8 +148,9 @@ Auf dem dunklen Glasturm in Midtown (Haussymbol auf der Minikarte) steht deine
 Base: Halle, Terrasse und fünf Podeste, mitten in der Stadt und ohne Ladebild.
 Du kommst mit Netz und Klettern hinauf oder unten an der Straße mit dem
 Aufzug „▲ BASE“ (Taste C). Am Podest wechselst du mit C den Anzug deines
-Haupthelden oder den Helden selbst. Drei Helden stehen erst als Umriss da und
-kommen nach und nach mit den Kapiteln dazu.
+Haupthelden oder den Helden selbst. Am Hologrammtisch startest du die nächste
+Mission. Zwei Helden stehen noch als Umriss da und kommen mit den nächsten
+Kapiteln dazu.
 
 **KOBALT – der Rüstungsheld** (von Anfang an spielbar)
 
@@ -166,6 +167,24 @@ kommen nach und nach mit den Kapiteln dazu.
 | G | Stoßwelle, hoch in der Luft Einschlag |
 | Linksklick im Flug | Impuls |
 
+**ORKAN – der Sturmheld** (frei nach Kapitel 1)
+
+In Mission 7 greift Orkan ein, sobald der ENFORCER angeschlagen ist, und kämpft
+mit. Hat der Boss nur noch ein Viertel, kannst du mit C **gemeinsam zuschlagen**.
+Nach dem Sieg ist Orkan in der Base wählbar. Wer Mission 7 schon geschafft hat,
+hat ihn sofort und kann den Kampf am Hologrammtisch wiederholen.
+
+| Taste | Aktion |
+|---|---|
+| Q | Blitzspeer werfen, nochmal: zurückrufen |
+| E | Blitzsprung, auch zum steckenden Speer |
+| T | Gewitter |
+| G | Donnerschlag, auch aus der Luft |
+| Leertaste in der Luft | Windstoß, bis zu dreimal |
+| Leertaste halten | auf dem Wind reiten, Shift schneller |
+| V | Böensprung |
+| Linksklick, F, R | Schläge, jeder dritte Treffer mit Kettenblitz |
+
 Die Kapitel spielt weiterhin dein Hauptheld.
 
 ## 🛠️ Technik
@@ -179,7 +198,8 @@ Die Kapitel spielt weiterhin dein Hauptheld.
   `kampf.js`, `netz.js`, `auto.js`, `passanten.js`, `wasser.js`, `symbiont.js`, `regie.js`,
   `schutz.js`, `tempo.js`, `vorab.js`, `sicht.js`, `fern.js`, `verkehr.js`, `wagen.js`, `kippen.js`,
   `gegner.js`, `sturz.js`, `auftrag.js`, `finisher.js`, `licht.js`, `westufer.js`, `uebung.js`,
-  `klar.js`, `stapel.js`, `figuren.js`, `formen.js`. Näheres in `docs/REGIE-PROTOTYP.md`
+  `klar.js`, `stapel.js`, `figuren.js`, `formen.js`,
+  `helden.js`, `base.js`, `kraft.js`, `kobalt.js`, `orkan.js`, `helfer.js`. Näheres in `docs/REGIE-PROTOTYP.md`
 
 ## ⚖️ Hinweis
 
