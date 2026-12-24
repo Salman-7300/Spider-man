@@ -63,7 +63,7 @@
             const ton = { Stein: .60, Paneel: .62, Boden: 1.7, Dunkel: 1.9 }[n]; if (ton) m.color.multiplyScalar(ton);
             m.lightMap = licht; m.lightMapIntensity = 2.5; m.aoMap = ao; m.aoMapIntensity = .8;
           });
-          G.add(g.scene); strebenWeg(g.scene); sockelBauen(); schilderBauen(); stadtModell(); fahrstuhlUnten(); B.da = true;
+          G.add(g.scene); strebenWeg(g.scene); if (LIFT) freiSchneiden(g.scene); sockelBauen(); schilderBauen(); stadtModell(); fahrstuhlUnten(); B.da = true;
         });
         if (fertig) fertig();
       }, undefined, () => { if (fertig) fertig(); });
@@ -81,6 +81,11 @@
         for (let i = 0; i < ix.count; i += 3) { const a = wur(ix.getX(i)); el[wur(ix.getX(i + 1))] = a; el[wur(ix.getX(i + 2))] = a; } const tief = new Map(); for (let i = 0; i < p.count; i++) { const w = wur(i); tief.set(w, Math.min(tief.has(w) ? tief.get(w) : 9, y[i])); }
         for (let i = 0; i < ix.count; i += 3) if (tief.get(wur(ix.getX(i))) > -1.6) neu.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); if (neu.length < ix.count) { q.geometry.setIndex(neu); B.streben = (B.streben || 0) + (ix.count - neu.length) / 3; }
       });
+    }
+    /* Wo die Glaskabine auf der Terrasse steht, kommt weg, was hindurchragt (Gelaender, Randleiste). */
+    function freiSchneiden(wurzel) {
+      wurzel.updateMatrixWorld(true); const v = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+      wurzel.traverse((q) => { if (!q.isMesh || !q.geometry.index) return; const ix = q.geometry.index, p = q.geometry.attributes.position, neu = []; for (let i = 0; i < ix.count; i += 3) { let x = 0, z = 0, y = 0; for (let j = 0; j < 3; j++) { v[j].fromBufferAttribute(p, ix.getX(i + j)).applyMatrix4(q.matrixWorld); const l = LIFT.lokal(v[j]); x += l.x / 3; y += (v[j].y - Y) / 3; z += l.z / 3; } if (Math.abs(x) < 1.35 && Math.abs(z) < 1.35 && y > .04 && y < 3.2) continue; neu.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); } if (neu.length < ix.count) q.geometry.setIndex(neu); });
     }
     function sockelBauen() {
       const a = [L.bw / 2 - .15, L.bd / 2 - .15, -UEBER + .04], b = [9.7, 12.2, -.60], pos = [], far = [], C = new T.Color(), eck = (q, i) => [q[0] * (i === 0 || i === 3 ? -1 : 1), q[2], q[1] * (i < 2 ? -1 : 1)], misch = (p, q, u) => p.map((v, i) => v + (q[i] - v) * u);
@@ -193,7 +198,17 @@
       } return best;
     })();
     B.unten = U;
+    let LIFT = null;
+    /* Der Panoramalift (lift.js). Nur wo aussen am Turm kein Platz ist, bleibt die einfache Tuer. */
+    B.liftBauen = function () {
+      if (!window.CITY_LIFT || !o.kollider) return; const ort = window.CITY_LIFT_PLATZ({ turm: L, boden: o.boden, platzFrei: o.platzFrei, kollider: o.kollider, oben: Y }); if (!ort) return;
+      const halb = (y) => { let h = ort.nz ? L.d / 2 : L.w / 2; for (const s of L.stufen || []) if (y > s.y - .2) h = (ort.nz ? s.d : s.w) / 2; return h; }, nah = ort.nz ? L.d / 2 : L.w / 2;
+      LIFT = B.lift = window.CITY_LIFT({ T, ort, turm: L, oben: Y, szene: o.szene, spieler: o.spieler, addCollider: o.addCollider, SFX: o.SFX, blick: o.blick, terrasseSeite: ort.nz ? (ort.x > X ? 1 : -1) * -1 : ort.nx * -1,
+        luecke: (y) => ort.y + y > Y - 4.6 ? 0 : nah + .56 - halb(ort.y + y) });
+      LIFT.hindernisse(); B.tuerUnten = LIFT.G;
+    };
     function fahrstuhlUnten() {
+      if (LIFT) return;
       const g = new T.Group(), mt = (c, r) => new T.MeshStandardMaterial({ color: c, roughness: r === undefined ? .5 : r, metalness: .1 });
       const kasten = (m, b, h, t, x, y, z) => { const q = new T.Mesh(new T.BoxGeometry(b, h, t), m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
       const dunkel = mt(0x1c2229), metall = mt(0x8b949c, .4), leucht = new T.MeshBasicMaterial({ color: 0x47efe4, toneMapped: false });
@@ -208,19 +223,20 @@
     /* ---- Was man tun kann (Taste C) ---- */
     const rel = { x: 0, y: 0, z: 0 };
     B.kandidat = function () {
+      if (LIFT) { const k = LIFT.kandidat(); if (k) return k; if (LIFT.beschaeftigt()) return null; }
       if (!B.da) return null; const p = o.spieler; rel.x = p.pos.x - X; rel.y = p.pos.y - Y; rel.z = p.pos.z - Z;
       const d = Math.hypot(p.pos.x - (U.x + U.nx), p.pos.z - (U.z + U.nz));
-      if (d < 1.9 && p.onGround && Math.abs(p.pos.y - B.tuerUnten.position.y) < 1.2) return { text: 'Mit dem Aufzug in die Base', tun: () => B.hoch() };
+      if (!LIFT && d < 1.9 && p.onGround && Math.abs(p.pos.y - B.tuerUnten.position.y) < 1.2) return { text: 'Mit dem Aufzug in die Base', tun: () => B.hoch() };
       if (Math.abs(rel.x) < 14 && Math.abs(rel.z) < 16 && rel.y < -2.5 && rel.y > -8 && p.onGround) return { text: 'Hinauf in die Base', tun: () => B.hoch() };
       if (!B.drin || !p.onGround || Math.abs(rel.y) > 1.2) return null;
-      if (Math.hypot(rel.x - AUFZUG.x, rel.z - AUFZUG.z) < 1.5) return { text: 'Mit dem Aufzug zur Straße', tun: () => B.runter() };
+      if (Math.hypot(rel.x - AUFZUG.x, rel.z - AUFZUG.z) < 1.5) return { text: LIFT ? 'Schnell zur Straße' : 'Mit dem Aufzug zur Straße', tun: () => B.runter() };
       if (o.kapitel && Math.hypot(rel.x, rel.z + 2.6) < 2.4) { const k = o.kapitel(); if (k) return k; }
       for (const h of H.LISTE) {
         const q = PODEST[PLATZ[h.id]]; if (Math.hypot(rel.x - q.x, rel.z - q.z) > 2.6) continue;
         if (!H.offen(h.id)) return { text: h.name + ' – wird mit ' + h.schloss + ' frei', tun: () => o.melde('🔒 ' + h.name + ' hilft dir in ' + h.schloss + '. Danach kannst du ihn spielen.') };
         if (!H.fertig(h.id)) return { text: h.name + ' – ' + h.fehlt, tun: () => o.melde(h.name + ': ' + h.text + '. ' + h.fehlt + '.') };
         if (H.jetzt === h.id) {
-          if (h.id !== 'haupt') return { text: 'Du spielst ' + h.name, tun: () => o.melde(h.text) };
+          if (h.id !== 'haupt') return { text: o.baum ? 'Ausrüstung von ' + h.name + ' verbessern' : 'Du spielst ' + h.name, tun: () => o.baum ? o.baum(h.id) : o.melde(h.text) };
           const a = H.naechsterAnzug(); return { text: 'Anzug wechseln: ' + a.name, tun: () => B.wechsel('haupt', a.id) };
         }
         return { text: 'Als ' + h.name + ' spielen', tun: () => B.wechsel(h.id) };
@@ -228,7 +244,7 @@
       return null;
     };
     B.hoch = function () { return o.blende(() => { o.setze({ x: X + AUFZUG.x + 1.8, y: Y, z: Z + AUFZUG.z }, Math.PI * .86); B.takt(0, true); }); };
-    B.runter = function () { return o.blende(() => { o.setze({ x: U.x + U.nx * 1.9, y: B.tuerUnten.position.y, z: U.z + U.nz * 1.9 }, Math.atan2(U.nx, U.nz)); }); };
+    B.runter = function () { if (LIFT) return o.blende(() => { const z = LIFT.welt(0, 0, 4.6); o.setze({ x: z.x, y: LIFT.unten.y, z: z.z }, Math.atan2(LIFT.unten.nx, LIFT.unten.nz)); }); return o.blende(() => { o.setze({ x: U.x + U.nx * 1.9, y: B.tuerUnten.position.y, z: U.z + U.nz * 1.9 }, Math.atan2(U.nx, U.nz)); }); };
 
     /* ---- Der Wechsel: ein Lichtring faehrt hoch, dahinter wird getauscht ---- */
     let huelle = null, lauf = null;
@@ -253,12 +269,14 @@
       if (!L.oben) { u.s.value = Math.min(1.04, L.t / .42); u.a.value = 1; if (L.da && L.t > .5) { L.oben = L.t; if (L.ok) { o.klang('fertig'); o.titel(L.h, H.jetzt === 'haupt' ? H.ANZUEGE.find((a) => a.id === H.anzug).name : ''); } else o.melde('Das hat nicht geklappt. Versuch es gleich noch einmal.'); B.schilderNeu(); } else if (L.t > 20) { L.da = true; L.ok = false; } }
       else { const e = (L.t - L.oben) / .45; u.a.value = Math.max(0, 1 - e) ** 1.6; u.s.value = 1.04; if (e >= 1) { huelle.visible = false; lauf = null; o.halte(false); } }
     }
-    B.beschaeftigt = () => !!lauf;
+    B.beschaeftigt = () => !!lauf || !!LIFT && LIFT.beschaeftigt();
+    B.fuehrt = (dt) => !!LIFT && LIFT.fuehrt(dt);
+    B.kamera = (cam, dt) => !!LIFT && LIFT.kamera(cam, dt);
 
     /* ---- Je Bild ---- */
     B.takt = function (dt, sofort) {
-      if (!B.da) return; const p = o.spieler.pos, dx = p.x - X, dz = p.z - Z, dy = p.y - Y; zeit.t += dt;
-      const war = B.drin; B.drin = Math.abs(dx) < 11.6 && Math.abs(dz) < 14.1 && dy > -1 && dy < 7; B.innen = B.drin && dy < 1 && Math.abs(dx) < 9.4 && dz < 11.8;
+      if (LIFT) LIFT.takt(dt); if (!B.da) return; const p = o.spieler.pos, dx = p.x - X, dz = p.z - Z, dy = p.y - Y; zeit.t += dt;
+      const war = B.drin; B.drin = Math.abs(dx) < 11.6 && Math.abs(dz) < 14.1 && dy > -1 && dy < 7; B.innen = B.drin && dy < 1 && Math.abs(dx) < 9.4 && dz < 11.8 || !!LIFT && dy > -1 && dy < 1 && LIFT.nah();
       B.nah = dx * dx + dz * dz + dy * dy < 70 * 70;
       if (B.drin && !war) { B.schilderNeu(); if (B.lagebild) { malLage(B.lagebild.userData.g, 640, 500); B.lagebild.needsUpdate = true; } if (o.betreten) o.betreten(); }
       if ((zeit.bild++ & 7) === 0 || sofort) { if (B.nah) figurenTakt(); for (const q in figuren) if (figuren[q].g) figuren[q].g.visible = B.nah; if (holo) holo.visible = B.nah; }

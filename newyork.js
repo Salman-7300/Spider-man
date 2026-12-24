@@ -150,15 +150,16 @@ function bauen(T, o) {
   // Dieselbe Rechnung wie setzeHausModelle: welcher Turmstil steht darunter?
   const UNTEN = [['glas', 0x3d5661], ['pfeiler', 0x8f8b7e], ['loch', 0x735449], ['glas', 0x566570]];
   /* Ein Haus aus Rueckspruengen. y0: Fuss. Liefert die Oberkante. */
-  function hochhaus(x, z, w, d, y0, stufen, art, nr, ton) {
+  function hochhaus(x, z, w, d, y0, stufen, art, nr, ton, stilNr) {
     const stein = ton || (art === 'glas' ? DUNKEL[nr % 3] : STEINE[nr % STEINE.length]);
     const achse = art === 'glas' ? 1.55 : 2.15 + .5 * hash(nr, 3), stock = 3.35;
     const st = [achse, stock, art === 'glas' ? 2 : art === 'pfeiler' ? 1 : 0, nr % 97 + 1], ohne = [1, 1, -1, 0];
-    let y = y0, bw = w, bd = d;
+    let y = y0, bw = w, bd = d; const weiter = stilNr !== undefined && o.aufsatz ? [] : null;   // im Stil des Hauses darunter
     for (const [f, h] of stufen) {
       bw = w * f; bd = d * (f * .5 + .5 * Math.max(f, .62));
-      teil(bw, h, bd, x, y, z, stein, st);
+      if (weiter) weiter.push({ w: bw, h, d: bd, y: y - y0 }); else teil(bw, h, bd, x, y, z, stein, st);
       addCollider({ x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2, h: y + h, y0: y - (y === y0 ? 1.5 : .4) });
+      if (weiter) { y += h; continue; }
       // Gesims und Brustung bleiben in der Kollisionskiste, nur 6 cm Vorsprung
       kasten(zier, bw + .12, .5, bd + .12, x, y + h - .25, z, art === 'glas' ? 0x7d8b97 : 0xb0a793);
       if (art !== 'glas') for (const s of [-1, 1]) for (const t of [-1, 1])
@@ -172,7 +173,8 @@ function bauen(T, o) {
       kasten(kron, bw * .82, .16, .08, x, y + h - .75, z + bd / 2 + .08, 0xffd9a0); kasten(kron, bw * .82, .16, .08, x, y + h - .75, z - bd / 2 - .08, 0xffd9a0);
       y += h;
     }
-    return { y, bw, bd, ohne };
+    if (weiter) { const g = o.aufsatz(weiter, stilNr, nr * 7 + 3); g.position.set(x, y0, z); g.updateMatrixWorld(true); gruppe.add(g); }
+    return { y, bw, bd, ohne, weiter };
   }
   function spitze(art, x, z, q, nr) {
     const istBasis = !!aus.basis && aus.basis.x === x && aus.basis.z === z;
@@ -216,11 +218,11 @@ function bauen(T, o) {
   }
   for (const { h, i } of liste) {
     const nr = i, mitte = 1 - klemm((Math.abs(h.x) + Math.abs(h.z)) / 330, 0, 1), hoch = .75 + .75 * mitte;
-    const r = hash(nr, 9), [art, ton] = UNTEN[Math.abs(Math.round(h.x * 7.3 + h.z * 3.1)) % 4];
+    const r = hash(nr, 9), sNr = Math.abs(Math.round(h.x * 7.3 + h.z * 3.1)) % 4, [art, ton] = UNTEN[sNr];
     const y0 = h.h + o.slab - .1;
     const stufen = art === 'glas' ? [[.9, 24 * hoch], [.74, 15 * hoch]] : [[.9, 15 * hoch], [.72, 12 * hoch], [.52, 10 * hoch]];
-    const q = hochhaus(h.x, h.z, h.w, h.d, y0, stufen, art, nr, ton);
-    if (h === basisTurm) aus.basis = { x: h.x, z: h.z, dach: q.y, bw: q.bw, bd: q.bd, w: h.w, d: h.d };
+    const q = hochhaus(h.x, h.z, h.w, h.d, y0, stufen, art, nr, ton, sNr);
+    if (h === basisTurm) aus.basis = { x: h.x, z: h.z, dach: q.y, bw: q.bw, bd: q.bd, w: h.w, d: h.d, stil: sNr, fuss: y0, stufen: (q.weiter || []).map((s) => ({ y: y0 + s.y, w: s.w, d: s.d })) };
     h.aufstockung = spitze(art === 'glas' || h === basisTurm ? 'technik' : r < .24 ? 'laterne' : 'pyramide', h.x, h.z, q, nr);
   }
   aus.aufgestockt = gewaehlt.map((h) => ({ x: h.x, z: h.z, dach: h.h, spitze: +h.aufstockung.toFixed(1) }));
@@ -452,11 +454,19 @@ function bauen(T, o) {
       g.save(); g.translate(x, y); g.rotate(z01() * 6.28); g.fillStyle = `rgb(${h},${h},${h})`; g.beginPath(); g.moveTo(-s, 0); g.quadraticCurveTo(0, -s * .72, s, 0); g.quadraticCurveTo(0, s * .72, -s, 0); g.fill();
       g.strokeStyle = 'rgba(60,60,60,.35)'; g.lineWidth = .8; g.beginPath(); g.moveTo(-s, 0); g.lineTo(s, 0); g.stroke(); g.restore(); } });
   const laubMat = new T.MeshLambertMaterial({ map: blatt, vertexColors: true, alphaTest: .42, side: T.DoubleSide });
-  laubMat.onBeforeCompile = (sh) => { sh.uniforms.zeit = S.zeit;
-    sh.vertexShader = 'uniform float zeit;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  /* Laub vor der Kamera: was zwischen Kamera und Held haengt oder der Linse
+     zu nahe kommt, loest sich gerastert auf. Vorher fuhr die Kamera hinter dem
+     Auto mitten durch die Kronen der Allee und zeigte nur noch Blaetter. */
+  const sichtOrt = o.sichtZiel || { value: new T.Vector3(0, -1e4, 0) }, sichtBreit = o.sichtBreit || { value: 1 };
+  laubMat.onBeforeCompile = (sh) => { sh.uniforms.zeit = S.zeit; sh.uniforms.csFokus = sichtOrt; sh.uniforms.csBreit = sichtBreit;
+    sh.fragmentShader = 'varying vec3 vSichtL; uniform vec3 csFokus; uniform float csBreit;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { vec3 zL=(viewMatrix*vec4(csFokus,1.)).xyz; float aL=dot(vSichtL,zL)/max(dot(zL,zL),.01), offen=smoothstep(3.2,6.4,length(vSichtL));
+        if(aL<.97){ float rL=(2.9-1.1*max(0.,aL))*csBreit; offen=min(offen,smoothstep(rL,rL+1.3,length(vSichtL-max(0.,aL)*zL))); }
+        if(offen<.999 && offen<=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.005837)))))discard; }`);
+    sh.vertexShader = 'uniform float zeit; varying vec3 vSichtL;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vSichtL=mvPosition.xyz;').replace('#include <begin_vertex>', `#include <begin_vertex>
       float phL=position.x*1.7+position.z*2.1+position.y; vec3 wL=vec3(sin(zeit*1.5+phL),sin(zeit*2.1+phL*1.3)*.5,cos(zeit*1.2+phL)); transformed+=wL*.045*smoothstep(1.5,5.,position.y);`);
     sh.fragmentShader = sh.fragmentShader.replace(/\( ?gl_FrontFacing ?\)/g, '( true )'); };
-  laubMat.customProgramCacheKey = () => 'ny-laub-1';
+  laubMat.customProgramCacheKey = () => 'ny-laub-2';
   const laubTief = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: blatt, alphaTest: .42, side: T.DoubleSide });
   function krone(ballen, karten, toene, nr) {             // ballen: [x,y,z,rx,ry]
     const pos = [], nor = [], uv = [], col = [], ix = [], a = new T.Vector3(), b = new T.Vector3(), n = new T.Vector3(), c = new T.Color();

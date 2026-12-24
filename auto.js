@@ -64,7 +64,7 @@
       if (k) return { text: (schnell && WG && art(k) !== 'bus' ? 'Durchs Fenster · ' : 'Einsteigen · ') + NAME[art(k)] + (WG && !o.touch && !schnell ? ' (halten: Tür abreißen)' : ''), tun: () => {
         if (!WG) return ein(k); if (schnell && art(k) !== 'bus') return ein(k, 'fenster');
         if (o.haelt()) F.druck = { k, t: 0 }; else ein(k, 'normal'); } };
-      const f = o.ohneNetz && o.ohneNetz() ? null : fernes(); if (f) return { text: 'Tür mit dem Netz aufreißen · ' + NAME[art(f)], tun: () => ein(f, 'netz') };
+      const ka = o.fernArt ? o.fernArt() : 'netz', f = ka ? fernes() : null; if (f) return { text: ({ netz: 'Tür mit dem Netz aufreißen · ', strahl: 'Tür mit dem Strahl lösen · ', blitz: 'Tür mit einem Blitz lösen · ' })[ka] + NAME[art(f)], tun: () => ein(f, ka) };
       return null;
     }
 
@@ -79,7 +79,7 @@
         c.held.fahrerDrin = fahrer;
       }
       F.auto = c; const w = c.held; w.t = 0; w.von = P.pos.clone(); w.vonGier = P.facing;
-      if (WG) { const m = c.mesh, sx = (P.pos.x - m.position.x) * Math.cos(m.rotation.y) - (P.pos.z - m.position.z) * Math.sin(m.rotation.y), sd = c.typ.art === 'bus' ? -1 : Math.sign(sx) || 1, t = WG.tuer(T, m, c.typ.art, sd); if (t.weg) wie = 'offen'; else if (t.ohneGlas && wie === 'normal') wie = 'fenster'; w.ein = { art: wie || 'normal', t: 0, dauer: { normal: 1.35, reissen: 1.45, netz: 1.25, fenster: .62, offen: .7 }[wie || 'normal'], drueber: t.s !== sd }; } else w.ein = null;
+      if (WG) { const m = c.mesh, sx = (P.pos.x - m.position.x) * Math.cos(m.rotation.y) - (P.pos.z - m.position.z) * Math.sin(m.rotation.y), sd = c.typ.art === 'bus' ? -1 : Math.sign(sx) || 1, t = WG.tuer(T, m, c.typ.art, sd); if (t.weg) wie = 'offen'; else if (t.ohneGlas && wie === 'normal') wie = 'fenster'; w.ein = { art: wie || 'normal', t: 0, dauer: { normal: 1.72, reissen: 1.98, netz: 1.30, strahl: 1.42, blitz: 1.42, fenster: .66, offen: .78 }[wie || 'normal'], drueber: t.s !== sd }; } else w.ein = null;
       if (!w.ein) fahrerWeg(c); w.licht = false; w.steht = 0;
       P.platform = null; P.attackBuffer = null; P.ziel = null; P.vel.set(0, 0, 0); P.onGround = true; P.state = 'ground'; P.duckt = false; P.hockeT = 0;
       F.kamDist = werte(c).kam; if (!w.ein) o.SFX.autotuer(.10); anzeige(true);
@@ -98,29 +98,41 @@
     const gl = (a, b, x) => { const t = klemm((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     function einstieg(c, dt) {
       const w = c.held, E = w.ein, m = c.mesh, tu = m.userData.tuer; E.t += dt; const t = E.t, einmal = (n, f) => { if (!E[n]) { E[n] = true; f(); } };
-      const g = V(tu.griff[0], tu.griff[1], tu.griff[2]); if (!tu.weg) tu.g.localToWorld(g.set(tu.griff[0] - tu.s * Math.abs(tu.griff[0] - 0) + tu.s * .03, tu.griff[1], tu.griff[2] - tu.zs)); else m.localToWorld(g);
-      const steh = tuer(c, 1, E.art === 'reissen' ? .80 : .62), q = m.rotation.y; steh.x -= Math.sin(q) * .32; steh.z -= Math.cos(q) * .32; const aussen = V(Math.cos(q) * tu.s, 0, -Math.sin(q) * tu.s), zu = Math.atan2(-aussen.x, -aussen.z); steh.y = o.groundY(steh.x, steh.z, m.position.y + .5);
-      E.griff = g; E.blick = zu; E.ort = steh; E.hand = 0; E.sitz = 0; E.lehn = 0; E.faden = 0; E.bogen = 0; E.gang = 0;
+      const g = V(tu.griff[0], tu.griff[1], tu.griff[2]); if (!tu.weg) tu.g.localToWorld(g.set(tu.griff[0] - tu.s * Math.abs(tu.griff[0]) + tu.s * .03, tu.griff[1], tu.griff[2] - tu.zs)); else if (E.inHand) g.copy(E.griff); else m.localToWorld(g);
+      const q = m.rotation.y, aussen = V(Math.cos(q) * tu.s, 0, -Math.sin(q) * tu.s), vorn = V(Math.sin(q), 0, Math.cos(q)), zu = Math.atan2(-aussen.x, -aussen.z);
+      const ort = (seit, laengs) => { const p = tuer(c, 1, seit); p.x += vorn.x * laengs; p.z += vorn.z * laengs; p.y = o.groundY(p.x, p.z, m.position.y + .5); return p; };
+      const winkel = (a, b, u) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
+      E.griff = g; E.blick = zu; E.hand = 0; E.sitz = 0; E.faden = 0; E.gang = 0; E.zu = 0; E.scharnier = m.localToWorld(V(tu.s * (halb(c)[0] - .1), 1.0, tu.zs + .02));
+      /* Hineinsteigen: von neben der Tuer in die Oeffnung, dabei in Fahrtrichtung drehen */
+      const hinein = (von, a, b) => { const u = gl(a, b, t); E.ort = von.clone().lerp(ort(.26, -.06), u); E.ort.y = von.y + (m.position.y + .12 - von.y) * u * .5; E.blick = winkel(zu, w.gier, gl(a, b + .14, t) * .82); };
       if (E.art === 'normal') {
-        const a = gl(0, .26, t); E.ort = w.von.clone().lerp(steh, a); E.gang = t < .26 ? 1 : 0; E.hand = gl(.20, .34, t) * (1 - gl(.74, .86, t));
-        if (t > .34) einmal('auf', () => { WG.oeffnen(m, true, 8); o.SFX.autotuer(.10); }); if (t > .55) einmal('raus', () => fahrerWeg(c));
-        E.ort.addScaledVector(aussen, .34 * gl(.34, .58, t) * (1 - gl(.70, .90, t))); E.lehn = -.18 * gl(.34, .55, t) * (1 - gl(.7, .9, t)); E.sitz = gl(.80, 1.16, t); if (t > 1.12) einmal('zu', () => { WG.oeffnen(m, false, 11); }); if (t > 1.28) einmal('klapp', () => o.SFX.autotuer(.12));
+        const steh = ort(.50, -.42), lauf = Math.min(.26, .08 + w.von.distanceTo(steh) * .12); E.ort = w.von.clone().lerp(steh, gl(0, lauf, t)); E.gang = t < lauf && w.von.distanceTo(steh) > .5 ? 1 : 0; E.hand = gl(.22, .40, t) * (1 - gl(.84, .96, t));
+        if (t > .40) einmal('auf', () => { WG.oeffnen(m, true, 6.5); o.SFX.autotuer(.10); }); if (t > .60) einmal('raus', () => fahrerWeg(c));
+        E.ort.addScaledVector(aussen, .26 * gl(.42, .66, t) * (1 - gl(.78, .98, t))); if (t > .80) hinein(E.ort.clone(), .82, 1.10); E.sitz = gl(1.02, 1.40, t); E.zu = gl(1.32, 1.44, t) * (1 - gl(1.60, 1.70, t)); if (t > 1.42) einmal('zu_', () => WG.oeffnen(m, false, 12)); if (t > 1.62) einmal('klapp', () => o.SFX.autotuer(.12));
       } else if (E.art === 'reissen') {
-        const a = gl(0, .22, t); E.ort = w.von.clone().lerp(steh, a); E.gang = t < .22 ? 1 : 0; E.hand = 2 * gl(.16, .30, t) * (1 - gl(.70, .80, t)); const zug = gl(.32, .62, t) * (1 - gl(.66, .86, t)); E.lehn = -.55 * zug; E.ort.addScaledVector(aussen, .16 * zug);
-        if (t > .30 && t < .62) { tu.g.rotation.z = Math.sin(t * 90) * .012; tu.g.position.x = tu.s * (Math.abs(tu.griff[0]) - .03) + tu.s * .05 * zug; einmal('knarz', () => o.SFX.blech(.07)); }
-        if (t > .62) einmal('weg', () => { const r = aussen.clone().multiplyScalar(5.5); r.x -= Math.sin(q) * 3; r.z -= Math.cos(q) * 3; r.y = 5.2; wegReissen(c, r); }); if (t > .72) einmal('raus', () => fahrerWeg(c)); E.sitz = gl(.95, 1.35, t);
-      } else if (E.art === 'netz') {
-        E.ort = w.von.clone(); E.blick = Math.atan2(g.x - w.von.x, g.z - w.von.z); E.hand = 2 * gl(0, .10, t) * (1 - gl(.46, .56, t)); E.faden = t < .52 && !E.weg ? gl(0, .13, t) : 0; E.lehn = -.42 * gl(.18, .40, t) * (1 - gl(.44, .60, t));
-        einmal('schuss', () => o.SFX.web()); if (t > .18 && !tu.weg) { tu.g.rotation.y = -tu.s * .10 * gl(.18, .40, t); }
-        if (t > .42) einmal('weg', () => { const r = w.von.clone().sub(m.position); r.y = 0; r.normalize().multiplyScalar(9.5); r.y = 5.8; r.x += aussen.x * 1.6; r.z += aussen.z * 1.6; wegReissen(c, r); }); if (t > .52) einmal('raus', () => fahrerWeg(c));
-        const f = klemm((t - .56) / .40, 0, 1), nah = tuer(c, 1, .30); nah.y = m.position.y + .30; E.ort = w.von.clone().lerp(nah, f * f * (3 - 2 * f)); E.ort.y += Math.sin(Math.PI * f) * .55; E.sitz = gl(.92, 1.20, t); E.flug = t > .56;
+        const steh = ort(.62, -.36); E.ort = w.von.clone().lerp(steh, gl(0, .20, t)); E.gang = t < .20 && w.von.distanceTo(steh) > .5 ? 1 : 0; E.hand = gl(.16, .30, t) * (1 - gl(1.20, 1.28, t)); const zug = gl(.34, .74, t);
+        if (!tu.weg && t > .32 && t < .80) { tu.g.rotation.z = Math.sin(t * 90) * .012 * zug; tu.g.position.x = tu.s * Math.abs(tu.g.position.x) ; tu.g.rotation.y = -tu.s * .16 * zug; einmal('knarz', () => o.SFX.blech(.07)); if (t > .58) einmal('knarz2', () => { o.SFX.blech(.09); o.funken(E.scharnier, .7, 0xffd9a0); o.wackel(.05); }); }
+        /* Das Scharnier gibt nach: die Tuer bleibt in den Haenden und fliegt dann zur Seite. */
+        if (t > .80) einmal('weg', () => { E.inHand = WG.loesen(T, m); E.haltQ = E.inHand && E.inHand.quaternion.clone(); o.SFX.crash(.13, 0); o.SFX.blech(.12); o.funken(E.scharnier, 1.4, 0xffd9a0); o.wackel(.16); o.halt(.05); });
+        if (E.inHand && !E.geworfen) {
+          const u = gl(.80, 1.04, t), v = gl(1.04, 1.20, t), hinten = vorn.clone().multiplyScalar(-1), h = E.ort.clone().addScaledVector(aussen, .18 + .22 * v).addScaledVector(hinten, .30 * u + .75 * v); h.y += 1.12 + .22 * u; E.griff = h; if (!E.h0) E.h0 = g.clone(); h.lerpVectors(E.h0, h.clone(), u);
+          const G = E.inHand; G.quaternion.copy(E.haltQ).premultiply(_eq.setFromAxisAngle(_eh, -tu.s * (.9 * u + 1.1 * v))); _ev.set(tu.griff[0] - tu.s * Math.abs(tu.griff[0]) + tu.s * .03, tu.griff[1], tu.griff[2] - tu.zs).applyQuaternion(G.quaternion); G.position.copy(h).sub(_ev);
+          if (t > 1.20) { E.geworfen = true; const r = hinten.multiplyScalar(8.5).addScaledVector(aussen, 3.2); r.y = 4.2; WG.wirf(T, G, r, (n) => o.SFX.blech(.10 / n)); o.SFX.swoosh(); }
+        }
+        if (t > .90) einmal('raus', () => fahrerWeg(c)); if (t > 1.36) hinein(E.ort.clone(), 1.38, 1.64); E.sitz = gl(1.56, 1.94, t);
+      } else if (E.art === 'netz' || E.art === 'strahl' || E.art === 'blitz') {
+        E.ort = w.von.clone(); E.blick = Math.atan2(g.x - w.von.x, g.z - w.von.z); const N = E.art === 'netz', ab = N ? .46 : .58; E.hand = N ? gl(0, .10, t) * (1 - gl(.50, .60, t)) : 0; E.faden = N && t < .54 && !E.weg ? gl(0, .13, t) : 0;
+        if (N) { einmal('schuss', () => o.SFX.web()); if (t > .20 && !tu.weg) tu.g.rotation.y = -tu.s * .12 * gl(.20, .44, t); } else if (o.kraftTuer && t < ab + .04) o.kraftTuer(E.art, E.scharnier, t, dt);
+        if (t > ab) einmal('weg', () => { const r = N ? w.von.clone().sub(m.position) : aussen.clone(); r.y = 0; r.normalize().multiplyScalar(N ? 9.5 : 6.5); r.y = N ? 5.8 : 4.6; r.x += aussen.x * 1.6; r.z += aussen.z * 1.6; wegReissen(c, r); }); if (t > ab + .10) einmal('raus', () => fahrerWeg(c));
+        const a = ab + .14, f = klemm((t - a) / .42, 0, 1), nah = ort(.20, 0); nah.y = m.position.y + .20; E.ort = w.von.clone().lerp(nah, f * f * (3 - 2 * f)); E.ort.y += Math.sin(Math.PI * f) * .75; E.blick = winkel(E.blick, zu, gl(0, .5, f)); E.sitz = gl(a + .32, a + .66, t);
       } else if (E.art === 'fenster') {
-        const f = klemm(t / .34, 0, 1), nah = tuer(c, 1, .34); nah.y = m.position.y + .52; E.ort = w.von.clone().lerp(nah, f); E.ort.y += Math.sin(Math.PI * f) * .30; E.blick = zu; E.sitz = gl(.30, .56, t); E.flug = true; E.lehn = .55 * f;
-        einmal('hopp', () => o.SFX.swoosh()); if (t > .30) einmal('glas', () => { const r = aussen.clone().multiplyScalar(-2.5); WG.scheibe(T, m, r); o.SFX.glas(.12); o.wackel(.06); fahrerWeg(c); });
-      } else { fahrerWeg(c); E.sitz = gl(.12, .62, t); E.gang = t < .2 ? 1 : 0; }
+        const f = klemm(t / .32, 0, 1), nah = ort(.24, 0); nah.y = m.position.y + .34; E.ort = w.von.clone().lerp(nah, f); E.ort.y += Math.sin(Math.PI * f) * .34; E.sitz = gl(.28, .62, t);
+        einmal('hopp', () => o.SFX.swoosh()); if (t > .26) einmal('glas', () => { const r = aussen.clone().multiplyScalar(-2.5); WG.scheibe(T, m, r); o.SFX.glas(.12); o.wackel(.06); fahrerWeg(c); });
+      } else { fahrerWeg(c); const steh = ort(.46, -.20); E.ort = w.von.clone().lerp(steh, gl(0, .14, t)); if (t > .10) hinein(E.ort.clone(), .12, .40); E.sitz = gl(.34, .74, t); }
       if (E.drueber && E.sitz < .5) E.ort.y += Math.sin(Math.PI * klemm(t / .3, 0, 1)) * 1.7;
-      if (E.t >= E.dauer) { w.ein = null; w.t = .46; }
+      if (E.t >= E.dauer) { w.ein = null; w.t = .46; if (E.inHand && !E.geworfen) WG.wirf(T, E.inHand, aussen.clone().multiplyScalar(4)); if (o.einFertig) o.einFertig(); }
     }
+    const _eq = new T.Quaternion(), _eh = V(0, 1, 0), _ev = V();
     function wegReissen(c, v) {
       const p = V(0, 0, 0); c.mesh.userData.tuer.g.getWorldPosition(p); p.y = c.mesh.position.y + 1; const f = WG.reissen(T, c.mesh, v); const l = WG.flug[WG.flug.length - 1]; if (l) l.klang = (n) => o.SFX.blech(.10 / n);
       o.SFX.crash(.13, 0); o.SFX.blech(.12); o.funken(p, 1.3, 0xffd9a0); o.wackel(.15); o.halt(.05); return f;
@@ -157,9 +169,15 @@
       /* Aus dem Hindernis schieben und die Geschwindigkeit spiegeln. */
       const m = c.mesh.position; m.x += nx * tief; m.z += nz * tief;
       const vn = c.vx * nx + c.vz * nz; if (vn >= 0) return 0;
-      c.vx -= nx * vn * (1 + e); c.vz -= nz * vn * (1 + e);
+      /* Reibung nur aus dem Aufprall selbst: wer an der Wand entlangstreift,
+         gleitet weiter. Frueher kostete jeder Beruehrpunkt in jedem Teilschritt
+         vier Prozent, der Wagen blieb an Mauern und Gelaendern kleben. */
+      const v0 = Math.hypot(c.vx, c.vz) || 1, flach = klemm(1 + vn / v0, 0, 1);      // 1 = streifend, 0 = frontal
+      if (flach > .55) e *= .2; c.vx -= nx * vn * (1 + e); c.vz -= nz * vn * (1 + e);
       const rx = x - m.x, rz = z - m.z; w.dGier += klemm((rz * nx - rx * nz) * -vn * .055, -1.6, 1.6);
-      c.vx *= .96; c.vz *= .96; return -vn;
+      const v1 = Math.hypot(c.vx, c.vz), reib = Math.min(v1, -vn * .16); if (v1 > .01) { c.vx *= 1 - reib / v1; c.vz *= 1 - reib / v1; }
+      w.wandT = .3; w.wnx = nx; w.wnz = nz; if (v1 > 2.5 && flach > .3) w.laengs = { x: c.vx, z: c.vz, t: .25 };
+      return -vn;
     }
     function knall(c, w, wucht, x, y, z) {
       if (wucht < 2.2 || w.hit > 0) return; w.hit = .16;
@@ -171,6 +189,7 @@
     }
     /* Aufprallort in Wagenkoordinaten, Richtung nach innen. */
     const _bp = V(), _br = V();
+    F.verbeulen = (c, x, z, w) => verbeulen(c, x, z, w);
     function verbeulen(c, x, z, wucht) {
       if (!WG || (c.beultCd || 0) > o.zeit()) return; c.beultCd = o.zeit() + .12; const m = c.mesh, [hb, hl] = halb(c), dx = x - m.position.x, dz = z - m.position.z, s = Math.sin(m.rotation.y), k = Math.cos(m.rotation.y);
       let l = dx * s + dz * k, q = dx * k - dz * s; const f = Math.max(Math.abs(l) / hl, Math.abs(q) / hb, .01); l /= f; q /= f; l *= .98; q *= .94;
@@ -198,6 +217,17 @@
       /* Wer nicht lenkt, dem zieht der Wagen sanft gerade in die Strasse. */
       if (Math.abs(E.lenk) < .05 && !E.hand && vl > 4) { const q = Math.PI / 2, ab = yaw - Math.round(yaw / q) * q; if (Math.abs(ab) < .24) soll -= ab * Math.min(2.2, .5 + av * .10); }
       w.dGier += (soll - w.dGier) * (1 - Math.exp(-dt * (E.hand ? 5 : 12)));
+      /* ---- An der Wand ----
+         Streifend: die Nase dreht sich in die Fahrtrichtung, der Wagen legt sich
+         an die Mauer und faehrt weiter. Festgefahren: mit Gas und Lenkung dreht
+         er sich auf der Stelle frei, ohne dass man lange rangieren muss. */
+      w.wandT = Math.max(0, (w.wandT || 0) - dt);
+      if (w.laengs && (w.laengs.t -= dt) > 0 && vl > 0) { const z = Math.atan2(w.laengs.x, w.laengs.z), d = Math.atan2(Math.sin(z - yaw), Math.cos(z - yaw)); if (Math.abs(d) < .9 && E.lenk * d >= -.05) { w.dGier += d * 5 * dt * 6; w.dGier = klemm(w.dGier, -2.6, 2.6); } } else w.laengs = null;
+      if (w.wandT > 0 && av < 2.4 && (gas > .1 || E.brems > .1) && !c.kaputt) {
+        const vor = gas >= E.brems ? 1 : -1, an = -(fx * w.wnx + fz * w.wnz) * vor;                              // 1 = steckt mit der Nase drin
+        if (an > .12) { let r = E.lenk; if (Math.abs(r) < .1) { const q = fx * w.wnz - fz * w.wnx; r = (w.fest || 0) > .5 ? -Math.sign(q || 1) * vor * .8 : 0; } w.fest = (w.fest || 0) + dt; w.dGier = klemm(r * vor * 1.75, -1.75, 1.75); w.schub = -vor * Math.min(3.2, 1.6 + an * 2) * (Math.abs(r) > .05 ? 1 : 0); }
+        else { w.fest = 0; w.schub = 0; }
+      } else { w.schub = 0; if (av > 3) w.fest = 0; }
       c.vx = fx * vl + fz * vq; c.vz = fz * vl - fx * vq; yaw += w.dGier * dt;
       fx = Math.sin(yaw); fz = Math.cos(yaw); let l2 = c.vx * fx + c.vz * fz, q2 = c.vx * fz - c.vz * fx;
       const griff = (E.hand ? 1.7 : W.griff) * (Math.abs(q2) > 5 ? .55 : 1), qVor = q2; q2 *= Math.exp(-griff * dt); l2 += Math.sign(l2) * Math.abs(qVor - q2) * .35;
@@ -210,9 +240,20 @@
         /* Kaimauer, Schaechte und Treppen: nicht hineinfallen, sondern anstossen. */
         /* An allen Ecken pruefen, nicht nur in der Mitte: ein Bus ist breit,
            und eine Treppe faengt mit einer kleinen Stufe an. */
-        let loch = null;
-        for (let j = 0; j < 10 && !loch; j++) { const l = (Math.floor(j / 2) / 2 - 1) * hl * .96, q = (j % 2 ? 1 : -1) * hb * .9, x = p.x + fx * l + fz * q, z = p.z + fz * l - fx * q; if (o.wasser(x, z) || o.groundY(x, z, p.y + .7) < p.y - .8 || o.schacht(x, z)) loch = [x, z]; }
-        if (loch) { p.x = ax; p.z = az; const vn = Math.hypot(c.vx, c.vz); knall(c, w, vn * .7, loch[0], p.y + .5, loch[1]); c.vx *= -.22; c.vz *= -.22; w.dGier *= -.3; w.gier = yaw = w.gutG === undefined ? yaw : w.gutG; fx = Math.sin(yaw); fz = Math.cos(yaw); break; }
+        const loch = () => { for (let j = 0; j < 10; j++) { const l = (Math.floor(j / 2) / 2 - 1) * hl * .96, q = (j % 2 ? 1 : -1) * hb * .9, x = p.x + fx * l + fz * q, z = p.z + fz * l - fx * q; if (o.wasser(x, z) || o.groundY(x, z, p.y + .7) < p.y - .8 || o.schacht(x, z)) return [x, z]; } return null; };
+        const L0 = loch();
+        if (L0) {
+          /* Wie an einer Leitplanke: die Bewegung zur Kante faellt weg, die
+             entlang der Kante bleibt. Erst wenn beides nicht geht, steht er. */
+          const bx = p.x, bz = p.z, gierAlt = yaw; let frei = false;
+          for (const [mx, mz] of Math.abs(c.vx) > Math.abs(c.vz) ? [[1, 0], [0, 1]] : [[0, 1], [1, 0]]) {
+            p.x = mx ? bx : ax; p.z = mz ? bz : az; if (loch()) continue; const quer = mx ? Math.abs(c.vz) : Math.abs(c.vx); if (Math.hypot(mx ? c.vx : 0, mz ? c.vz : 0) < .6) continue;
+            w.wnx = mx ? 0 : -Math.sign(c.vx); w.wnz = mx ? -Math.sign(c.vz) : 0; if (mx) c.vz *= -.04; else c.vx *= -.04; c.vx *= 1 - Math.min(.3, quer * .012); c.vz *= 1 - Math.min(.3, quer * .012); if (quer > 5) knall(c, w, quer * .55, L0[0], p.y + .5, L0[1]); frei = true; break;
+          }
+          if (!frei) { p.x = ax; p.z = az; const vn = Math.hypot(c.vx, c.vz), k = 1 / (vn || 1); if (vn > 3) knall(c, w, vn * .7, L0[0], p.y + .5, L0[1]); w.wnx = -c.vx * k || -fx; w.wnz = -c.vz * k || -fz; c.vx *= -.18; c.vz *= -.18; if (loch()) { w.gier = yaw = w.gutG === undefined ? gierAlt : w.gutG; fx = Math.sin(yaw); fz = Math.cos(yaw); } }
+          else w.laengs = { x: c.vx, z: c.vz, t: .25 };
+          w.wandT = .3; if (!frei) break;
+        }
         w.gutG = yaw;
         const kreise = hl > 3 ? [-1, -.5, 0, .5, 1] : [-1, 0, 1], r = hb * .92;
         for (const s of kreise) {
@@ -225,7 +266,9 @@
           }
         }
       }
-      w.gier += 0; vl = c.vx * fx + c.vz * fz; w.v = vl;
+      /* Beim Freilenken ein Stueck von der Wand weg, solange dort Platz ist. */
+      if (w.schub) { const ax = p.x, az = p.z; p.x += fx * w.schub * dt * .55 + w.wnx * dt * .5; p.z += fz * w.schub * dt * .55 + w.wnz * dt * .5; if (o.wasser(p.x - fx * hl, p.z - fz * hl) || o.schacht(p.x - fx * hl, p.z - fz * hl)) { p.x = ax; p.z = az; } }
+      vl = c.vx * fx + c.vz * fz; w.v = vl;
       /* Hoehe und Neigung aus dem Boden unter den Achsen. */
       const yv = o.groundY(p.x + fx * hl * .6, p.z + fz * hl * .6, p.y + .7), yh = o.groundY(p.x - fx * hl * .6, p.z - fz * hl * .6, p.y + .7), yb = (yv + yh) / 2;
       if (p.y > yb + .12) { w.vy -= 24 * dt; p.y += w.vy * dt; if (p.y <= yb) { if (w.vy < -4) { o.SFX.crash(.05, 0); if (F.auto === c) o.wackel(.12); } p.y = yb; w.vy = 0; } }
@@ -246,17 +289,22 @@
       const w = c.held, p = c.mesh.position, [hb, hl] = halb(c), fx = Math.sin(w.gier), fz = Math.cos(w.gier), tempo = Math.hypot(c.vx, c.vz);
       for (const a of o.cars) {
         if (a === c || a.aus || !a.mesh) continue; const q = a.mesh.position; if (Math.abs(q.x - p.x) > 13 || Math.abs(q.z - p.z) > 13 || Math.abs(q.y - p.y) > 2) continue;
+        if (a.schub) a.schub.t = Math.max(a.schub.t, .6);
         const [ab, al] = halb(a), ax = Math.sin(a.mesh.rotation.y), az = Math.cos(a.mesh.rotation.y), r = hb + ab - .12; let tief = 0, nx = 0, nz = 0, kx = 0, kz = 0;
         for (const s of [-1, 0, 1]) for (const t of al > 3 ? [-1, -.5, 0, .5, 1] : [-1, 0, 1]) {
           const x = p.x + fx * (hl - hb) * s, z = p.z + fz * (hl - hb) * s, u = q.x + ax * (al - ab) * t, v = q.z + az * (al - ab) * t, d = Math.hypot(x - u, z - v);
           if (r - d > tief) { tief = r - d; nx = (x - u) / (d || 1); nz = (z - v) / (d || 1); kx = (x + u) / 2; kz = (z + v) / 2; }
         }
         if (!tief) continue;
-        const M = werte(c).masse, N = (TYP[a.typ && a.typ.art] || TYP.pkw).masse, teil = N / (M + N), rel = (c.vx - (a.vx || 0)) * nx + (c.vz - (a.vz || 0)) * nz;
+        const M = werte(c).masse, N = (TYP[a.typ && a.typ.art] || TYP.pkw).masse, teil = N / (M + N), AS = !a.held && a.schub, rel = (c.vx - (AS ? AS.x : a.vx || 0)) * nx + (c.vz - (AS ? AS.z : a.vz || 0)) * nz;
         p.x += nx * tief * teil; p.z += nz * tief * teil; q.x -= nx * tief * (1 - teil); q.z -= nz * tief * (1 - teil);
         if (rel < 0) {
           c.vx -= nx * rel * (1 + .2) * teil; c.vz -= nz * rel * 1.2 * teil; const s = -rel * 1.2 * (1 - teil), dr = ((kz - q.z) * nx - (kx - q.x) * nz) * s * .05;
           if (a.held) { a.vx -= nx * s; a.vz -= nz * s; a.held.dGier += klemm(dr, -2, 2); a.held.rollt = true; }
+          else if (!a.flucht && !a.eventId) {
+            /* Ein Wagen im Verkehr laesst sich wegschieben, statt wie ein Pfosten
+               stehen zu bleiben. Er rollt aus und faehrt danach auf seine Spur zurueck. */
+            if (!a.schub) { o.verkehrLos(a); a.schub = { x: 0, z: 0, d: 0, t: 0 }; } const S = a.schub; S.x = klemm(S.x - nx * s, -14, 14); S.z = klemm(S.z - nz * s, -14, 14); S.d = klemm(S.d + dr * .8, -1.8, 1.8); S.t = 1; a.tempoJetzt = 0; if ((a.hupCd || 0) <= 0) { o.hupe(q.x, q.z); a.hupCd = 1.4; } }
           else { q.x -= nx * s * .10; q.z -= nz * s * .10; a.mesh.rotation.y += klemm(dr * .16, -.4, .4); a.tempoJetzt = 0; a.kurve = 1.5; if ((a.hupCd || 0) <= 0) { o.hupe(q.x, q.z); a.hupCd = 1.4; } }
           knall(c, w, -rel, kx, p.y + .7, kz); if (-rel > 5) verbeulen(a, kx, kz, -rel * .9);
           if (a.held && -rel > 7) { a.held.schaden += (-rel - 6) * .7 / N; if (F.auto === a) o.wackel(klemm(-rel / 40, .1, .4)); }
@@ -273,8 +321,11 @@
       }
       for (const z of o.civilians) {
         if (z.state === 'hurt' || (z.autoHit || 0) > o.zeit() || !treffer(z.pos, .22)) continue; z.autoHit = o.zeit() + 2.5;
-        const q = (z.pos.x - p.x) * fz - (z.pos.z - p.z) * fx, s = Math.sign(q) || 1; z.pos.x += fz * s * (hb + .45 - Math.abs(q)); z.pos.z -= fx * s * (hb + .45 - Math.abs(q));
-        if (tempo > 9) { o.verletze(z); c.vx *= .8; c.vz *= .8; } else { z.state = 'flee'; z.fleeT = 3; }
+        const q = (z.pos.x - p.x) * fz - (z.pos.z - p.z) * fx, s = Math.sign(q) || 1;
+        /* Ab gut 15 km/h reisst es die Person um. Der Wagen wird kaum langsamer. */
+        if (tempo > 4.4 && o.anfahren && o.anfahren(z, { vx: c.vx, vz: c.vz, tempo, seite: s })) { const m = 1 - .05 / werte(c).masse; c.vx *= m; c.vz *= m; o.SFX.kick(); o.wackel(.14); o.halt(.035); continue; }
+        z.pos.x += fz * s * (hb + .45 - Math.abs(q)); z.pos.z -= fx * s * (hb + .45 - Math.abs(q));
+        z.state = 'flee'; z.fleeT = 3;
       }
     }
 

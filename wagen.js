@@ -203,6 +203,10 @@
   /* Tuer vom Scharnier reissen: sie fliegt als eigener Koerper davon. */
   function reissen(T, m, v, dreh) { const t = m.userData.tuer; if (!t || t.weg) return null; t.weg = true; inGang.delete(m); m.updateMatrixWorld(true); szene.attach(t.g); const p = new T.Vector3(0, 1, -.5); t.g.localToWorld(p); flug.push({ g: t.g, v: v.clone(), r: dreh || new T.Vector3(3 + zf() * 4, (zf() - .5) * 9, 5 + zf() * 4), t: 0, liegt: 0 }); return t.g; }
 
+  /* Tuer loesen und in der Hand behalten; geworfen wird sie erst danach. */
+  function loesen(T, m) { const t = m.userData.tuer; if (!t || t.weg) return null; t.weg = true; inGang.delete(m); m.updateMatrixWorld(true); szene.attach(t.g); return t.g; }
+  function wirf(T, g, v, klang) { flug.push({ g, v: v.clone(), r: new T.Vector3(2 + zf() * 3, (zf() - .5) * 11, 5 + zf() * 4), t: 0, liegt: 0, klang }); }
+
   /* ======================= Beulen ======================= */
   /* Lange Dreieckskanten halbieren, damit sich Blech verformen laesst.
      Geteilt wird nur nach der Laenge der Kante: Nachbarn teilen dieselbe
@@ -220,7 +224,9 @@
     for (const k of m.children) {
       if (!k.isMesh || k.isInstancedMesh || k.isSkinnedMesh || k.visible === false || /Passengers|FleetSign/.test(k.name) || !k.geometry.attributes.position) continue;
       if (k.position.lengthSq() + Math.abs(k.rotation.x) + Math.abs(k.rotation.y) + Math.abs(k.rotation.z) > 1e-6 && k.name !== 'BrakeLights') continue;
-      if (!k.userData.beult) { const g = k.name === 'Body' || !/Trim|LED|Windows|BrakeLights/.test(k.name) ? feiner(T, k.geometry, .30) : k.geometry.index ? k.geometry.toNonIndexed() : k.geometry.clone(); k.geometry = g; k.userData.beult = g.attributes.position.array.slice(); k.userData.glatt = k.name !== 'Body'; }
+      /* feiner() liefert neue Dreiecke ohne Normalen. Ohne Normalen rechnet die Grafikkarte
+         das Licht zu "keine Zahl": Bus, Lkw und Rettungswagen standen danach schwarz da. */
+      if (!k.userData.beult) { const fein = k.name === 'Body' || !/Trim|LED|Windows|BrakeLights/.test(k.name), g = fein ? feiner(T, k.geometry, .30) : k.geometry.index ? k.geometry.toNonIndexed() : k.geometry.clone(); if (fein || !g.attributes.normal) g.computeVertexNormals(); k.geometry = g; k.userData.beult = g.attributes.position.array.slice(); k.userData.glatt = !fein; }
       const A = k.geometry.attributes.position, P = A.array, O = k.userData.beult; let n = 0;
       for (let i = 0; i < P.length; i += 3) {
         const dx = P[i] - p.x, dy = (P[i + 1] - p.y) * .8, dz = P[i + 2] - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R) continue;
@@ -228,7 +234,7 @@
         let x = P[i] + r.x * f, y = P[i + 1] + r.y * f - f * .10, z = P[i + 2] + r.z * f; const ox = x - O[i], oy = y - O[i + 1], oz = z - O[i + 2], w = Math.sqrt(ox * ox + oy * oy + oz * oz), q = w > .36 ? .36 / w : 1;
         P[i] = O[i] + ox * q; P[i + 1] = O[i + 1] + oy * q; P[i + 2] = O[i + 2] + oz * q; n++;
       }
-      if (n) { A.needsUpdate = true; if (k.name === 'Body') k.geometry.computeVertexNormals(); }
+      if (n) { A.needsUpdate = true; if (!k.userData.glatt) k.geometry.computeVertexNormals(); }
     }
   }
 
@@ -246,5 +252,5 @@
       SP.forEach((q, i) => { if (q.t <= 0) return; q.t -= dt; if (q.t <= 0) { splitter.setMatrixAt(i, M[1]); return; } da = true; const h = boden(q.p.x, q.p.z, q.p.y + .4) + .015; if (q.p.y > h) { q.v.y -= 15 * dt; q.p.addScaledVector(q.v, dt); M[0].rotation.set(q.r.x * q.t, q.r.y * q.t, q.r.z * q.t); } else q.p.y = h; M[0].position.copy(q.p); M[0].scale.setScalar(q.g * Math.min(1, q.t * 4)); M[0].updateMatrix(); splitter.setMatrixAt(i, M[0].matrix); });
       splitter.instanceMatrix.needsUpdate = true; splitter.visible = da; }
   }
-  window.CITY_WAGEN = { baue, V, spec, tuer, oeffnen, reissen, scheibe, glas, beule, takt, richte, flug };
+  window.CITY_WAGEN = { baue, V, spec, tuer, oeffnen, reissen, loesen, wirf, scheibe, glas, beule, takt, richte, flug };
 })();

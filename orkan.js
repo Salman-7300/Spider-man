@@ -28,6 +28,8 @@
       B.m.geometry.attributes.position.needsUpdate = true; return P;
     }
     function blitz(a, b, r, d, aeste, z) { const B = blitze.find((q) => q.t >= 1) || blitze[0]; B.t = 0; B.d = d || .2; B.a.copy(a); B.b.copy(b); B.r = r || .09; B.z = z || 1; B.n = 0; const P = form(B); B.m.visible = true; for (let i = 0; i < (aeste || 0); i++) { const q = P[5 + Math.floor(Math.random() * (SEG - 9))], l = a.distanceTo(b) * .22; blitz(q, V(q.x + zu() * l, q.y - Math.random() * l, q.z + zu() * l), (r || .09) * .45, d, 0, 1.4); } }
+    /* Autotuer: ein Blitz sprengt die Scharniere (auto.js). */
+    K.tuerArt = 'blitz'; let tuerT = 0; K.tuer = function (ort, t, dt) { if (t < .36 || (tuerT -= dt) > 0) return; tuerT = .07; const h = V(); o.hand(h, 'R'); blitz(h, ort.clone(), .16, .16, 3, .8); if (t < .44) S.noise(.16, .14, 2600); };
     K.blitz = blitz;
     function vomHimmel(ort, dmg, wen) {
       const oben = V(ort.x + zu() * 9, ort.y + 46 + Math.random() * 12, ort.z + zu() * 9); blitz(oben, ort, .30, .26, 3, .8); blitz(oben, ort, .14, .18, 0, 1.1); A.kugel(ort, 1.9, .8); A.welle(V(ort.x, o.boden(ort.x, ort.z, ort.y + .5), ort.z), 2.6, .4); A.spritzer(ort, 9, 7); K.zaehler.blitze++; klang.donner(ort.distanceTo(o.kamera.position));
@@ -174,7 +176,7 @@
       if (an() && !K.flug && p.state === 'air' && !p.onGround && K.luftT > .30 && p.vel.y < 3.5 && (o.tasten.Space || o.schwungKnopf()) && !o.gesperrt()) ritt();
       const sicht = A.takt(dt, da); if (!sicht) return;
       for (const b of blitze) { if (b.t >= 1) { b.m.visible = false; continue; } b.t = Math.min(1, b.t + dt / b.d); if (++b.n % 3 === 0 && b.t < .7) form(b); b.m.material.uniforms.a.value = (1 - b.t) ** 1.2; }
-      if (da) speerTakt(dt, v); else speer.visible = false; if (!da) { K.himmel = null; K.hose = null; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
+      if (da) K.ausbauTakt(dt, v); if (da) speerTakt(dt, v); else speer.visible = false; if (!da) { K.himmel = null; K.hose = null; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
       windA = Math.max(0, windA - dt * 2.4); wind.visible = da && windA > .02; if (wind.visible) { wind.position.set(p.pos.x, p.pos.y + .45, p.pos.z); windMat.uniforms.a.value = Math.min(1, windA); }
       if (da && Math.random() < .05 && v && v.knochen && v.knochen.leftarm) { v.knochen.leftarm.getWorldPosition(tmp); tmp.y += .1; blitz(tmp, V(tmp.x + zu() * .25, tmp.y + .22, tmp.z + zu() * .25), .014, .12, 0, 2); }
     };
@@ -191,6 +193,23 @@
     K.anzeige = () => [{ k: 'Q', n: SP.wo === 'hand' ? 'Speer' : 'Zurück', v: 1, an: SP.wo !== 'hand' }, { k: 'E', n: SP.wo === 'steckt' ? 'Zum Speer' : 'Blitzsprung', v: 1 - K.sprungCd / W.sprung.cd, zu: K.sprungCd > 0 }, { k: 'G', n: 'Donner', v: 1 - K.donnerCd / W.donner.cd, zu: K.donnerCd > 0 }, { k: 'T', n: K.sturm > 0 ? 'Sturm ' + Math.ceil(K.sturm) : 'Gewitter', v: K.sturm > 0 ? K.sturm / W.sturm.dauer : 1 - K.sturmCd / W.sturm.cd, zu: K.sturmCd > 0 && K.sturm <= 0, an: K.sturm > 0 }];
     K.knoepfe = { tSchwung: 'Wind', tNetz: 'Speer', tZip: 'Blitz', tWurf: 'Donner', tSymbiont: 'Gewitter', tKatapult: 'Böe', tGleiten: 'Schneller' };
     K.hilfe = [['Q', 'Blitzspeer werfen, nochmal: zurück'], ['E', 'Blitzsprung, auch zum Speer'], ['T', 'Gewitter'], ['G', 'Donnerschlag, auch aus der Luft'], ['Leertaste in der Luft', 'Windstoß, bis zu dreimal'], ['Leertaste halten', 'auf dem Wind reiten'], ['Shift', 'schneller reiten'], ['V', 'Böensprung vom Boden'], ['Klick / F / R', 'Schläge mit Kettenblitz'], ['1', 'Sturmatem: heilen (ein Fokus-Feld)'], ['2', 'Himmelsspeer aus der Wolke'], ['3', 'Windhose (zwei Felder)']];
+    /* ======================= Ausbau (koennen.js) ======================= */
+    const W0 = JSON.parse(JSON.stringify(W)); K.haut = 0; let regnet = 0, hautT = 0;
+    K.staerken = function (hat) {
+      const s = 1 + .2 * hat('speer'), g_ = hat('sturm'), e = hat('erdung'), d = hat('donner') ? 1.3 : 1, r = hat('ritt') ? 1.15 : 1; regnet = hat('regen');
+      W.speer.dmg = W0.speer.dmg * s; W.speer.dmgZurueck = W0.speer.dmgZurueck * s; W.speer.entladen.takt = W0.speer.entladen.takt * (e ? .62 : 1); W.speer.entladen.weit = W0.speer.entladen.weit * (e ? 1.4 : 1); W.kette.sprung = W0.kette.sprung + (hat('kette') ? 2 : 0);
+      W.sturm.dauer = W0.sturm.dauer + 3 * g_; W.sturm.dmg = W0.sturm.dmg * (1 + .15 * g_); W.donner.dmg = W0.donner.dmg * d; W.donner.weit = W0.donner.weit * (d > 1 ? 1.2 : 1); W.sturz.dmg = W0.sturz.dmg * d; W.wind.zahl = hat('boeen') ? 5 : W0.wind.zahl; W.ritt.tempo = W0.ritt.tempo * r; W.ritt.turbo = W0.ritt.turbo * r;
+    };
+    K.modul = function (id) {
+      if (id === 'auge') { let n = 0; for (const e of G) if (A.lebt(e) && e.pos.distanceTo(p.pos) < 60) { if (o.markiere && o.markiere(e, 22)) n++; const m = A.mitte(e); blitz(V(m.x + zu() * 4, m.y + 34, m.z + zu() * 4), V(m.x, m.y + 1.2, m.z), .05, .3, 1, 1.1); } A.welle(p.pos, 30, 1.0, 0x4a3c86); hellB = 1; klang.grollen(); K.streck = .5; o.popup(n ? n + (n > 1 ? ' Gegner entdeckt' : ' Gegner entdeckt') : 'Der Himmel sieht niemanden'); return true; }
+      if (id === 'haut') { K.haut = 8; K.zaehler.haut = (K.zaehler.haut || 0) + 1; A.kugel(V(p.pos.x, p.pos.y + 1, p.pos.z), 2, .7); klang.donner(20); return true; } return false;
+    };
+    /* Donnerhaut: wer zuschlaegt, bekommt einen Blitz zurueck. */
+    K.gekontert = function (von) { if (!(K.haut > 0) || !von) return; const e = A.nah(V(von.x, von.y, von.z), 3); if (!e) return; blitz(V(p.pos.x, p.pos.y + 1.1, p.pos.z), A.mitte(e), .08, .2, 2); o.brichAb(e); A.schaden(e, 16, 'punch'); e.staggerT = Math.max(e.staggerT || 0, .8); klang.knistern(); };
+    K.ausbauTakt = function (dt, v) {
+      if (K.haut > 0) { K.haut -= dt; if ((hautT -= dt) <= 0 && v && v.knochen) { hautT = .09; const n = ['leftarm', 'rightarm', 'spine2', 'hips', 'leftforearm', 'rightforearm', 'leftleg', 'rightleg'], a = v.knochen[n[Math.floor(Math.random() * n.length)]], b = v.knochen[n[Math.floor(Math.random() * n.length)]]; if (a && b && a !== b) blitz(a.getWorldPosition(V()), b.getWorldPosition(V()).add(tmp.set(zu() * .15, zu() * .15, zu() * .15)), .02, .14, 0, 1.6); } }
+      if (regnet && !p.dead && p.hp < o.hpMax() && (K.sturm > 0 || o.regen() > .25)) p.hp = Math.min(o.hpMax(), p.hp + 3 * dt);
+    };
     K.W = W; return K;
   };
 })();

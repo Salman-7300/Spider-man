@@ -58,7 +58,7 @@
 
   // One draw call per surface group, never one per window or brick.
   class Batch {
-    constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
+    constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.oy = 0; }
     /* Dreifachprojektion: jeder Eckpunkt wird entlang seiner staerksten
        Normalenachse auf eine Ebene projiziert. Damit braucht keine der
        Aufrufstellen eigene Texturkoordinaten, und Boxen, Loft-Koerper und
@@ -79,6 +79,7 @@
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(matrix);
         nn.fromBufferAttribute(n, i).applyMatrix3(normal).normalize();
+        v.y += this.oy;
         this.p.push(v.x, v.y, v.z); this.n.push(nn.x, nn.y, nn.z); this.c.push(c.r, c.g, c.b);
         this.uv(v.x, v.y, v.z, nn.x, nn.y, nn.z);
       }
@@ -591,7 +592,7 @@ vec3 irScheibe( inout float alpha ) {
     const ecken = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
     for (const [a, c] of ecken) {
       const u = a * b, v = c * h;
-      f.p.push(x + tx * (u - b / 2), y + (v - h / 2), z + tz * (u - b / 2));
+      f.p.push(x + tx * (u - b / 2), y + (v - h / 2) + (f.oy || 0), z + tz * (u - b / 2));
       f.n.push(nx, 0, nz);
       f.lo.push(u, v);
       f.ma.push(b, h, raum.D, raum.seed);
@@ -622,12 +623,24 @@ vec3 irScheibe( inout float alpha ) {
   innenraumPatch(materials.innenGlas, 'turm');
   /* Lobby-Pflanze: ein grober Busch ueber dem Topf (einmal erzeugt). */
   const busch = new THREE.IcosahedronGeometry(0.46, 0).toNonIndexed();
-  function createTower(w, h, d, variant = 0, seed = 0) {
+  /* Rueckspruenge ueber einem Hochhaus im selben Stil: gleiche Scheiben mit
+     Raeumen dahinter, gleiche Pfeiler und Baender, aber ohne Lobby.
+     stufen: [{ w, h, d, y }], y ueber dem Fuss der Gruppe. */
+  function createAufsatz(stufen, variant, seed) {
+    const auf = { solid: new Batch(), glazing: fensterStapel(), lamps: new Batch() }, group = new THREE.Group();
+    stufen.forEach((s, i) => createTower(s.w, s.h, s.d, variant, seed + i * 19, { auf, y: s.y }));
+    const panes = new THREE.Mesh(fensterGeometrie(auf.glazing), materials.innenGlas); panes.name = 'Glazing'; panes.castShadow = false; panes.receiveShadow = true; panes.renderOrder = 2;
+    group.add(auf.solid.mesh(materials.stone, 'Structure'), panes, auf.lamps.mesh(materials.light, 'OfficeLights')); group.name = 'WEB_HERO_Aufsatz';
+    return group;
+  }
+  function createTower(w, h, d, variant = 0, seed = 0, opt = null) {
+    const auf = opt && opt.auf;
     if (![w, h, d].every(Number.isFinite) || Math.min(w, h, d) <= 0) throw new Error('Invalid tower dimensions');
     const kind = ((variant % TOWERS.length) + TOWERS.length) % TOWERS.length, style = TOWERS[kind];
-    const solid = new Batch(), glazing = fensterStapel(), rooms = new Batch(), lamps = new Batch();
+    const solid = auf ? auf.solid : new Batch(), glazing = auf ? auf.glazing : fensterStapel(), rooms = new Batch(), lamps = auf ? auf.lamps : new Batch();
+    if (auf) solid.oy = glazing.oy = lamps.oy = opt.y;
     const group = new THREE.Group();
-    const lobby = Math.min(4.2, h * 0.18), floors = Math.max(1, Math.floor((h - lobby) / 3.15));
+    const lobby = auf ? 0 : Math.min(4.2, h * 0.18), floors = Math.max(1, Math.floor((h - lobby) / 3.15));
     const rise = (h - lobby - 0.36) / floors;
     const roomDepth = Math.min(3.6, Math.min(w, d) * 0.28);
     // Real space behind the glass: the opaque core is recessed by several
@@ -672,7 +685,7 @@ vec3 irScheibe( inout float alpha ) {
       const band = [0.46, 0.98, 0.79, 1.06][kind];
       for (let col = 0; col < cols; col++) {
         const x = -width / 2 + 0.25 + (col + 0.5) * step;
-        scheibe(step - column, lobby - 0.18, x, lobby / 2,
+        if (!auf) scheibe(step - column, lobby - 0.18, x, lobby / 2,
           { D: roomDepth, yB: -0.09, yD: lobby - 0.09, stil: 1, modus: 3, seed: (turmHash + face * 31 + col) % 997, licht });
         for (let floor = 0; floor < floors; floor++) {
           const base = lobby + floor * rise, y = base + rise / 2;
@@ -707,14 +720,14 @@ vec3 irScheibe( inout float alpha ) {
           feld(width-.52,stein?.09:kind===3?.30:.13,0,y,stein?dunkel:rahmen);
         }
       }
-      leiste(width-.36,.085,0,lobby+.04,akzent);
+      if(!auf)leiste(width-.36,.085,0,lobby+.04,akzent);
       leiste(width-.28,.095,0,h-.23,akzent);
       // Columns and floor bands have depth, but stay inside the existing collision box.
       // Columns start on the plinth, so the two never share a plane.
       for (let col = 0; col <= cols; col++) {
         const x = -width / 2 + 0.25 + col * step;
         bar(col === 0 || col === cols ? Math.min(0.5, column) : column,
-          h - 0.67, 0.18, x, 0.45 + (h - 0.67) / 2, 0.106, stein ? style.wall : rahmen);
+          auf ? h - 0.22 : h - 0.67, 0.18, x, auf ? (h - 0.22) / 2 : 0.45 + (h - 0.67) / 2, 0.106, stein ? style.wall : rahmen);
       }
       for (let floor = 0; floor <= floors; floor++) {
         const y = lobby + floor * rise;
@@ -722,6 +735,7 @@ vec3 irScheibe( inout float alpha ) {
           0.16, 0, y, 0.093, stein ? style.wall : dunkel);
       }
       bar(width, 0.16, 0.12, 0, h - 0.25, 0.073, style.trim);
+      if (auf) continue;
       // Stone plinth instead of the thin base trim: the lobby stands on it.
       bar(width, 0.45, 0.12, 0, 0.225, 0.06, sockel);
       /* Lobby: beleuchtete Steinwand am Kern, Lichtbaender unter der
@@ -754,6 +768,7 @@ vec3 irScheibe( inout float alpha ) {
         inside(rooms, 0.8, 0.36, 0.6, 0, 0.3, roomDepth * 0.55, 0x6b5a48);
       }
     }
+    if (auf) return null;
     const interior = new THREE.LOD(); interior.name = 'OfficeDetails';
     interior.addLevel(rooms.mesh(materials.stone, 'OfficeFurniture'), 0);
     interior.addLevel(new THREE.Group(), 150);
@@ -1913,7 +1928,7 @@ vec3 irScheibe( inout float alpha ) {
     return true;
   }
 
-  return { enabled, werkstatt, setzeFassadenTextur, createTower, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTree, createPark, createHelicopterShell,
+  return { enabled, werkstatt, setzeFassadenTextur, createTower, createAufsatz, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTree, createPark, createHelicopterShell,
     trainDetails, updateTrain, dressCivilian, dressEnemy,
     towerStyles: TOWERS.map(t => t.name), carStyles: ['Fastback', 'Crossover', 'Sportkombi'],
     civilianStyles: OUTFITS.map(o => o.name), enemyStyles: Object.keys(ENEMIES) };

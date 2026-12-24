@@ -148,7 +148,7 @@ Auf einem Glasturm in Midtown (Haussymbol auf der Minikarte) steht deine Base.
 Jeder Spielstand hat seine eigene Stadt, deshalb sucht sie sich dort den
 passenden Turm selbst: Halle, Terrasse und fünf Podeste, mitten in der Stadt und ohne Ladebild.
 Du kommst mit Netz und Klettern hinauf oder unten an der Straße mit dem
-Aufzug „▲ BASE“ (Taste C). Am Podest wechselst du mit C den Anzug deines
+gläsernen Aufzug „BASE“ (Taste C), der außen am Turm hinauffährt. Am Podest wechselst du mit C den Anzug deines
 Haupthelden oder den Helden selbst. Am Hologrammtisch startest du die nächste
 Mission. Zwei Helden stehen noch als Umriss da und kommen mit den nächsten
 Kapiteln dazu.
@@ -191,6 +191,28 @@ hat ihn sofort und kann den Kampf am Hologrammtisch wiederholen.
 | 1 | Sturmatem: heilen (ein Fokus-Feld) |
 | 2 | Himmelsspeer (ein Feld) |
 | 3 | Windhose (zwei Felder) |
+
+**Helden-Level.** Jeder Held sammelt eigene Erfahrung mit allem, was Punkte
+bringt. Taste **K** (oder C am Podest in der Base, oder „Helden-Level“ im Menü)
+öffnet seinen Baum. Kobalt und Orkan starten mit drei Punkten, jedes Level gibt
+einen dazu. Was Kobalt ausbaut, sieht man an der Rüstung. Module liegen auf den
+Tasten **4, 5 und 6**:
+
+| Held | 4 | 5 | 6 |
+|---|---|---|---|
+| KOBALT | Späherdrohne mit Kamera: fliegen, Gegner markieren und zählen | Störimpuls | Kernstrahl |
+| ORKAN | Sturmauge: zeigt alle Gegner im Umkreis | Donnerhaut | – |
+| Hauptheld | Spürsinn: zeigt Gegner in der Nähe | Netzfallen | – |
+
+**Ruf und Schuld.** Wer einen Passanten anfährt, verliert Ruf und Punkte und
+hat Schuld offen, bis er hilft. Fünf Rufstufen von „Gefürchtet“ bis „Held der
+Stadt“ bestimmen, wie die Leute reagieren, wie schnell der Held heilt und wie
+viel Erfahrung er sammelt.
+
+**Leute.** Passanten gehen in Läden und kommen mit Tüte heraus, kaufen am Stand,
+machen Fotos, binden Schuhe, rennen vor dem Regen weg und helfen bei Unfällen.
+Mit C kannst du grüßen, abklatschen, Selfies machen, Autogramme geben, nach
+Hinweisen fragen, Ballons einfangen und Katzen von Dächern holen.
 
 **Aufträge mit jedem Helden.** Alle Kapitel und Zufallsaufträge gehen mit jedem
 Helden, und du kannst auch mitten im Auftrag wechseln. Strahl, Raketen, Speer und

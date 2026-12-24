@@ -181,28 +181,35 @@
       /* Naechste Kante am Knoten: nicht ueber die Fahrbahn, nicht gleich zurueck. */
       function weiter(l) {
         const von = l.a, hier = l.b, kn = W[hier]; let best = -1, w = -1;
-        for (const e of kn.kanten) { if (e.ueberweg || W[e.zu].tot || W[e.zu].y < -.5) continue; const g = Math.random() + (e.zu === von ? 0 : 2); if (g > w) { w = g; best = e.zu; } }
+        for (const e of kn.kanten) { if (e.ueberweg || W[e.zu].tot || W[e.zu].y < -.5) continue; const g = Math.random() + (e.zu === von ? 0 : 2) - .45 * (voll.get('k' + Math.min(hier, e.zu) + '_' + Math.max(hier, e.zu)) || 0); if (g > w) { w = g; best = e.zu; } }
         l.a = hier; l.b = best < 0 ? von : best; strecke(l);
       }
       function strecke(l) { const a = W[l.a], b = W[l.b]; l.len = Math.max(.1, Math.hypot(b.x - a.x, b.z - a.z)); l.dx = (b.x - a.x) / l.len; l.dz = (b.z - a.z) / l.len; l.t = 0; }
       function ort(l) { const a = W[l.a], b = W[l.b], u = Math.min(1, l.t / l.len); l.x = a.x + (b.x - a.x) * u + l.dz * l.q; l.z = a.z + (b.z - a.z) * u - l.dx * l.q; l.y = a.y + (b.y - a.y) * u; }
+      /* ---- Wie voll ist es dort schon? ----
+         Am Stadtrand liegen alle Wege in einem schmalen Streifen: die
+         Suche traf immer dieselben Knoten und fuellte sie zu Schlangen.
+         Jetzt vertraegt jedes Feld von 14 m hoechstens drei Leute, und
+         auf einem Wegstueck gehen nicht mehr als zwei hintereinander. */
+      const voll = new Map(), FELD = 14, feld = (x, z) => Math.floor(x / FELD) * 4096 + Math.floor(z / FELD), kante = (l) => 'k' + Math.min(l.a, l.b) + '_' + Math.max(l.a, l.b); let vollCd = 0;
+      function zaehle() { voll.clear(); for (const l of L) if (l.an) { const f = feld(l.x, l.z), k = kante(l); voll.set(f, (voll.get(f) || 0) + 1); voll.set(k, (voll.get(k) || 0) + 1); } if (o.echte) for (const c of o.echte()) { const f = feld(c.pos.x, c.pos.z); voll.set(f, (voll.get(f) || 0) + 1); } }
       function neu(l, erstes) {
         const p = o.player.pos;
         for (let t = 0; t < 16; t++) {
           const w = Math.random() * 6.283, d = (erstes ? 34 : 52) + Math.random() * (erstes ? 78 : 62), i = o.naechster(p.x + Math.cos(w) * d, p.z + Math.sin(w) * d, 16); if (i < 0) continue;
           const kn = W[i]; if (kn.tot || kn.y < -.5 || !kn.kanten.some((e) => !e.ueberweg)) continue; const e = Math.hypot(kn.x - p.x, kn.z - p.z); if (e < 32 || (!erstes && e < 80 && o.imBild(kn))) continue;
-          l.a = l.b = i; weiter(l); if (l.a === l.b) continue; l.t = Math.random() * l.len * .8; l.dreh = Math.atan2(l.dx, l.dz); l.an = true; ort(l); return true;
+          if ((voll.get(feld(kn.x, kn.z)) || 0) >= 2) continue; l.a = l.b = i; weiter(l); if (l.a === l.b || (voll.get(kante(l)) || 0) >= 2) continue; l.t = Math.random() * l.len * .8; l.dreh = Math.atan2(l.dx, l.dz); l.an = true; ort(l); { const f = feld(l.x, l.z), k = kante(l); voll.set(f, (voll.get(f) || 0) + 1); voll.set(k, (voll.get(k) || 0) + 1); } return true;
         }
         l.an = false; l.x = 1e5; l.z = 0; l.y = -50; return false;
       }
       function start(n, farben) { for (let i = L.length; i < Math.min(MAX, n); i++) { L.push({ tempo: 1.15 + Math.random() * .75, ph: Math.random() * 6, q: (Math.random() - .5) * .7, an: false, h: .93 + Math.random() * .14 }); look(i, farben[i % farben.length]); neu(L[i], true); } }
       function takt(dt, zahl) {
-        soll = Math.min(L.length, zahl); const p = o.player.pos; cd -= dt; const pruefen = cd <= 0; if (pruefen) cd = .12; let j = 0;
+        soll = Math.min(L.length, zahl); const p = o.player.pos; cd -= dt; const pruefen = cd <= 0; if (pruefen) cd = .12; let j = 0; if ((vollCd -= dt) <= 0) { vollCd = .7; for (let i = soll; i < L.length; i++) L[i].an = false; zaehle(); }
         for (let i = 0; i < soll; i++) {
           const l = L[i]; if (!l.an) { if (pruefen && Math.random() < .3) neu(l); }
           else { l.t += l.tempo * dt; l.ph += l.tempo * dt * 4.6; if (l.t >= l.len) weiter(l); ort(l); const z = Math.atan2(l.dx, l.dz), d = Math.atan2(Math.sin(z - l.dreh), Math.cos(z - l.dreh)); l.dreh += d * Math.min(1, dt * 6); }
           const e = Math.hypot(l.x - p.x, l.z - p.z);
-          if (l.an && e > 126 && pruefen) neu(l);
+          if (l.an && (e > 126 || e > 60 && (voll.get(feld(l.x, l.z)) || 0) > 4 && Math.random() < .3 && !o.imBild({ x: l.x, y: l.y, z: l.z })) && pruefen) neu(l);
           else if (l.an && e < 34 && pruefen && j < 3 && Math.abs(l.y - p.y) < 40) { j++; const c = o.tauschFuer(l); if (c) { tausche++; const alt = { x: c.pos.x, y: c.pos.y, z: c.pos.z, F: c.visual.passant, a: c.knoten, b: c.route && c.route[c.routeI], f: c.facing }; o.uebernimm(c, l);
             /* Der abgeloeste Passant laeuft als kleine Figur dort weiter, wo er war. */
             look(i, alt.F); l.an = false; if (Math.hypot(alt.x - p.x, alt.z - p.z) > 40 && alt.a >= 0 && alt.b >= 0 && W[alt.a] && W[alt.b] && alt.a !== alt.b && !W[alt.a].tot && W[alt.a].y > -.5 && W[alt.b].y > -.5) { l.a = alt.a; l.b = alt.b; strecke(l); l.t = Math.min(l.len, Math.max(0, (alt.x - W[l.a].x) * l.dx + (alt.z - W[l.a].z) * l.dz)); l.dreh = alt.f; l.an = true; ort(l); if (Math.hypot(l.x - alt.x, l.z - alt.z) > 6) neu(l); } else neu(l); }

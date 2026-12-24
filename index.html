@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.16.0</title>
+<title>City Swing 1.17.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -348,9 +348,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11V9c0 8.5-11 8.5-11 0ZM6 5H2.5q0 7 5 7m10-7h4q0 7-5 7M12 15v5m-4 .5h8"/></svg>
         Fortschritt
       </button>
+      <button id="koennenKnopf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7v5m0 0H5v4.5m7-4.5h7v4.5"/></svg>
+        Helden-Level
+      </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.16.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.17.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -412,6 +416,11 @@
         <div><dt><kbd>J</kbd></dt><dd>Auftrag annehmen · zweimal J: laufenden Auftrag abbrechen</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Handeln, wenn unten in der Mitte ein Hinweis steht: Verletzten helfen · Tür mit Lampe betreten oder verlassen · Person ansprechen</dd></div>
         <div><dt><kbd>P</kbd></dt><dd>Fortschritt, Fertigkeiten und Geschichte ansehen</dd></div>
+        <div><dt><kbd>K</kbd></dt><dd><strong>Helden-Level</strong> · Jeder Held sammelt eigene Erfahrung. Jedes Level gibt einen Punkt für seinen Baum. In der Base geht es auch am Podest mit C.</dd></div>
+        <div><dt><kbd>4</kbd> / <kbd>5</kbd> / <kbd>6</kbd></dt><dd><strong>Module</strong> aus dem Baum · KOBALT: Späherdrohne, Störimpuls, Kernstrahl · ORKAN: Sturmauge, Donnerhaut · Hauptheld: Spürsinn, Netzfallen</dd></div>
+        <div><dt><strong>Drohne</strong></dt><dd><kbd>W A S D</kbd> fliegen, <kbd>Leertaste</kbd> / <kbd>C</kbd> Höhe, <kbd>Shift</kbd> schnell, <kbd>Q</kbd> Suchwelle, <kbd>4</kbd> zurückholen. Gegner im Bild werden markiert und gezählt.</dd></div>
+        <div><dt><kbd>C</kbd> bei Leuten</dt><dd>Grüßen, abklatschen, nach Hinweisen fragen, beruhigen. Wer etwas will, hat ein Zeichen über dem Kopf: Selfie, Autogramm, Ballon oder Katze zurückbringen.</dd></div>
+        <div><dt><strong>Ruf</strong></dt><dd>Wer Leute anfährt, verliert Ruf und Punkte. Bei schlechtem Ruf laufen sie weg, du heilst langsamer und sammelst weniger Erfahrung. Hilf den Verletzten mit <kbd>C</kbd>, dann verzeiht dir die Stadt.</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Pause und Hauptmenü · dort findest du Kamera, Grafik und Ton</dd></div>
         <div><dt><kbd>H</kbd> / <kbd>M</kbd></dt><dd>Steuerung öffnen / Ton umschalten</dd></div>
         <div><dt><kbd>Enter</kbd></dt><dd>Nach K.o. wieder einsteigen</dd></div>
@@ -502,7 +511,7 @@
   <!-- Spinnensinn: Zeiger in Richtung der Gefahr, auch wenn sie im Ruecken liegt -->
   <div id="sinn"></div>
   <div id="crosshair"></div>
-  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
+  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
   <div id="help">H öffnet die Steuerung. Esc öffnet das Menü.</div>
   <div id="vignette"></div>
 </div>
@@ -618,40 +627,46 @@
 <script src="fern.js?v=1"></script>
 <script src="licht.js?v=1"></script>
 <script src="klar.js?v=1"></script>
-<script src="helden.js?v=4"></script>
+<script src="helden.js?v=5"></script>
 <script src="kraft.js?v=2"></script>
-<script src="kobalt.js?v=3"></script>
-<script src="orkan.js?v=2"></script>
+<script src="kobalt.js?v=4"></script>
+<script src="orkan.js?v=3"></script>
+<script src="koennen.js?v=1"></script>
+<script src="drohne.js?v=1"></script>
 <script src="helfer.js?v=2"></script>
-<script src="base.js?v=4"></script>
+<script src="lift.js?v=1"></script>
+<script src="base.js?v=5"></script>
 <script src="formen.js?v=2"></script>
 <script src="stapel.js?v=2"></script>
 <script src="figuren.js?v=1"></script>
 <script src="sicht.js?v=1"></script>
-<script src="city-visuals.js?v=1220"></script>
+<script src="city-visuals.js?v=1230"></script>
 <script src="midtown.js?v=1130"></script>
 <script src="quartiere.js?v=1200"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js"></script>
 <script src="schutz.js?v=2"></script>
-<script src="newyork.js?v=8"></script>
+<script src="newyork.js?v=9"></script>
 <script src="westufer.js?v=2"></script>
 <script src="uebung.js?v=2"></script>
 <script src="innen.js?v=1"></script>
 <script src="netz.js?v=2"></script>
 <script src="wasser.js?v=1"></script>
-<script src="wagen.js?v=1"></script>
-<script src="kippen.js?v=1"></script>
-<script src="verkehr.js?v=1"></script>
-<script src="auto.js?v=4"></script>
-<script src="passanten.js?v=2"></script>
+<script src="wagen.js?v=2"></script>
+<script src="kippen.js?v=2"></script>
+<script src="verkehr.js?v=2"></script>
+<script src="einstieg.js?v=1"></script>
+<script src="auto.js?v=5"></script>
+<script src="passanten.js?v=3"></script>
 <script src="sturz.js?v=2"></script>
+<script src="gewissen.js?v=1"></script>
+<script src="leute.js?v=1"></script>
 <script src="auftrag.js?v=2"></script>
 <script src="gegner.js?v=1"></script>
 <script src="symbiont.js?v=3"></script>
 <script src="regie.js?v=3"></script>
 <script src="kampf.js?v=6"></script>
 <script src="finisher.js?v=2"></script>
-<script src="game.js?v=1370"></script>
+<script src="game.js?v=1380"></script>
 </body>
 </html>
