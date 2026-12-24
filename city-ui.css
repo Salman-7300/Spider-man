@@ -90,6 +90,10 @@
 #viertel:empty { display:none; }
 #objective { border:0; border-top:2px solid var(--gold); border-radius:3px; background:var(--panel);
   font-size:14px; max-width:calc(100% - 560px); text-align:center; line-height:1.45; }
+#wegziel { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; will-change:transform; --ton:#ffc15e; }
+#wegziel i { position:absolute; left:-11px; top:-11px; width:22px; height:22px; }
+#wegziel i::before { content:''; position:absolute; inset:0; background:var(--ton); clip-path:polygon(50% 100%,8% 34%,50% 12%,92% 34%); filter:drop-shadow(0 0 1px #000); }
+#wegziel b { position:absolute; left:0; bottom:15px; transform:translateX(-50%); white-space:nowrap; font-size:12px; font-weight:800; color:#fff; background:#0a1228c9; border-radius:3px; padding:2px 7px; border-bottom:2px solid var(--ton); }
 #hint { display:flex; align-items:center; gap:6px; padding:7px 12px; opacity:1; background:var(--panel); font-size:12px; border-radius:5px; }
 #hint kbd { color:#fff; font-weight:700; font-size:11px; margin-left:6px; border-color:#fff4; padding:3px 6px; }
 #hint kbd:first-child { margin-left:0; }

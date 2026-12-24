@@ -45,14 +45,23 @@
     const _A = new Map(), _hp = V(), _w = V();
     /* Haltung ueber die laufende Bewegung blenden, g = 0..1 */
     const BEINE = ['leftupleg', 'leftleg', 'leftfoot', 'rightupleg', 'rightleg', 'rightfoot', 'hips'];
+    /* Aus Spargruenden wird die Grundbewegung nicht in jedem Bild neu
+       gerechnet. Dann steckt in den Knochen noch die Haltung vom letzten
+       Mal, und eine zweite obendrauf liesse die Huefte Bild fuer Bild
+       weiter sinken - bis die Leute halb im Gehweg steckten. Deshalb wird
+       zuerst zurueckgenommen, was von uns stammt. */
+    const gleich = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) + Math.abs((a.w || 0) - (b.w || 0)) < 1e-6;
+    function nimmZurueck(v) { const G = v.gelegt; if (!G) return; v.gelegt = null; for (const [b, m] of G.k) if (gleich(b.quaternion, m[1])) b.quaternion.copy(m[0]); const h = v.knochen.hips; if (gleich(h.position, G.nach)) h.position.copy(G.vor); }
+    L.nimmZurueck = nimmZurueck;
     function lege(v, Q, ort, blick, g, skala) {
-      if (g < .01 || !v.marionette || !v.knochen || v.procedural) return; const k = v.knochen; _A.clear(); for (const n in k) { const b = k[n]; if (b && b.quaternion) _A.set(b, b.quaternion.clone()); } _hp.copy(k.hips.position);
+      if (v.gelegt) { nimmZurueck(v); v.root.updateMatrixWorld(true); } if (g < .01 || !v.marionette || !v.knochen || v.procedural) return; const k = v.knochen; _A.clear(); for (const n in k) { const b = k[n]; if (b && b.quaternion) _A.set(b, b.quaternion.clone()); } _hp.copy(k.hips.position);
       /* Jede Figur ist anders gross: die Huefthoehe kommt aus ihrer eigenen
          Standhaltung. Im Stehen bleiben die Beine ganz, wie sie sind. */
       const nat = k.hips.getWorldPosition(_w).y - ort.y, steht = Q.h[2] > .88 && Math.abs(Q.fl[0]) < .05; Q = Object.assign({}, Q, { natur: true, h: steht ? [0, 0, nat, 0, 0, 0] : [Q.h[0], Q.h[1], Q.h[2] * nat / .93, Q.h[3], Q.h[4], Q.h[5]] }, steht ? { s: [Q.s[0] + Q.h[3], Q.s[1] + Q.h[4], Q.s[2]] } : null);
       if (!v.marionette(Q, ort, blick, skala || 1)) return;
       if (steht) { for (const n of BEINE) if (k[n]) k[n].quaternion.copy(_A.get(k[n])); k.hips.position.copy(_hp); v.root.updateMatrixWorld(true); }
       if (g < .995) { for (const [b, q] of _A) { const z = b.quaternion.clone(); b.quaternion.copy(q).slerp(z, g); } _w.copy(k.hips.position); k.hips.position.copy(_hp).lerp(_w, g); v.root.updateMatrixWorld(true); }
+      const G = new Map(); for (const [b, q] of _A) G.set(b, [q, b.quaternion.clone()]); v.gelegt = { k: G, vor: _hp.clone(), nach: k.hips.position.clone() };
     }
 
     /* ================= Dinge in der Hand und im Bild ================= */
@@ -176,7 +185,7 @@
     /* ================= Haltung am Ende des Figurenschritts ================= */
     L.posiert = (c) => !!(c.vorhaben && c.vorhaben.an) || c.isst > 0;
     L.haltung = function (c, dt, dRaum, tempo) {
-      const w = c.vorhaben; if (dRaum > 42) { if (w) w.g = w.an ? 1 : 0; c.rest = null; return; }
+      const w = c.vorhaben; if (c.visual.gelegt) nimmZurueck(c.visual); if (dRaum > 42) { if (w) w.g = w.an ? 1 : 0; c.rest = null; return; }
       if (w) {
         const soll = w.an ? 1 : 0; if (w.pose && w.pose !== w.alt) { if (w.alt && w.g > .3) { w.von = w.alt; w.uT = 0; } w.alt = w.pose; } w.uT = Math.min(1, (w.uT === undefined ? 1 : w.uT) + dt * 3.6);
         w.g = klemm(w.g + (soll - w.g) * Math.min(1, dt * 9), 0, 1); const p = w.alt && HALT[w.alt];
@@ -246,6 +255,8 @@
       }
     }
     function schluss(gut) { const F = L.gefallen; if (!F) return; o.szene.remove(F.m); L.gefallen = null; if (F.c.vorhaben && F.c.vorhaben.art === 'gefallen') ende(F.c, 60); if (gut) { L.zaehler.erfuellt++; } }
+    /* Ziel fuer das Wegzeichen am Bildschirm */
+    const _ziel = V(); L.ziel = function () { const F = L.gefallen; if (F && F.gefragt) return F.hat ? { p: _ziel.set(F.c.pos.x, F.c.pos.y + 1.9, F.c.pos.z), name: 'Zurückbringen' } : { p: _ziel.copy(F.p), name: F.art === 'ballon' ? 'Ballon' : 'Katze' }; if (L.tipp && L.tipp.t > 0) return { p: _ziel.set(L.tipp.x, P.pos.y + 1, L.tipp.z), name: 'Hinweis', farbe: '#ffd23c' }; return null; };
     /* Punkte fuer die Minikarte */
     L.punkte = function () { const a = []; const F = L.gefallen; if (F) { a.push([F.c.pos.x, F.c.pos.z, '#4aa3ff', 4]); if (!F.hat) a.push([F.p.x, F.p.z, '#ffffff', 3]); } if (L.tipp && L.tipp.t > 0) a.push([L.tipp.x, L.tipp.z, Math.floor(o.zeit() * 3) % 2 ? '#ffd23c' : '#ff7b3c', 5]); return a; };
 
@@ -253,8 +264,11 @@
     const steht = () => P.onGround && !P.dead && !P.attack && Math.hypot(P.vel.x, P.vel.z) < 3.2;
     function naechster(weit) { let b = null, bw = 1e9; const fx = Math.sin(P.facing), fz = Math.cos(P.facing); for (const c of o.leute) { if (c.ausser || c.state !== 'walk' || c.sturz || c.auf || c.geisel || c.metro || c.imWagen || c.mitfahrt || c.dachRettung || c.getragen || c.eventId || c.bahnsteig !== undefined || !c.visual.knochen || c.visual.procedural || c.vorhaben && ['laden', 'helfer', 'meiden', 'mit'].includes(c.vorhaben.art)) continue; const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > weit || Math.abs(c.pos.y - P.pos.y) > 1.2) continue; const w = d - .9 * (dx * fx + dz * fz) / (d || 1) - (c.vorhaben && (c.vorhaben.art === 'fan' || c.vorhaben.art === 'gefallen') ? 2 : 0); if (w < bw) { bw = w; b = c; } } return b; }
     L.kandidat = function (nurWunsch) {
-      if (L.szene || !steht() || o.beschaeftigt()) return null; const c = naechster(nurWunsch ? 3.0 : 2.3); if (!c) return null; const w = c.vorhaben, F = L.gefallen;
-      if (F && F.c === c) return F.hat ? { text: F.art === 'ballon' ? 'Ballon zurückgeben' : 'Katze zurückgeben', tun: () => szene(c, 'zurueck') } : null;
+      if (L.szene || !steht()) return null; const F = L.gefallen;
+      /* Wer ein Ausrufezeichen traegt, laesst sich immer ansprechen - auch
+         mitten in einem Auftrag. Vorher stand man davor und nichts ging. */
+      if (o.beschaeftigt() && !(F && !o.fest() && nah(F.c.pos, P.pos) < 3.4)) return null; const c = o.beschaeftigt() ? F.c : naechster(nurWunsch ? 3.0 : 2.3); if (!c) return null; const w = c.vorhaben;
+      if (F && F.c === c) return !F.gefragt ? { text: 'Fragen, was los ist', tun: () => szene(c, 'fragen') } : F.hat ? { text: F.art === 'ballon' ? 'Ballon zurückgeben' : 'Katze zurückgeben', tun: () => szene(c, 'zurueck') } : { text: F.art === 'ballon' ? 'Wo ist der Ballon?' : 'Wo ist die Katze?', tun: () => szene(c, 'fragen') };
       if (w && w.art === 'fan') return { text: { selfie: 'Selfie machen', autogramm: 'Autogramm geben', abklatschen: 'Abklatschen' }[w.wunsch], tun: () => szene(c, w.wunsch) };
       if (nurWunsch) return null; const s = stufe();
       if (s < 2) return c.entschuldigt ? null : { text: 'Sich entschuldigen', tun: () => szene(c, 'entschuldigen') };
@@ -264,7 +278,7 @@
       return { text: { hinweis: 'Nach Hinweisen fragen', abklatschen: 'Abklatschen', gruss: 'Grüßen' }[c.wunsch], tun: () => szene(c, c.wunsch) };
     };
     /* ---- Eine kurze gemeinsame Szene ---- */
-    const DAUER = { selfie: 2.5, autogramm: 2.1, abklatschen: 1.15, gruss: 1.3, hinweis: 2.0, beruhigen: 1.9, entschuldigen: 1.9, zurueck: 1.9, helfen: 1.5 };
+    const DAUER = { fragen: 1.7, selfie: 2.5, autogramm: 2.1, abklatschen: 1.15, gruss: 1.3, hinweis: 2.0, beruhigen: 1.9, entschuldigen: 1.9, zurueck: 1.9, helfen: 1.5 };
     function szene(c, art) {
       if (c.vorhaben) ende(c, 0); beginne(c, 'mit'); const S = L.szene = { c, art, t: 0, d: DAUER[art], pose: null }, dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1; S.nx = dx / d; S.nz = dz / d; P.vel.set(0, 0, 0); S.blickP = Math.atan2(dx, dz); S.blickC = Math.atan2(-dx, -dz); S.von = P.pos.clone();
       const soll = art === 'abklatschen' ? 1.02 : art === 'selfie' ? .62 : 1.15; S.zu = V(c.pos.x - S.nx * soll, P.pos.y, c.pos.z - S.nz * soll); if (!o.wegFrei(P.pos.x, P.pos.z, S.zu.x, S.zu.z, true)) S.zu.copy(P.pos);
@@ -284,6 +298,7 @@
       else if (S.art === 'beruhigen') { c.erschrocken = 0; lohn(c, 2, 20, 'Beruhigt'); o.popup(wahl(['„Danke. Jetzt geht es wieder.“', '„Puh. Gut, dass du da bist.“']), c.pos, '#c9f5d9'); L.zaehler.beruhigt++; }
       else if (S.art === 'entschuldigen') { c.entschuldigt = true; L.zaehler.entschuldigt++; const ja = zf() < .7; S.pose = ja ? 'daumen' : 'abwinken'; if (ja) { o.setzeRuf(1.5, 'Ruf +1,5', c.pos); o.tilge(.34); } o.popup(ja ? wahl(['„Na gut. Mach es besser.“', '„Jeder verdient eine zweite Chance.“']) : wahl(['„Spar dir das.“', '„Taten zählen, keine Worte.“']), c.pos, ja ? '#c9f5d9' : '#ffc6a8'); }
       else if (S.art === 'zurueck') { const F = L.gefallen; if (F) { const katze = F.art === 'katze'; schluss(true); lohn(c, 6, katze ? 180 : 140, katze ? 'Katze gerettet' : 'Ballon zurückgebracht'); if (!katze) gibHand(c, 'zettel', 'R'), nimmHand(c); o.popup(katze ? '„Du bist ein Schatz! Komm, Mimi.“' : '„Danke! Danke! Danke!“', c.pos, '#c9f5d9'); } }
+      else if (S.art === 'fragen') { const F = L.gefallen; if (F) { F.gefragt = true; F.t = Math.min(F.t, 20); c.grussBis = 0; S.blickC = Math.atan2(F.p.x - c.pos.x, F.p.z - c.pos.z); o.popup(F.art === 'ballon' ? '„Da oben fliegt er! Bitte hol ihn!“' : '„Mimi sitzt da oben auf dem Dach!“', c.pos, '#cfe6ff'); o.popupScreen(F.art === 'ballon' ? 'Fang den Ballon und bring ihn zurück' : 'Hol die Katze vom Dach und bring sie zurück'); } }
       else if (S.art === 'hinweis') { const t = o.tipp(c.pos); if (t) { L.tipp = { x: t.x, z: t.z, t: 28 }; S.blickC = Math.atan2(t.x - c.pos.x, t.z - c.pos.z); S.pose = 'zeigen'; o.popup(t.text, c.pos, '#ffe9a8'); o.popupScreen('Hinweis auf der Karte markiert'); } else o.popup('„Hier ist alles ruhig. Zum Glück.“', c.pos, '#e8f3ff'); }
     }
     let blitz = null; function blitzBild() { if (typeof document === 'undefined') return; if (!blitz) { blitz = document.createElement('div'); blitz.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40;transition:opacity .35s'; document.body.appendChild(blitz); } blitz.style.transition = 'none'; blitz.style.opacity = .85; setTimeout(() => { blitz.style.transition = 'opacity .4s'; blitz.style.opacity = 0; }, 60); }
@@ -291,12 +306,12 @@
     L.heldFuehrt = function (dt) {
       const S = L.szene; if (!S) return false; S.t += dt; const u = gl(0, .3, S.t), t = S.t; if (P.dead || (P.hurtCd || 0) > .2 && S.t > .3 || S.c && S.c.state !== 'walk') { L.szene = null; return false; }
       P.pos.x = S.von.x + (S.zu.x - S.von.x) * u; P.pos.z = S.von.z + (S.zu.z - S.von.z) * u; P.vel.set(0, 0, 0); P.anim = 'idle'; P.facing += Math.atan2(Math.sin(S.blickP - P.facing), Math.cos(S.blickP - P.facing)) * (1 - Math.exp(-dt * 13)); P.ziel = null;
-      const a = S.art; if (S.c && !S.fertig) S.pose = a === 'abklatschen' ? (t > .1 && t < .8 ? 'hoch' : null) : a === 'gruss' ? 'winken' : a === 'selfie' ? 'selfie' : a === 'autogramm' ? 'geben' : a === 'hinweis' ? 'geben' : a === 'zurueck' ? 'geben' : a === 'beruhigen' ? 'warm' : 'schau';
-      const punkt = { abklatschen: .46, gruss: .55, selfie: 1.35, autogramm: 1.35, hinweis: .8, beruhigen: 1.1, entschuldigen: .9, zurueck: .75, helfen: 9 }[a]; if (!S.fertig && t > punkt) { S.fertig = true; if (a === 'abklatschen') S.pose = 'hoch'; pointe(S); }
+      const a = S.art; if (S.c && !S.fertig) S.pose = a === 'abklatschen' ? (t > .1 && t < .8 ? 'hoch' : null) : a === 'gruss' ? 'winken' : a === 'selfie' ? 'selfie' : a === 'autogramm' ? 'geben' : a === 'hinweis' ? 'geben' : a === 'fragen' ? 'zeigen' : a === 'zurueck' ? 'geben' : a === 'beruhigen' ? 'warm' : 'schau';
+      const punkt = { fragen: .7, abklatschen: .46, gruss: .55, selfie: 1.35, autogramm: 1.35, hinweis: .8, beruhigen: 1.1, entschuldigen: .9, zurueck: .75, helfen: 9 }[a]; if (!S.fertig && t > punkt) { S.fertig = true; if (a === 'abklatschen') S.pose = 'hoch'; pointe(S); }
       if (a === 'abklatschen' && t > .72) S.pose = null; if (t >= S.d) { L.szene = null; return false; }
       return true;
     };
-    const HELD = { abklatschen: 'hoch', gruss: 'winken', selfie: 'daumen', autogramm: 'geben', hinweis: 'schau', beruhigen: 'geben', entschuldigen: 'bitte', zurueck: 'geben', helfen: 'knien' };
+    const HELD = { fragen: 'schau', abklatschen: 'hoch', gruss: 'winken', selfie: 'daumen', autogramm: 'geben', hinweis: 'schau', beruhigen: 'geben', entschuldigen: 'bitte', zurueck: 'geben', helfen: 'knien' };
     L.heldPose = function (v) {
       const S = L.szene; if (!S || !v || v.procedural) return; const g = gl(0, S.art === 'abklatschen' ? .30 : .38, S.t) * (1 - gl(S.d - .32, S.d, S.t)); let Q = HALT[HELD[S.art]]; Q = Object.assign({}, Q);
       if (S.art === 'gruss') Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(S.t * 13) * .10, Q.hr[2]]; if (S.art === 'autogramm') { Q.hr = [.36 + Math.sin(S.t * 17) * .015, .02 + Math.cos(S.t * 23) * .03, 1.13]; Q.hl = [.36, .10, 1.08]; Q.kopf = [.32, 0]; }

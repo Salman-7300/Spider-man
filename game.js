@@ -1743,6 +1743,7 @@ function glanzEinrichten() {
 }
 const _glanzB = new THREE.Vector3();
 function glanzTakt() {
+  if (actorsReady && window.CITY_DICHT && taktBild > 90) window.CITY_DICHT.weiter(THREE, 1.5);
   if (window.CITY_SCHAU) { window.CITY_SCHAU.drin.value = imKitHaus(camera.position) ? 1 : 0; window.CITY_SCHAU.nacht.value = SAUM_NACHT.value; }
   if (!GLANZ || !GLANZ.dran) return;
   GLANZ.takt({ zeit: elapsed, sonne: SONNE_RICHTUNG, tag: TAG.licht, nass: REGEN.staerke, dunst: scene.fog.color, himmel: scene.background, drin: typeof MISSION_INTERIOR !== 'undefined' && !!MISSION_INTERIOR.active || player.pos.y < -1.2 || imKitHaus(player.pos),
@@ -1751,9 +1752,9 @@ function glanzTakt() {
 /* Feste Netze: doppelte Ecken nur noch einmal rechnen lassen (stapel.js) */
 const DICHT_NAMEN = /Laub|Staemme|StrassenBaum|Parkbauten|Parkboden|Parkstreifen|Leuchten|leuchten|BusShell|BusInterior|Glazing|Office|Structure|TrainWheels|Laden innen|Bezirksdetails|Moebel|Brunnen|Hochhaus|Tree|Kulisse|Suedkai|Westufer|Kutsche|Skyline/;
 function dichteNetze() {
-  if (!window.CITY_DICHT) return; const t = performance.now(); let n = 0, weg = 0;
-  scene.traverse((m) => { if (!m.isMesh || m.isSkinnedMesh || !m.geometry || !m.geometry.attributes.position || m.geometry.attributes.position.usage !== THREE.StaticDrawUsage) return; if (!DICHT_NAMEN.test(m.name) && !(m.parent && DICHT_NAMEN.test(m.parent.name))) return; const w = window.CITY_DICHT(THREE, m.geometry); if (w) { n++; weg += w; } });
-  window.__dicht = [n, weg, Math.round(performance.now() - t)];
+  if (!window.CITY_DICHT) return;
+  scene.traverse((m) => { if (!m.isMesh || m.isSkinnedMesh || !m.geometry || !m.geometry.attributes.position || m.geometry.attributes.position.usage !== THREE.StaticDrawUsage) return; if (!DICHT_NAMEN.test(m.name) && !(m.parent && DICHT_NAMEN.test(m.parent.name))) return; if ((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) > 300) window.CITY_DICHT.spaeter(m.geometry); });
+  if (window.__WEBHERO_TEST__) while (window.CITY_DICHT.weiter(THREE, 1e9));
 }
 /* ---- Was hinter Haeusern liegt, wird nicht gezeichnet (verdeckt.js) ----
    Feste Kollisionskaesten der Haeuser, ringsum 1,5 m kleiner. Bei den
@@ -1771,7 +1772,7 @@ function verdecktEinrichten() {
   VERDECKT = window.CITY_VERDECKT(THREE, { kasten: L }); if (SICHT) SICHT.verdeckt = VERDECKT; if (STAPEL) STAPEL.verdeckt = VERDECKT;
   const alt = renderer.shadowMap.render; renderer.shadowMap.render = function () { const a = VERDECKT.aktiv; VERDECKT.aktiv = false; try { return alt.apply(this, arguments); } finally { VERDECKT.aktiv = a; } };
 }
-function sichtEinrichten() { glanzEinrichten(); dichteNetze(); verdecktEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); }
+function sichtEinrichten() { glanzEinrichten(); verdecktEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); dichteNetze(); }
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
@@ -3155,7 +3156,9 @@ function bridgeGehwegY(x) {
 /* Die Suedkante der Stadt: Kai und Hafen, siehe westufer.js. */
 const SUED_KAI = RASTER_Z1 + 19;
 function inWater(x, z) {
-  if (typeof WESTUFER !== 'undefined' && WESTUFER && z > SUED_KAI + .6) return true;
+  /* Nur der sichtbare Hafen vor dem Suedkai. Die Innenraeume der Missionen
+     liegen weit ausserhalb der Karte und sind kein Wasser. */
+  if (typeof WESTUFER !== 'undefined' && WESTUFER && z > SUED_KAI + .6) return z < SUED_KAI + 260 && x > WESTUFER.DRUEBEN - 60 && x < RIVER_X1 + 60 && !(typeof MISSION_INTERIOR !== 'undefined' && MISSION_INTERIOR.active);
   if (typeof WESTUFER !== 'undefined' && WESTUFER && x < WESTUFER.KAI) return WESTUFER.imWasser(x, z);
   return x > RIVER_X0 && x < RIVER_X1 && !onBridge(x, z);
 }
@@ -19100,7 +19103,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.18.1 · Neues Licht';
+const BAU_STAND = '1.18.2 · Mission und Leute repariert';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -23016,8 +23019,11 @@ function startSwing(wand = null) {
      Tage, und aus demselben Grund. Springen, Ausweichen und Kampf bleiben
      unveraendert. */
   if (metroBesetzt()) return;
-  if (unterTage() || MISSION_INTERIOR.active) {
-    popupScreen('Hier ist nichts, woran ein Netz halten koennte');
+  /* Drinnen ist kein Platz zum Schwingen. Statt einer Absage zieht das Netz
+     den Helden dann einfach dorthin, wohin er zielt. */
+  if (MISSION_INTERIOR.active) { if (player.keinHaltCd <= 0) { player.keinHaltCd = .55; webZip(); } return false; }
+  if (unterTage()) {
+    if (player.keinHaltCd <= 0) { player.keinHaltCd = 3; popupScreen('Hier ist nichts, woran ein Netz halten könnte'); }
     return false;
   }
   const kette=!wand && player.state==='air' && player.warSchwung>0 && !player.gleiten;
@@ -41534,7 +41540,7 @@ function updateCivilians(dtBild) {
          nicht auf: er kann jederzeit selbst helfen, dann macht die
          Besatzung nur noch eine Nachkontrolle. */
       if (c.hurtT <= 0 && respWartetAuf(c)) c.hurtT = 0.5;
-      if (c.hurtT <= 0) { c.state = 'walk'; c.hp = 20; c.hilfeBar = false; }
+      if (c.hurtT <= 0) { c.state = 'walk'; c.hp = 20; c.hilfeBar = false; c.visual.root.position.copy(c.pos); }
       if (!c.hilfeBar && c.kreuz) c.kreuz.visible = false;
       continue;
     }
@@ -42253,6 +42259,7 @@ function leuteAnlegen() {
     wegFrei: (ax, az, bx, bz, strasse) => gehKanteFrei({ x: ax, z: az }, { x: bx, z: bz }, strasse || groundY(ax, az, 2) < SLAB_H - .05), sicht: (ax, ay, az, bx, by, bz) => weltTreffer(_v3.set(ax, ay, az), _v2.set(bx, by, bz)),
     neuerKnoten: (c) => { c.route = null; const n = gehNaechster(c.pos.x, c.pos.z, 30); if (n >= 0) c.knoten = n; c.gehZustand = 'gehen'; gehNeuesZiel(c); },
     beschaeftigt: () => !!(typeof imAuto === 'function' && imAuto() || player.symAn || MISSION_INTERIOR.active || unterTage() || FINISHER && FINISHER.an || HELFER && HELFER.an || BASE && BASE.beschaeftigt() || STORY.aktiv),
+    fest: () => !!(imAuto() || player.symAn || MISSION_INTERIOR.active || unterTage() || FINISHER && FINISHER.an || HELFER && HELFER.an || BASE && BASE.beschaeftigt() || enemies.some((e) => !e.dead && e.state === 'chase' && e.pos.distanceTo(player.pos) < 14)),
     gefallenAn: () => !MISSION.art && !STORY.aktiv && player.pos.y < 70,
     /* Ein Dachrand in Reichweite, niedrig genug fuer eine Katze */
     sims: (x, z) => { const l = colliders.filter((k) => !k.klein && !k.innen && !k.parkAuto && k.h > 6 && k.h < 24 && (k.y0 || 0) < 1 && k.x1 - k.x0 > 5 && k.z1 - k.z0 > 5 && Math.hypot((k.x0 + k.x1) / 2 - x, (k.z0 + k.z1) / 2 - z) < 48);
@@ -45604,8 +45611,11 @@ function updateEnemies(dtBild) {
          weiter genau, wo der steht - er lief einfach durch die Stadt
          hinterher. Jetzt merkt er sich die Stelle, geht hin und schaut
          sich dort um. Findet er nichts, nimmt er seine Runde wieder auf. */
-      const z = e.suchZiel;
-      if (!z) { e.state = 'patrol'; }
+      const z = e.suchZiel; e.suchG = (e.suchG || 0) + dt;
+      /* Im geschlossenen Raum verliert keiner den Helden lange: man hoert
+         ihn. Und wer die Stelle nicht erreicht, sucht nicht ewig weiter. */
+      if (MISSION_INTERIOR.active && e.storyGegner && e.suchG > 4 && Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) < 24) { e.state = 'chase'; e.target = 'player'; e.suchZiel = null; e.suchG = 0; }
+      else if (!z || e.suchG > 14) { e.state = 'patrol'; e.suchZiel = null; e.suchG = 0; }
       else {
         const dx = z.x - e.pos.x, dz = z.z - e.pos.z;
         const dd = Math.hypot(dx, dz);
@@ -45620,7 +45630,7 @@ function updateEnemies(dtBild) {
           e.facing += dt * 1.6;
           anim = 'idle';
           if (e.suchT <= 0) {
-            e.state = 'patrol'; e.suchZiel = null;
+            e.state = 'patrol'; e.suchZiel = null; e.suchG = 0;
             e.waypoint = null; e.waitT = rand(0.4, 1.4);
             if (Math.random() < 0.25) popupWorld('Verloren...', e.pos, '#ffd0a8');
           }
@@ -46238,6 +46248,7 @@ if (typeof KLAR !== 'undefined' && KLAR) beacon = stadtOptik(() => KLAR.saeule(n
 beacon.visible = false;
 scene.add(beacon);
 
+let wegPos = null;                      // was das Wegzeichen am Bildschirm zeigt
 function setzeBeacon(pos, farbe) {
   /* ---- Im Innenraum kein Leuchtturm ----
      Der Leuchtturm ist ein 60 m hoher Zylinder. Draussen ueber einer
@@ -46247,6 +46258,7 @@ function setzeBeacon(pos, farbe) {
      ueber der halben Bildbreite, die keine Wand war.
      Drinnen braucht es ihn auch nicht: der Raum ist ueberschaubar, und
      der Auftragstext sagt, was zu tun ist. */
+  wegPos = pos ? { x: pos.x, y: pos.y, z: pos.z, f: farbe === undefined ? 0xff2233 : farbe } : null;
   if (!pos || MISSION_INTERIOR.active) { beacon.visible = false; return; }
   beacon.visible = true;
   beacon.position.set(pos.x, pos.y + 30, pos.z);
@@ -52125,8 +52137,12 @@ function stGang(x, z, n, art) {
    steht still und greift nicht mehr an (siehe updateEnemies,
    e.policeCustody). Eine Storyphase, die auf ihn wartet, wartet auf
    jemanden, der schon aus dem Kampf heraus ist. */
+/* Wer im Versteck liegen geblieben ist, waehrend draussen die Mission
+   weitergeht, zaehlt nicht mehr mit - sonst wartet sie auf jemanden, den
+   niemand mehr erreichen kann. */
+function stKaempft(e) { return !e.dead && !e.policeCustody && !(e.pos.x > 700 && !MISSION_INTERIOR.active && !MISSION_INTERIOR.phase); }
 function stLebend(g) {
-  return g && g.enemies.filter((e) => !e.dead && !e.policeCustody).length;
+  return g && g.enemies.filter(stKaempft).length;
 }
 
 /* ---- Im geschlossenen Raum gibt es kein Entkommen ----
@@ -54526,7 +54542,15 @@ function storyTakt(dt) {
      dran ist. Man braucht ihn dort nicht, und der halbtransparente
      Zylinder verdeckt alles Transparente in seinem Inneren - auch den
      Qualm, der die Vorwarnung des Rauchsprungs ist. */
-  const zpText = zp ? zielAbstandText(zp) : '';
+  /* Steht "besiegen" auf dem Zettel, muss man den Rest auch finden: Gegner
+     laufen dem Helden nach, fliehen oder bleiben zwei Strassen weiter
+     stehen. Dann zeigt das Ziel auf den naechsten, der noch steht. */
+  let rest = 0; if (ph.kampf === undefined) ph.kampf = !!ph.pruef && /stAlleGangsTot|stLebend/.test(ph.pruef.toString());
+  if (ph.kampf && m.gangs) {
+    let n = null, nd = 1e9; for (const g of m.gangs) for (const e of g.enemies) { if (!stKaempft(e)) continue; rest++; const q = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z); if (q < nd) { nd = q; n = e; } }
+    if (n && (!zp || stNah(zp, 45))) zp = n.pos;
+  }
+  const zpText = (rest && !(m.boss && !m.boss.dead) ? '  · noch ' + rest : '') + (zp ? zielAbstandText(zp) : '');
   if (d.reihe && m.boss && !m.boss.dead && Math.hypot(m.boss.pos.x - player.pos.x, m.boss.pos.z - player.pos.z) < 20) zp = null;
   setzeBeacon(zp || null, d.reihe ? NEBEN_FARBE : 0xffb03c);
   showObjective(d.titel + ' · ' + STORY.zielText + zpText);
@@ -56431,8 +56455,25 @@ function showObjective(text) {
   objectiveEl.textContent = heldWort(text);
   objectiveEl.style.display = 'block';
 }
+/* ---- Wegzeichen ----
+   Zeigt am Bildschirm, wo das Ziel liegt, mit Entfernung. Liegt es
+   ausserhalb des Bildes, sitzt es am Rand und zeigt mit der Spitze dorthin. */
+let wegEl = null, wegPfeil = null, wegText = null, wegAn = false; const _weg = new THREE.Vector3();
+function wegzeichenTakt() {
+  if (typeof document === 'undefined') return; let p = null, name = '', farbe = '#ffc15e';
+  if (wegPos) { p = _weg.set(wegPos.x, wegPos.y + 2, wegPos.z); farbe = '#' + wegPos.f.toString(16).padStart(6, '0'); }
+  else if (LEUTE && LEUTE.ziel) { const z = LEUTE.ziel(); if (z) { p = _weg.copy(z.p); name = z.name; farbe = z.farbe || '#6cc0ff'; } }
+  const d = p ? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) : 0, hoch = p ? p.y - player.pos.y : 0;
+  if (!p || (d < (MISSION_INTERIOR.active ? 7 : 16) && !name) || (d < 2.5 && Math.abs(hoch) < 4) || player.dead) { if (wegAn) { wegAn = false; wegEl.style.display = 'none'; } return; }
+  if (!wegEl) { wegEl = document.createElement('div'); wegEl.id = 'wegziel'; wegPfeil = document.createElement('i'); wegText = document.createElement('b'); wegEl.appendChild(wegPfeil); wegEl.appendChild(wegText); hud.appendChild(wegEl); }
+  p.project(camera); const W = window.innerWidth, H = window.innerHeight, hinten = p.z > 1; let x = p.x * W / 2, y = -p.y * H / 2; if (hinten) { x = -x; y = Math.abs(y) + H; }
+  const rx = W / 2 - 64, ro = H / 2 - 84, ru = H / 2 - 150, ry = y < 0 ? ro : ru, k = Math.max(Math.abs(x) / rx, Math.abs(y) / ry), rand = hinten || k > 1; if (rand) { x /= k; y /= k; }
+  wegEl.style.transform = 'translate(' + (W / 2 + x).toFixed(1) + 'px,' + (H / 2 + y).toFixed(1) + 'px)'; wegPfeil.style.transform = 'rotate(' + (rand ? Math.atan2(y, x) * 57.2958 - 90 : 0).toFixed(0) + 'deg)';
+  const t = (name ? name + ' · ' : '') + Math.round(Math.hypot(d, hoch > 6 ? hoch : 0)) + ' m' + (hoch > 7 ? ' ↑' : hoch < -7 ? ' ↓' : ''); if (wegText.textContent !== t) wegText.textContent = t; if (wegEl.farbe !== farbe) { wegEl.farbe = farbe; wegEl.style.setProperty('--ton', farbe); }
+  if (!wegAn) { wegAn = true; wegEl.style.display = 'block'; }
+}
 function hideObjective() {
-  objectiveEl.style.display = 'none';
+  objectiveEl.style.display = 'none'; wegPos = null;
   beacon.visible = false;
 }
 
@@ -57502,6 +57543,7 @@ function simuliere(dt) {
   if (HELFER) HELFER.takt(dt);
   if (GEWISSEN) GEWISSEN.takt(bildZeit);
   if (LEUTE && welt) LEUTE.takt(dt);
+  wegzeichenTakt();
   if (DROHNE) DROHNE.takt(dt);
   if (KOENNEN) KOENNEN.takt(dt);
   heldAnzeige(dt); heldNeuFrei(dt);
