@@ -177,6 +177,7 @@
             transformed.y += abs(sin(iGang.x)) * .022 * st;`);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFarb;').replace('#include <color_fragment>', 'diffuseColor.rgb = vFarb;');
       };
+      if (window.CITY_DICHT) window.CITY_DICHT(T, geo);
       const netz = new T.InstancedMesh(geo, mat, MAX); netz.name = 'Passanten · Fernmenge'; netz.frustumCulled = false; netz.castShadow = false; netz.receiveShadow = true; netz.count = 0; netz.instanceMatrix.setUsage(T.DynamicDrawUsage); o.scene.add(netz);
       const C = new T.Color(), M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(), V = new T.Vector3(), HOCH = new T.Vector3(0, 1, 0);
       const setzF = (a, i, f) => { if (f < 0) a.setXYZ(i, -1, 0, 0); else { C.setHex(f); a.setXYZ(i, C.r, C.g, C.b); } a.needsUpdate = true; };

@@ -1708,13 +1708,15 @@ function figurStufen() {
   };
   stadtOptik(() => {
     const L = rechenLast;
-    for (const c of civilians) eine(c.visual, 15 - 2.5 * L, 32 - 10 * L, 6.5 - 1.5 * L);
+    const weg = (g) => { const p = g.position; if (!VERDECKT || !VERDECKT.kugel(p.x, p.y + .95, p.z, 1.25)) return false; FIGUREN.weg(g); return true; };
+    for (const c of civilians) if (!(c.zu = weg(c.visual.root))) eine(c.visual, 15 - 2.5 * L, 32 - 10 * L, 6.5 - 1.5 * L);
     for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L, 10 - 2 * L);
     for (const g of AUTO_FAHRER) eine(g.visual, 9, 0, 3.4);
     for (const g of BUS_GAST) eine(g.visual, 9, 0, 4);
     for (const g of ZUG_GAST) eine(g.visual, 10, 0, 5);
     for (const g of INNEN_LEUTE) eine(g.visual, 14, 0);
     for (const c of cars) { const m = c.mesh; if (!m || c.aus || !m.visible) continue; const a = c.typ && c.typ.art, p = m.position, b = m.children[0];
+      if (VERDECKT && !c.held && VERDECKT.kugel(p.x, p.y + 1, p.z, (c.typ && c.typ.laenge || 4.6) / 2 + .7)) { FIGUREN.weg(m); continue; }
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
       FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L); }
@@ -1746,7 +1748,30 @@ function glanzTakt() {
   GLANZ.takt({ zeit: elapsed, sonne: SONNE_RICHTUNG, tag: TAG.licht, nass: REGEN.staerke, dunst: scene.fog.color, himmel: scene.background, drin: typeof MISSION_INTERIOR !== 'undefined' && !!MISSION_INTERIOR.active || player.pos.y < -1.2 || imKitHaus(player.pos),
     bald(v) { const w = (TAG.zeit + 1.1 / 360) * Math.PI * 2, h = -Math.cos(w); v.set(Math.sin(w), Math.max(.115, h), .46 * Math.sin(w) + .23 * h); } });
 }
-function sichtEinrichten() { glanzEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); }
+/* Feste Netze: doppelte Ecken nur noch einmal rechnen lassen (stapel.js) */
+const DICHT_NAMEN = /Laub|Staemme|StrassenBaum|Parkbauten|Parkboden|Parkstreifen|Leuchten|leuchten|BusShell|BusInterior|Glazing|Office|Structure|TrainWheels|Laden innen|Bezirksdetails|Moebel|Brunnen|Hochhaus|Tree|Kulisse|Suedkai|Westufer|Kutsche|Skyline/;
+function dichteNetze() {
+  if (!window.CITY_DICHT) return; const t = performance.now(); let n = 0, weg = 0;
+  scene.traverse((m) => { if (!m.isMesh || m.isSkinnedMesh || !m.geometry || !m.geometry.attributes.position || m.geometry.attributes.position.usage !== THREE.StaticDrawUsage) return; if (!DICHT_NAMEN.test(m.name) && !(m.parent && DICHT_NAMEN.test(m.parent.name))) return; const w = window.CITY_DICHT(THREE, m.geometry); if (w) { n++; weg += w; } });
+  window.__dicht = [n, weg, Math.round(performance.now() - t)];
+}
+/* ---- Was hinter Haeusern liegt, wird nicht gezeichnet (verdeckt.js) ----
+   Feste Kollisionskaesten der Haeuser, ringsum 1,5 m kleiner. Bei den
+   Glastuermen sieht man durch die Lobby: dort zaehlt nur der Kern. */
+let VERDECKT = null; const _verdP = new THREE.Vector3();
+function verdecktEinrichten() {
+  if (!window.CITY_VERDECKT || /[?&]verdeckt=aus/.test(window.location ? window.location.search : '')) return;
+  const T = HAUS_KISTEN.filter((k) => /^Turm_|Brutal/.test(k.modell || '')), L = [];
+  for (const c of colliders) {
+    if (!c.bau || c.klein || c.h < 6 || c.y0 !== undefined && c.y0 > .4) continue; const mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2, t = T.find((k) => Math.abs(k.x - mx) < k.w / 2 && Math.abs(k.z - mz) < k.d / 2);
+    if (t && /Brutal/.test(t.modell)) continue;         // steht auf Stuetzen, man sieht darunter durch
+    const r = t ? Math.min(3.6, Math.min(t.w, t.d) * .28) + .6 : 2.0; if (c.x1 - c.x0 - 2 * r < 1.5 || c.z1 - c.z0 - 2 * r < 1.5) continue;
+    L.push({ x0: c.x0 + r, x1: c.x1 - r, z0: c.z0 + r, z1: c.z1 - r, h: c.h - 1.2, rand: r });
+  }
+  VERDECKT = window.CITY_VERDECKT(THREE, { kasten: L }); if (SICHT) SICHT.verdeckt = VERDECKT; if (STAPEL) STAPEL.verdeckt = VERDECKT;
+  const alt = renderer.shadowMap.render; renderer.shadowMap.render = function () { const a = VERDECKT.aktiv; VERDECKT.aktiv = false; try { return alt.apply(this, arguments); } finally { VERDECKT.aktiv = a; } };
+}
+function sichtEinrichten() { glanzEinrichten(); dichteNetze(); verdecktEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); }
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
@@ -1759,10 +1784,13 @@ function zeichneBild() {
     const e = enemies.length && enemies[taktBild % enemies.length], c = civilians.length && civilians[taktBild % civilians.length]; if (e) KLAR.figur(e.visual.root); if (c && c.visual) KLAR.figur(c.visual.root);
     KLAR.vorBild(camera, renderer, player.pos, !player.dead && !(FINISHER && FINISHER.an) && !MISSION_INTERIOR.active);
   }
+  if (VERDECKT) { camera.updateMatrixWorld(); VERDECKT.takt(_verdP.setFromMatrixPosition(camera.matrixWorld)); }
   if (FIGUREN) figurStufen();
   if (STAPEL) { camera.updateMatrixWorld(); STAPEL.vor(camera, !(sun && sun.shadow && renderer.shadowMap.enabled) || !sun.castShadow ? false : sun.shadow.autoUpdate || sun.shadow.needsUpdate); }
+  if (VERDECKT) VERDECKT.aktiv = true;
   if (REGIE && EINST.grafik === 'ultra' && REGIE.bild.moeglich()) REGIE.bild.zeichne('hoch');
   else renderer.render(scene, camera);
+  if (VERDECKT) VERDECKT.aktiv = false;
   if (STAPEL) STAPEL.nach();
   if (FIGUREN) FIGUREN.ende();
   for (const r of aus) r.visible = true;
@@ -19072,7 +19100,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.18.0 · Neues Licht';
+const BAU_STAND = '1.18.1 · Neues Licht';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -41434,7 +41462,7 @@ function updateCivilians(dtBild) {
     }
     const weg = Math.abs(c.pos.x - BLICK.x) + Math.abs(c.pos.z - BLICK.z);
     /* Wer nicht im Bild ist, rechnet schon ab 22 m seltener. */
-    const fern = weg > FERN || (typeof figurSpar !== 'undefined' && figurSpar && weg > 22 && c.state !== 'hurt' && !c.geisel && !c.imWagen && !figurImBild(c.pos));
+    const fern = weg > FERN || (typeof figurSpar !== 'undefined' && figurSpar && weg > 22 && c.state !== 'hurt' && !c.geisel && !c.imWagen && (c.zu || !figurImBild(c.pos)));
     /* Live wird nach Entfernung gestaffelt: weit weg jedes zweite bis vierte
        Bild, ausserhalb des Bildes jedes sechste. Dazwischen gleitet die
        Figur mit ihrem letzten Tempo weiter, damit nichts ruckelt. */
@@ -42175,7 +42203,7 @@ function updateCivilians(dtBild) {
     /* Aus der Ferne sieht das niemand: ab 24 m nur jedes dritte Bild und
        ohne Zehen, ausserhalb des Bildes gar nicht. */
     const spar = typeof figurSpar !== 'undefined' && figurSpar, weitWeg = spar && dRaum > 24 - 13 * (typeof rechenLast === 'number' ? rechenLast : 0);
-    if (c.visual.bodenAusgleich && !sitzt && !saSitzt(c) && !(spar && !figurImBild(c.pos)) && !(weitWeg && (taktBild + ci) % 3)) {
+    if (c.visual.bodenAusgleich && !sitzt && !saSitzt(c) && !(spar && (c.zu || !figurImBild(c.pos))) && !(weitWeg && (taktBild + ci) % 3)) {
       c.visual.bodenAusgleich(Math.min(1, dt * (weitWeg ? 36 : 12)));
       if (c.visual.zehenAusgleich && c.state !== 'hurt' && !weitWeg)
         c.visual.zehenAusgleich(groundY(c.pos.x, c.pos.z, c.pos.y), 1);
@@ -59771,7 +59799,7 @@ if (window.__WEBHERO_TEST__ === true) {
         }
       return aus;
     },
-    sicht: SICHT, stapel: STAPEL, figuren: FIGUREN,
+    sicht: SICHT, stapel: STAPEL, figuren: FIGUREN, verdeckt: () => VERDECKT,
     auftragModul() { return auftragHolen(); },
     auftrag(art) { if (MISSION.art) missionEnde(false, '-'); return starteAuftrag(art) && AUFTRAG; },
     renderInfo() { return { calls: renderer.info.render.calls,

@@ -103,13 +103,14 @@
     function auswahl(P) {
       const m = P.m, L = P.lage, q = P.Q ? P.q : m.instanceMatrix.array, B = P.mB.array, C = P.mS && P.mS.array, FB = P.fB && P.fB.array, fq = FB && (P.fq || m.instanceColor.array), D = P.mF && P.mF.array, FD = P.fF && P.fF.array;
       const px = letzt.p.x, py = letzt.p.y, pz = letzt.p.z, gross = letzt.hoch / aus.pixel;
-      let b = 0, s = 0, f = 0;
+      let b = 0, s = 0, f = 0; const vd = aus.verdeckt && aus.verdeckt.gilt ? aus.verdeckt : null;
       for (let i = 0, k = 0; i < P.n; i++, k += 4) {
         const x = L[k], y = L[k + 1], z = L[k + 2], r = L[k + 3];
         if (!(r > 0)) continue;
         const d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
         K.center.set(x, y, z);
-        if (d < r + 8 || r * gross > d && (K.radius = r + 3 + d * .1, F.intersectsSphere(K))) {
+        const zu = vd && r < 30 && vd.kugel(x, y, z, r);
+        if (!zu && (d < r + 8 || r * gross > d && (K.radius = r + 3 + d * .1, F.intersectsSphere(K)))) {
           const u = i * 16;
           if (D && d > P.weit) { const w = f * 16; for (let j = 0; j < 16; j++) D[w + j] = q[u + j]; if (FD) { FD[f * 3] = fq[i * 3]; FD[f * 3 + 1] = fq[i * 3 + 1]; FD[f * 3 + 2] = fq[i * 3 + 2]; } f++; }
           else {
@@ -132,6 +133,7 @@
       renderer.getDrawingBufferSize(G);
       const hoch = (cam.isPerspectiveCamera ? cam.projectionMatrix.elements[5] : 1) * G.y / 2, e0 = cam.projectionMatrix.elements[0];
       if (cam !== letzt.cam || V.distanceToSquared(letzt.p) > 9 || Math.abs(letzt.t.dot(letzt.q)) < .99925 || Math.abs(e0 - letzt.fov) > .03 * e0 || Math.abs(hoch - letzt.hoch) > .2 * hoch) neu = true;
+      if (aus.verdeckt && aus.verdeckt.nr !== letzt.vnr) { letzt.vnr = aus.verdeckt.nr; neu = true; }
       if (sonne) { sonne.getWorldPosition(V); sonne.target.getWorldPosition(W); if (V.distanceToSquared(letzt.s) > 9 || W.distanceToSquared(letzt.z) > 9) neu = true; }
       if (neu) {
         letzt.cam = cam; cam.getWorldPosition(letzt.p); letzt.q.copy(letzt.t); letzt.fov = e0; letzt.hoch = hoch;

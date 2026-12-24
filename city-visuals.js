@@ -634,9 +634,9 @@ vec3 irScheibe( inout float alpha ) {
   const busch = (() => {
     /* Lange Blaetter, die aus der Mitte aufsteigen und ueberhaengen */
     const P = [], g = new THREE.BufferGeometry(); let s = 11; const zf = () => (s = s * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < 30; i++) { const w = i * 2.4 + zf() * .5, hoch = .35 + zf() * .75, l = .52 + zf() * .30, b = .040 + zf() * .030, co = Math.cos(w), si = Math.sin(w), Q = [];
-      for (let k = 0; k <= 3; k++) { const t = k / 3, r = .04 + l * t * (.55 + .45 * t) * (1.15 - hoch * .55), y = -.36 + hoch * 1.05 * t - .42 * t * t * t, br = b * Math.sin(Math.PI * Math.min(1, .22 + t * .78)) + .004; Q.push([co * r - si * br, y, si * r + co * br], [co * r + si * br, y, si * r - co * br]); }
-      for (let k = 0; k < 3; k++) { const a = Q[k * 2], c = Q[k * 2 + 1], d = Q[k * 2 + 2], e = Q[k * 2 + 3]; for (const T of [[a, d, c], [c, d, e], [a, c, d], [c, e, d]]) for (const v of T) P.push(...v); } }
+    for (let i = 0; i < 17; i++) { const w = i * 2.4 + zf() * .5, hoch = .35 + zf() * .75, l = .52 + zf() * .30, b = .056 + zf() * .034, co = Math.cos(w), si = Math.sin(w), Q = [];
+      for (let k = 0; k <= 2; k++) { const t = k / 2, r = .04 + l * t * (.55 + .45 * t) * (1.15 - hoch * .55), y = -.36 + hoch * 1.05 * t - .42 * t * t * t, br = b * Math.sin(Math.PI * Math.min(1, .22 + t * .78)) + .004; Q.push([co * r - si * br, y, si * r + co * br], [co * r + si * br, y, si * r - co * br]); }
+      for (let k = 0; k < 2; k++) { const a = Q[k * 2], c = Q[k * 2 + 1], d = Q[k * 2 + 2], e = Q[k * 2 + 3]; for (const T of [[a, d, c], [c, d, e], [a, c, d], [c, e, d]]) for (const v of T) P.push(...v); } }
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
   })();
   /* Rueckspruenge ueber einem Hochhaus im selben Stil: gleiche Scheiben mit
@@ -762,11 +762,12 @@ vec3 irScheibe( inout float alpha ) {
         inside(rooms, kern * 0.72, lobby - 1.05, 0.05, 0, 0.12 + (lobby - 1.05) / 2 + 0.35, roomDepth - 0.025, wandStein);
         inside(lamps, kern * 0.72, 0.04, 0.03, 0, lobby - 0.42, roomDepth - 0.06, 0xfff0d6);
         /* Holzlamellen vor der Steinwand, dazwischen ein grosses Bild */
+        const tafel = (bw, bh, x, y, inset, color) => { const [px, pz] = local(x, depth / 2 - inset); rooms.panel(bw, bh, px, y, pz, color, ry); };
         const wb = kern * .72, latten = Math.min(26, Math.max(8, Math.round(wb / .34))), bild = Math.min(wb * .34, 2.6), my = 0.12 + (lobby - 1.05) / 2 + 0.35, hy = lobby - 1.15;
-        for (let i = 0; i < latten; i++) { const x = -wb / 2 + (i + .5) * wb / latten; if (Math.abs(x) < bild / 2 + .12) continue; inside(rooms, .10, hy, .05, x, my, roomDepth - .075, i % 3 ? 0x7a5236 : 0x6b4630); }
-        inside(rooms, bild, hy * .62, .04, 0, my, roomDepth - .07, 0x20262b);
+        for (let i = 0; i < latten; i++) { const x = -wb / 2 + (i + .5) * wb / latten; if (Math.abs(x) < bild / 2 + .12) continue; tafel(.10, hy, x, my, roomDepth - .075, i % 3 ? 0x7a5236 : 0x6b4630); }
+        tafel(bild, hy * .62, 0, my, roomDepth - .078, 0x20262b);
         const toene = [[0xc9723b, 0x2f5d73, 0xe4d3ae], [0x3f6f5a, 0xd9b04f, 0xe8e2d2], [0x8a3f4b, 0x25384f, 0xd8c3a0]][(kind + face) % 3];
-        inside(rooms, bild * .90, hy * .24, .012, 0, my + hy * .17, roomDepth - .096, toene[0]); inside(rooms, bild * .42, hy * .28, .012, -bild * .24, my - hy * .12, roomDepth - .096, toene[1]); inside(rooms, bild * .42, hy * .28, .012, bild * .24, my - hy * .12, roomDepth - .096, toene[2]);
+        tafel(bild * .90, hy * .24, 0, my + hy * .17, roomDepth - .096, toene[0]); tafel(bild * .42, hy * .28, -bild * .24, my - hy * .12, roomDepth - .096, toene[1]); tafel(bild * .42, hy * .28, bild * .24, my - hy * .12, roomDepth - .096, toene[2]);
       }
       inside(lamps, width - 1.0, 0.02, 0.1, 0, lobby - 0.03, roomDepth * 0.45, 0xf6f2ea);
       for (const sx of [-1, 1]) {
