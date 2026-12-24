@@ -11,7 +11,7 @@
     const OBEN = [0xa8362f, 0x2c568f, 0x2d6b4c, 0xc08d2e, 0xd6d2c8, 0x23262d, 0x67478a, 0xb8607f, 0x468a99, 0x7a4f30, 0x5d6a35, 0x868e97, 0xc56336, 0x1f3354, 0x9db4c6, 0x6d2030, 0xb8a988, 0x39776f];
     const HOSE = [0x2c3e5e, 0x3f5f8c, 0x1e2024, 0x6d7278, 0xb79f77, 0x4d5535, 0x5b3a2c, 0x7f97b5, 0xd8d2c4, 0x6a2a33];
     const SCHUH = [0xf2f2ee, 0x1d1d20, 0x7a4a2a, 0xc43b35, 0x2f6fb5, 0x8f9398, 0xe2b437, 0x3e6b4a];
-    const HAAR = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x7a4a24, 0xb98a4a, 0xd9bc7c, 0x8f8f92, 0xd8d8da, 0x8a2f1b, 0xb04a76];
+    const HAAR = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x7a4a24, 0xa67c42, 0xbd9c62, 0x86868a, 0xb4b4b8, 0x8a2f1b, 0xb04a76];
     const HAUT = [0xffffff, 0xf3dccb, 0xe2bfa4, 0xc4967a, 0x9f7257, 0x7c5642, 0xffe9dc];
 
     /* ---- Umfaerben ---- */
@@ -20,14 +20,16 @@
     const FARBE = `#include <map_fragment>
 #ifdef USE_MAP
   { vec3 t = texelColor.rgb; float l = dot(t, vec3(.3, .59, .11)); float mx = max(t.r, max(t.g, t.b)), mn = min(t.r, min(t.g, t.b));
-    float m = 0., y = vMus.y, q = vMus.x, r = vMus.z;
+    /* uMaske: Koerper und Kleidung in einem Netz, das Muster misst dort ueber die ganze Figur */
+    bool ganz = uMaske > .5; float m = 0., y0 = vMus.y, y = ganz ? (y0 - .56) * 3.4 : y0, q = ganz ? vMus.x * 1.9 : vMus.x, r = vMus.z;
     if (uMuster > .5 && uMuster < 1.5) m = smoothstep(.02, .0, abs(y - .60) - .085);
     else if (uMuster < 2.5 && uMuster > 1.5) m = smoothstep(.40, .46, abs(fract(y * 8.) - .5) * 2.);
     else if (uMuster < 3.5 && uMuster > 2.5) m = .5 * smoothstep(.36, .44, abs(fract(y * 6.5) - .5) * 2.) + .5 * smoothstep(.36, .44, abs(fract(q * 9.) - .5) * 2.);
     else if (uMuster < 4.5 && uMuster > 3.5) m = smoothstep(.615, .625, y);
     else if (uMuster < 5.5 && uMuster > 4.5) m = smoothstep(.31, .27, length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5));
-    vec3 grund = mix(uFa, uFb, m); if (y < uHose) grund = y < .065 ? uFc * .45 : uFc;
-    vec3 ziel = grund * clamp(l / uMittel, .25, 1.5);
+    vec3 grund = mix(uFa, uFb, m); float mit = uMittel; if (ganz) { if (t.b < t.r + .035) { grund = y0 < .065 ? uFc * .45 : uFc; mit = .20; } else mit = .55; }
+    grund = mix(vec3(dot(grund, vec3(.3, .59, .11))), grund, .74) * .94;                 // getragene Kleidung leuchtet nicht
+    vec3 ziel = grund * clamp(l / mit, .25, 1.5);
     /* Ein gemeinsames Bild fuer Haut und Stoff: warme Toene bleiben Haut. */
     float haut = uMaske * step(mn, t.b + .001) * smoothstep(.02, .06, mx - mn) * step(t.g, t.r) * step(t.b, t.g);
     diffuseColor.rgb = mix(ziel, t * uHautF, haut); }
@@ -99,7 +101,7 @@
       if (!v || !v.root || v.procedural || v.root.userData.passant) return; v.root.userData.passant = nr + 1;
       const u = (k) => hash(nr, k), frau = !!FRAU[v.modell], alt = u(30) < .16;
       const oben = wahl(OBEN, u(1)), zwei = wahl(OBEN, (u(1) + .27 + u(2) * .5) % 1), muster = u(3) < .46 ? 0 : 1 + Math.floor(u(4) * 5), hose = wahl(HOSE, u(5)), schuh = wahl(SCHUH, u(6));
-      const haar = alt ? wahl([0x8f8f92, 0xd8d8da, 0xb9b6b0], u(7)) : wahl(HAAR, u(7) * (u(8) < .1 ? 1 : .82)), haut = HAUT[Math.floor(u(9) * HAUT.length)];
+      const haar = alt ? wahl([0x86868a, 0xbcbcc0, 0xa29f99], u(7)) : wahl(HAAR, u(7) * (u(8) < .1 ? 1 : .82)), haut = HAUT[Math.floor(u(9) * HAUT.length)];
       v.root.traverse((o) => {
         if (!o.isSkinnedMesh || !o.material || Array.isArray(o.material) || !o.material.map) return; const n = o.name, m = o.material;
         if (/lash|eyes/i.test(n)) return;
@@ -116,9 +118,9 @@
       const hut = v.root.getObjectByName ? ['cap', 'knit', 'audio'].some((k) => v.root.getObjectByName('Street_' + k)) : false;
       /* Kopf */
       const f = wahl(OBEN, u(12)), z = u(13);
-      if (!hut && v.modell !== 'civilian3') {
+      if (!hut && v.modell !== 'civilian4') {                       // Locken passen unter keinen Hut
         if (z < .16) F.hut = z < .09 ? f : 0xe2cf9f; else if (z < .2) F.hut = 0xf2b21d;
-        const zu = Z && !Z.keins; if (zu && z < .60) { if (z < .09) Z.hut(v, 'hut', f, 0x1c1c20); else if (z < .16) Z.hut(v, 'sonne', 0xe2cf9f, f); else if (z < .20) Z.hut(v, 'helm', 0xf2b21d); else if (frau) Z.knoten(v, z < .42 ? 'dutt' : 'zopf', haar); }
+        const zu = Z && !Z.keins; if (zu && z < .60) { if (z < .09) Z.hut(v, 'hut', f, 0x1c1c20); else if (z < .16) Z.hut(v, 'sonne', 0xe2cf9f, f); else if (z < .20) Z.hut(v, 'helm', 0xf2b21d); }                                                       // Dutt und Zopf sind im Haar der Modelle schon drin
         else if (z < .09) an(v, 'head', hol('fedora' + f, () => bau().rohr(.108, .122, .11, 0, .175, -.012, f, 1.12).oval(0, .228, -.012, .108, .02, .122, f).rohr(.2, .2, .012, 0, .122, -.01, f, 1.1, false).rohr(.124, .125, .028, 0, .137, -.012, 0x1c1c20, 1.12).ende()), 'Hut');
         else if (z < .16) an(v, 'head', hol('sonne' + f, () => bau().oval(0, .125, -.015, .124, .12, .14, 0xe2cf9f, Math.PI * .52).rohr(.265, .28, .012, 0, .112, -.01, 0xe2cf9f, 1.05, false).rohr(.127, .128, .03, 0, .132, -.014, f, 1.12).ende()), 'Sonnenhut');
         else if (z < .20) an(v, 'head', hol('helm', () => bau().oval(0, .11, -.012, .135, .145, .155, 0xf2b21d, Math.PI * .5).rohr(.15, .16, .012, 0, .112, .01, 0xf2b21d, 1.18, false).kasten(.03, .03, .26, 0, .235, -.012, 0xf2b21d).ende()), 'Helm');

@@ -1889,7 +1889,7 @@ vec3 irScheibe( inout float alpha ) {
   function streetDetail(v,nr) {
     const k=v.knochen?.head;
     if(!k || !nr || nr%7<3)return;
-    if(v.modell==='civilian3')return; // lockiges Haar über der Krempe
+    if(v.modell==='civilian4')return; // lockiges Haar über der Krempe
     const style=nr%7===3?'cap':nr%7===4?'knit':'audio';
     const color=[0x243047,0xce7e46,0x732f42,0x315052,0xe0caa6][Math.floor(nr/3)%5];
     { const Z=zubehoer(); if(!Z.keins && (style==='audio' ? Z.kopfhoerer(v,color) : Z.hut(v,style==='cap'?'cap':'beanie',color,nr%2?0xd8d2c4:0x23262d)))return; }

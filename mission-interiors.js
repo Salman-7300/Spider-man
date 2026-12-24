@@ -64,21 +64,23 @@
     trennwand: 0.5,
   };
 
+  /* Oberflaeche im Shader (glanz.js): 1 Beton, 2 Kistenholz, 3 Wellblech, 4 Rost, 5 Blech */
+  const art = (m, n) => { m.defines = Object.assign(m.defines || {}, { GLANZ_INNEN: n }); return m; };
   const materialien = () => ({
     /* Sichtbeton, matt. Lambert reicht - der Raum hat kein Sonnenlicht,
        das sich in Lack spiegeln koennte. */
-    beton: new THREE.MeshLambertMaterial({ color: 0x4a4b50 }),
-    wand: new THREE.MeshLambertMaterial({ color: 0x33343a }),
-    stahl: new THREE.MeshPhongMaterial({ color: 0x70757e, shininess: 38, specular: 0x2a2d33 }),
-    holz: new THREE.MeshLambertMaterial({ color: 0x6d5137 }),
+    beton: art(new THREE.MeshLambertMaterial({ color: 0x4a4b50 }), 1),
+    wand: art(new THREE.MeshLambertMaterial({ color: 0x33343a }), 1),
+    stahl: art(new THREE.MeshPhongMaterial({ color: 0x70757e, shininess: 38, specular: 0x2a2d33 }), 5),
+    holz: art(new THREE.MeshLambertMaterial({ color: 0x6d5137 }), 2),
     /* Zweiter Holzton fuer Paletten - ein einziger Braunton auf Kisten,
        Paletten und Werkbaenken las sich im Bild als eine grosse Flaeche. */
-    palette: new THREE.MeshLambertMaterial({ color: 0x8a6a46 }),
-    metall: new THREE.MeshLambertMaterial({ color: 0x4c5057 }),
+    palette: art(new THREE.MeshLambertMaterial({ color: 0x8a6a46 }), 2),
+    metall: art(new THREE.MeshLambertMaterial({ color: 0x4c5057 }), 5),
     /* Container: kraeftiger als das uebrige Grau, damit die Lagerzone
        sich von der Haupthalle unterscheidet. */
-    container: new THREE.MeshLambertMaterial({ color: 0x3f5d63 }),
-    rost: new THREE.MeshLambertMaterial({ color: 0x7a4b33 }),
+    container: art(new THREE.MeshLambertMaterial({ color: 0x3f5d63 }), 3),
+    rost: art(new THREE.MeshLambertMaterial({ color: 0x7a4b33 }), 4),
     /* Kabel, Schlaeuche, Leitungen - reine Deko, nie Kollision. */
     kabel: new THREE.MeshLambertMaterial({ color: 0x24262b }),
     /* Industrieleuchten. Basic, damit sie leuchten, ohne dass dafuer
@@ -195,7 +197,8 @@
     const GD = 6.0;        // Kommando / Geisel (in z)
 
     /* ---- Fussboden: GENAU EINE Flaeche, genau auf der Ursprungshoehe ---- */
-    const boden = new THREE.Mesh(flaecheGeo, mat.beton);
+    const bodenMat = art(new THREE.MeshLambertMaterial({ color: 0x6c6d72 }), 1);
+    const boden = new THREE.Mesh(flaecheGeo, bodenMat);
     boden.rotation.x = -Math.PI / 2;
     boden.position.set(X(0), oy, Z(0));
     boden.scale.set(M.laenge, M.breite, 1);
@@ -282,6 +285,7 @@
       bau(ziel, mat.lampe, X(lx), oy + M.hoehe - 0.87, Z(lz), 1.15, 0.07, 0.42, false);
     }
 
+    ziel.leuchten = lampen.map(([lx, lz]) => [X(lx), oy + M.hoehe - 0.95, Z(lz), 1.55]);
     /* ---- Der Raum bringt sein eigenes Licht mit ----
        Der erste Entwurf hatte keines und verliess sich auf die Sonne der
        Aussenwelt. Das Bild war eindeutig: die Decke war PECHSCHWARZ und
@@ -545,8 +549,18 @@
        Trennwaende zu pruefen, haette nur den Test selbst rot gemacht. */
     pruefeKette('geiselWeg', geiselWeg[0], geiselWeg.slice(1));
 
+    /* Weiche Schatten unter allem, was auf dem Boden steht: einmal gemalt,
+       liegt als Bild auf der Bodenflaeche. */
+    if (typeof document !== 'undefined' && document.createElement) try {
+      const c = document.createElement('canvas'), k = 20; c.width = M.laenge * k; c.height = M.breite * k;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      for (const q of ziel.kollider) { if (q.y0 > oy + 0.6) continue; const x = (q.x0 - X(-hx)) * k, z = (q.z0 - Z(-hz)) * k, w = (q.x1 - q.x0) * k, d = (q.z1 - q.z0) * k, r = Math.min(26, 7 + (q.h - oy) * 9);
+        for (let n = 7; n > 0; n--) { const e = r * n / 7; g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(x - e, z - e, w + 2 * e, d + 2 * e); } }
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; bodenMat.map = t; bodenMat.needsUpdate = true;
+    } catch (e) { /* ohne Bodenschatten */ }
     return {
       id: 'hideout',
+      leuchten: ziel.leuchten,
       gruppe: ziel.gruppe,
       kollider: ziel.kollider,
       bodenY: oy,

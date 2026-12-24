@@ -26,16 +26,26 @@
   /* ---- Gemeinsame Werte ---- */
   const staerke = teilen(new T.Vector4(0, 0, 0, 0));                      // Himmelslicht, Schatten, Naesse, Blende A->B
   const himmelF = teilen(new T.Color(.6, .7, .8)), zenitF = teilen(new T.Color(.3, .5, .8)), uhr = teilen(new T.Vector2());
+  /* Eigener Kameraort: Lambert-Materialien bekommen cameraPosition von three nie gesetzt */
+  const kam = teilen(new T.Vector3()), lampenI = []; for (let i = 0; i < 10; i++) lampenI.push(teilen(new T.Vector4(0, -99, 0, 0)));
   const daten = new Uint8Array(KW * KH * 4).fill(255), himmel = new T.DataTexture(daten, KW, KH, T.RGBAFormat, T.UnsignedByteType); himmel.minFilter = himmel.magFilter = T.LinearFilter; himmel.generateMipmaps = false; himmel.needsUpdate = true; teilen(himmel);
   const leer = () => { const t = new T.Texture(); return teilen(t); }, karteA = leer(), karteB = leer(), mA = teilen(new T.Matrix4()), mB = teilen(new T.Matrix4());
-  const U = { himmelKarte: { value: himmel }, glanz: { value: staerke }, sonneA: { value: karteA }, sonneB: { value: karteB }, sonneMA: { value: mA }, sonneMB: { value: mB }, glanzHimmel: { value: himmelF }, glanzZenit: { value: zenitF }, glanzZeit: { value: uhr } };
+  /* Feinzeichnung: R Putz und Beton mit Rissen, G Rinde, B Stoffalten mit Koeper. */
+  const fein = teilen(new T.Texture()); { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d'); g.fillStyle = 'rgb(141,114,124)'; g.fillRect(0, 0, 2, 2); fein.image = c; fein.wrapS = fein.wrapT = T.RepeatWrapping; fein.needsUpdate = true; const b = new Image(); b.onload = () => { fein.image = b; fein.anisotropy = 4; fein.needsUpdate = true; }; b.src = 'assets/texturen/fein.webp?v=1'; }
+  const U = { feinKarte: { value: fein }, himmelKarte: { value: himmel }, glanz: { value: staerke }, sonneA: { value: karteA }, sonneB: { value: karteB }, sonneMA: { value: mA }, sonneMB: { value: mB }, glanzHimmel: { value: himmelF }, glanzZenit: { value: zenitF }, glanzZeit: { value: uhr }, glanzKam: { value: kam }, innenLampen: { value: lampenI } };
+
+  const licht = { karte: null, daten: null }; licht.warten = typeof fetch === 'function' && location.protocol !== 'file:' ? fetch('assets/figurenlicht.bin?v=1').then((r) => r.ok ? r.arrayBuffer() : Promise.reject()).then((b) => { const n = new DataView(b).getUint32(0, true); licht.karte = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); licht.daten = new Uint8Array(b, 4 + n); }).catch(() => {}) : Promise.resolve();
 
   /* ---- Shader ---- */
   const z = (x) => x.toFixed(6);
   const KOPF = `
 #if __VERSION__ >= 300
 #define GLANZ
-uniform sampler2D himmelKarte; uniform vec4 glanz; uniform highp sampler2DShadow sonneA, sonneB; uniform mat4 sonneMA, sonneMB; uniform vec3 glanzHimmel, glanzZenit; uniform vec2 glanzZeit;
+uniform sampler2D feinKarte, himmelKarte; uniform vec4 glanz; uniform highp sampler2DShadow sonneA, sonneB; uniform mat4 sonneMA, sonneMB; uniform vec3 glanzHimmel, glanzZenit; uniform vec2 glanzZeit; uniform vec3 glanzKam;
+#ifdef GLANZ_INNEN
+uniform vec4 innenLampen[10]; varying vec3 vLokal, vGroesse;
+#endif
+vec2 feinEbene( vec3 p, vec3 n ) { vec3 a = abs( n ); return a.y > max( a.x, a.z ) ? p.xz : a.x > a.z ? p.zy : p.xy; }
 float glanzRau( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); vec4 h = fract( sin( vec4( dot( i, vec2( 12.99, 78.23 ) ), dot( i + vec2( 1., 0. ), vec2( 12.99, 78.23 ) ), dot( i + vec2( 0., 1. ), vec2( 12.99, 78.23 ) ), dot( i + 1., vec2( 12.99, 78.23 ) ) ) ) * 43758.5453 ); return mix( mix( h.x, h.y, f.x ), mix( h.z, h.w, f.x ), f.y ); }
 /* Anteil des Himmels, den der Punkt sieht */
 float himmelSicht( vec3 w ) {
@@ -62,7 +72,7 @@ vec3 glanzUmgebung( vec3 r, float rau, float frei ) {
 }
 /* Nasser Boden: Himmel zwischen den Haeusern, Laternen und Schaufenster als Streifen */
 vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
-	vec3 v = cameraPosition - w; float d = length( v ); v /= d; if ( d > 130. ) return vec3( 0. );
+	vec3 v = glanzKam - w; float d = length( v ); v /= d; if ( d > 130. ) return vec3( 0. );
 	float pf = smoothstep( .42, .66, glanzRau( w.xz * .23 ) * .62 + glanzRau( w.xz * .91 ) * .38 );
 	vec2 kr = ( vec2( glanzRau( w.xz * 9. + glanzZeit.x * 3.1 ), glanzRau( w.xz * 9. + 37. - glanzZeit.x * 2.7 ) ) - .5 ) * mix( .16, .045, pf );
 	vec3 r = reflect( -v, normalize( n + vec3( kr.x, 0., kr.y ) ) ); r.y = max( r.y, .03 );
@@ -78,6 +88,10 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 `;
   const VOR = `#include <emissivemap_fragment>
 	float glanzS = 1., glanzH = 1.;
+	#ifdef GLANZ_AO
+	/* Achseln, Kinn, Kragen, unter Rock und Guertel kommt wenig Licht hin */
+	{ float o = clamp( vLicht, 0., 1. ); vec3 a = mix( vec3( 1. ), vec3( .33, .28, .28 ), smoothstep( .06, .95, o ) ); diffuseColor.rgb *= a; totalEmissiveRadiance *= a; }
+	#endif
 	#ifdef GLANZ
 	{
 		vec3 gn = normalize( cross( dFdx( vLampe ), dFdy( vLampe ) ) + vec3( 1e-7 ) );
@@ -85,10 +99,30 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 		float gh = himmelSicht( vLampe + gn * 1.1 ); glanzH = 1. - glanz.x * ( 1. - gh );
 		#ifdef GLANZ_FORM
 		{
-			vec3 wn = inverseTransformDirection( normal, viewMatrix ), wv = normalize( cameraPosition - vLampe ); float nv = clamp( dot( wn, wv ), 0., 1. );
+			vec3 wn = inverseTransformDirection( normal, viewMatrix ), wv = normalize( glanzKam - vLampe ); float nv = clamp( dot( wn, wv ), 0., 1. );
 			#if defined( FIGUR_NAH ) || defined( GLANZ_FIGUR )
 			/* Figuren behalten auch im Schatten Form: weiches Licht von schraeg oben, Himmel an den Kanten */
+			#ifdef GLANZ_FEIN
+			float fl = dot( normal, vec3( -.42, .62, .66 ) );
+			glanzH *= .60 + .74 * smoothstep( -.62, .92, fl );
+			/* Falten und Naehte aus der Normalenkarte werden dunkler, Kanten heller */
+			diffuseColor.rgb *= mix( .50, 1.04, falz );
+			#if GLANZ_FEIN != 3
+			/* Stoff: Fasern im Streiflicht. Haut: warmer Uebergang in den Schatten, feine Poren */
+			{ float t = smoothstep( -.45, .05, fl ) * ( 1. - smoothstep( .05, .60, fl ) );
+			diffuseColor.rgb *= mix( vec3( .90 + .20 * smoothstep( .28, .70, feinH ) ), mix( vec3( 1. ), vec3( 1.05, .965, .94 ), t ) * ( .96 + .08 * feinH ), feinHaut );
+			totalEmissiveRadiance += diffuseColor.rgb * glanzHimmel * pow( 1. - nv, 2.2 ) * .16 * gh * ( 1. - feinHaut ); }
+			#else
+			/* Haare: Straehnen und ein Glanzband quer dazu */
+			{ float s = feinH; diffuseColor.rgb *= .58 + .74 * s; float bd = dot( normal, normalize( vec3( -.25, .88, .40 ) ) ); totalEmissiveRadiance += ( diffuseColor.rgb * 1.6 + .02 ) * glanzHimmel * pow( clamp( bd, 0., 1. ), 9. ) * smoothstep( .35, .85, s ) * .75 * gh; }
+			#endif
+			#else
+			#ifdef GLANZ_KARTE
+			glanzH *= .56 + .80 * smoothstep( -.60, .92, dot( normal, vec3( -.42, .62, .66 ) ) );
+			#else
 			glanzH *= .74 + .52 * smoothstep( -.55, .95, dot( normal, vec3( -.36, .62, .70 ) ) );
+			#endif
+			#endif
 			totalEmissiveRadiance += diffuseColor.rgb * glanzHimmel * ( pow( 1. - nv, 3. ) * ( .25 + .75 * clamp( wn.y * .5 + .5, 0., 1. ) ) * .55 * gh );
 			#endif
 			#ifndef GLANZ_OHNE_UMGEBUNG
@@ -98,6 +132,10 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 			float gr = clamp( 1.9 - .29 * log2( max( shininess, 1. ) ), .08, 1. );
 			#endif
 			float g0 = .045; vec3 gt = vec3( 1. );
+			#ifdef GLANZ_KARTE
+			/* Ruestung mit eigener Karte: Rauheit und Metall je Bildpunkt */
+			{ float me = clamp( metalnessFactor * 10., 0., 1. ); gr = clamp( roughnessFactor, .10, 1. ); g0 = mix( .06, .95, me ); gt = mix( vec3( 1. ), diffuseColor.rgb * 1.7 + .16, me ); diffuseColor.rgb *= 1. - .36 * me; }
+			#endif
 			#ifdef GLANZ_METALL
 			/* Ruestung: Metall unter Lack, mit feinen Kratzern und abgestossenen Stellen */
 			{ float fleck = glanzRau( vRuhe.xy * 21. + vRuhe.z * 13. ), k1 = glanzRau( vec2( vRuhe.x * 34. + vRuhe.y * 11., vRuhe.y * 420. - vRuhe.x * 130. + vRuhe.z * 60. ) ), kr = smoothstep( .80, .95, k1 ) * smoothstep( .42, .74, fleck );
@@ -118,19 +156,59 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 		#endif
 		#ifdef GLANZ_RINDE
 		/* Rinde: senkrechte Furchen, nur auf braunem Holz, nicht auf Laub */
-		if ( diffuseColor.r > diffuseColor.g * 1.10 ) { vec2 q = vec2( vLampe.x + vLampe.z, vLampe.x - vLampe.z ); float r1 = glanzRau( vec2( q.x * 15., vLampe.y * 2.1 ) ), r2 = glanzRau( vec2( q.y * 15. + 7., vLampe.y * 2.4 ) ), r3 = glanzRau( vec2( q.x * 3. + q.y * 2., vLampe.y * .7 ) ), fu = smoothstep( .30, .62, r1 * .55 + r2 * .45 );
-			diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( .333 ) ) ), .38 ) * mix( .42, 1.06, fu ) * ( .80 + .34 * r3 ); }
+		if ( diffuseColor.r > diffuseColor.g * 1.015 ) { vec2 q = vec2( abs( gn.x ) > abs( gn.z ) ? vLampe.z : vLampe.x, vLampe.y ) * .92; float r1 = texture2D( feinKarte, q ).g, r2 = texture2D( feinKarte, q + vec2( .004, .0055 ) ).g, r3 = texture2D( feinKarte, q * .11 ).r, d = length( glanzKam - vLampe );
+			r1 = mix( r1, .45, smoothstep( 14., 46., d ) ); float em = ( r1 - r2 ) * ( 1. - smoothstep( 6., 20., d ) );
+			diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( .333 ) ) ), .30 ) * ( .40 + 1.05 * r1 ) * ( 1. + .55 * em ) * ( .55 + .85 * r3 ); }
 		#endif
-		#if defined( USE_MAP ) && ! defined( GLANZ_FORM ) && ! defined( FIGUR_NAH ) && ! defined( GLANZ_RINDE )
-		/* Fassaden altern: Wolken im Putz, Laufspuren vom Regen, Spritzwasser am Sockel */
-		if ( abs( gn.y ) < .35 && vLampe.y > -.5 && glanz.x > .3 ) { float u = abs( gn.x ) > abs( gn.z ) ? vLampe.z : vLampe.x, wo = glanzRau( vec2( u * .11 + 3., vLampe.y * .09 ) ) * .6 + glanzRau( vec2( u * .43, vLampe.y * .31 + 5. ) ) * .4, la = smoothstep( .50, .86, glanzRau( vec2( u * 2.7, vLampe.y * .045 + 11. ) ) ) * smoothstep( .35, .65, glanzRau( vec2( u * .35, vLampe.y * .06 ) ) );
-			diffuseColor.rgb *= ( .80 + .40 * wo ) * ( 1. - .20 * la ) * ( 1. - .26 * ( 1. - smoothstep( .1, 1.5 + wo, vLampe.y ) ) ); }
+		#if ! defined( GLANZ_FORM ) && ! defined( FIGUR_NAH ) && ! defined( GLANZ_RINDE ) && ! defined( GLANZ_ROH ) && ( ! defined( GLANZ_INNEN ) || GLANZ_INNEN == 1 )
+		/* Fassaden altern: Wolken im Putz, Korn und Haarrisse von nah, Laufspuren vom Regen, Spritzwasser am Sockel */
+		if ( abs( gn.y ) < .35 && vLampe.y > -.5 && ( glanz.x > .3 || vLampe.x > 700. ) ) { float u = abs( gn.x ) > abs( gn.z ) ? vLampe.z : vLampe.x, fd = length( glanzKam - vLampe ), fn = 1. - smoothstep( 9., 42., fd );
+			vec2 fq = vec2( u, vLampe.y ); float wo = ( texture2D( feinKarte, fq * vec2( .037, .029 ) + .31 ).r - .553 ) * 4.2 + .5, la = smoothstep( .54, .80, texture2D( feinKarte, vec2( u * .33, vLampe.y * .021 ) ).b ) * smoothstep( .40, .62, texture2D( feinKarte, vec2( u * .045 + .7, vLampe.y * .012 ) ).r );
+			float st = 1.;
+			#ifndef USE_MAP
+			st = .62;
+			#endif
+			diffuseColor.rgb *= mix( 1., ( .84 + .32 * wo ) * ( 1. - .18 * la ) * ( 1. - .32 * ( 1. - smoothstep( .05, .9 + 1.3 * wo, vLampe.y ) ) ), st );
+			if ( fn > .01 ) { float k1 = texture2D( feinKarte, fq * .27 ).r, k2 = texture2D( feinKarte, fq * .27 + vec2( .0021, .0029 ) ).r; diffuseColor.rgb *= 1. + fn * st * ( ( k1 - .553 ) * .62 + ( k1 - k2 ) * 1.25 ); }
+		}
 		#endif
 		if ( gn.y > .86 && vLampe.y > -.4 && vLampe.y < .42 && glanz.x > .3 ) {
 			/* Boden: grosse Flecken gegen die Kachel, abgefahrene Farbe */
-			float gr = glanzRau( vLampe.xz * .13 ) * .6 + glanzRau( vLampe.xz * .57 + 9. ) * .4; diffuseColor.rgb *= .82 + .36 * gr;
-			if ( vLampe.y > .012 && vLampe.y < .047 ) { float ab = smoothstep( .40, .74, glanzRau( vLampe.xz * 2.3 ) * .45 + glanzRau( vLampe.xz * 9.7 ) * .35 + glanzRau( vLampe.xz * 31. ) * .2 + .10 * gr ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .19, .19, .20 ), ab * .72 ); }
+			float gr = ( texture2D( feinKarte, vLampe.xz * .041 + .17 ).r - .553 ) * 4.2 + .5, bd = length( glanzKam - vLampe ), bn = 1. - smoothstep( 7., 34., bd ), b1 = texture2D( feinKarte, vLampe.xz * .31 ).r; diffuseColor.rgb *= ( .88 + .28 * gr ) * ( vLampe.y > .05 ? 1.16 : 1. );
+			if ( vLampe.y > .012 && vLampe.y < .047 ) { float ab = smoothstep( .10, -.09, ( b1 - .553 ) * 1.1 + ( texture2D( feinKarte, vLampe.xz * 1.37 ).r - .553 ) * .75 + ( texture2D( feinKarte, vLampe.xz * .13 ).b - .486 ) * .35 + .062 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .17, .17, .18 ), ab * .74 ); }
+			else if ( bn > .01 ) { float b2 = texture2D( feinKarte, vLampe.xz * .31 + vec2( .0021, .0029 ) ).r; diffuseColor.rgb *= 1. + bn * ( ( b1 - .553 ) * .85 + ( b1 - b2 ) * 1.6 ); }
 		}
+		#ifdef GLANZ_INNEN
+		{
+			/* Innenraeume: Beton mit Schalungsfugen, Kistenholz, Wellblech, Rost, Blech; dazu Lichtkegel je Bildpunkt */
+			vec3 kd = ( .5 - abs( vLokal ) ) * vGroesse, an = abs( gn ); vec2 fq = an.y > .7 ? vLampe.xz : an.x > .7 ? vLampe.zy : vLampe.xy, gk = an.y > .7 ? kd.xz : an.x > .7 ? kd.zy : kd.xy, gg = an.y > .7 ? vGroesse.xz : an.x > .7 ? vGroesse.zy : vGroesse.xy;
+			float kante = min( gk.x, gk.y ), id = length( glanzKam - vLampe ), nah2 = 1. - smoothstep( 8., 26., id ); if ( kante < 0. ) kante = 1.;
+			#if GLANZ_INNEN == 1
+			{ vec2 pl = an.y > .7 ? vec2( 4., 4. ) : vec2( 2.4, 1.5 ), pf = abs( fract( fq / pl + .5 ) - .5 ) * pl; float fu = 1. - smoothstep( .006, .018, min( pf.x, pf.y ) ), hx2 = texture2D( feinKarte, floor( fq / pl ) * .137 + .05 ).r; diffuseColor.rgb *= ( 1. - .50 * fu * nah2 ) * ( .90 + .36 * ( hx2 - .45 ) );
+			if ( an.y > .7 ) { float k1 = texture2D( feinKarte, fq * .21 ).r, gl = texture2D( feinKarte, fq * .047 ).b; diffuseColor.rgb *= ( .84 + .34 * smoothstep( .28, .74, gl ) ) * ( .72 + .50 * k1 ); }
+			else { vec2 an2 = fract( fq / vec2( 1.2, .75 ) ) - .5; diffuseColor.rgb *= 1. - .45 * ( 1. - smoothstep( .018, .026, length( an2 * vec2( 1.2, .75 ) ) ) ) * nah2; diffuseColor.rgb *= .62 + .38 * smoothstep( .0, 1.3 + hx2, vLampe.y ); } }
+			#elif GLANZ_INNEN == 2
+			{ bool quer = gg.x < gg.y; vec2 q = quer ? fq.yx : fq, k2 = quer ? gk.yx : gk; float rahmen = step( kante, .10 ); if ( rahmen > .5 && k2.x < k2.y ) q = q.yx;
+			float br = floor( q.y / .165 ), bf = abs( fract( q.y / .165 ) - .5 ) * .165, mas = texture2D( feinKarte, vec2( q.y * 1.7 + br * .37, q.x * .23 + br * .61 ) ).g, ton = texture2D( feinKarte, vec2( br * .173 + .3, br * .091 + rahmen * .5 ) ).r;
+			float fu = rahmen > .5 ? 0. : smoothstep( .076, .081, bf ); fu = max( fu, 1. - smoothstep( .004, .012, abs( kante - .10 ) ) );
+			diffuseColor.rgb *= ( .58 + .62 * mas ) * ( .72 + .52 * ton ) * ( 1. - .72 * fu ) * ( rahmen > .5 ? 1.12 : 1. ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( .333 ) ) ) * vec3( 1.10, .98, .82 ), .42 );
+			vec2 na = min( k2, vec2( 9. ) ); if ( length( na - .05 ) < .011 ) diffuseColor.rgb *= .35; }
+			#elif GLANZ_INNEN == 3
+			{ float rs = texture2D( feinKarte, fq * .19 ).r, rg = texture2D( feinKarte, fq * vec2( .31, .023 ) ).b, w = fract( fq.x / .26 ), we = smoothstep( .04, .16, w ) - smoothstep( .54, .66, w ), sch = ( smoothstep( .02, .10, w ) - smoothstep( .10, .20, w ) ) - ( smoothstep( .52, .60, w ) - smoothstep( .60, .70, w ) );
+			if ( kante < .11 || an.y > .7 ) { we = 1.; sch = 0.; } diffuseColor.rgb *= ( .74 + .28 * we ) * ( 1. + .55 * sch * nah2 ) * ( .80 + .36 * rs ) * ( 1. - .5 * ( 1. - smoothstep( .004, .012, abs( kante - .11 ) ) ) );
+			float ro = smoothstep( .60, .80, rg * .62 + ( 1. - rs ) * .55 + .24 * exp( -vLampe.y * 2.6 ) + .16 * exp( -kante * 16. ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .23, .115, .060 ) * ( .55 + .9 * rs ), ro * .85 ); }
+			#elif GLANZ_INNEN == 4
+			{ float rs = texture2D( feinKarte, fq * .33 ).r, rg = texture2D( feinKarte, fq * vec2( .41, .06 ) + .4 ).b; diffuseColor.rgb *= ( .55 + .75 * rs ) * ( .70 + .60 * rg ); }
+			#else
+			{ float rs = texture2D( feinKarte, fq * vec2( 1.9, .11 ) ).g, fl = texture2D( feinKarte, fq * .23 ).r; diffuseColor.rgb *= ( .91 + .15 * rs ) * ( .66 + .62 * fl ) * ( .84 + .16 * smoothstep( .0, 1.6, vLampe.y ) ); if ( gg.x > 1.8 && gg.y > 1.2 ) { float pf = abs( fract( fq.x / 1.25 + .5 ) - .5 ) * 1.25; vec2 ni = vec2( pf - .055, abs( fract( fq.y / .22 ) - .5 ) * .22 ); diffuseColor.rgb *= ( 1. - .62 * ( 1. - smoothstep( .003, .011, pf ) ) ) * ( 1. - .38 * ( 1. - smoothstep( .008, .013, length( ni ) ) ) * nah2 ); }
+			diffuseColor.rgb += .10 * ( 1. - smoothstep( .004, .022, kante ) ) * step( .42, fl ); }
+			#endif
+			/* abgestossene Kanten, Schatten am Fuss */
+			diffuseColor.rgb *= 1. + .30 * ( 1. - smoothstep( .003, .020, kante ) ) * nah2; if ( an.y < .7 ) diffuseColor.rgb *= 1. - .52 * exp( -max( vLampe.y, 0. ) * 3.4 );
+			vec3 li = vec3( 0. ); for ( int i = 0; i < 10; i ++ ) { vec3 ld = innenLampen[ i ].xyz - vLampe; float l2 = dot( ld, ld ); li += innenLampen[ i ].w * ( .18 + .82 * max( dot( ld, gn ), 0. ) / sqrt( l2 + .01 ) ) / ( 1. + l2 * .115 ); }
+			totalEmissiveRadiance += diffuseColor.rgb * vec3( 1., .80, .54 ) * li; glanzH *= .60;
+		}
+		#endif
 		#ifndef GLANZ_TROCKEN
 		if ( glanz.z > .01 && gn.y > .86 && vLampe.y > -.4 && vLampe.y < .6 ) { diffuseColor.rgb *= 1. - .34 * glanz.z; totalEmissiveRadiance += glanzNass( vLampe, gn, gh, vec2( 0. ) ) * glanz.z; }
 		#endif
@@ -138,6 +216,35 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 	#endif`;
   const AO = `#include <aomap_fragment>
 	reflectedLight.indirectDiffuse *= glanzH * mix( vec3( 1.04, .99, .93 ), vec3( 1. ), glanzH );`;
+  /* Kleidung, Haut und Haare bekommen eigene kleine Falten und Poren (Lage im
+     Ruhezustand der Figur, sie wandern also mit). Dazu schaerfere Texturen. */
+  const FEINN = `#include <normal_fragment_maps>
+	float falz = 1., feinH = .5, feinHaut = 0.;
+	#ifdef GLANZ_FEIN
+	{
+		#if defined( USE_NORMALMAP ) && defined( TANGENTSPACE_NORMALMAP )
+		falz = smoothstep( .45, .985, mapN.z );
+		#endif
+		vec3 fp = vRuhe * GLANZ_MASS, fk = normalize( cross( dFdx( fp ), dFdy( fp ) ) + vec3( 1e-9 ) ); vec2 fq = feinEbene( fp, fk );
+		#if GLANZ_FEIN == 1
+		feinH = texture2D( feinKarte, fq * 2.1 ).b; float fa = .0042;
+		#elif GLANZ_FEIN == 2
+		feinHaut = 1.; feinH = texture2D( feinKarte, fq * 7.3 ).r; float fa = .0011;
+		#elif GLANZ_FEIN == 4
+		/* Haut und Kleidung in einem Bild: warme Toene sind Haut */
+		#ifdef USE_MAP
+		{ vec3 t = texelColor.rgb; float mx = max( t.r, max( t.g, t.b ) ), mn = min( t.r, min( t.g, t.b ) ); feinHaut = step( mn, t.b + .001 ) * smoothstep( .02, .06, mx - mn ) * step( t.g, t.r ) * step( t.b, t.g ); }
+		#endif
+		feinH = mix( texture2D( feinKarte, fq * 2.1 ).b, texture2D( feinKarte, fq * 7.3 ).r, feinHaut ); float fa = mix( .0042, .0011, feinHaut );
+		#else
+		feinH = texture2D( feinKarte, fq * vec2( 9., 1.5 ) ).g; float fa = .0016;
+		#endif
+		float fw = 1. - smoothstep( 9., 24., vViewPosition.z );
+		vec2 fd = vec2( dFdx( feinH ), dFdy( feinH ) ) * fa * fw; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx ); float de = dot( sx, r1 );
+		normal = normalize( abs( de ) * normal - sign( de ) * ( fd.x * r1 + fd.y * r2 ) );
+	}
+	#endif`;
+  T.ShaderChunk.map_fragment = '#ifndef FEIN_BIAS\n#define FEIN_BIAS 0.\n#endif\n' + T.ShaderChunk.map_fragment.replace('texture2D( map, vUv )', 'texture2D( map, vUv, FEIN_BIAS )');
   for (const n of ['lambert', 'phong', 'standard', 'physical', 'toon']) {
     const S = T.ShaderLib[n]; if (!S || !S.uniforms.lampenKarte || !S.fragmentShader.includes('#include <emissivemap_fragment>')) continue;
     Object.assign(S.uniforms, U);
@@ -145,7 +252,8 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
       .replace('#include <emissivemap_fragment>', VOR).replace('#include <aomap_fragment>', AO);
     if (n === 'lambert') f = f.replace('* getShadowMask();', '* getShadowMask() * glanzS;');
     else f = f.replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight );', 'getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight ); directLight.color *= glanzS;'));
-    if (n === 'phong' || n === 'standard' || n === 'physical') { f = '#define GLANZ_FORM\n#ifdef GLANZ_METALL\nvarying vec3 vRuhe;\n#endif\n' + f; S.vertexShader = '#ifdef GLANZ_METALL\nvarying vec3 vRuhe;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_METALL\nvRuhe = position;\n#endif'); }
+    S.vertexShader = '#ifdef GLANZ_INNEN\nvarying vec3 vLokal, vGroesse;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_INNEN\nvLokal = position; vGroesse = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n#endif');
+    if (n === 'phong' || n === 'standard' || n === 'physical') { f = '#define GLANZ_FORM\n#ifdef GLANZ_AO\nvarying float vLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvarying vec3 vRuhe;\n#endif\n#ifdef GLANZ_FEIN\n#define FEIN_BIAS -.75\n#endif\n' + f.replace('#include <normal_fragment_maps>', FEINN); S.vertexShader = '#ifdef GLANZ_AO\nattribute float figLicht; varying float vLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvarying vec3 vRuhe;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_AO\nvLicht = figLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvRuhe = position;\n#endif'); }
     S.fragmentShader = f;
   }
   /* Farbkurve: satte Tiefen, weiche Lichter. Negativer Wert = aus. */
@@ -251,6 +359,9 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
       merk = o; R = o.renderer; gl = R.getContext(); hoehenbild(o.kasten); if (o.sofort) himmelWeiter(1e9);
       if (!R.capabilities.isWebGL2) return; try { schattenAnlegen(o.kasten, o.kronen); geht = true; } catch (e) { geht = false; window.__glanzFehler = String(e && e.stack || e); }
     },
+    /* Leuchten eines Innenraums: [[x, y, z, Staerke], ...], hoechstens zehn */
+    innenLampen(L) { for (let i = 0; i < 10; i++) { const q = L[i]; if (q) lampenI[i].set(q[0], q[1], q[2], q[3]); else lampenI[i].set(0, -99, 0, 0); } },
+    kamera(c) { kam.setFromMatrixPosition(c.matrixWorld); },
     /* Nach einem Aussetzer der Grafikkarte neu aufbauen */
     neu(o) { o = o || merk; if (!o || !R || !R.capabilities.isWebGL2) return; geht = false; vorige = null; try { schattenAnlegen(o.kasten, o.kronen); geht = true; } catch (e) { window.__glanzFehler = String(e); } },
     /* sonne: Richtung zur Sonne; tag 0..1; nass 0..1; drin: im Haus oder unter Tage */
@@ -272,7 +383,13 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
     },
     neuZeichnen() { vorige = null; },
     /* Der Held bekommt dasselbe Formlicht wie die Passanten (die haben es ueber klar.js). */
-    figur(wurzel) { wurzel.traverse((m) => { if (!m.isMesh || !m.material) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) if (!gesehen.has(q)) { gesehen.add(q); if (!q.isMeshStandardMaterial && !q.isMeshPhongMaterial) continue; if (!q.defines) q.defines = {}; q.defines.GLANZ_FIGUR = ''; const g = q.userData && q.userData.glanzMetall; if (g) q.defines.GLANZ_METALL = g.toFixed(3); q.needsUpdate = true; } }); },
+    figur(wurzel) { wurzel.traverse((m) => { if (!m.isMesh || !m.material) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) if (!gesehen.has(q)) { gesehen.add(q); if (!q.isMeshStandardMaterial && !q.isMeshPhongMaterial) continue; if (!q.defines) q.defines = {}; q.defines.GLANZ_FIGUR = ''; if (m.isSkinnedMesh && m.geometry.attributes.figLicht) q.defines.GLANZ_AO = ''; const g = q.userData && q.userData.glanzMetall; if (g) q.defines.GLANZ_METALL = g.toFixed(3); if (q.userData && q.userData.glanzKarte) q.defines.GLANZ_KARTE = ''; q.needsUpdate = true; } }); },
+    /* Passanten und Gegner: Stoff 1, Haut 2, Haare 3. Nur Haeute mit Knochen und Textur. */
+    fein(wurzel) { let gross = 0; const l = []; wurzel.traverse((m) => { if (!m.isSkinnedMesh || !m.material || Array.isArray(m.material) || !m.material.isMeshStandardMaterial || !m.material.map) return; l.push(m); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; gross = Math.max(gross, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); }); if (!gross) return;
+      const mass = (gross > 3 ? .47 : gross > 2.2 ? .72 : 1).toFixed(2); for (const m of l) { const q = m.material; if (!q.defines || q.defines.GLANZ_FEIN !== undefined) continue; const n = m.name + ' ' + (q.name || ''); if (/lash|eye|zipper/i.test(m.name)) continue; q.defines.GLANZ_FEIN = /hair/i.test(m.name) ? 3 : /^Ch12/.test(m.name) ? (/hair/i.test(q.name) ? 3 : 4) : /body|skin/i.test(m.name) ? 2 : 1; q.defines.GLANZ_MASS = mass; if (m.geometry.attributes.figLicht) q.defines.GLANZ_AO = ''; q.needsUpdate = true; } },
+    /* Vorberechnete Verdeckung je Ecke (assets/figurenlicht.bin). Fehlt die Datei, bleibt alles wie vorher. */
+    licht: licht.warten, lichtAn(name, wurzel) { const L = licht.karte && licht.karte[name]; if (!L) return 0; let n = 0; wurzel.traverse((m) => { if (!m.isMesh || m.geometry.attributes.figLicht) return; const p = m.geometry.attributes.position, e = L.find((q) => q[0] === p.count && Math.abs(q[2] - p.getX(0)) < .01); if (!e) return; m.geometry.setAttribute('figLicht', new T.BufferAttribute(new Uint8Array(licht.daten.buffer, licht.daten.byteOffset + e[1], e[0]).slice(), 1, true)); n++; }); return n; },
+    ao(wurzel) { wurzel.traverse((m) => { if (!m.isSkinnedMesh || !m.material || Array.isArray(m.material) || !m.geometry.attributes.figLicht) return; const d = m.material.defines || (m.material.defines = {}); if (d.GLANZ_AO === undefined) { d.GLANZ_AO = ''; m.material.needsUpdate = true; } }); },
     kurve(k) { if (R) R.toneMappingExposure = k; },
     bild: () => ({ daten, KW, KH })
   };

@@ -2321,15 +2321,15 @@ function baumSichtMaterial(m) {
   const neu=m.clone();
   neu.transparent=true; neu.defines=Object.assign({},m.defines,{GLANZ_RINDE:''});
   neu.onBeforeCompile=sh=>{
-    sh.uniforms.csFokus=sichtZiel;
-    sh.vertexShader='varying float laubSicht; uniform vec3 csFokus;\n'+sh.vertexShader.replace(
+    sh.uniforms.csFokus=sichtZiel; sh.uniforms.csKam={value:camera.position};
+    sh.vertexShader='varying float laubSicht; uniform vec3 csFokus, csKam;\n'+sh.vertexShader.replace(
       '#include <project_vertex>',`#include <project_vertex>
       vec4 fuss=vec4(0.,0.,0.,1.);
       #ifdef USE_INSTANCING
         fuss=instanceMatrix*fuss;
       #endif
-      vec3 stamm=(modelMatrix*fuss).xyz-cameraPosition;
-      vec3 ziel=csFokus-cameraPosition;
+      vec3 stamm=(modelMatrix*fuss).xyz-csKam;
+      vec3 ziel=csFokus-csKam;
       float u=clamp(dot(stamm.xz,ziel.xz)/max(.01,dot(ziel.xz,ziel.xz)),0.,1.);
       vec3 delta=stamm-u*ziel;
       float seitlich=length(delta.xz);
@@ -2344,7 +2344,7 @@ function baumSichtMaterial(m) {
       gl_FragColor.a*=laubSicht;
       #include <tonemapping_fragment>`);
   };
-  neu.customProgramCacheKey=()=>'cs-laub-17';
+  neu.customProgramCacheKey=()=>'cs-laub-18';
   laubKopien.set(m,neu);return neu;
 }
 function sichtMaterial(m) {
@@ -9420,6 +9420,10 @@ function loadGlbAssets(done) {
           /* Wie bei den Haeusern: das Spiel rechnet in Anzeigewerten. Mit sRGB
              wurden Haut und Stoff doppelt dunkel, Gesichter kamen als
              dunkles Ziegelrot heraus. Beim Helden bleibt es, wie es ist. */
+          /* Haare und Wimpern kamen mit Deckkraft 0 aus der Datei: alle Frauen
+             liefen mit unsichtbarem Haar herum, und ein Mann war als Ganzes
+             durchscheinend. Haare werden ausgestanzt, Koerper sind deckend. */
+          if (slot !== 'hero' && o.isMesh) for (const q of Array.isArray(o.material) ? o.material : [o.material]) if (q && (q.transparent || q.opacity < 1)) { const haar = /hair|lash/i.test(q.name); q.opacity = 1; q.transparent = false; q.depthWrite = true; if (haar && slot !== 'civilian') { q.alphaTest = .38; q.side = THREE.DoubleSide; } }
           if (slot !== 'hero' && o.isMesh) for (const q of Array.isArray(o.material) ? o.material : [o.material]) if (q && q.map && q.map.encoding === THREE.sRGBEncoding) { q.map.encoding = THREE.LinearEncoding; q.map.needsUpdate = true; if (q.color) q.color.multiplyScalar(.80); q.needsUpdate = true; }
         });
         bindeSteuerteileAnSkelett(gltf.scene);
@@ -9451,7 +9455,9 @@ function loadGlbAssets(done) {
           aufhellen: true,
         };
       } catch (e) { /* unbrauchbares Modell -> eingebaute Figur */ }
-      finish();
+      /* Vorberechnete Schatten in Falten und Achseln, hoechstens drei Sekunden warten */
+      const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
+      let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { GL.lichtAn(slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     }, undefined, finish);
   }
   function loadCompanionClips() {
@@ -19103,7 +19109,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.19.0 · Showdown und eigener Kampfstil';
+const BAU_STAND = '1.20.0 · Mehr Details: Haut, Stoff, Haare, Beton, Rüstungen';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -32857,6 +32863,7 @@ function moebelImBild(kamera,schatten) {
   }
 }
 scene.onBeforeRender=(renderer,szene,kam)=>{
+  if(GLANZ && GLANZ.kamera)GLANZ.kamera(kam);
   if(kam===camera)moebelImBild(kam,renderer.shadowMap.enabled && sun.castShadow &&
     (sun.shadow.autoUpdate || sun.shadow.needsUpdate));
 };
@@ -38216,7 +38223,7 @@ function ziviLookSchluessel(l) {
 let PASSANTEN = null;
 function passantKleiden(visual, nr, sitzt) {
   if (typeof window === 'undefined' || !window.CITY_PASSANTEN || /[?&]passanten=alt(?:&|$)/.test(window.location ? window.location.search : '')) return;
-  try { stadtOptik(() => { if (!PASSANTEN) PASSANTEN = window.CITY_PASSANTEN(THREE); PASSANTEN.kleide(visual, nr, sitzt); }); }
+  try { stadtOptik(() => { if (!PASSANTEN) PASSANTEN = window.CITY_PASSANTEN(THREE); PASSANTEN.kleide(visual, nr, sitzt); }); if (typeof KLAR !== 'undefined' && KLAR) KLAR.figur(visual.root); }
   catch (e) { window.__passantFehler = String(e && e.stack || e); }
 }
 function ziviEinkleiden(c, nr) {
@@ -52312,6 +52319,8 @@ function innenRaum(id) {
     r = MEGA_ZUFALL.klammer(() => WEB_HERO_INTERIORS[o.bau](o.ursprung));
   }
   r.gruppe.visible = false;
+  /* Laeden sind sauber: dort kein Schmutz und keine Risse an den Waenden */
+  if (k !== 'hideout') r.gruppe.traverse((m) => { if (m.isMesh && m.material && m.material.isMeshLambertMaterial) { m.material.defines = Object.assign(m.material.defines || {}, { GLANZ_ROH: '' }); m.material.needsUpdate = true; } });
   scene.add(r.gruppe);
   for (const c of r.kollider) addCollider(c);
   I.raeume[k] = r;
@@ -52404,6 +52413,7 @@ function innenWechsel() {
        sonst uebernaehme ein neuer Besuch die Abweichung des letzten. */
     innenKamGier = 0; innenKamNeig = 0;
     r.gruppe.visible = true;
+    if (GLANZ && GLANZ.innenLampen) GLANZ.innenLampen(r.leuchten || []);
     innenWeltVerbergen();
     innenSpielerSetzen(r.spielerStart, r.spielerBlick);
     I.zyklen++;

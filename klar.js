@@ -35,6 +35,7 @@
   function figur(wurzel) {
     if (!wurzel) return;
     wurzel.traverse((m) => { if (!m.isMesh || !m.material) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) { if (!q.defines) q.defines = {}; if (q.defines.FIGUR_NAH === undefined) { q.defines.FIGUR_NAH = ''; q.needsUpdate = true; } } });
+    if (window.CITY_GLANZ && window.CITY_GLANZ.fein) window.CITY_GLANZ.fein(wurzel);
   }
   const _p = new T.Vector3(), _g = new T.Vector2();
   function vorBild(kamera, zeichner, p, an) {

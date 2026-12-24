@@ -17,16 +17,17 @@
     function mass(v) {
       const key = v.modell || 'x'; if (masse.has(key)) return masse.get(key);
       const k = v.knochen; if (!k || !k.head || !k.hips) return null; v.root.updateMatrixWorld(true);
-      const lok = (b) => v.root.worldToLocal(b.getWorldPosition(V())), p = V(), koerper = [], haar = [], augen = [], M = { K: {} };
+      const lok = (b) => v.root.worldToLocal(b.getWorldPosition(V())), p = V(), koerper = [], haar = [], augen = [], wimpern = [], M = { K: {} };
       for (const n of ['head', 'neck', 'spine', 'spine1', 'spine2', 'hips', 'leftupleg', 'rightupleg', 'leftarm', 'rightarm']) if (k[n]) M.K[n] = lok(k[n]);
-      v.root.traverse((m) => { if (!m.isSkinnedMesh || m.userData.figurFern || /lash|Rock/i.test(m.name) || !m.geometry.attributes.position) return; m.skeleton.update(); const n = m.geometry.attributes.position.count, ziel = /hair|haar/i.test(m.name) ? haar : /eyes/i.test(m.name) ? augen : koerper;
+      v.root.traverse((m) => { if (!m.isSkinnedMesh || m.userData.figurFern || /Rock/i.test(m.name) || !m.geometry.attributes.position) return; m.skeleton.update(); const n = m.geometry.attributes.position.count, ziel = /lash/i.test(m.name) ? wimpern : /hair|haar/i.test(m.name) ? haar : /eyes/i.test(m.name) ? augen : koerper;
         for (let i = 0; i < n; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); m.boneTransform(i, p); m.localToWorld(p); v.root.worldToLocal(p); if (Math.abs(p.x) < .34) ziel.push(p.x, p.y, p.z); } });
       M.koerper = koerper; const H = M.K.head, box = (L, y0) => { const b = [9, -9, 9, -9, 9, -9]; for (let i = 0; i < L.length; i += 3) { if (L[i + 1] < y0) continue; for (let a = 0; a < 3; a++) { b[a * 2] = Math.min(b[a * 2], L[i + a]); b[a * 2 + 1] = Math.max(b[a * 2 + 1], L[i + a]); } } return b; };
       let kb = box(koerper, H.y + .075), hb = haar.length ? box(haar, H.y + .075) : null; if (kb[0] > 5) kb = hb || [-.08, .08, H.y, H.y + .2, H.z - .09, H.z + .1];
       const mix = (a, b, g) => b === null ? a : Math.abs(b) > Math.abs(a) ? a + klemm(b - a, -g, g) : a;
       M.rx = Math.max(-kb[0], kb[1]); M.oben = kb[3]; M.z0 = kb[4]; M.z1 = kb[5]; if (hb) { M.rx = mix(M.rx, Math.max(-hb[0], hb[1]), .018); M.oben = Math.max(M.oben, Math.min(hb[3], M.oben + .03)); M.z0 = Math.min(M.z0, Math.max(hb[4], M.z0 - .03)); M.z1 = Math.max(M.z1, Math.min(hb[5], M.z1 + .014)); }
       M.rx = klemm(M.rx, .066, .105); if (M.z1 - M.z0 > .235) M.z0 = M.z1 - .235; M.zm = (M.z0 + M.z1) / 2; M.rz = (M.z1 - M.z0) / 2; M.haarHinten = hb ? hb[4] : M.z0;
-      const ab = augen.length ? box(augen, -9) : null; M.sicher = !!ab; M.auge = ab ? { x: (ab[1] - ab[0]) / 2 - .012, y: (ab[2] + ab[3]) / 2, z: ab[5] } : { x: .032, y: H.y + .062, z: M.z1 - .025 }; M.auge.x = klemm(M.auge.x, .026, .038);
+      /* ohne eigene Augen verraten die Wimpern, wo die Brille hingehoert */ if (!augen.length && wimpern.length) for (const q of wimpern) augen.push(q);
+      const ab = augen.length ? box(augen, -9) : null; M.sicher = !!ab; M.auge = ab ? { x: (ab[1] - ab[0]) / 2 - .012, y: (ab[2] + ab[3]) / 2, z: ab[5] } : { x: .032, y: Math.max(H.y + .062, box(koerper, H.y + .075)[3] - .112), z: M.z1 - .025 }; M.auge.x = klemm(M.auge.x, .026, .038);
       masse.set(key, M); return M;
     }
     /* Umriss des Koerpers in einer Ebene: je Winkel der groesste Abstand von der Mitte. */
