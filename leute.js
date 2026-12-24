@@ -169,6 +169,7 @@
         }
         case 'gefallen': { G(c, 0, 0, 0); dreh(c, Math.atan2(P.pos.x - c.pos.x, P.pos.z - c.pos.z), dt, 4); zeig(Math.floor(w.t / 3.2) % 2 ? 'zeigen' : 'bitte'); if (w.pose === 'zeigen' && L.gefallen && L.gefallen.p) c.facing = Math.atan2(L.gefallen.p.x - c.pos.x, L.gefallen.p.z - c.pos.z); return true; }
       }
+      if (L.strasse) { const r = L.strasse.fuehrt(c, w, dt, zeig, weiter); if (r !== undefined) return r; }
       ende(c); return false;
     };
     /* Laeufer und Leute in Eile brauchen kein Vorhaben, nur ein anderes Tempo. */
@@ -190,7 +191,7 @@
         const soll = w.an ? 1 : 0; if (w.pose && w.pose !== w.alt) { if (w.alt && w.g > .3) { w.von = w.alt; w.uT = 0; } w.alt = w.pose; } w.uT = Math.min(1, (w.uT === undefined ? 1 : w.uT) + dt * 3.6);
         w.g = klemm(w.g + (soll - w.g) * Math.min(1, dt * 9), 0, 1); const p = w.alt && HALT[w.alt];
         if (p && w.g > .02) { let Q = p; if (w.von && w.uT < 1) { const u = gl(0, 1, w.uT), A = HALT[w.von]; Q = { b: 0 }; for (const k of ['h', 's', 'k', 'kopf', 'hl', 'hr', 'fl', 'fr']) Q[k] = misch(A[k], p[k], u); } if (w.alt === 'winken' || w.alt === 'schimpfen') { Q = Object.assign({}, Q); const z = o.zeit() * (w.alt === 'winken' ? 9 : 12) + c.phase; Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(z) * .11, Q.hr[2] - (w.alt === 'schimpfen' ? Math.abs(Math.sin(z)) * .10 : 0)]; }
-          if (w.alt === 'knien') { Q = Object.assign({}, Q); const z = Math.sin(o.zeit() * 2.4 + c.phase) * .03; Q.hl = [Q.hl[0], Q.hl[1], Q.hl[2] + z]; Q.hr = [Q.hr[0], Q.hr[1], Q.hr[2] - z]; } lege(c.visual, Q, c.pos, c.facing, w.g); if (w.alt === 'foto' || w.alt === 'winken' || w.alt === 'hoch' || w.alt === 'entsetzt') offen(c.visual, w.alt === 'foto' ? .5 : .1); }
+          if (w.alt === 'knien') { Q = Object.assign({}, Q); const z = Math.sin(o.zeit() * 2.4 + c.phase) * .03; Q.hl = [Q.hl[0], Q.hl[1], Q.hl[2] + z]; Q.hr = [Q.hr[0], Q.hr[1], Q.hr[2] - z]; } if (L.strasse) Q = L.strasse.pose(c, w, Q); lege(c.visual, Q, c.pos, c.facing, w.g); if (w.alt === 'foto' || w.alt === 'winken' || w.alt === 'hoch' || w.alt === 'entsetzt') offen(c.visual, w.alt === 'foto' ? .5 : .1); }
         if (c.handy) { if (w.handy && w.g > .4) { c.handy.visible = true; if (c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.handy, c.facing + Math.PI, w.pose === 'telefon' ? 1.2 : .06, _w.set(0, .07, 0)); } else if (w.an) c.handy.visible = false; }
         if (c.schirm && w.an) c.schirm.visible = false;
       } else if (c.rest) { const r = c.rest; r.g -= dt * 4; if (r.g > .02 && r.pose && tempo < 2.5) lege(c.visual, HALT[r.pose] || STAND, c.pos, c.facing, r.g); else c.rest = null; }
@@ -205,7 +206,7 @@
       { const v = c.visual, auf = !!(c.schirm && c.schirm.visible); if (v.zuSchirm === undefined) v.zuSchirm = (v.nurStehend || []).filter((b) => /Schirm/.test(b.name)); if (auf !== !!v.schirmAuf && v.zuSchirm.length) { v.schirmAuf = auf; for (const b of v.zuSchirm) b.visible = !auf; } }
       if (c.zeichen && c.zeichen.visible) { const n = nah(c.pos, P.pos), g = klemm(n / 14, .45, 2.2); c.zeichen.scale.set(g, g, 1); c.zeichen.position.set(c.pos.x, c.pos.y + 2.05 + g * .45 + Math.sin(o.zeit() * 3.2) * .05, c.pos.z); }
       if (c.nass && tempo > 2.6 && c.visual.greif) { _w.set(c.pos.x + Math.sin(c.facing) * .10, c.pos.y + 1.80, c.pos.z + Math.cos(c.facing) * .10); c.visual.greif('right', _w, .9); }
-      c.nass = !!(w && w.art === 'regen' && w.phase === 0);
+      c.nass = !!(w && w.art === 'regen' && w.phase === 0); if (c.hund && L.strasse) L.strasse.nach(c, dRaum);
     };
     function offen(v, k) { if (v.faust) { v.faust('L', k); v.faust('R', k); } }
 
@@ -256,18 +257,18 @@
     }
     function schluss(gut) { const F = L.gefallen; if (!F) return; o.szene.remove(F.m); L.gefallen = null; if (F.c.vorhaben && F.c.vorhaben.art === 'gefallen') ende(F.c, 60); if (gut) { L.zaehler.erfuellt++; } }
     /* Ziel fuer das Wegzeichen am Bildschirm */
-    const _ziel = V(); L.ziel = function () { const F = L.gefallen; if (F && F.gefragt) return F.hat ? { p: _ziel.set(F.c.pos.x, F.c.pos.y + 1.9, F.c.pos.z), name: 'Zurückbringen' } : { p: _ziel.copy(F.p), name: F.art === 'ballon' ? 'Ballon' : 'Katze' }; if (L.tipp && L.tipp.t > 0) return { p: _ziel.set(L.tipp.x, P.pos.y + 1, L.tipp.z), name: 'Hinweis', farbe: '#ffd23c' }; return null; };
+    const _ziel = V(); L.ziel = function () { const F = L.gefallen; if (F && F.gefragt) return F.hat ? { p: _ziel.set(F.c.pos.x, F.c.pos.y + 1.9, F.c.pos.z), name: 'Zurückbringen' } : { p: _ziel.copy(F.p), name: F.art === 'ballon' ? 'Ballon' : 'Katze' }; if (L.tipp && L.tipp.t > 0) return { p: _ziel.set(L.tipp.x, P.pos.y + 1, L.tipp.z), name: 'Hinweis', farbe: '#ffd23c' }; return L.strasse ? L.strasse.ziel() : null; };
     /* Punkte fuer die Minikarte */
-    L.punkte = function () { const a = []; const F = L.gefallen; if (F) { a.push([F.c.pos.x, F.c.pos.z, '#4aa3ff', 4]); if (!F.hat) a.push([F.p.x, F.p.z, '#ffffff', 3]); } if (L.tipp && L.tipp.t > 0) a.push([L.tipp.x, L.tipp.z, Math.floor(o.zeit() * 3) % 2 ? '#ffd23c' : '#ff7b3c', 5]); return a; };
+    L.punkte = function () { const a = []; const F = L.gefallen; if (F) { a.push([F.c.pos.x, F.c.pos.z, '#4aa3ff', 4]); if (!F.hat) a.push([F.p.x, F.p.z, '#ffffff', 3]); } if (L.tipp && L.tipp.t > 0) a.push([L.tipp.x, L.tipp.z, Math.floor(o.zeit() * 3) % 2 ? '#ffd23c' : '#ff7b3c', 5]); if (L.strasse) L.strasse.punkte(a); return a; };
 
     /* ================= Was der Held tun kann (Taste C) ================= */
     const steht = () => P.onGround && !P.dead && !P.attack && Math.hypot(P.vel.x, P.vel.z) < 3.2;
-    function naechster(weit) { let b = null, bw = 1e9; const fx = Math.sin(P.facing), fz = Math.cos(P.facing); for (const c of o.leute) { if (c.ausser || c.state !== 'walk' || c.sturz || c.auf || c.geisel || c.metro || c.imWagen || c.mitfahrt || c.dachRettung || c.getragen || c.eventId || c.bahnsteig !== undefined || !c.visual.knochen || c.visual.procedural || c.vorhaben && ['laden', 'helfer', 'meiden', 'mit'].includes(c.vorhaben.art)) continue; const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > weit || Math.abs(c.pos.y - P.pos.y) > 1.2) continue; const w = d - .9 * (dx * fx + dz * fz) / (d || 1) - (c.vorhaben && (c.vorhaben.art === 'fan' || c.vorhaben.art === 'gefallen') ? 2 : 0); if (w < bw) { bw = w; b = c; } } return b; }
+    function naechster(weit) { let b = null, bw = 1e9; const fx = Math.sin(P.facing), fz = Math.cos(P.facing); for (const c of o.leute) { if (c.ausser || c.state !== 'walk' || c.sturz || c.auf || c.geisel || c.metro || c.imWagen || c.mitfahrt || c.dachRettung || c.getragen || c.eventId || c.bahnsteig !== undefined || !c.visual.knochen || c.visual.procedural || c.musiker || c.vorhaben && ['laden', 'helfer', 'meiden', 'mit', 'bestohlen', 'hundwartet'].includes(c.vorhaben.art)) continue; const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > weit || Math.abs(c.pos.y - P.pos.y) > 1.2) continue; const w = d - .9 * (dx * fx + dz * fz) / (d || 1) - (c.vorhaben && (c.vorhaben.art === 'fan' || c.vorhaben.art === 'gefallen') ? 2 : 0); if (w < bw) { bw = w; b = c; } } return b; }
     L.kandidat = function (nurWunsch) {
       if (L.szene || !steht()) return null; const F = L.gefallen;
       /* Wer ein Ausrufezeichen traegt, laesst sich immer ansprechen - auch
          mitten in einem Auftrag. Vorher stand man davor und nichts ging. */
-      if (o.beschaeftigt() && !(F && !o.fest() && nah(F.c.pos, P.pos) < 3.4)) return null; const c = o.beschaeftigt() ? F.c : naechster(nurWunsch ? 3.0 : 2.3); if (!c) return null; const w = c.vorhaben;
+      if (o.beschaeftigt() && !(F && !o.fest() && nah(F.c.pos, P.pos) < 3.4)) return null; if (L.strasse && !nurWunsch && !o.beschaeftigt()) { const k = L.strasse.kandidat(); if (k) return k; } const c = o.beschaeftigt() ? F.c : naechster(nurWunsch ? 3.0 : 2.3); if (!c) return null; const w = c.vorhaben;
       if (F && F.c === c) return !F.gefragt ? { text: 'Fragen, was los ist', tun: () => szene(c, 'fragen') } : F.hat ? { text: F.art === 'ballon' ? 'Ballon zurückgeben' : 'Katze zurückgeben', tun: () => szene(c, 'zurueck') } : { text: F.art === 'ballon' ? 'Wo ist der Ballon?' : 'Wo ist die Katze?', tun: () => szene(c, 'fragen') };
       if (w && w.art === 'fan') return { text: { selfie: 'Selfie machen', autogramm: 'Autogramm geben', abklatschen: 'Abklatschen' }[w.wunsch], tun: () => szene(c, w.wunsch) };
       if (nurWunsch) return null; const s = stufe();
@@ -311,11 +312,12 @@
       if (a === 'abklatschen' && t > .72) S.pose = null; if (t >= S.d) { L.szene = null; return false; }
       return true;
     };
-    const HELD = { fragen: 'schau', abklatschen: 'hoch', gruss: 'winken', selfie: 'daumen', autogramm: 'geben', hinweis: 'schau', beruhigen: 'geben', entschuldigen: 'bitte', zurueck: 'geben', helfen: 'knien' };
+    const HELD = { fragen: 'schau', abklatschen: 'hoch', gruss: 'winken', selfie: 'daumen', autogramm: 'geben', hinweis: 'schau', beruhigen: 'geben', entschuldigen: 'bitte', zurueck: 'geben', helfen: 'knien', streicheln: 'knien', muenze: 'geben' };
     L.heldPose = function (v) {
       const S = L.szene; if (!S || !v || v.procedural) return; const g = gl(0, S.art === 'abklatschen' ? .30 : .38, S.t) * (1 - gl(S.d - .32, S.d, S.t)); let Q = HALT[HELD[S.art]]; Q = Object.assign({}, Q);
       if (S.art === 'gruss') Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(S.t * 13) * .10, Q.hr[2]]; if (S.art === 'autogramm') { Q.hr = [.36 + Math.sin(S.t * 17) * .015, .02 + Math.cos(S.t * 23) * .03, 1.13]; Q.hl = [.36, .10, 1.08]; Q.kopf = [.32, 0]; }
       if (S.art === 'entschuldigen') { Q.kopf = [.34 * (1 - gl(1, 1.5, S.t)), 0]; Q.s = [.16, 0, 0]; } if (S.art === 'beruhigen') { Q.hr = [.62, -.10, 1.34]; Q.hl = [.12, .25, .90]; }
+      if (S.art === 'streicheln') { const z = Math.sin(S.t * 7); Q.hr = [.60 + z * .07, -.06, .56 + z * .03]; Q.hl = [.34, .22, .44]; }
       if (S.art === 'abklatschen') { const z = gl(.30, .46, S.t) * (1 - gl(.46, .62, S.t)); Q.hr = [.34 + .17 * z, -.12, 1.56 + .03 * z]; }
       lege(v, Q, P.pos, P.facing, g); offen(v, S.art === 'autogramm' ? .8 : S.art === 'selfie' ? .7 : .08);
     };
@@ -329,11 +331,13 @@
 
     /* ================= Je Bild ================= */
     L.takt = function (dt) {
-      if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt);
+      if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt); if (L.strasse) L.strasse.takt(dt);
       if ((wahlCd -= dt) > 0) return; wahlCd = .4; let n = 0; const l = [];
       for (const c of o.leute) { if (c.vorhaben) { n++; continue; } if (!frei(c)) continue; wesen(c); if (c.state === 'flee') continue; c.willCd -= .4; if (c.willCd > 0) continue; const d = nah(c.pos, P.pos); if (d < 60 && d > 4) l.push(c); else c.willCd = 4 + zf() * 8; }
       if (n < 14 && l.length) nimmVor(wahl(l)); if (belegt.size > 60) for (const [k, t] of belegt) if (t < o.zeit()) belegt.delete(k);
     };
-    L.o = o; L.lege = lege; L.frei = frei; L.HALT = HALT; L.beginne = beginne; L.ding = ding; return L;
+    L.o = o; L.lege = lege; L.frei = frei; L.HALT = HALT; L.beginne = beginne; L.ding = ding;
+    if (window.CITY_STRASSE) L.strasse = window.CITY_STRASSE(T, o, { HALT, STAND, beginne, ende, frei, wesen, gehZu, dreh, nimmHand, szene: () => L.szene, starteSzene: (S) => { L.szene = S; } });
+    return L;
   };
 })();

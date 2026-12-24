@@ -120,7 +120,7 @@
       g.textAlign = 'center'; g.fillStyle = offen && da ? '#f3f8fb' : '#8d9aa6'; g.font = '800 74px system-ui,sans-serif'; g.fillText(held.name, b / 2, 92, b - 40);
       g.fillStyle = '#d5e4ea'; g.font = '600 36px system-ui,sans-serif'; g.fillText(held.rolle, b / 2, 146, b - 40);
       g.fillStyle = aktiv ? f : '#a9b6c1'; g.font = '500 30px system-ui,sans-serif';
-      g.fillText(aktiv ? '● Spielst du gerade' : !offen ? '🔒 ' + held.schloss : !da ? held.fehlt : 'Bereit', b / 2, 204, b - 40);
+      g.fillText(aktiv ? '● Spielst du gerade' + (held.ruestungen ? ': ' + H.ruestungVon(held.id).name : '') : !offen ? '🔒 ' + held.schloss : !da ? held.fehlt : 'Bereit', b / 2, 204, b - 40);
     }
     function schilderBauen() {
       for (const h of H.LISTE) {
@@ -140,6 +140,7 @@
     function wunsch(h) {
       const offen = H.offen(h.id) && H.fertig(h.id);
       if (h.id === 'haupt') return 'haupt:' + (H.jetzt === 'haupt' ? H.naechsterAnzug().id : H.anzug);
+      if (h.ruestungen) return h.id + ':' + (H.jetzt === h.id ? H.naechsteRuestung(h.id).id : H.ruestung);
       if (H.jetzt === h.id) return '';
       return h.id + (offen ? ':da' : ':umriss');
     }
@@ -153,7 +154,7 @@
         if (f.lager[w]) { f.g = f.lager[w]; f.g.visible = true; f.was = w; continue; }
         baut = true; const [, art] = w.split(':'), um = art === 'umriss', eigen = !um || H.fertig(h.id);
         /* Umriss: das eigene Modell, sobald es eines gibt, sonst der Anzug */
-        H.statue(eigen ? h.id : 'haupt', { anzug: h.id === 'haupt' ? art : 'nachtfaden', umriss: um, farbe: h.farbe, clip: h.stand || 'idle', zeit: .07 + .13 * PLATZ[h.id], gross: h.gross })
+        H.statue(eigen ? h.id : 'haupt', { anzug: h.id === 'haupt' || h.ruestungen ? art : 'nachtfaden', umriss: um, farbe: h.farbe, clip: h.stand || 'idle', zeit: .07 + .13 * PLATZ[h.id], gross: h.gross })
           .then((g) => {
             baut = false; f.was = w; if (!g) return; const p = PODEST[PLATZ[h.id]]; o.optik(() => {
               g.position.set(p.x, .275, p.z); g.rotation.y = -p.w; G.add(g); if (um) g.traverse((q) => { if (q.material && q.material.userData !== undefined && q.isSkinnedMesh) q.castShadow = false; });
@@ -236,10 +237,11 @@
         if (!H.offen(h.id)) return { text: h.name + ' – wird mit ' + h.schloss + ' frei', tun: () => o.melde('🔒 ' + h.name + ' hilft dir in ' + h.schloss + '. Danach kannst du ihn spielen.') };
         if (!H.fertig(h.id)) return { text: h.name + ' – ' + h.fehlt, tun: () => o.melde(h.name + ': ' + h.text + '. ' + h.fehlt + '.') };
         if (H.jetzt === h.id) {
+          if (h.ruestungen) { const r = H.naechsteRuestung(h.id); return { text: 'Rüstung wechseln: ' + r.name + ' (' + r.art + ')', tun: () => B.wechsel(h.id, r.id) }; }
           if (h.id !== 'haupt') return { text: o.baum ? 'Ausrüstung von ' + h.name + ' verbessern' : 'Du spielst ' + h.name, tun: () => o.baum ? o.baum(h.id) : o.melde(h.text) };
           const a = H.naechsterAnzug(); return { text: 'Anzug wechseln: ' + a.name, tun: () => B.wechsel('haupt', a.id) };
         }
-        return { text: 'Als ' + h.name + ' spielen', tun: () => B.wechsel(h.id) };
+        return { text: 'Als ' + h.name + (h.ruestungen ? ' · ' + H.ruestungVon(h.id).name : '') + ' spielen', tun: () => B.wechsel(h.id) };
       }
       return null;
     };
@@ -266,7 +268,7 @@
     B.warteAufRing = () => new Promise((ja) => { if (!lauf) return ja(); const w = () => { if (!lauf || lauf.t > .42) ja(); else setTimeout(w, 16); }; w(); });
     function wechselTakt(dt) {
       if (!lauf) return; const u = huelle.m.uniforms, L = lauf; L.t += dt; huelle.position.copy(o.spieler.pos); u.z.value = L.t;
-      if (!L.oben) { u.s.value = Math.min(1.04, L.t / .42); u.a.value = 1; if (L.da && L.t > .5) { L.oben = L.t; if (L.ok) { o.klang('fertig'); o.titel(L.h, H.jetzt === 'haupt' ? H.ANZUEGE.find((a) => a.id === H.anzug).name : ''); } else o.melde('Das hat nicht geklappt. Versuch es gleich noch einmal.'); B.schilderNeu(); } else if (L.t > 20) { L.da = true; L.ok = false; } }
+      if (!L.oben) { u.s.value = Math.min(1.04, L.t / .42); u.a.value = 1; if (L.da && L.t > .5) { L.oben = L.t; if (L.ok) { o.klang('fertig'); o.titel(L.h, H.jetzt === 'haupt' ? H.ANZUEGE.find((a) => a.id === H.anzug).name : '', H.ruestungVon(H.jetzt)); } else o.melde('Das hat nicht geklappt. Versuch es gleich noch einmal.'); B.schilderNeu(); } else if (L.t > 20) { L.da = true; L.ok = false; } }
       else { const e = (L.t - L.oben) / .45; u.a.value = Math.max(0, 1 - e) ** 1.6; u.s.value = 1.04; if (e >= 1) { huelle.visible = false; lauf = null; o.halte(false); } }
     }
     B.beschaeftigt = () => !!lauf || !!LIFT && LIFT.beschaeftigt();

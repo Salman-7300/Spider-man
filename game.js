@@ -19110,7 +19110,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.21.0 · Kapitel 2: SEHNE und Gang-Lager';
+const BAU_STAND = '1.22.0 · BOLLWERK und Leben auf der Strasse';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19759,13 +19759,13 @@ function gangTempo() {
     return (geheAn() || (s > 0.05 && s < 0.55)) ? CFG.schleichSpeed : CFG.duckSpeed;
   }
   const s = stickStaerke();
-  if (sprintAn() || s > 0.85) return CFG.sprintSpeed;
+  if (sprintAn() || s > 0.85) return CFG.sprintSpeed * heldTempo();
   /* Der Symbiontengang ist schwer und langsam. Er wird genau so schnell
      gegangen, wie die Bewegung es hergibt - sonst schleifen die Fuesse. */
   if (geheAn() || (s > 0.05 && s < 0.55)) {
     return player.symAn ? CFG.symSpeed : CFG.walkSpeed;
   }
-  return CFG.runSpeed;
+  return CFG.runSpeed * heldTempo();
 }
 
 /* ======================= Kamera ======================= */
@@ -39835,7 +39835,7 @@ function saGespraech(c, o, k) {
 function nearestThreatTo(pos, maxDist) {
   let best = null, bestD = maxDist;
   for (const e of enemies) {
-    if (e.dead || e.webT > 0) continue;
+    if (e.dead || e.webT > 0 || e.strassenDieb) continue;       // ein Taschendieb faellt nicht auf, bis er zugreift
     const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
     if (d < bestD) { best = e; bestD = d; }
   }
@@ -42269,7 +42269,10 @@ function gewissenAnlegen() {
 function leuteAnlegen() {
   let staende = null; const HIMMEL = ['Süden', 'Südosten', 'Osten', 'Nordosten', 'Norden', 'Nordwesten', 'Westen', 'Südwesten'];
   const richtung = (von, zu) => HIMMEL[((Math.round(Math.atan2(zu.x - von.x, zu.z - von.z) / (Math.PI / 4)) % 8) + 8) % 8];
-  return window.CITY_LEUTE(THREE, { player, leute: civilians, szene: scene, optik: stadtOptik, zeit: () => elapsed, regen: () => REGEN.staerke, rufStufe: () => (GEWISSEN ? GEWISSEN.stufe() : 2), kamera: () => camera.position, heldFigur: () => heroVisual,
+  return window.CITY_LEUTE(THREE, { SFX, gegner: enemies, hpMax: () => CFG.playerHP, boden: groundY, imBild: (x, z) => evImBlick(x, z), sparsam: () => EINST.grafik === 'niedrig', platz: (x, z, r) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && gehPlatzFrei(x, z, r), musikPlaetze, kameraRechts: () => _musikRe.setFromMatrixColumn(camera.matrixWorld, 0),
+    gang: (x, z, n, r) => MEGA_ZUFALL.klammer(() => spawnGang(x, z, n, 'event', r)), gegnerWeg: (e) => { const i = enemies.indexOf(e); if (i >= 0) bossEntfernen(e, i); }, gegnerNah: (p, w) => enemies.some((e) => !e.dead && e.state === 'chase' && Math.abs(e.pos.x - p.x) < w && Math.abs(e.pos.z - p.z) < w),
+    ruhig: () => !MISSION.art && !STORY.aktiv && !EV.liste.some((e) => Math.hypot(e.ort.x - player.pos.x, e.ort.z - player.pos.z) < 60) && !enemies.some((e) => !e.dead && e.state === 'chase' && e.pos.distanceTo(player.pos) < 30),
+    player, leute: civilians, szene: scene, optik: stadtOptik, zeit: () => elapsed, regen: () => REGEN.staerke, rufStufe: () => (GEWISSEN ? GEWISSEN.stufe() : 2), kamera: () => camera.position, heldFigur: () => heroVisual,
     popup: popupWorld, popupScreen, setzeRuf, punkte: (n, t, p) => addScore(n, t || '', p), tilge: (v) => { if (GEWISSEN) GEWISSEN.schuld = GEWISSEN.schuld - v; }, funken: (p) => treffEffekt(p, .5, 0xfff0c0),
     klang: (k) => { if (k === 'klatsch') SFX.klatsch(); else if (k === 'foto') SFX.fotoKlick(); else if (k === 'greifen') SFX.swoosh(); },
     tueren: () => BI_TUEREN, staende: () => staende || (staende = SD.liste.filter((e) => e.art === 'Imbiss' || e.art === 'Kiosk')),
@@ -42284,6 +42287,23 @@ function leuteAnlegen() {
     tipp: (p) => { let b = null, bd = 420; for (const e of EV.liste) { if (e.zustand !== 'WARTEN' && e.zustand !== 'AKTIV' && e.zustand !== 'ESKALIERT') continue; const d = Math.hypot(e.ort.x - p.x, e.ort.z - p.z); if (d < bd) { bd = d; b = e; } }
       if (b) return { x: b.ort.x, z: b.ort.z, text: '„Im ' + richtung(p, b.ort) + ' gab es Ärger. Beeil dich!“' };
       let s = null; bd = 260; for (const q of SAM.liste) { if (q.weg) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > 15 && d < bd) { bd = d; s = q; } } return s ? { x: s.x, z: s.z, text: '„Im ' + richtung(p, s) + ' glitzert etwas auf einem Dach.“' } : null; } });
+}
+
+/* Plaetze fuer Strassenmusik: Gehweg vor einer Hauswand, vorn Platz fuer
+   Zuhoerer, keine Tuer daneben. Einmal gesucht, dann gemerkt. */
+let _musikPlaetze = null; const _musikRe = new THREE.Vector3();
+function musikPlaetze() {
+  if (_musikPlaetze) return _musikPlaetze; const aus = [];
+  for (const c of colliders) {
+    if (c.klein || c.innen || c.parkAuto || c.dachProp || (c.y0 || 0) > 1 || c.h < 8 || c.x1 - c.x0 < 7 || c.z1 - c.z0 < 7) continue;
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const l = nx ? c.z1 - c.z0 : c.x1 - c.x0; for (let u = 2.5; u < l - 2.4; u += 5) {
+        const x = nx ? (nx > 0 ? c.x1 : c.x0) + nx * 1.05 : c.x0 + u, z = nz ? (nz > 0 ? c.z1 : c.z0) + nz * 1.05 : c.z0 + u, y = groundY(x, z, 2); if (y < .1 || y > 1.2 || inWater(x, z) || inGebaeude(x, z)) continue; if (aus.some((q) => Math.abs(q.x - x) + Math.abs(q.z - z) < 46) || BI_TUEREN.some((t) => Math.abs(t.x - x) < 3.4 && Math.abs(t.z - z) < 3.4)) continue;
+        let ok = gehPlatzFrei(x, z, .4); for (const [v, s] of [[1.1, 0], [1.6, 1.4], [1.6, -1.4], [2.7, 0], [3.0, 1.5], [3.0, -1.5]]) { if (!ok) break; const px = x + nx * v + nz * s, pz = z + nz * v + nx * s; ok = gehPlatzFrei(px, pz, .35) && Math.abs(groundY(px, pz, 2) - y) < .12; } if (ok) aus.push({ x, y, z, blick: Math.atan2(nx, nz) });
+      }
+    }
+  }
+  return _musikPlaetze = aus;
 }
 
 function hurtCivilian(c, attacker) {
@@ -45306,7 +45326,7 @@ function updateEnemies(dtBild) {
         const dd = Math.hypot(dx, dz) || 1;
         const fr = fluchtRichtung(e, dx / dd, dz / dd);
         moveX = fr.x; moveZ = fr.z;
-        speed = (e.typ ? e.typ.tempo : 5) * 1.5;
+        speed = (e.typ ? e.typ.tempo : 5) * (e.strassenDieb ? 1.24 : 1.5);
       }
       anim = 'run';
       e.facing = dampAngle(e.facing, Math.atan2(moveX, moveZ), dt * 8);
@@ -56793,7 +56813,7 @@ function heldenEinrichten() {
   if (BASE) BASE.helden(HELDEN);
 }
 function heldGewechselt(h, vorher) {
-  if (BASE) BASE.schilderNeu();
+  if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
   if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
   if (vorher !== h.id) { stopSwing(false); player.zip = null; player.attack = null; if (player.state !== 'ground') player.state = 'air'; }
   heldKnoepfe(); if (KRAFT[h.id]) heldHilfe(h); const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
@@ -56802,6 +56822,8 @@ function heldGewechselt(h, vorher) {
 /* ---- Die Kraefte des gespielten Helden ----
    Der Hauptheld hat keine eigene Kraft hier: fuer ihn laeuft alles wie
    immer. Jeder andere faengt die Tasten ab, die bei ihm etwas anderes tun. */
+/* BOLLWERK laeuft schwerer als alle anderen. */
+function heldTempo() { const k = heldKraft(); return k && k.schwer ? .86 : 1; }
 function heldKraft() { return HELDEN && HELDEN.jetzt !== 'haupt' ? KRAFT[HELDEN.jetzt] || null : null; }
 function heldStil() { const k = heldKraft(); return k && k.stil || null; }
 function heldAktion(n, a) { const k = heldKraft(); return !!(k && k.aktion(n, a)); }
@@ -56922,7 +56944,7 @@ function baseLaden(loader) {
   const lage = typeof nyStadt !== 'undefined' && nyStadt && nyStadt.basis; if (!window.CITY_BASE || !HELDEN || !lage) return;
   BASE = window.CITY_BASE({ T: THREE, turm: lage, platzFrei: (x, z) => gehPlatzFrei(x, z, .7) && groundY(x, z, 2) > .02 && groundY(x, z, 2) < .9, szene: scene, helden: HELDEN, optik: stadtOptik, addCollider, boxen: HAUS_KISTEN, spieler: player,
     boden: (x, z) => groundY(x, z, 2), kollider: colliders, SFX, blick: (ry) => { camYaw = ry + Math.PI; camPitch = 0.2; }, blende: blendeMit, setze: innenSpielerSetzen, melde: popupScreen,
-    titel: (h, anzug) => popupScreen(h.id === 'haupt' ? 'Anzug: ' + anzug : 'Du bist jetzt ' + h.name),
+    titel: (h, anzug, r) => popupScreen(h.id === 'haupt' ? 'Anzug: ' + anzug : 'Du bist jetzt ' + h.name + (r ? ' · ' + r.name + ', ' + r.art : '')),
     klang: (k) => { if (k === 'an') { SFX.zip(); SFX.swoosh(); } else SFX.score(); },
     halte: () => {},
     /* Im laufenden Auftrag darf man wechseln: jeder Auftrag geht mit jedem Helden. */

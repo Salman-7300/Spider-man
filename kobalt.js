@@ -174,14 +174,14 @@
     /* Ein Fluchtwagen als Ziel: sieht fuer die Rakete aus wie ein Gegner */
     const wagenZiel = (c) => ({ wagen: c, pos: c.mesh.position, get dead() { return !c.flucht || c.aus; } });
     function abschuss(e, i, t, dmg, radius) {
-      const q = vorrat.find((r) => !r.visible); if (!q) return; const y = p.facing, lx = Math.cos(y), lz = -Math.sin(y), s = i % 2 ? -1 : 1, innen = o.innen && o.innen(); q.visible = true; q.position.set(p.pos.x + lx * s * .24, p.pos.y + 1.45, p.pos.z + lz * s * .24);
+      const q = vorrat.find((r) => !r.visible); if (!q) return; const y = p.facing, lx = Math.cos(y), lz = -Math.sin(y), s = i % 2 ? -1 : 1, innen = o.innen && o.innen(); q.visible = true; q.position.set(p.pos.x + lx * s * .24, p.pos.y + (K.schwer ? 1.68 : 1.45), p.pos.z + lz * s * .24);
       K.raketen.push({ q, e, t, dmg, radius, v: innen ? V(lx * s * 3 + Math.sin(y) * 9, 1.2, lz * s * 3 + Math.cos(y) * 9) : V(lx * s * (2.5 + i % 5) - Math.sin(y) * 2, 10 + i % 5 * 1.3, lz * s * (2.5 + i % 5) - Math.cos(y) * 2), s, ph: i * 1.7 }); klang.rakete(i % 4);
     }
     function raketenTakt(dt) {
       for (let i = K.raketen.length - 1; i >= 0; i--) {
         const r = K.raketen[i]; r.t += dt; if (r.t < 0) { const y = p.facing; r.q.position.set(p.pos.x + Math.cos(y) * r.s * .24, p.pos.y + 1.45, p.pos.z - Math.sin(y) * r.s * .24); continue; }
         if (!lebt(r.e)) { let b = null, d = 22; for (const e of G) if (lebt(e)) { const a = e.pos.distanceTo(r.q.position); if (a < d) { d = a; b = e; } } r.e = b; }
-        const tempo = 13 + Math.min(27, r.t * 40), alt = tmp3.copy(r.q.position);
+        const tempo = (13 + Math.min(27, r.t * 40)) * (r.schnell || 1), alt = tmp3.copy(r.q.position);
         if (r.e && r.t > .16) { tmp.set(r.e.pos.x - alt.x, r.e.pos.y + 1 - alt.y, r.e.pos.z - alt.z); const d = tmp.length(); tmp.multiplyScalar(1 / (d || 1)); tmp.x += Math.sin(r.t * 9 + r.ph) * .10; tmp.y += Math.cos(r.t * 8 + r.ph) * .08; tmp2.copy(r.v).normalize().lerp(tmp, Math.min(1, dt * (5 + r.t * 14))).normalize(); r.v.copy(tmp2).multiplyScalar(tempo); if (d < 1.3) { knall(i); continue; } }
         else r.v.multiplyScalar(1 + dt * 1.2);
         r.q.position.addScaledVector(r.v, dt); r.q.lookAt(tmp2.copy(r.q.position).add(r.v)); funke(alt, tmp2.set(zu() * .4, .3, zu() * .4), .24, .85, [.80, .76, .72], true); if (Math.random() < .6) funke(alt, tmp2.set(zu(), zu(), zu()), .05, .28, [1, .55, .18]);
@@ -357,11 +357,19 @@
 
     /* ======================= Ausbau (koennen.js) ======================= */
     const W0 = JSON.parse(JSON.stringify(W));
+    let letzterHat = null;
+    K.schwer = false;
     K.staerken = function (hat) {
+      letzterHat = hat;
       const l = hat('linse'), s = hat('schild'), b = hat('brenner') ? 1.15 : 1, f = hat('faust') ? 1.25 : 1;
       W.strahl.dps = W0.strahl.dps * (1 + .2 * l); W.strahl.hitze = W0.strahl.hitze * (1 - .15 * l); W.raketen.zahl = hat('werfer') ? 6 : W0.raketen.zahl; W.raketen.cd = W0.raketen.cd - (hat('werfer') ? 1 : 0);
       W.schild.dauer = W0.schild.dauer + 2 * s; W.schild.cd = W0.schild.cd - 2 * s; W.reise = W0.reise * b; W.turbo = W0.turbo * b; W.impuls.dmg = W0.impuls.dmg * f;
+      /* BOLLWERK: langsamer in der Luft, dafuer Kanonen statt Zielraketen,
+         ein Bodenschlag, der Platz schafft, und ein staerkerer Strahl. */
+      const S_ = K.schwer; W.raketen.dmg = W0.raketen.dmg * (S_ ? 2.0 : 1); W.raketen.radius = W0.raketen.radius * (S_ ? 1.45 : 1); if (S_) { W.raketen.zahl = hat('werfer') ? 4 : 3; W.raketen.cd *= .86; W.strahl.dps *= 1.2; W.strahl.hitze *= 1.2; W.reise *= .74; W.turbo *= .72; W.impuls.dmg *= 1.35; }
+      W.steig = W0.steig * (S_ ? .78 : 1); W.stoss.dmg = W0.stoss.dmg * (S_ ? 1.8 : 1); W.stoss.weit = W0.stoss.weit * (S_ ? 1.4 : 1); W.stoss.cd = W0.stoss.cd * (S_ ? 1.25 : 1); W.einschlag.dmg = W0.einschlag.dmg * (S_ ? 1.5 : 1); W.einschlag.weit = W0.einschlag.weit * (S_ ? 1.35 : 1); W.ramme = W0.ramme * (S_ ? 1.5 : 1);
     };
+    K.setzeRuestung = function (schwer) { K.schwer = !!schwer; K.stil = K.schwer ? STIL_SCHWER : STIL_LEICHT; K.schritt_ = 0; if (letzterHat) K.staerken(letzterHat); };
     K.modul = function (id) {
       if (K.brenn || K.kern) return false;
       if (id === 'emp') {
@@ -426,24 +434,52 @@
       o.hand(tmp, hand); const a = tmp.clone(), m = V(e.pos.x, e.pos.y + 1.15 * ((e.typ && e.typ.groesse) || 1), e.pos.z), d = V().copy(m).sub(a), b = V(); d.y *= .3; d.normalize(); b.copy(m).addScaledVector(d, weiter); const f = o.trifft(m, b), z = m.clone().lerp(b, Math.min(1, f)), q = freierLaser(); q.t = 0; q.a = a; q.b = z; q.stern = .12; q.r = .055; blitz(m, .52, .8); treffLicht(m, 1); klang.impuls();
       for (const g2 of G.slice()) { if (g2 === e || !lebt(g2)) continue; tmp2.set(g2.pos.x, g2.pos.y + 1.1, g2.pos.z); const s = klemm(tmp3.copy(tmp2).sub(m).dot(d), 0, weiter * Math.min(1, f)); if (tmp3.copy(m).addScaledVector(d, s).distanceTo(tmp2) > .85) continue; o.schaden(g2, dmg, 'punch'); g2.staggerT = Math.max(g2.staggerT || 0, .4); treffLicht(tmp2.clone(), .8); K.zaehler.treffer++; }
     }
-    K.stil = {
+    const STIL_LEICHT = K.stil = {
       folge: [
         { art: 'punch', ziel: .29, arm: 'R', laser: 'R' }, { art: 'punch2', ziel: .30, arm: 'L', laser: 'L' }, { art: 'hook2', ziel: .37, arm: 'R', duese: 'right' },
         { art: 'punch2', ziel: .30, arm: 'L', laser: 'L' }, { art: 'punch3', ziel: .40, arm: 'R', laser: 'R', doppel: true, finisher: true }],
       kick: (s) => ({ art: 'kick', ziel: .47, arm: 'R', duese: 'fuss', finisher: s >= 4 }),
       fern(type) {
         if (type !== 'punch' || !p.onGround || o.zu()) return false; if (p.attack) return false; for (const e of G) if (lebt(e) && Math.abs(e.pos.y - p.pos.y) < 1.5 && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 3.4 && (e.pos.x - p.pos.x) * Math.sin(p.facing) + (e.pos.z - p.pos.z) * Math.cos(p.facing) > -.6) return false;
-        const e = besteZiele(1, 30, .82).filter((q) => o.frei(p.pos.x, p.pos.y + 1.3, p.pos.z, q.pos.x, q.pos.y + 1.1, q.pos.z))[0], wg = !e && o.wagenZiel && o.wagenZiel(34, .84); if (!e && !wg) return false; if (salveT > 0) return true;
+        const e = besteZiele(5, 30, .82).filter((q) => o.frei(p.pos.x, p.pos.y + 1.3, p.pos.z, q.pos.x, q.pos.y + 1.1, q.pos.z))[0], wg = !e && o.wagenZiel && o.wagenZiel(34, .84); if (!e && !wg) return false; if (salveT > 0) return true;
         const ort = e ? V(e.pos.x, e.pos.y + 1.12, e.pos.z) : wg.ort, d = Math.atan2(ort.x - p.pos.x, ort.z - p.pos.z); p.facing = d; salve = (salve + 1) % 4; K.seite = -K.seite; const hand = K.seite > 0 ? 'L' : 'R', stark = salve === 0; salveT = stark ? .34 : .16; zeige(ort, hand); K.arm.t = stark ? .34 : .24;
         const schuss = (h) => { o.hand(tmp, h); const q = freierLaser(); q.t = 0; q.a = tmp.clone(); q.b = ort.clone(); q.stern = .11; q.r = stark ? .085 : .055; }; schuss(hand); if (stark) schuss(hand === 'L' ? 'R' : 'L'); klang.impuls(); K.zaehler.impuls++; treffLicht(ort, stark ? 1.5 : .8); blitz(ort, stark ? 1.1 : .55, .8); o.ruck(stark ? .08 : .03);
         if (e) { o.brichAb(e); imStil = true; o.schaden(e, stark ? 19 : 8, 'punch'); imStil = false; e.staggerT = Math.max(e.staggerT || 0, stark ? .8 : .35); const l = Math.hypot(ort.x - p.pos.x, ort.z - p.pos.z) || 1; stosse(e, (ort.x - p.pos.x) / l, (ort.z - p.pos.z) / l, stark ? 9 : 2.6, stark ? 3.2 : 0); K.zaehler.treffer++; if (stark) o.halt(.04); }
         if (o.wagenTreffer) o.wagenTreffer(ort, .9, stark ? .5 : .24); return true;
       }
     };
+    /* ---- BOLLWERK: drei schwere Schlaege, jeder eine Druckwelle ----
+       Auf Abstand feuern die Schulterkanonen abwechselnd Granaten. */
+    const STIL_SCHWER = {
+      folge: [
+        { art: 'punch', ziel: .36, arm: 'R', duese: 'right', druck: 1 }, { art: 'punch2', ziel: .37, arm: 'L', duese: 'left', druck: 1 },
+        { art: 'hook2', ziel: .42, arm: 'R', duese: 'right', druck: 1.3 }, { art: 'punch3', ziel: .48, arm: 'R', duese: 'right', druck: 2, finisher: true }],
+      kick: (s) => ({ art: 'kick', ziel: .54, arm: 'R', duese: 'fuss', druck: 1.6, finisher: s >= 3 }),
+      fern(type) {
+        if (type !== 'punch' || !p.onGround || o.zu()) return false; if (p.attack) return false; for (const e of G) if (lebt(e) && Math.abs(e.pos.y - p.pos.y) < 1.5 && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 3.6 && (e.pos.x - p.pos.x) * Math.sin(p.facing) + (e.pos.z - p.pos.z) * Math.cos(p.facing) > -.6) return false;
+        const e = besteZiele(5, 44, .84).filter((q) => o.frei(p.pos.x, p.pos.y + 1.6, p.pos.z, q.pos.x, q.pos.y + 1.1, q.pos.z))[0], wg = !e && o.wagenZiel && o.wagenZiel(44, .84); if (!e && !wg) return false; if (salveT > 0) return true;
+        salveT = .52; K.seite = -K.seite; const ziel = e || wagenZiel(wg.c), z = V(ziel.pos.x, ziel.pos.y + 1.0, ziel.pos.z); p.facing = Math.atan2(z.x - p.pos.x, z.z - p.pos.z); granate(ziel, z, K.seite); K.zaehler.impuls++; return true;
+      }
+    };
+    function schulter(s, aus) { const y = p.facing; return aus.set(p.pos.x + Math.cos(y) * s * .21 + Math.sin(y) * .14, p.pos.y + 1.66, p.pos.z - Math.sin(y) * s * .21 + Math.cos(y) * .14); }
+    function granate(e, z, s) {
+      const vorher = K.raketen.length; abschuss(e, s > 0 ? 0 : 1, 0, 17, 2.5); if (K.raketen.length === vorher) return; const r = K.raketen[K.raketen.length - 1]; r.t = .42; schulter(s, r.q.position); r.v.copy(z).sub(r.q.position).normalize().multiplyScalar(34); r.schnell = 1.9;
+      blitz(r.q.position, .5, .6); for (let i = 0; i < 6; i++) funke(r.q.position, tmp2.set(-r.v.x * .10 + zu() * 2, .6 + zu(), -r.v.z * .10 + zu() * 2), .22, .5, [.62, .58, .54], true); S.tone(92, .22, 'sawtooth', .16, .4); S.noise(.18, .16, 0, { tp: 1500 }); o.ruck(.09);
+    }
+    /* Druckwelle eines schweren Schlags */
+    function wucht(e, w, x, z) {
+      const ort = V(e.pos.x, e.pos.y + 1.1, e.pos.z), weit = 1.7 + w * .9; blitz(ort, .42 + w * .20, .55); welle(V(ort.x, p.pos.y, ort.z), weit * 1.25, .34 + w * .06); if (lebt(e)) o.schaden(e, 5 + 5 * w, 'punch');
+      stosse(e, x, z, 6 + 5 * w, 1.6 + 1.5 * w); for (const q of G.slice()) if (q !== e && lebt(q) && q.pos.distanceTo(e.pos) < weit) { const a = q.pos.x - e.pos.x, b = q.pos.z - e.pos.z, l = Math.hypot(a, b) || 1; o.brichAb(q); o.schaden(q, 7 * w, 'punch'); stosse(q, a / l, b / l, 4 + 3 * w, 1.6 * w); K.zaehler.treffer++; }
+      for (let i = 0; i < 8 + 6 * w; i++) funke(ort, tmp2.set(x * 6 + zu() * 5, 1 + Math.random() * 4, z * 6 + zu() * 5), .05 + Math.random() * .03, .4, [1, .6, .2]); klang.stoss(); o.ruck(.10 + .07 * w); o.halt(.03 + .015 * w);
+      if (w >= 1.5) { const b = o.boden(ort.x, ort.z, p.pos.y + .5); brand(V(ort.x, b, ort.z), 1.6); if (!(o.bruch && o.bruch(V(ort.x, b, ort.z), .55 + .12 * w))) o.staub(V(ort.x, b, ort.z), 1.4); klang.knall(); }
+    }
+    /* Schwere Schritte */
+    function trittTakt(dt) { if (!K.schwer || !o.ist() || !p.onGround || p.dead || K.flug) return; const v = Math.hypot(p.vel.x, p.vel.z); if (v < 2) { K.schritt_ = .8; return; } K.schritt_ = (K.schritt_ || 0) + v * dt; if (K.schritt_ > 1.35 + v * .11) { K.schritt_ = 0; S.tone(58, .13, 'sine', .16, .55); S.noise(.07, .05, 0, { tp: 620 }); if (v > 7) o.ruck(.022); } }
     K.trifft = function (e, art) {
       const a = p.attack, s = a && a.stil; if (!s || imStil || !o.ist() || K.flug || !lebt(e) && !e.dead) return; imStil = true;
       try {
         const x = e.pos.x - p.pos.x, z = e.pos.z - p.pos.z, l = Math.hypot(x, z) || 1;
+        if (s.druck) { wucht(e, s.druck, x / l, z / l); return; }
         if (s.laser) { laser(s.laser, e, s.doppel ? 14 : 8, 8); if (lebt(e)) o.schaden(e, s.doppel ? 10 : 4, 'punch'); }
         if (s.doppel) { laser(s.laser === 'R' ? 'L' : 'R', e, 14, 8); blitz(V(e.pos.x, e.pos.y + 1.1, e.pos.z), 1.5, 1); welle(e.pos, 3.2, .4); klang.stoss(); stosse(e, x / l, z / l, 12, 4); const nah = G.filter((q) => lebt(q) && q !== e && q.pos.distanceTo(p.pos) < 16).slice(0, 3); if (lebt(e)) nah.push(e); for (let i = 0; i < Math.min(3, nah.length ? 3 : 0); i++) abschuss(nah[i % nah.length], i, -i * .09, 7, 1.7); o.ruck(.16); o.halt(.05); }
         if (s.duese) { const m = V(e.pos.x, e.pos.y + (s.duese === 'fuss' ? .95 : 1.3), e.pos.z); blitz(m, s.duese === 'fuss' ? 1.25 : .95, 1); for (let i = 0; i < 12; i++) funke(m, tmp2.set(x / l * 6 + zu() * 4, 1 + Math.random() * 4, z / l * 6 + zu() * 4), .05, .4, [1, .6, .2]); klang.stoss(); if (s.duese === 'fuss') stosse(e, x / l, z / l, 13, 3.6); for (const q of G.slice()) if (q !== e && lebt(q) && q.pos.distanceTo(e.pos) < 1.9) { o.schaden(q, 7, 'punch'); q.staggerT = Math.max(q.staggerT || 0, .5); } o.ruck(.10); }
@@ -452,7 +488,7 @@
     };
     /* Duesenflamme am Ellbogen oder Fuss, Glut in der Faust waehrend des Schlags */
     function stilTakt(dt, v) {
-      if (salveT > 0) salveT -= dt; const s = p.attack && p.attack.stil, kn = v && v.knochen; if (!s || !kn || K.flug || p.attack.t > .75) return;
+      trittTakt(dt); if (salveT > 0) salveT -= dt; const s = p.attack && p.attack.stil, kn = v && v.knochen; if (!s || !kn || K.flug || p.attack.t > .75) return;
       if (s.duese === 'fuss') { const f = kn.rightfoot, k = kn.rightleg; if (f && k) { f.getWorldPosition(tmp); k.getWorldPosition(tmp2); for (let i = 0; i < 2; i++) funke(tmp, tmp3.copy(tmp2).sub(tmp).multiplyScalar(3).add(V(zu(), zu(), zu())), .10, .22, [1, .55, .16]); } }
       else if (s.duese) { const el = kn[s.duese + 'forearm'], h = kn[s.duese + 'hand']; if (el && h) { el.getWorldPosition(tmp); h.getWorldPosition(tmp2); for (let i = 0; i < 3; i++) funke(tmp, tmp3.copy(tmp).sub(tmp2).multiplyScalar(14).add(V(zu(), zu(), zu())), .13, .20, [1, .55, .16]); } }
       else if (s.laser && !p.attack.hitDone) { o.hand(tmp, s.laser); funke(tmp, tmp2.set(zu() * .6, zu() * .6, zu() * .6), .10, .12, [1, .75, .35]); if (s.doppel) { o.hand(tmp, s.laser === 'R' ? 'L' : 'R'); funke(tmp, tmp2.set(zu() * .6, zu() * .6, zu() * .6), .10, .12, [1, .75, .35]); } }
@@ -483,7 +519,7 @@
     /* Autotuer: ein duenner Strahl schneidet die Scharniere durch (auto.js). */
     K.tuerArt = 'strahl'; K.tuer = function (ort, t) { if (t < .14) return; if (!(K.fremdT > 0)) klang.strahlAn(); K.fremdT = .06; K.fremdOrt = (K.fremdOrt || V()).copy(ort); K.fremdOrt.y += .55 - .9 * klemm((t - .14) / .44, 0, 1); };
     K.gesperrtB = () => !!(K.brenn || K.kern);
-    K.anzeige = () => [{ k: 'Q', n: 'Strahl', v: 1 - K.strahl.hitze, zu: K.strahl.zu }, { k: 'E', n: 'Raketen', v: 1 - K.raketenCd / W.raketen.cd, zu: K.raketenCd > 0 }, { k: 'G', n: K.flug ? 'Einschlag' : 'Stoß', v: 1 - K.stossCd / W.stoss.cd, zu: K.stossCd > 0 }, { k: 'T', n: K.schild > 0 ? 'Schild ' + Math.ceil(K.schild) : 'Schild', v: K.schild > 0 ? K.schild / W.schild.dauer : 1 - K.schildCd / W.schild.cd, zu: K.schildCd > 0 && K.schild <= 0, an: K.schild > 0 }];
+    K.anzeige = () => [{ k: 'Q', n: 'Strahl', v: 1 - K.strahl.hitze, zu: K.strahl.zu }, { k: 'E', n: K.schwer ? 'Kanonen' : 'Raketen', v: 1 - K.raketenCd / W.raketen.cd, zu: K.raketenCd > 0 }, { k: 'G', n: K.flug ? 'Einschlag' : 'Stoß', v: 1 - K.stossCd / W.stoss.cd, zu: K.stossCd > 0 }, { k: 'T', n: K.schild > 0 ? 'Schild ' + Math.ceil(K.schild) : 'Schild', v: K.schild > 0 ? K.schild / W.schild.dauer : 1 - K.schildCd / W.schild.cd, zu: K.schildCd > 0 && K.schild <= 0, an: K.schild > 0 }];
     K.knoepfe = { tSchwung: 'Fliegen', tNetz: 'Strahl', tZip: 'Raketen', tWurf: 'Stoß', tSymbiont: 'Schild', tKatapult: 'Start', tGleiten: 'Turbo' };
     K.hilfe = [['Leertaste in der Luft', 'Triebwerke an'], ['W A S D + Maus', 'fliegen, wohin du schaust'], ['Leertaste / C', 'steigen / sinken'], ['Shift', 'Turbo'], ['V', 'Raketenstart, im Flug Triebwerke aus'], ['Q halten', 'Energiestrahl'], ['E', 'Zielraketen, Markierte zuerst'], ['4 5 6', 'Drohne, Störimpuls, Kernstrahl (freischalten: K)'], ['T', 'Schild'], ['G', 'Stoßwelle, im Flug Einschlag'], ['Linksklick', 'Schläge mit Mini-Laser, auf Abstand Schnellfeuer'], ['F', 'Düsentritt'], ['1', 'Reparatur (ein Fokus-Feld)'], ['2', 'Brennpunkt: beide Strahlen auf ein Ziel'], ['3', 'Raketenhagel (zwei Felder)']];
     K.W = W; return K;

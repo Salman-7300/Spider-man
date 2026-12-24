@@ -34,7 +34,7 @@
   const fein = teilen(new T.Texture()); { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d'); g.fillStyle = 'rgb(141,114,124)'; g.fillRect(0, 0, 2, 2); fein.image = c; fein.wrapS = fein.wrapT = T.RepeatWrapping; fein.needsUpdate = true; const b = new Image(); b.onload = () => { fein.image = b; fein.anisotropy = 4; fein.needsUpdate = true; }; b.src = 'assets/texturen/fein.webp?v=1'; }
   const U = { feinKarte: { value: fein }, himmelKarte: { value: himmel }, glanz: { value: staerke }, sonneA: { value: karteA }, sonneB: { value: karteB }, sonneMA: { value: mA }, sonneMB: { value: mB }, glanzHimmel: { value: himmelF }, glanzZenit: { value: zenitF }, glanzZeit: { value: uhr }, glanzKam: { value: kam }, innenLampen: { value: lampenI } };
 
-  const licht = { karte: null, daten: null }; licht.warten = typeof fetch === 'function' && location.protocol !== 'file:' ? fetch('assets/figurenlicht.bin?v=1').then((r) => r.ok ? r.arrayBuffer() : Promise.reject()).then((b) => { const n = new DataView(b).getUint32(0, true); licht.karte = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); licht.daten = new Uint8Array(b, 4 + n); }).catch(() => {}) : Promise.resolve();
+  const licht = { karte: null, daten: null }; licht.warten = typeof fetch === 'function' && location.protocol !== 'file:' ? fetch('assets/figurenlicht.bin?v=2').then((r) => r.ok ? r.arrayBuffer() : Promise.reject()).then((b) => { const n = new DataView(b).getUint32(0, true); licht.karte = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); licht.daten = new Uint8Array(b, 4 + n); }).catch(() => {}) : Promise.resolve();
 
   /* ---- Shader ---- */
   const z = (x) => x.toFixed(6);

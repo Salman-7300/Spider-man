@@ -88,7 +88,7 @@
     /* Werte an den Helden geben, Teile an die Figur bauen */
     C.anwenden = function (h) { h = h || o.jetzt(); const k = o.kraft(h); if (k && k.staerken) k.staerken((id) => C.hat(id, h)); if (o.umbau && h === o.jetzt()) o.umbau(h, (id) => C.hat(id, h)); };
     /* Schaden: hinein und hinaus */
-    C.nimmt = function () { const h = o.jetzt(); let f = 1; if (h === 'kobalt') f -= .12 * C.hat('panzer', h); if (h === 'haupt') f -= .10 * C.hat('zaeh', h); const k = o.kraft(h); if (k && k.haut > 0) f *= .5; return f; };
+    C.nimmt = function () { const h = o.jetzt(); let f = 1; if (h === 'kobalt') f -= .12 * C.hat('panzer', h); if (h === 'haupt') f -= .10 * C.hat('zaeh', h); const k = o.kraft(h); if (k && k.haut > 0) f *= .5; if (k && k.schwer) f *= .62; return f; };
     C.gibt = function (e, art) { const h = o.jetzt(); let f = 1; if (h === 'kobalt') { if (e.markiert > o.zeit() && C.hat('analyse', h)) f *= 1.2; if (C.hat('faust', h) && (art === 'punch' || art === 'kick') && p.attack) f *= 1.25; } return f; };
     /* Notreparatur */
     C.getroffen = function () { const h = o.jetzt(); if (h === 'kobalt' && C.hat('notfall', h) && p.hp > 0 && p.hp < o.hpMax() * .2 && !(cd.notfall > 0)) { cd.notfall = 90; p.hp = Math.min(o.hpMax(), p.hp + o.hpMax() * .4); p.iFrames = Math.max(p.iFrames || 0, 1.2); o.popup('Notreparatur!'); o.klang('kauf'); C.puls(p.pos, 5, 0x6fe0a0); C.zaehler.notfall++; } };

@@ -12,7 +12,8 @@
     { id: 'haupt', name: 'HAUPTHELD', rolle: 'Netz und Tempo', farbe: 0x35e6dc, wer: 'faden',
       text: 'Schwingen, klettern, einwickeln, verwandeln' },
     { id: 'kobalt', name: 'KOBALT', rolle: 'Flug und Technik', farbe: 0xffa63d, wer: 'kobalt', datei: 'assets/held-kobalt.glb',
-      text: 'Fliegen, Energiestrahl, Raketen, Schild' },
+      text: 'Fliegen, Energiestrahl, Raketen, Schild',
+      ruestungen: [{ id: 'falke', name: 'FALKE', art: 'leicht und schnell' }, { id: 'bollwerk', name: 'BOLLWERK', art: 'schwer gepanzert', datei: 'assets/held-bollwerk.glb', stand: 'idle' }] },
     { id: 'orkan', name: 'ORKAN', rolle: 'Blitz und Wucht', farbe: 0x9d8bff, wer: 'orkan', datei: 'assets/held-orkan.glb',
       text: 'Blitzspeer werfen und zurückrufen, Gewitter', schloss: 'Kapitel 1', fehlt: 'Kommt mit Kapitel 1' },
     { id: 'sehne', name: 'SEHNE', rolle: 'Abstand und Tricks', farbe: 0x9be25a, wer: 'sehne', datei: 'assets/held-sehne.glb',
@@ -27,7 +28,7 @@
   ];
 
   window.CITY_HELDEN = function (o) {
-    const T = o.T, H = { LISTE, ANZUEGE, da: {}, jetzt: 'haupt', anzug: 'klassisch', getragen: null, laedt: false };
+    const T = o.T, H = { LISTE, ANZUEGE, da: {}, jetzt: 'haupt', anzug: 'klassisch', ruestung: 'falke', getragen: null, laedt: false };
     const held = (id) => LISTE.find((h) => h.id === id) || LISTE[0];
     H.held = held;
     H.offen = (id) => { const h = held(id); return !h.schloss || o.frei(id); };
@@ -41,7 +42,7 @@
     function lade(datei) {
       if (!holen[datei]) holen[datei] = new Promise((ja, nein) => {
         const l = new T.GLTFLoader();
-        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; const karte = /kobalt|orkan|sehne/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace('.glb', ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, undefined, nein);
+        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; const karte = /kobalt|bollwerk|orkan|sehne/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace('.glb', ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, undefined, nein);
       }).catch((e) => { delete holen[datei]; throw e; });
       return holen[datei];
     }
@@ -104,29 +105,31 @@
     };
     function kleidFuer(id, anzug) {
       if (id === 'haupt') { const a = ANZUEGE.find((q) => q.id === anzug); return a && a.datei ? [a.id, a.datei] : [null]; }
-      const h = held(id); return [h.id, h.datei];
+      const h = held(id), r = h.ruestungen && h.ruestungen.find((q) => q.id === (anzug || H.ruestung)); return r && r.datei ? [r.id, r.datei] : [h.id, h.datei];
     }
 
     /* ---- Waehlen ----
        Gibt ein Versprechen zurueck: true, sobald die Figur getragen wird. */
     H.waehle = function (id, anzug, warte) {
       const h = held(id); if (!H.offen(h.id) || !H.fertig(h.id)) return Promise.resolve(false);
-      if (!anzug) anzug = H.anzug;
-      const [k, d] = kleidFuer(h.id, anzug);
+      const rue = h.ruestungen ? (h.ruestungen.some((q) => q.id === anzug) ? anzug : H.ruestung) : null; if (!anzug || rue) anzug = H.anzug;
+      const [k, d] = kleidFuer(h.id, rue || anzug);
       return H.kleide(k, d, warte).then((ok) => {
         if (!ok) return false;
-        const vorher = H.jetzt; H.jetzt = h.id; if (h.id === 'haupt') H.anzug = anzug;
-        o.einst.held = H.jetzt; o.einst.anzug = H.anzug; o.speichern();
+        const vorher = H.jetzt; H.jetzt = h.id; if (h.id === 'haupt') H.anzug = anzug; if (rue) H.ruestung = rue;
+        o.einst.held = H.jetzt; o.einst.anzug = H.anzug; o.einst.ruestung = H.ruestung; o.speichern();
         if (o.gewechselt) o.gewechselt(h, vorher);
         return true;
       });
     };
     H.naechsterAnzug = () => ANZUEGE[(ANZUEGE.findIndex((a) => a.id === H.anzug) + 1) % ANZUEGE.length];
+    H.naechsteRuestung = (id) => { const l = held(id).ruestungen; return l ? l[(l.findIndex((a) => a.id === H.ruestung) + 1) % l.length] : null; };
+    H.ruestungVon = (id) => { const l = held(id).ruestungen; return l ? l.find((a) => a.id === H.ruestung) || l[0] : null; };
     H.farbe = () => H.jetzt === 'haupt' && H.anzug === 'klassisch' ? 0xff4a4a : held(H.jetzt).farbe;
 
     /* ---- Beim Start: zuletzt gewaehlten Helden wieder anziehen ---- */
     H.start = function () {
-      const e = o.einst; H.anzug = ANZUEGE.some((a) => a.id === e.anzug) ? e.anzug : 'klassisch';
+      const e = o.einst; if (held('kobalt').ruestungen.some((a) => a.id === e.ruestung)) H.ruestung = e.ruestung; H.anzug = ANZUEGE.some((a) => a.id === e.anzug) ? e.anzug : 'klassisch';
       const id = LISTE.some((h) => h.id === e.held) && H.offen(e.held) && H.fertig(e.held) ? e.held : 'haupt';
       if (id === 'haupt' && H.anzug === 'klassisch') return Promise.resolve(true);
       return H.waehle(id, H.anzug);
