@@ -6,15 +6,18 @@
    Aufruf: window.CITY_BASE({ T, ... }) - siehe game.js. */
 (function () {
   'use strict';
-  /* Lage: Mitte des Turms, Fussboden knapp ueber dem Technikaufbau */
-  const X = 101.5, Y = 126.28, Z = -48.3;
+  const UEBER = 3.9;                                     // Fussboden ueber dem Turmdach
   /* Podeste im Bogen: Ort und Blickwinkel, wie in base.py */
   const PODEST = [-76, -38, 0, 38, 76].map((w) => { const a = w * Math.PI / 180; return { x: 6.9 * Math.sin(a), z: -3.4 - 6.3 * Math.cos(a), w: a }; });
   const PLATZ = { haupt: 2, kobalt: 1, orkan: 3, sehne: 0, basalt: 4 };
   const AUFZUG = { x: -9.0, z: -.2 };
 
   window.CITY_BASE = function (o) {
-    const T = o.T, B = { X, Y, Z, PODEST, PLATZ, da: false, drin: false, nah: false };
+    /* Lage: der Turm, den newyork.js in dieser Stadt ausgesucht hat. Jeder
+       Spielstand hat eine andere Stadt - eine feste Stelle schwebte bei den
+       meisten Spielern in der Luft. */
+    const L = o.turm, X = L.x, Y = L.dach + UEBER, Z = L.z;
+    const T = o.T, B = { X, Y, Z, PODEST, PLATZ, turm: L, da: false, drin: false, nah: false };
     const G = new T.Group(); G.name = 'Heldenbase'; G.position.set(X, Y, Z); B.gruppe = G;
     const H = o.helden, schilder = {}, figuren = {}, zeit = { t: 0, bild: 0 };
 
@@ -60,11 +63,45 @@
             const ton = { Stein: .60, Paneel: .62, Boden: 1.7, Dunkel: 1.9 }[n]; if (ton) m.color.multiplyScalar(ton);
             m.lightMap = licht; m.lightMapIntensity = 2.5; m.aoMap = ao; m.aoMapIntensity = .8;
           });
-          G.add(g.scene); schilderBauen(); stadtModell(); fahrstuhlUnten(); B.da = true;
+          G.add(g.scene); strebenWeg(g.scene); sockelBauen(); schilderBauen(); stadtModell(); fahrstuhlUnten(); B.da = true;
         });
         if (fertig) fertig();
       }, undefined, () => { if (fertig) fertig(); });
     };
+
+    /* ---- Sockel zwischen Turmdach und Plattform ----
+       Die Streben im Modell passen nur auf ein einziges Dach. Sie kommen weg,
+       dafuer wird hier ein Trichter in der Groesse des wirklichen Daches gebaut. */
+    function strebenWeg(wurzel) {
+      wurzel.updateMatrixWorld(true); const inv = new T.Matrix4().copy(G.matrixWorld).invert(), M = new T.Matrix4(), v = new T.Vector3();
+      wurzel.traverse((q) => {
+        if (!q.isMesh || !q.geometry.index || !/Metall|Dunkel/.test(q.material.name)) return; const ix = q.geometry.index, p = q.geometry.attributes.position, neu = []; M.multiplyMatrices(inv, q.matrixWorld); const y = new Float32Array(p.count); for (let i = 0; i < p.count; i++) y[i] = v.fromBufferAttribute(p, i).applyMatrix4(M).y;
+        /* zusammenhaengende Teile: eine Strebe reicht von der Plattform bis -3,9 m */
+        const el = new Int32Array(p.count).map((_, i) => i), wur = (i) => { while (el[i] !== i) { el[i] = el[el[i]]; i = el[i]; } return i; }, ort = new Map(); for (let i = 0; i < p.count; i++) { const s = p.getX(i) + '|' + p.getY(i) + '|' + p.getZ(i), a = ort.get(s); if (a === undefined) ort.set(s, i); else el[wur(i)] = wur(a); }
+        for (let i = 0; i < ix.count; i += 3) { const a = wur(ix.getX(i)); el[wur(ix.getX(i + 1))] = a; el[wur(ix.getX(i + 2))] = a; } const tief = new Map(); for (let i = 0; i < p.count; i++) { const w = wur(i); tief.set(w, Math.min(tief.has(w) ? tief.get(w) : 9, y[i])); }
+        for (let i = 0; i < ix.count; i += 3) if (tief.get(wur(ix.getX(i))) > -1.6) neu.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); if (neu.length < ix.count) { q.geometry.setIndex(neu); B.streben = (B.streben || 0) + (ix.count - neu.length) / 3; }
+      });
+    }
+    function sockelBauen() {
+      const a = [L.bw / 2 - .15, L.bd / 2 - .15, -UEBER + .04], b = [9.7, 12.2, -.60], pos = [], far = [], C = new T.Color(), eck = (q, i) => [q[0] * (i === 0 || i === 3 ? -1 : 1), q[2], q[1] * (i < 2 ? -1 : 1)], misch = (p, q, u) => p.map((v, i) => v + (q[i] - v) * u);
+      const drei = (p, q, s, f) => { pos.push(...p, ...q, ...s); C.setHex(f).convertSRGBToLinear(); for (let i = 0; i < 3; i++) far.push(C.r, C.g, C.b); }, vier = (p, q, s, t, f) => { drei(p, q, s, f); drei(p, s, t, f); };
+      const licht = [];
+      for (let k = 0; k < 4; k++) {
+        const u0 = eck(a, k), u1 = eck(a, (k + 1) % 4), o0 = eck(b, k), o1 = eck(b, (k + 1) % 4), lang = Math.hypot(o1[0] - o0[0], o1[2] - o0[2]), n = Math.round(lang / 1.5);
+        /* Felder mit Schattenfuge, dazwischen Rippen, die nach aussen stehen */
+        const na = [k === 1 ? 1 : k === 3 ? -1 : 0, 0, k === 0 ? -1 : k === 2 ? 1 : 0], raus = (p, d) => [p[0] + na[0] * d, p[1], p[2] + na[2] * d];
+        for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) {
+          const s0 = i / n, s1 = (i + 1) / n, h0 = j / 3, h1 = (j + 1) / 3, P = (s, h) => misch(misch(u0, u1, s), misch(o0, o1, s), h), ton = [0x74828f, 0x7f8d9a, 0x8a98a5][(i * 7 + j * 5) % 3];
+          vier(P(s0, h0), P(s0, h1), P(s1, h1), P(s1, h0), 0x2a3138); const e = .07, f = .045; vier(raus(P(s0 + (s1 - s0) * e, h0 + (h1 - h0) * f), .05), raus(P(s0 + (s1 - s0) * e, h1 - (h1 - h0) * f), .05), raus(P(s1 - (s1 - s0) * e, h1 - (h1 - h0) * f), .05), raus(P(s1 - (s1 - s0) * e, h0 + (h1 - h0) * f), .05), ton);
+        }
+        for (let i = 0; i <= n; i += 2) { const s = i / n, un = misch(u0, u1, s), ob = misch(o0, o1, s), t = [na[2] * .09, 0, -na[0] * .09]; const p1 = [un[0] - t[0], un[1], un[2] - t[2]], p2 = [un[0] + t[0], un[1], un[2] + t[2]], p3 = [ob[0] + t[0], ob[1], ob[2] + t[2]], p4 = [ob[0] - t[0], ob[1], ob[2] - t[2]], A_ = [p1, p2, p3, p4].map((p) => raus(p, .34)); vier(A_[0], A_[3], A_[2], A_[1], 0xb2bec9); vier(p1, p4, A_[3], A_[0], 0x7f8b97); vier(A_[1], A_[2], p3, p2, 0x7f8b97); vier(A_[0], A_[1], p2, p1, 0x2a3037); }
+        /* Lichtband rundum unter der Plattform und an der Dachkante */
+        licht.push([raus(misch(o0, o1, .02), .40), raus(misch(o0, o1, .98), .40), .10], [raus(misch(u0, u1, .03), .42), raus(misch(u0, u1, .97), .42), .07]);
+      }
+      /* Unterseite der Plattform zwischen Trichter und Rand */
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(far, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: 0x0b1a1c })); m.name = 'Base-Sockel'; m.castShadow = m.receiveShadow = true; G.add(m);
+      const lm = new T.MeshBasicMaterial({ color: 0x39e6dc, toneMapped: false }); for (const [p, q, d] of licht) { const x = new T.Mesh(new T.BoxGeometry(Math.abs(q[0] - p[0]) || d, d, Math.abs(q[2] - p[2]) || d), lm); x.position.set((p[0] + q[0]) / 2, p[1] + (d > .08 ? -.12 : .10), (p[2] + q[2]) / 2); x.name = 'Base-Lichtband'; G.add(x); }
+    }
 
     /* ---- Schilder an den Podesten ---- */
     function tafel(b, h, mal) {
@@ -149,7 +186,12 @@
     }
 
     /* ---- Aufzug unten an der Strasse ---- */
-    const U = o.aufzugUnten || { x: X, z: -35.72, nx: 0, nz: 1 };
+    /* Tuer an der Strasse: die Seite des Turms, vor der man frei stehen kann */
+    const U = (() => {
+      let best = null; for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) for (const v of [0, .22, -.22, .38, -.38]) {
+        const x = X + nx * (L.w / 2 + .47) + nz * v * L.w, z = Z + nz * (L.d / 2 + .47) + nx * v * L.d, frei = o.platzFrei ? o.platzFrei(x + nx * 1.7, z + nz * 1.7) : true, w = (frei ? 0 : 10) + Math.abs(v) + (nz === 1 ? 0 : nz === -1 ? .1 : .2); if (!best || w < best.w) best = { x, z, nx, nz, w };
+      } return best;
+    })();
     B.unten = U;
     function fahrstuhlUnten() {
       const g = new T.Group(), mt = (c, r) => new T.MeshStandardMaterial({ color: c, roughness: r === undefined ? .5 : r, metalness: .1 });

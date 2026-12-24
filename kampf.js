@@ -55,6 +55,8 @@ window.CITY_KAMPF = function (T, o) {
     teile.forEach((t, i) => { const v = klemm(Z.fokus - i, 0, 1); t.style.setProperty('--v', (v * 100).toFixed(0) + '%'); t.className = v >= .999 ? 'voll' : ''; });
     feld.className = Z.fokus >= .999 ? 'geht' : ''; stilEl.textContent = stufe();
   }
+  /* Beschriftung der Tasten 1, 2, 3 - jeder Held nennt seine anders */
+  function namen(l) { l = l || ['Heilen', 'Finale', 'Welle']; feld.querySelector('.fhilfe').innerHTML = l.map((n, i) => '<b>' + (i + 1) + '</b>' + n).join(' '); }
   function stufe() { let s = ''; if (p.combo > 0) for (const [n, t] of W.stil) if (p.combo >= n) s = t; return s; }
   function gib(v) { const vor = Math.floor(Z.fokus + 1e-6); Z.fokus = klemm(Z.fokus + v, 0, W.fokus.max); if (Math.floor(Z.fokus + 1e-6) > vor && o.SFX.fokus) o.SFX.fokus(); }
   function nimm(n) { if (Z.fokus < n - .001) { o.popupScreen(n > 1 ? 'Dafür braucht es ' + n + ' volle Fokus-Felder' : 'Fokus noch nicht voll: triff, weiche aus, wechsle die Angriffe'); return false; } Z.fokus -= n; return true; }
@@ -236,7 +238,7 @@ window.CITY_KAMPF = function (T, o) {
     const k = o.kamera.position; for (const e of G) { const r = e.visual && e.visual.root; if (!r || !r.visible) continue; const y = klemm(k.y, e.pos.y + .3, e.pos.y + 1.7); if (Math.hypot(k.x - e.pos.x, k.y - y, k.z - e.pos.z) < .95) { r.visible = false; Z.versteckt.add(r); } }
     zeige();
   }
-  const aus = { ring, alarmAn, finisher: null, rundOffen, vorAngriff, fernZiel, sprungDauer, nachAngriff, schaden, festSchaden, treffer, schleudern, schadenGemacht, perfekt, getroffen, heilen, abschluss, welle, aufprall, leiche, flugNeigung, nachfedern, vor, takt, Z, WERTE, gib };
+  const aus = { ring, alarmAn, finisher: null, rundOffen, vorAngriff, fernZiel, sprungDauer, nachAngriff, schaden, festSchaden, treffer, schleudern, schadenGemacht, perfekt, getroffen, heilen, abschluss, welle, nimm, namen, aufprall, leiche, flugNeigung, nachfedern, vor, takt, Z, WERTE, gib };
   return aus;
 };
 window.CITY_KAMPF.WERTE = WERTE;

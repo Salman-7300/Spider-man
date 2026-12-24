@@ -78,13 +78,28 @@
       const W = strecke(P.pos.x, P.pos.z, 45, 110); if (!W) return null; const q = W.p[W.p.length - 1], a = W.p[W.p.length - 2], dx = q.x - a.x, dz = q.z - a.z, l = H(dx, dz) || 1, steh = o.gehweg(q.x - dz / l * 5.2, q.z + dx / l * 5.2); if (!steh) return null;
       const c = o.zivi(steh.x, steh.z); if (!c) return null; const Z = strecke(q.x, q.z, 260, 420); if (!Z) return null;
       c.geisel = true; c.pos.set(steh.x, o.groundY(steh.x, steh.z, 2), steh.z);
-      return { art: 'zeuge', zeit: 150, civ: c, ab: V(q.x, 0, q.z), bis: Z.p[Z.p.length - 1].clone(), phase: 'hin', jaeger: [], text: '🧍 Zeugin in Gefahr: Hol sie mit einem Auto ab' };
+      return { art: 'zeuge', zeit: 150, civ: c, ab: V(q.x, 0, q.z), bis: Z.p[Z.p.length - 1].clone(), phase: 'hin', jaeger: [], text: zeugeText(false) };
     }
+    /* Wer fliegen kann, traegt die Zeugin; wer ein Auto nimmt, faehrt sie. */
+    const flieger = () => !!(o.flieger && o.flieger());
+    function zeugeText(auto) { return auto ? '🧍 Zeugin: Halte neben ihr an' : flieger() ? '🧍 Zeugin in Gefahr: Flieg zu ihr und nimm sie mit (C)' : '🧍 Zeugin in Gefahr: Hol sie mit einem Auto ab'; }
+    /* Taste C neben der Zeugin */
+    function kandidat() { if (!A || A.art !== 'zeuge' || A.phase !== 'hin' || !flieger() || !P.onGround || o.fahren().auto) return null; return H(P.pos.x - A.civ.pos.x, P.pos.z - A.civ.pos.z) < 3 && Math.abs(P.pos.y - A.civ.pos.y) < 2 ? { text: 'Zeugin mitnehmen', tun: tragen } : null; }
+    function tragen() { const Z = A.civ; A.phase = 'flug'; Z.geisel = false; Z.getragen = true; A.angst = 0; A.zeit = o.zeit(Math.round(45 + H(A.bis.x - P.pos.x, A.bis.z - P.pos.z) / 7)); o.SFX.score(); o.popupScreen('Festhalten! Flieg ruhig, der Turbo macht ihr Angst.'); return true; }
+    function zeugeFlug(dt) {
+      const Z = A.civ, v = P.vel.length(), d = H(P.pos.x - A.bis.x, P.pos.z - A.bis.z); if (!flieger()) { absetzen(); A.phase = 'hin'; o.popupScreen('Ohne Flug brauchst du ein Auto für sie'); return; }
+      o.tragen(Z); if (v > 30) A.angst += (v - 30) * 1.5 * dt; else A.angst = Math.max(0, A.angst - 5 * dt); if (P.onGround && A.vyAlt < -13) { A.angst += (-A.vyAlt - 9) * 1.5; } A.vyAlt = P.onGround ? 0 : P.vel.y; if (P.hp < (A.hp || P.hp) - .5) A.angst += 12; A.hp = P.hp;
+      A.text = '🕊️ Bring die Zeugin in Sicherheit · ' + Math.round(d) + ' m · Angst ' + Math.min(100, Math.round(A.angst)) + ' %' + (v > 30 ? ' ⚠️ zu schnell!' : '');
+      if (A.angst >= 100) { absetzen(); return o.fertig(false, '❌ Sie hält es nicht mehr aus und läuft weg'); }
+      if (P.dead) { absetzen(); return o.fertig(false, '❌ Du konntest sie nicht beschützen'); }
+      if (d < 11 && P.onGround && P.pos.y < A.bis.y + 2.5) { absetzen(); return o.fertig(true, '✅ Zeugin in Sicherheit!', 360 + Math.round(100 - A.angst)); }
+    }
+    function absetzen() { const Z = A.civ; if (!Z.getragen) return; Z.getragen = false; const g = o.gehweg(P.pos.x + Math.sin(P.facing) * 1.3, P.pos.z + Math.cos(P.facing) * 1.3) || { x: P.pos.x, z: P.pos.z }; o.absetzen(Z, g.x, g.z); }
     function zeuge(dt) {
-      const F = o.fahren(), c = F.auto, Z = A.civ;
+      const F = o.fahren(), c = F.auto, Z = A.civ; if (A.phase === 'flug') return zeugeFlug(dt);
       if (A.phase === 'hin') {
         if (Z.state === 'hurt') return o.fertig(false, '❌ Die Zeugin wurde verletzt');
-        const d = H(P.pos.x - Z.pos.x, P.pos.z - Z.pos.z); A.text = c ? '🧍 Zeugin: Halte neben ihr an' : '🧍 Zeugin in Gefahr: Hol sie mit einem Auto ab';
+        const d = H(P.pos.x - Z.pos.x, P.pos.z - Z.pos.z); A.text = zeugeText(!!c);
         if (c && d < 7.5 && H(c.vx, c.vz) < 2.2 && !c.held.ein) { A.phase = 'fahrt'; A.wagen = c; Z.geisel = false; Z.mitfahrt = c; A.zeit = o.zeit(170); A.uhr = 0; o.SFX.autotuer(.12); o.popupScreen('Sie ist drin – die Gang ist hinter euch. Fahr!'); }
         return;
       }
@@ -152,9 +167,9 @@
     }
     function kuehl(dt) {
       if (A.phase === 'hin') { koffer.rotation.y += dt * .6; if (H(P.pos.x - A.von.x, P.pos.z - A.von.z) < 2.6 && Math.abs(P.pos.y - A.von.y) < 2) { A.phase = 'bringen'; A.zeit = o.zeit(Math.round(130 + H(A.nach.x - A.von.x, A.nach.z - A.von.z) * .3 + (A.nach.linie === A.von.linie ? 0 : 45))); A.hp = P.hp; o.SFX.score(); o.popupScreen('Kühlkoffer dabei. Nimm die U-Bahn: Schwingen und harte Landungen schaden ihm'); } return; }
-      const sp = P.vel.length(), luft = !P.onGround && !o.inBahn(); let ab = 0; if (luft && sp > 14) ab += (4 + (sp - 14) * .25) * dt; if (P.onGround && A.vy < -11) ab += (-A.vy - 9) * 1.6; if (P.hp < A.hp - .5) ab += 9; A.hp = P.hp; A.vy = P.onGround ? 0 : P.vel.y;
+      const sp = P.vel.length(), luft = !P.onGround && !o.inBahn(); let ab = 0; const ruhig = flieger() ? 29 : 14; /* wer fliegt, haelt den Koffer ruhiger als im Schwung */ if (luft && sp > ruhig) ab += (4 + (sp - ruhig) * .25) * dt; if (P.onGround && A.vy < -11) ab += (-A.vy - 9) * 1.6; if (P.hp < A.hp - .5) ab += 9; A.hp = P.hp; A.vy = P.onGround ? 0 : P.vel.y;
       if (ab > .01) { A.kuehl -= ab; if (ab > 3) o.popupWorld('Koffer −' + Math.round(ab) + ' %', P.pos, '#ff9d8a'); }
-      const n = A.nach; A.text = '🩸 Zur Station ' + n.name + ' (Linie ' + n.linie + '), Bahnsteig · Koffer ' + Math.max(0, Math.ceil(A.kuehl)) + ' %' + (luft && sp > 14 ? ' ⚠️ zu wild!' : '');
+      const n = A.nach; A.text = '🩸 Zur Station ' + n.name + ' (Linie ' + n.linie + '), Bahnsteig · Koffer ' + Math.max(0, Math.ceil(A.kuehl)) + ' %' + (luft && sp > ruhig ? ' ⚠️ zu wild!' : '');
       if (A.kuehl <= 0) return o.fertig(false, '❌ Die Blutkonserve ist hin'); if (H(P.pos.x - n.x, P.pos.z - n.z) < 5 && Math.abs(P.pos.y - n.y) < 2) return o.fertig(true, '✅ Blutkonserve übergeben!', 260 + Math.round(A.kuehl * 1.4));
       o.aufRuecken(koffer);
     }
@@ -170,11 +185,11 @@
       },
       /* Alles zurueck: Wagen bleiben stehen, bis man weit weg ist. */
       ende() {
-        if (!A) return; const a = A; A = null; if (a.civ) { a.civ.geisel = false; if (a.civ.mitfahrt) { const m = a.civ.mitfahrt; a.civ.mitfahrt = null; o.ziviRaus(a.civ, m.mesh.position, m.mesh.rotation.y); } } freigeben(a.art === 'rtw' ? a.wagen : null); for (const j of a.jaeger || []) freigeben(j);
+        if (!A) return; if (A.civ && A.civ.getragen) absetzen(); const a = A; A = null; if (a.civ) { a.civ.geisel = false; if (a.civ.mitfahrt) { const m = a.civ.mitfahrt; a.civ.mitfahrt = null; o.ziviRaus(a.civ, m.mesh.position, m.mesh.rotation.y); } } freigeben(a.art === 'rtw' ? a.wagen : null); for (const j of a.jaeger || []) freigeben(j);
         for (const S of a.sperren || []) if (S.gang) for (const e of S.gang.enemies) e.bewacht = null; if (koffer && a.art === 'kuehl') { koffer.visible = false; o.szene.remove(koffer); }
         const b = a.art === 'rtw' && a.wagen.mesh.userData.blaulicht; if (b) for (const k of b.children) k.visible = false;
       },
-      weg, strecke, bei, o
+      kandidat, weg, strecke, bei, o
     };
     return aus;
   };

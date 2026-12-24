@@ -115,7 +115,12 @@ function bauen(T, o) {
         vec2 k=1.-smoothstep(halb-w*.7,halb+w*.7,d);
         float nah=1.-smoothstep(.35,1.1,max(w.x,w.y));
         scheibe=mix(4.*halb.x*halb.y,k.x*k.y,nah);
-        float r=hNY(vec3(zelle,vStil.w)), r2=hNY(vec3(zelle.yx+7.,vStil.w));
+        /* Die Hausnummer kommt als Zwischenwert aus dem Vertexshader und
+           wackelt auf mancher Grafikkarte in der letzten Stelle. Der Zufall
+           macht daraus ein anderes Fenster je Bildpunkt: gepunktete Scheiben.
+           Deshalb erst auf eine feste Zahl runden. */
+        float nrNY=floor(vStil.w*16.+.5)*.0625;
+        float r=hNY(vec3(zelle,nrNY)), r2=hNY(vec3(zelle.yx+7.,nrNY));
         vec3 blickNY=normalize(vOrt-cameraPosition); float fr=pow(1.-abs(dot(blickNY,vNorm)),3.);
         vec3 himmel=mix(vec3(.30,.43,.56),vec3(.62,.75,.86),clamp(.5-blickNY.y*1.4,0.,1.));
         vec3 glasNY=mix(vec3(.105,.130,.155)+.06*r,himmel,(vStil.z>1.5?.40+.12*r2:.16)+.45*fr);
@@ -126,7 +131,7 @@ function bauen(T, o) {
         anNY=step(.56,r)*(.35+.65*r2);
         lichtNY=mix(vec3(1.,.72,.40),vec3(.82,.92,1.),step(.72,r2))*anNY*scheibe;
         // Schmutzfahnen unter Simsen
-        diffuseColor.rgb*=1.-.10*smoothstep(.4,.9,hNY(vec3(floor(u.x*2.6),1.,vStil.w)))*(1.-scheibe);
+        diffuseColor.rgb*=1.-.10*smoothstep(.4,.9,hNY(vec3(floor(u.x*2.6),1.,nrNY)))*(1.-scheibe);
       } else if(vNorm.y>.5) diffuseColor.rgb*=.86+.2*hNY(vec3(floor(vOrt.xz*2.),1.));
     `).replace('#include <tonemapping_fragment>', `
       gl_FragColor.rgb=mix(gl_FragColor.rgb,lichtNY*.86,nyNacht*anNY*scheibe*.92);
@@ -134,7 +139,7 @@ function bauen(T, o) {
     /* Nebel zuletzt, sonst leuchten ferne Fenster durch den Dunst */
   };
   turmMat.extensions = { derivatives: true };
-  turmMat.customProgramCacheKey = () => 'ny-turm-1';
+  turmMat.customProgramCacheKey = () => 'ny-turm-2';
   const tuerme = [];                                      // {kiste, stil}
   const teil = (w, h, d, x, y, z, farbe, stil) => tuerme.push({ w, h, d, x, y: y + h / 2, z, farbe, ry: 0, rz: 0, stil });
   const zier = [];
@@ -170,6 +175,7 @@ function bauen(T, o) {
     return { y, bw, bd, ohne };
   }
   function spitze(art, x, z, q, nr) {
+    const istBasis = !!aus.basis && aus.basis.x === x && aus.basis.z === z;
     let { y, bw, bd } = q; const ohne = [1, 1, -1, 0];
     const kup = [0x3f6e60, 0x4b6c5d, 0x6d5138][nr % 3];
     const block = (w, h, d, f) => { teil(w, h, d, x, y, z, f, ohne); addCollider({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h, y0: y - .4 }); y += h; };
@@ -182,8 +188,8 @@ function bauen(T, o) {
       kasten(zier, .6, 9, .6, x, y + 4.5, z, 0x9aa4ad); kasten(zier, .24, 11, .24, x, y + 13, z, 0xb4bcc4); kasten(kron, .5, .5, .5, x, y + 18.6, z, 0xff4a38);
     } else {                                              // Technikgeschoss mit Mast
       block(bw * .6, 3.4, bd * .6, 0x4b525a);
-      /* Auf dem Glasturm in Midtown steht statt des Masts die Heldenbase (base.js). */
-      if (!window.CITY_BASE || Math.hypot(x - 101.5, z + 48.3) > 4) { kasten(zier, .3, 13, .3, x + bw * .14, y + 6.5, z, 0x8b949c); kasten(kron, .45, .45, .45, x + bw * .14, y + 13.1, z, 0xff4a38); }
+      /* Auf dem Turm der Heldenbase (base.js) kein Mast. */
+      if (!istBasis) { kasten(zier, .3, 13, .3, x + bw * .14, y + 6.5, z, 0x8b949c); kasten(kron, .45, .45, .45, x + bw * .14, y + 13.1, z, 0xff4a38); }
     }
     return y;
   }
@@ -191,17 +197,31 @@ function bauen(T, o) {
   /* ---------------- Aufstockung der hoechsten Haeuser ---------------- */
   const kandidaten = haeuser.map((h, i) => ({ h, i })).filter(({ h }) => h.visual === 'model' && h.h > 46 && Math.min(h.w, h.d) > 7.9)
     .sort((a, b) => b.h.h - a.h.h).slice(0, 26);
-  const gewaehlt = [];
+  const gewaehlt = [], liste = [];
   for (const { h, i } of kandidaten) {
     if (gewaehlt.length >= 15) break;
     if (gewaehlt.some((g) => Math.hypot(g.x - h.x, g.z - h.z) < 34)) continue;   // Luft zum Schwingen
-    gewaehlt.push(h);
+    gewaehlt.push(h); liste.push({ h, i });
+  }
+  /* ---- Der Turm der Heldenbase ----
+     Jeder Spielstand hat seine eigene Stadt (WELT_KEIM). Deshalb sucht sich
+     die Base hier ihren Turm: am liebsten einen Glasturm nahe der Mitte von
+     Midtown, hoch genug fuer die Aussicht und mit Platz fuer die Plattform. */
+  const stil = (h) => UNTEN[Math.abs(Math.round(h.x * 7.3 + h.z * 3.1)) % 4][0];
+  let basisTurm = null, besterWert = 1e9;
+  if (window.CITY_BASE) for (const { h } of liste) {
+    const w = Math.hypot(h.x - 101.5, h.z + 48.3) + (stil(h) === 'glas' ? 0 : 140) + Math.max(0, 15 - Math.min(h.w, h.d)) * 11 + Math.max(0, 70 - h.h) * .6;
+    if (h.x > 158 || haeuser.some((q) => q !== h && q.h > h.h + 14 && Math.abs(q.x - h.x) < 13 + q.w / 2 && Math.abs(q.z - h.z) < 16 + q.d / 2)) continue;
+    if (w < besterWert) { besterWert = w; basisTurm = h; }
+  }
+  for (const { h, i } of liste) {
     const nr = i, mitte = 1 - klemm((Math.abs(h.x) + Math.abs(h.z)) / 330, 0, 1), hoch = .75 + .75 * mitte;
     const r = hash(nr, 9), [art, ton] = UNTEN[Math.abs(Math.round(h.x * 7.3 + h.z * 3.1)) % 4];
     const y0 = h.h + o.slab - .1;
     const stufen = art === 'glas' ? [[.9, 24 * hoch], [.74, 15 * hoch]] : [[.9, 15 * hoch], [.72, 12 * hoch], [.52, 10 * hoch]];
     const q = hochhaus(h.x, h.z, h.w, h.d, y0, stufen, art, nr, ton);
-    h.aufstockung = spitze(art === 'glas' ? 'technik' : r < .24 ? 'laterne' : 'pyramide', h.x, h.z, q, nr);
+    if (h === basisTurm) aus.basis = { x: h.x, z: h.z, dach: q.y, bw: q.bw, bd: q.bd, w: h.w, d: h.d };
+    h.aufstockung = spitze(art === 'glas' || h === basisTurm ? 'technik' : r < .24 ? 'laterne' : 'pyramide', h.x, h.z, q, nr);
   }
   aus.aufgestockt = gewaehlt.map((h) => ({ x: h.x, z: h.z, dach: h.h, spitze: +h.aufstockung.toFixed(1) }));
 

@@ -144,8 +144,9 @@ Einstellungen, „Größe der Anzeige“ geht es kleiner oder größer.
 
 ### 🏢 Die Heldenbase
 
-Auf dem dunklen Glasturm in Midtown (Haussymbol auf der Minikarte) steht deine
-Base: Halle, Terrasse und fünf Podeste, mitten in der Stadt und ohne Ladebild.
+Auf einem Glasturm in Midtown (Haussymbol auf der Minikarte) steht deine Base.
+Jeder Spielstand hat seine eigene Stadt, deshalb sucht sie sich dort den
+passenden Turm selbst: Halle, Terrasse und fünf Podeste, mitten in der Stadt und ohne Ladebild.
 Du kommst mit Netz und Klettern hinauf oder unten an der Straße mit dem
 Aufzug „▲ BASE“ (Taste C). Am Podest wechselst du mit C den Anzug deines
 Haupthelden oder den Helden selbst. Am Hologrammtisch startest du die nächste
@@ -162,10 +163,13 @@ Kapiteln dazu.
 | Shift | Turbo, rammt Gegner |
 | V | Raketenstart, im Flug Triebwerke aus |
 | Q halten | Energiestrahl, wird heiß |
-| E | vier Zielraketen |
+| E | vier Zielraketen, auch auf Fluchtwagen |
 | T | Schild |
 | G | Stoßwelle, hoch in der Luft Einschlag |
 | Linksklick im Flug | Impuls |
+| 1 | Reparatur (ein Fokus-Feld) |
+| 2 | Brennpunkt: beide Strahlen auf ein Ziel (ein Feld) |
+| 3 | Raketenhagel (zwei Felder) |
 
 **ORKAN – der Sturmheld** (frei nach Kapitel 1)
 
@@ -184,8 +188,15 @@ hat ihn sofort und kann den Kampf am Hologrammtisch wiederholen.
 | Leertaste halten | auf dem Wind reiten, Shift schneller |
 | V | Böensprung |
 | Linksklick, F, R | Schläge, jeder dritte Treffer mit Kettenblitz |
+| 1 | Sturmatem: heilen (ein Fokus-Feld) |
+| 2 | Himmelsspeer (ein Feld) |
+| 3 | Windhose (zwei Felder) |
 
-Die Kapitel spielt weiterhin dein Hauptheld.
+**Aufträge mit jedem Helden.** Alle Kapitel und Zufallsaufträge gehen mit jedem
+Helden, und du kannst auch mitten im Auftrag wechseln. Strahl, Raketen, Speer und
+Blitzsprung stoppen Fluchtwagen, die Zeugin wird von Kobalt und Orkan getragen
+statt gefahren, und die Texte nennen die richtigen Tasten. Taste H zeigt die
+Tasten des gespielten Helden.
 
 ## 🛠️ Technik
 

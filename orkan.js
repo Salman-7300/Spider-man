@@ -9,7 +9,7 @@
      Jeder dritte Schlag springt als Kettenblitz weiter.                    */
 (function () {
   'use strict';
-  const W = { speer: { dmg: 40, tempo: 66, weit: 62, zurueck: 74, dmgZurueck: 24, steckt: 9, entladen: { takt: .75, weit: 4.8, dmg: 11 } }, sprung: { weit: 15, cd: 1.8, dmg: 20 }, sturm: { dauer: 9, cd: 24, takt: .36, dmg: 21, weit: 20 }, donner: { dmg: 24, weit: 6.2, cd: 3.4 }, sturz: { dmg: 44, weit: 7.5 }, kette: { dmg: 12, weit: 6.5, sprung: 3 }, wind: { zahl: 3, hoch: 12.5, vor: 11 }, ritt: { tempo: 25, turbo: 33 } };
+  const W = { speer: { dmg: 40, tempo: 66, weit: 62, zurueck: 74, dmgZurueck: 24, steckt: 9, entladen: { takt: .75, weit: 4.8, dmg: 11 } }, sprung: { weit: 15, cd: 1.8, dmg: 20 }, sturm: { dauer: 9, cd: 24, takt: .36, dmg: 21, weit: 20 }, donner: { dmg: 24, weit: 6.2, cd: 3.4 }, sturz: { dmg: 44, weit: 7.5 }, kette: { dmg: 12, weit: 6.5, sprung: 3 }, wind: { zahl: 3, hoch: 12.5, vor: 11 }, ritt: { tempo: 25, turbo: 33 }, himmel: { dmg: 88, rand: 36, weit: 6.5, vor: .75 }, hose: { dauer: 5.2, weit: 11, dmg: 6, ende: 34 } };
 
   window.CITY_ORKAN = function (T, o) {
     const p = o.player, G = o.enemies, A = window.CITY_KRAFT(T, o, { name: 'Orkan', hell: 0xc9b5ff, tief: 0x5a35ff, teilchen: 260 }), V = A.V, klemm = A.klemm, zu = A.zu, g = A.g, S = o.SFX;
@@ -44,7 +44,7 @@
     const speer = speerBauen(); g.add(speer); K.speerBauen = speerBauen; const SP = K.speer; SP.pos = V(); SP.v = V(); SP.q = new T.Quaternion(); SP.getroffen = new Set();
     const handOrt = (h) => o.hand(V(), h || 'R');
     function werfen() {
-      if (SP.wo === 'hand') { const z = A.ziel(W.speer.weit, .955), a = handOrt('R'); A.zeige(z.ort, 'R', .28); if (!p.flug) p.facing = Math.atan2(z.ort.x - p.pos.x, z.ort.z - p.pos.z); SP.wo = 'flug'; SP.t = 0; SP.pos.copy(a); SP.v.copy(z.ort).sub(a).normalize().multiplyScalar(W.speer.tempo); SP.getroffen.clear(); SP.an = null; SP.zahl = 0; K.zaehler.wurf++; klang.wurf(); if (o.wurfBild) o.wurfBild(); }
+      if (SP.wo === 'hand') { const z = A.ziel(W.speer.weit, .955), a = handOrt('R'); A.zeige(z.ort, 'R', .28); if (!p.flug) p.facing = Math.atan2(z.ort.x - p.pos.x, z.ort.z - p.pos.z); SP.wo = 'flug'; SP.t = 0; SP.wagen = false; SP.pos.copy(a); SP.v.copy(z.ort).sub(a).normalize().multiplyScalar(W.speer.tempo); SP.getroffen.clear(); SP.an = null; SP.zahl = 0; K.zaehler.wurf++; klang.wurf(); if (o.wurfBild) o.wurfBild(); }
       else if (SP.wo !== 'zurueck') { SP.wo = 'zurueck'; SP.t = 0; SP.getroffen.clear(); SP.an = null; K.zaehler.ruf++; klang.ruf(); A.zeige(SP.pos, 'R', .3); }
       return true;
     }
@@ -54,6 +54,7 @@
       SP.t += dt;
       if (SP.wo === 'flug') {
         const a = tmp3.copy(SP.pos), b = V().copy(SP.pos).addScaledVector(SP.v, dt); for (const e of G.slice()) { if (!A.lebt(e) || SP.getroffen.has(e)) continue; const m = A.mitte(e), ab = V().copy(b).sub(a), u = klemm(V().copy(m).sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1); if (m.distanceTo(ab.multiplyScalar(u).add(a)) < .95) { speerTrifft(e, W.speer.dmg * (SP.zahl ? .7 : 1)); SP.zahl++; if (e.boss || SP.zahl >= 3) { SP.wo = 'steckt'; SP.t = 0; SP.an = e.dead ? null : e; SP.rel = V().copy(m).sub(e.pos); SP.pos.copy(m); SP.takt = .4; if (e.dead) SP.wo = 'zurueck'; return; } } }
+        if (o.wagenTreffer && !SP.wagen && o.wagenTreffer(b, .7, 1)) { SP.wagen = true; A.kugel(b, 1.6, .8); A.spritzer(b, 16, 8); klang.treffer(); o.ruck(.18); SP.wo = 'zurueck'; SP.t = 0; return; }
         const f = o.trifft(a, b), y = o.boden(b.x, b.z, a.y + .5); if (f < 1 || b.y < y + .1) { SP.pos.copy(a).lerp(b, Math.min(1, f)); if (SP.pos.y < y + .1) SP.pos.y = y + .1; SP.pos.addScaledVector(tmp.copy(SP.v).normalize(), -.35); SP.wo = 'steckt'; SP.t = 0; SP.takt = .3; A.kugel(SP.pos, 1, .6); A.spritzer(SP.pos, 12, 6); A.welle(SP.pos, 2.4, .4); klang.steckt(); } else { SP.pos.copy(b); if (SP.t * W.speer.tempo > W.speer.weit + 8) { SP.wo = 'zurueck'; SP.t = 0; SP.getroffen.clear(); } } A.funke(SP.pos, tmp.set(zu(), zu(), zu()), .05, .3, null, false, 0);
       } else if (SP.wo === 'steckt') {
         if (SP.an) { if (SP.an.dead || G.indexOf(SP.an) < 0) SP.an = null; else SP.pos.copy(SP.an.pos).add(SP.rel); }
@@ -76,11 +77,12 @@
     function sprung() {
       if (K.sprungCd > 0) { klang.leer(); return true; } const a = V(p.pos.x, p.pos.y + 1, p.pos.z); let ziel = null, zumSpeer = false;
       if (SP.wo === 'steckt') { zumSpeer = true; ziel = SP.pos.clone(); if (SP.an) { const d = V(p.pos.x - ziel.x, 0, p.pos.z - ziel.z).normalize(); ziel.addScaledVector(d, 1.3); ziel.y = SP.an.pos.y; } else { ziel.addScaledVector(tmp.copy(SP.v).setY(0).normalize(), -.7); ziel.y -= .9; } }
-      else { const e = A.ziele(1, W.sprung.weit + 8, .90)[0], bl = A.blickHolen(); const d = e ? V(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) : V(bl.x, p.onGround ? 0 : klemm(bl.y + .18, -.7, .7), bl.z).normalize().multiplyScalar(W.sprung.weit); if (e) d.multiplyScalar(Math.max(0, 1 - 1.3 / (d.length() || 1))); const f = o.trifft(a, V().copy(a).add(d)); ziel = V().copy(p.pos).addScaledVector(d, Math.max(0, Math.min(1, f) - .7 / (d.length() || 1))); }
+      else { const wg = o.wagenZiel && o.wagenZiel(W.sprung.weit + 12, .86), e = wg ? { pos: V(wg.ort.x, wg.ort.y - .5, wg.ort.z) } : A.ziele(1, W.sprung.weit + 8, .90)[0], bl = A.blickHolen(); const d = e ? V(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) : V(bl.x, p.onGround ? 0 : klemm(bl.y + .18, -.7, .7), bl.z).normalize().multiplyScalar(W.sprung.weit); if (e) d.multiplyScalar(Math.max(0, 1 - 1.3 / (d.length() || 1))); const f = o.trifft(a, V().copy(a).add(d)); ziel = V().copy(p.pos).addScaledVector(d, Math.max(0, Math.min(1, f) - .7 / (d.length() || 1))); }
       const y = o.boden(ziel.x, ziel.z, ziel.y + 1.2); if (ziel.y < y) ziel.y = y; K.sprungCd = W.sprung.cd; K.zaehler.sprung++; const hin = V(ziel.x - p.pos.x, 0, ziel.z - p.pos.z); if (hin.length() > .3) p.facing = Math.atan2(hin.x, hin.z);
       /* wer auf dem Weg steht, bekommt einen Schlag */
       const b = V(ziel.x, ziel.y + 1, ziel.z); for (const e of G.slice()) { if (!A.lebt(e)) continue; const m = A.mitte(e), ab = V().copy(b).sub(a), u = klemm(V().copy(m).sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1); if (m.distanceTo(ab.multiplyScalar(u).add(a)) < 1.6) { o.brichAb(e); A.schaden(e, W.sprung.dmg, 'kick'); A.stosse(e, zu(), zu(), 5, 4); K.zaehler.treffer++; } }
       blitz(a, b, .20, .30, 3, .9); blitz(a, b, .10, .22, 0, 1.3); A.kugel(a, 1.2, .6); A.kugel(b, 1.6, .7); A.spritzer(b, 14, 7); p.pos.copy(ziel); p.vel.multiplyScalar(.2); if (ziel.y > y + .3) { p.state = 'air'; p.onGround = false; p.vel.y = 4.5; } else { p.pos.y = y; p.state = 'ground'; p.onGround = true; A.welle(p.pos, 3, .4); } p.attack = null; p.iFrames = Math.max(p.iFrames || 0, .45); K.boeen = 0; klang.sprung(); o.ruck(.14); o.sprungKamera && o.sprungKamera();
+      if (o.wagenTreffer) o.wagenTreffer(b, 2, 1);
       if (zumSpeer) { A.flaeche(b, 4.2, 26, 10, 5); SP.wo = 'hand'; SP.t = 0; klang.fang(); } return true;
     }
 
@@ -123,15 +125,48 @@
       if (!v || !v.marionette || !v.knochen) return; const u = klemm(Math.hypot(p.vel.x, p.vel.z) / 24, 0, 1), s = Math.sin(A.zeit * 2.1), c = Math.cos(A.zeit * 1.7); P.b = K.sturz ? 1 : .0;
       if (K.sturz) Object.assign(P, { h: [0, 0, .95, .55, 0, 0], s: [.25, 0, 0], kopf: [.2, 0], hl: [.30, .20, 1.75], hr: [.28, -.18, 1.78], fl: [.12, .13, .35, .6], fr: [-.22, -.14, .30, 1.2] });
       else Object.assign(P, { h: [0, 0, .95 + .03 * s, .10 + .42 * u, 0, K.roll], s: [-.12, 0, 0], kopf: [-.12 - .30 * u, 0], hl: [-.10 - .22 * u, .62, 1.18 + .04 * c], hr: [-.12 - .24 * u, -.62, 1.14 - .04 * c], fl: [.10 - .30 * u, .13, .16 + .02 * s, .55 + .3 * u], fr: [-.28 - .22 * u, -.14, .46 - .02 * s, 1.1] });
+      if (o.traegt && o.traegt()) { P.hl = [.40, .10, 1.28]; P.hr = [.38, -.12, 1.02]; }
       if (A.arm) { const y = p.facing, dx = A.arm.ort.x - p.pos.x, dy = A.arm.ort.y - p.pos.y - 1.42, dz = A.arm.ort.z - p.pos.z, l = Math.hypot(dx, dy, dz) || 1, w = klemm(A.arm.t / .1, 0, 1); P.hr = A.mische(P.hr, [(dx * Math.sin(y) + dz * Math.cos(y)) / l * .6, -.19 + (dx * Math.cos(y) - dz * Math.sin(y)) / l * .6, 1.4 + dy / l * .6], w); }
       A.haltung(v, P, K.ein);
     };
+
+    /* ======================= Tasten 1, 2, 3 ======================= */
+    /* 2 Himmelsspeer: ein Speer aus Licht faellt auf das Ziel */
+    const riese = new T.Group(); { const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { z: A.uZ }, vertexShader: 'varying vec3 n,v;varying float h;void main(){h=position.y;vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-m.xyz);gl_Position=projectionMatrix*m;}', fragmentShader: 'uniform float z;varying vec3 n,v;varying float h;void main(){float r=abs(dot(normalize(n),normalize(v)));float w=.75+.25*sin(h*9.-z*40.);gl_FragColor=vec4(mix(vec3(.42,.26,1.),vec3(1.),pow(r,1.6))*(.35+pow(r,1.3))*w,1.);}' });
+      const s = new T.CylinderGeometry(.07, .07, 7, 10, 1, true); s.translate(0, 4.6, 0); const k = new T.ConeGeometry(.30, 1.5, 8, 1, true); k.rotateX(Math.PI); k.translate(0, .75, 0); const f = new T.ConeGeometry(.30, .5, 8, 1, true); f.translate(0, 1.74, 0); for (const q of [s, k, f]) { const x = new T.Mesh(q, m); x.frustumCulled = false; x.renderOrder = 7; riese.add(x); } riese.visible = false; g.add(riese); }
+    function himmelZiel() { return A.ziele(1, 42, .45)[0] || A.nah(p.pos, 16); }
+    function himmelStart() { const e = himmelZiel(), wg = o.wagenZiel && o.wagenZiel(50, .6), ort = wg ? wg.ort.clone() : A.mitte(e); K.himmel = { t: 0, e: wg ? null : e, wagen: wg && wg.c, ort }; K.zaehler.himmel = (K.zaehler.himmel || 0) + 1; p.iFrames = Math.max(p.iFrames || 0, .9); p.facing = Math.atan2(ort.x - p.pos.x, ort.z - p.pos.z); A.zeige(V(ort.x, ort.y + 14, ort.z), 'R', .5); klang.grollen(); klang.wurf(); }
+    function himmelTakt(dt) {
+      const H = K.himmel; if (!H) { riese.visible = false; return; } H.t += dt; if (H.wagen && H.wagen.mesh) H.ort.copy(H.wagen.mesh.position).setY(H.wagen.mesh.position.y + .8); else if (H.e && A.lebt(H.e)) { H.ort.copy(A.mitte(H.e)); o.brichAb(H.e); H.e.staggerT = Math.max(H.e.staggerT || 0, .3); }
+      const u = klemm(H.t / W.himmel.vor, 0, 1), y = o.boden(H.ort.x, H.ort.z, H.ort.y + .5), hoeh = u < .55 ? 24 - u * 6 : 20.7 * Math.pow(1 - (u - .55) / .45, 1.6); riese.visible = true; riese.position.set(H.ort.x, y + hoeh, H.ort.z); riese.rotation.y += dt * 9; riese.scale.setScalar(.5 + .5 * klemm(u * 3, 0, 1));
+      if (Math.random() < .5) { const w = Math.random() * 6.28; blitz(V(H.ort.x + Math.cos(w) * 2.6, y + .1, H.ort.z + Math.sin(w) * 2.6), V(H.ort.x, y + hoeh, H.ort.z), .04, .10, 0, 1.5); }
+      if (u >= 1) { const m = V(H.ort.x, y + .8, H.ort.z); K.himmel = null; riese.visible = false; vomHimmel(m, 0, null); for (let i = 0; i < 6; i++) { const w = i * 1.047 + Math.random() * .4; blitz(m, V(m.x + Math.cos(w) * 5.5, y + .2, m.z + Math.sin(w) * 5.5), .10, .30, 1, 1.4); } A.kugel(m, 4.6, 1); A.welle(V(m.x, y, m.z), 8.5, .7); A.spritzer(m, 26, 11, .06); o.bruch(V(m.x, y, m.z), 1.2); o.staub(V(m.x, y, m.z), 2.2); o.ruck(.42); o.halt(.09);
+        if (H.e && A.lebt(H.e)) A.schaden(H.e, W.himmel.dmg, 'kick'); A.flaeche(m, W.himmel.weit, W.himmel.rand, 11, 6.5); if (o.wagenTreffer) o.wagenTreffer(m, 3, 1); }
+    }
+    /* 3 Windhose: zieht alle heran, wirbelt sie hoch und wirft sie am Ende weg */
+    const hoseMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { z: A.uZ, a: { value: 0 }, t: { value: 1 } }, vertexShader: 'uniform float z;varying vec2 u;varying float s;void main(){u=uv;vec3 q=position;float h=uv.y;q.x+=sin(z*2.1+h*4.)*.45*h;q.z+=cos(z*1.7+h*3.4)*.45*h;vec4 m=modelViewMatrix*vec4(q,1.);s=abs(dot(normalize(normalMatrix*normal),normalize(-m.xyz)));gl_Position=projectionMatrix*m;}',
+      fragmentShader: 'uniform float z,a,t;varying vec2 u;varying float s;float h1(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*4375.85);}float r2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1.,0.)),f.x),mix(h1(i+vec2(0.,1.)),h1(i+1.),f.x),f.y);}void main(){float w=mod(u.x*14.+u.y*9.-z*11.,14.);float n=r2(vec2(w,u.y*7.-z*3.2))*.6+r2(vec2(w*2.,u.y*17.-z*6.))*.4;float k=smoothstep(.34,.66,n)*smoothstep(0.,.06,u.y)*smoothstep(1.,.80,u.y)*(.45+.55*s);float glut=smoothstep(.70,.86,n);gl_FragColor=vec4(mix(vec3(.40,.34,.62),vec3(.90,.88,1.),n*n*1.5)*t+vec3(.42,.32,.9)*glut*.8,clamp(k*1.25,0.,1.)*a*.88);}' });
+    const hose = new T.Group(); for (const [r1, r2, l] of [[3.4, .55, 10], [2.2, .40, 9], [1.2, .28, 7]]) { const m = new T.Mesh(new T.CylinderGeometry(r1, r2, l, 26, 14, true).translate(0, l / 2, 0), hoseMat); m.frustumCulled = false; m.renderOrder = 6; hose.add(m); } hose.visible = false; g.add(hose);
+    const hoseZiele = () => G.filter((e) => A.lebt(e) && !e.anWand && e.pos.distanceTo(p.pos) < 22);
+    function hoseStart() { const l = hoseZiele(), m = V(0, 0, 0); for (const e of l) m.add(e.pos); m.multiplyScalar(1 / l.length); m.y = o.boden(m.x, m.z, p.pos.y + 1); K.hose = { t: 0, pos: m, takt: 0, blitz: .5 }; K.zaehler.hose = (K.zaehler.hose || 0) + 1; A.zeige(V(m.x, m.y + 5, m.z), 'R', .5); klang.grollen(); }
+    function hoseTakt(dt) {
+      const H = K.hose; if (!H) { hose.visible = false; return; } H.t += dt; const an_ = klemm(H.t / .5, 0, 1) * klemm((W.hose.dauer - H.t) / .4, 0, 1); hose.visible = true; hose.position.copy(H.pos); hose.scale.set(.6 + .4 * an_, .4 + .6 * an_, .6 + .4 * an_); hoseMat.uniforms.a.value = an_; hoseMat.uniforms.t.value = o.hell ? .45 + .55 * o.hell() : 1; if (Math.random() < .5) { const w = Math.random() * 6.28; A.funke(tmp.set(H.pos.x + Math.cos(w) * 1.2, H.pos.y + .2, H.pos.z + Math.sin(w) * 1.2), tmp2.set(Math.cos(w) * 3 - Math.sin(w) * 5, .8, Math.sin(w) * 3 + Math.cos(w) * 5), .8, .9, [.34, .32, .36], true); }
+      const takt = (H.takt -= dt) <= 0; if (takt) H.takt = .45; const ende_ = H.t >= W.hose.dauer; let nah = null;
+      for (const e of G.slice()) { if (!A.lebt(e) || e.anWand) continue; const dx = H.pos.x - e.pos.x, dz = H.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1; if (d > W.hose.weit || Math.abs(e.pos.y - H.pos.y) > 9) continue; nah = e; if (ende_) { A.schaden(e, W.hose.ende, 'kick'); A.stosse(e, -dx / d, -dz / d, 15, 8.5); continue; }
+        o.brichAb(e); e.staggerT = Math.max(e.staggerT || 0, .6); if (e.boss) { e.vel.x += dx / d * 2 * dt; e.vel.z += dz / d * 2 * dt; } else { const zug = d > 1.9 ? 6.5 : -1.5, dreh = d < 4 ? 7.5 : 3; e.vel.x = dx / d * zug - dz / d * dreh; e.vel.z = dz / d * zug + dx / d * dreh; if (d < 3) { e.geworfen = Math.max(e.geworfen || 0, .3); e.vel.y = klemm((H.pos.y + 2.6 + Math.sin(H.t * 3 + d * 5) * .9 - e.pos.y) * 3, -6, 6); } } if (takt && d < 4.5) A.schaden(e, W.hose.dmg, 'punch'); }
+      for (let i = 0; i < 2; i++) { const w = Math.random() * 6.28, h = Math.random() * 5, r = .6 + h * .35; A.funke(tmp.set(H.pos.x + Math.cos(w) * r, H.pos.y + h, H.pos.z + Math.sin(w) * r), tmp2.set(-Math.sin(w) * 7, 1.5, Math.cos(w) * 7), .05, .45, null, false, 0); }
+      if ((H.blitz -= dt) <= 0) { H.blitz = .7 + Math.random() * .4; if (nah) { blitz(V(H.pos.x, H.pos.y + 6.5, H.pos.z), A.mitte(nah), .09, .2, 1, 1.3); A.schaden(nah, 12, 'punch'); klang.knistern(); } klang.boe(); }
+      if (o.wagenTreffer) o.wagenTreffer(H.pos, 5, dt * .8); if (ende_) { K.hose = null; hose.visible = false; A.welle(H.pos, 9, .6); A.kugel(V(H.pos.x, H.pos.y + 1.5, H.pos.z), 3, .8); klang.donner(0); o.ruck(.3); }
+    }
+    function atem() { o.heilen(); K.sprungCd = K.donnerCd = 0; K.boeen = 0; windA = 1.6; A.welle(p.pos, 2.6, .5); klang.boe(); for (let i = 0; i < 26; i++) { const w = i * .7; A.funke(tmp.set(p.pos.x + Math.cos(w) * .7, p.pos.y + i * .07, p.pos.z + Math.sin(w) * .7), tmp2.set(-Math.sin(w) * 2, 1.2, Math.cos(w) * 2), .05, .6, null, false, 0); } }
+    K.fokus = [{ name: 'Sturmatem', kosten: 1, nein: () => o.voll(), tun: atem }, { name: 'Himmelsspeer', kurz: 'Speerfall', kosten: 1, nein: () => K.himmel ? 'Läuft schon' : himmelZiel() || o.wagenZiel && o.wagenZiel(50, .6) ? null : 'Kein Gegner in Reichweite', tun: himmelStart }, { name: 'Windhose', kosten: 2, nein: () => K.hose ? 'Läuft schon' : o.innen && o.innen() ? 'Dafür braucht es freien Himmel' : hoseZiele().length ? null : 'Kein Gegner in Reichweite', tun: hoseStart }];
+    K.worte = [[/Stoppe es mit drei Treffern – Rammen zählt/, 'Drei Treffer mit Speer (Q) oder Blitzsprung (E)'], [/ein Netz \(Q\) hält ihn fest/, 'dein Speer (Q) stoppt ihn'], [/Netz oder Schlag/, 'Speer oder Schlag'], [/Netz \(Q\)/g, 'Speer (Q)'], [/^🕸️ /, '✋ '], [/an die Wand netzen/, 'mit dem Donnerschlag (G) umwerfen'], [/Flieg durch alle Ringe/, 'Reite auf dem Wind durch alle Ringe']];
 
     /* ======================= Klang ======================= */
     const klang = { donner(d) { const l = klemm(1.15 - (d || 0) / 70, .25, 1); S.noise(.09, .30 * l, 1800); S.noise(.9, .34 * l, 0, { tp: 420, bei: .02 }); S.tone(52, .8, 'sine', .28 * l, .55, { bei: .02 }); }, grollen() { S.noise(2, .26, 0, { tp: 260 }); S.tone(44, 1.6, 'sine', .22, .7); }, wurf() { S.noise(.22, .15, 1500); S.tone(520, .2, 'sawtooth', .06, .4); }, ruf() { S.tone(300, .3, 'triangle', .10, 2.2); S.noise(.2, .07, 2600); }, treffer() { S.noise(.08, .20, 2400); S.tone(150, .16, 'square', .11, .4); }, steckt() { S.tone(190, .25, 'triangle', .13, .55); S.noise(.1, .12, 1800); }, fang() { S.tone(660, .12, 'triangle', .09, 1.3); S.noise(.05, .08, 3000); }, knistern() { for (let i = 0; i < 4; i++) S.noise(.025, .09, 3600, { bei: i * .032 + Math.random() * .02 }); }, sprung() { S.noise(.12, .26, 1500); S.tone(900, .22, 'sawtooth', .07, .12); S.tone(70, .3, 'sine', .2, .6); }, boe() { S.noise(.45, .14, 0, { tp: 1100 }); S.noise(.3, .05, 1800); }, leer() { S.tone(140, .09, 'square', .04, .8); } };
 
     /* ======================= Je Bild ======================= */
-    A.wach = () => K.sturm > 0 || SP.wo !== 'hand' || K.helfer || blitze.some((b) => b.t < 1);
+    A.wach = () => !!K.himmel || !!K.hose || K.sturm > 0 || SP.wo !== 'hand' || K.helfer || blitze.some((b) => b.t < 1);
     K.takt = function (dt, v) {
       const da = o.ist(); for (const n of ['sprungCd', 'sturmCd', 'donnerCd', 'streck']) if (K[n] > 0) K[n] = Math.max(0, K[n] - dt);
       if (!da) { if (K.flug) ende(false); if (SP.wo !== 'hand') SP.wo = 'hand'; K.sturm = 0; } if (K.flug && p.dead) ende(false);
@@ -139,7 +174,7 @@
       if (an() && !K.flug && p.state === 'air' && !p.onGround && K.luftT > .30 && p.vel.y < 3.5 && (o.tasten.Space || o.schwungKnopf()) && !o.gesperrt()) ritt();
       const sicht = A.takt(dt, da); if (!sicht) return;
       for (const b of blitze) { if (b.t >= 1) { b.m.visible = false; continue; } b.t = Math.min(1, b.t + dt / b.d); if (++b.n % 3 === 0 && b.t < .7) form(b); b.m.material.uniforms.a.value = (1 - b.t) ** 1.2; }
-      if (da) speerTakt(dt, v); else speer.visible = false; sturmBild(dt); K.zielt = da && !!A.arm;
+      if (da) speerTakt(dt, v); else speer.visible = false; if (!da) { K.himmel = null; K.hose = null; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
       windA = Math.max(0, windA - dt * 2.4); wind.visible = da && windA > .02; if (wind.visible) { wind.position.set(p.pos.x, p.pos.y + .45, p.pos.z); windMat.uniforms.a.value = Math.min(1, windA); }
       if (da && Math.random() < .05 && v && v.knochen && v.knochen.leftarm) { v.knochen.leftarm.getWorldPosition(tmp); tmp.y += .1; blitz(tmp, V(tmp.x + zu() * .25, tmp.y + .22, tmp.z + zu() * .25), .014, .12, 0, 2); }
     };
@@ -155,7 +190,7 @@
     };
     K.anzeige = () => [{ k: 'Q', n: SP.wo === 'hand' ? 'Speer' : 'Zurück', v: 1, an: SP.wo !== 'hand' }, { k: 'E', n: SP.wo === 'steckt' ? 'Zum Speer' : 'Blitzsprung', v: 1 - K.sprungCd / W.sprung.cd, zu: K.sprungCd > 0 }, { k: 'G', n: 'Donner', v: 1 - K.donnerCd / W.donner.cd, zu: K.donnerCd > 0 }, { k: 'T', n: K.sturm > 0 ? 'Sturm ' + Math.ceil(K.sturm) : 'Gewitter', v: K.sturm > 0 ? K.sturm / W.sturm.dauer : 1 - K.sturmCd / W.sturm.cd, zu: K.sturmCd > 0 && K.sturm <= 0, an: K.sturm > 0 }];
     K.knoepfe = { tSchwung: 'Wind', tNetz: 'Speer', tZip: 'Blitz', tWurf: 'Donner', tSymbiont: 'Gewitter', tKatapult: 'Böe', tGleiten: 'Schneller' };
-    K.hilfe = [['Q', 'Blitzspeer werfen, nochmal: zurück'], ['E', 'Blitzsprung, auch zum Speer'], ['T', 'Gewitter'], ['G', 'Donnerschlag, auch aus der Luft'], ['Leertaste in der Luft', 'Windstoß, bis zu dreimal'], ['Leertaste halten', 'auf dem Wind reiten'], ['Shift', 'schneller reiten'], ['V', 'Böensprung vom Boden'], ['Klick / F / R', 'Schläge mit Kettenblitz']];
+    K.hilfe = [['Q', 'Blitzspeer werfen, nochmal: zurück'], ['E', 'Blitzsprung, auch zum Speer'], ['T', 'Gewitter'], ['G', 'Donnerschlag, auch aus der Luft'], ['Leertaste in der Luft', 'Windstoß, bis zu dreimal'], ['Leertaste halten', 'auf dem Wind reiten'], ['Shift', 'schneller reiten'], ['V', 'Böensprung vom Boden'], ['Klick / F / R', 'Schläge mit Kettenblitz'], ['1', 'Sturmatem: heilen (ein Fokus-Feld)'], ['2', 'Himmelsspeer aus der Wolke'], ['3', 'Windhose (zwei Felder)']];
     K.W = W; return K;
   };
 })();

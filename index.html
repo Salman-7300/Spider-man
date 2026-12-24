@@ -119,11 +119,13 @@
   #heldLeiste i { position:absolute; left:0; right:0; bottom:0; background:color-mix(in srgb, var(--held,#ffa63d) 34%, transparent); transition:height .1s linear; }
   #heldLeiste b { position:relative; font:800 17px/1 system-ui,sans-serif; color:#fff; } #heldLeiste span { position:relative; font:600 11px/1 system-ui,sans-serif; color:#eef3f8; white-space:nowrap; }
   #heldLeiste .zu { opacity:.62; border-color:rgba(255,255,255,.18); } #heldLeiste .an { box-shadow:0 0 14px var(--held,#ffa63d); border-color:var(--held,#ffa63d); }
-  #heldHilfe { position:fixed; right:22px; top:50%; transform:translateY(-50%); min-width:290px; padding:14px 16px; border-radius:12px; background:rgba(8,13,20,.80); border:1px solid var(--held,#ffa63d); color:#eef4f8; opacity:0; transition:opacity .5s; pointer-events:none; z-index:29; font:500 13.5px/1.35 system-ui,sans-serif; }
+  #heldHilfe { position:fixed; right:22px; top:58%; transform:translateY(-50%); min-width:290px; padding:14px 16px; border-radius:12px; background:rgba(8,13,20,.80); border:1px solid var(--held,#ffa63d); color:#eef4f8; opacity:0; transition:opacity .5s; pointer-events:none; z-index:29; font:500 13.5px/1.35 system-ui,sans-serif; }
   #heldHilfe strong { display:block; font:800 19px/1 system-ui,sans-serif; color:var(--held,#ffb45c); letter-spacing:.06em; margin-bottom:9px; } #heldHilfe div { display:flex; justify-content:space-between; gap:18px; padding:2.5px 0; } #heldHilfe span { color:#b9c8d3; text-align:right; }
   #heldRede { position:fixed; left:50%; bottom:25%; transform:translateX(-50%); max-width:min(620px,86vw); padding:11px 20px; border-radius:12px; background:rgba(8,10,18,.82); border:1px solid #fff4; color:#f3f5fb; opacity:0; transition:opacity .25s; pointer-events:none; z-index:31; font:500 18px/1.35 system-ui,sans-serif; text-align:center; } #heldRede b { display:block; font:800 13px/1 system-ui,sans-serif; letter-spacing:.12em; margin-bottom:5px; }
   .heldFrei { position:fixed; left:50%; top:19%; transform:translate(-50%,-14px); padding:18px 38px 20px; border-radius:14px; background:rgba(8,10,18,.88); border:1px solid var(--held); box-shadow:0 0 44px color-mix(in srgb, var(--held) 45%, transparent); color:#f4f6fb; text-align:center; opacity:0; transition:opacity .6s, transform .6s; pointer-events:none; z-index:40; font-family:system-ui,sans-serif; } .heldFrei.da { opacity:1; transform:translate(-50%,0); }
   .heldFrei small { display:block; font-size:13px; color:#b8c3d2; } .heldFrei strong { display:block; font-size:44px; line-height:1.15; letter-spacing:.08em; color:var(--held); } .heldFrei span { display:block; font-size:15px; } .heldFrei em { display:block; font-style:normal; font-size:13px; color:#b8c3d2; margin-top:8px; }
+  /* Grosse Bildschirme: die Anzeigen wachsen mit (hudMass in game.js) */
+  body:not(.touch) :is(#topleft,#objective,#hint,#heldLeiste,#heldHilfe,#heldRede,#combo,#fluss,#kampfHinweis,#megaPrompt,#viertel,#bosswrap,.heldFrei) { zoom:var(--hudm,1); }
   @media (max-width:760px) { #heldLeiste { bottom:auto; top:64px; gap:6px; } #heldLeiste > div { width:58px; height:40px; } }
   #symb { margin-top:4px; opacity:0; transition:opacity .3s; }
   #symb .sbalken { display:inline-block; width:80px; height:6px; margin-left:6px;
@@ -616,12 +618,12 @@
 <script src="fern.js?v=1"></script>
 <script src="licht.js?v=1"></script>
 <script src="klar.js?v=1"></script>
-<script src="helden.js?v=3"></script>
-<script src="kraft.js?v=1"></script>
-<script src="kobalt.js?v=2"></script>
-<script src="orkan.js?v=1"></script>
-<script src="helfer.js?v=1"></script>
-<script src="base.js?v=3"></script>
+<script src="helden.js?v=4"></script>
+<script src="kraft.js?v=2"></script>
+<script src="kobalt.js?v=3"></script>
+<script src="orkan.js?v=2"></script>
+<script src="helfer.js?v=2"></script>
+<script src="base.js?v=4"></script>
 <script src="formen.js?v=2"></script>
 <script src="stapel.js?v=2"></script>
 <script src="figuren.js?v=1"></script>
@@ -632,7 +634,7 @@
 <script src="mission-interiors.js"></script>
 <script src="menu.js"></script>
 <script src="schutz.js?v=2"></script>
-<script src="newyork.js?v=7"></script>
+<script src="newyork.js?v=8"></script>
 <script src="westufer.js?v=2"></script>
 <script src="uebung.js?v=2"></script>
 <script src="innen.js?v=1"></script>
@@ -644,12 +646,12 @@
 <script src="auto.js?v=4"></script>
 <script src="passanten.js?v=2"></script>
 <script src="sturz.js?v=2"></script>
-<script src="auftrag.js?v=1"></script>
+<script src="auftrag.js?v=2"></script>
 <script src="gegner.js?v=1"></script>
 <script src="symbiont.js?v=3"></script>
 <script src="regie.js?v=3"></script>
-<script src="kampf.js?v=5"></script>
+<script src="kampf.js?v=6"></script>
 <script src="finisher.js?v=2"></script>
-<script src="game.js?v=1360"></script>
+<script src="game.js?v=1370"></script>
 </body>
 </html>
