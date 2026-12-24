@@ -19028,7 +19028,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.17.0 · Helden-Level';
+const BAU_STAND = '1.17.1 · Helden-Level';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -31441,7 +31441,9 @@ function festeSitzZuordnung(pool, plaetze) {
 function updateZugGaeste(dt) {
   if (!ZUG_GAST.length) { baueZugGaeste(); if (!ZUG_GAST.length) return; }
   /* Oben auf der Strasse sieht niemand in den Tunnel. */
-  if (player.pos.y > 1 && camera.position.y > 1) { for (const g of ZUG_GAST) g.visual.root.visible = false; return; }
+  /* Auf Strassenhoehe (y = 0) galt das bisher nicht: dort wurden alle
+     Fahrgaeste im Tunnel weitergerechnet, gemessen 2,8 ms je Bild. */
+  if (player.pos.y > -1.4 && camera.position.y > -1) { for (const g of ZUG_GAST) g.visual.root.visible = false; return; }
   /* Alle freien Plaetze aller sichtbaren Zuege einsammeln, nach Abstand
      zur Figur sortieren. */
   const plaetze = [];
@@ -44075,10 +44077,12 @@ function freieStrecke(x, y, z, dx, dz, weit, r) {
   const i1 = Math.floor((Math.max(x, ex) + r - HASH_O) / PITCH);
   const j0 = Math.floor((Math.min(z, ez) - r - HASH_O) / PITCH);
   const j1 = Math.floor((Math.max(z, ez) + r - HASH_O) / PITCH);
+  const ux0 = Math.min(x, ex) - r, ux1 = Math.max(x, ex) + r, uz0 = Math.min(z, ez) - r, uz1 = Math.max(z, ez) + r;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const zellen = colliderGrid.get(i + ',' + j);
     if (!zellen) continue;
     for (const c of zellen) {
+      if (c.x0 > ux1 || c.x1 < ux0 || c.z0 > uz1 || c.z1 < uz0) continue;   // liegt gar nicht am Weg
       if (c.h <= y + 0.15) continue;                       // zu niedrig
       const unten = c.y0 === undefined ? -50 : c.y0;
       if (unten >= y + 1.7) continue;                      // zu hoch
@@ -44116,7 +44120,7 @@ function ausweichWinkel(a, dx, dz, r, dt) {
   if (!AUSWEICH_AN) return 0;
   a.ausweichT = (a.ausweichT || 0) - dt;
   if (a.ausweichT > 0) return a.ausweichW || 0;
-  a.ausweichT = AUSWEICH_TAKT;
+  a.ausweichT = typeof figurSpar !== 'undefined' && figurSpar && Math.abs(a.pos.x - player.pos.x) + Math.abs(a.pos.z - player.pos.z) > 34 ? AUSWEICH_TAKT * 2.5 : AUSWEICH_TAKT;
   const gerade = freieStrecke(a.pos.x, a.pos.y, a.pos.z, dx, dz, AUSWEICH_SICHT, r);
   if (gerade >= AUSWEICH_SICHT - 0.01) {
     a.ausweichW = 0; a.ausweichSeite = 0;
