@@ -174,18 +174,35 @@
       o.aufRuecken(koffer);
     }
 
-    const ARTEN = { zeuge: [zeugeStart, zeuge], rtw: [rtwStart, rtw], kuehl: [kuehlStart, kuehl] };
+    /* ---- 4. Gang-Lager ----
+       Erst ausspaehen (mit der Drohne oder vom Dach), dann leise oder laut
+       raeumen und die Beute holen. Unentdeckt gibt es deutlich mehr. */
+    function lagerStart() {
+      const L = o.lager && o.lager(); if (!L || L.an) return null; const ort = o.lagerOrt(); if (!ort) return null; const n = 5 + Math.floor(zf() * 2), r = ['schlaeger', 'flink', 'waechter', 'schlaeger', 'werfer', 'brecher'].slice(0, n), C = L.baue({ ort, rollen: r, beute: 'Beute sichern' }); for (const e of C.wachen) e.storyGegner = true;
+      return { art: 'lager', zeit: 320, ort: V(ort.x, ort.y, ort.z), wachen: C.wachen, phase: 'hin', text: '📡 Gang-Lager gemeldet: Geh auf Sichtweite heran' };
+    }
+    function lager() {
+      const L = o.lager(), C = L.an; if (!C) return o.fertig(false, '❌ Das Lager ist weg'); const d = H(P.pos.x - A.ort.x, P.pos.z - A.ort.z), alle = C.wachen.length;
+      if (A.phase === 'hin') { A.text = '📡 Gang-Lager: Geh auf Sichtweite heran · ' + Math.round(d) + ' m'; if (d < 68) { A.phase = 'spaehen'; o.popupScreen(o.drohne() ? 'Schick die Drohne los (4) und finde alle Wachen' : 'Sieh dir jede Wache an, am besten von oben'); } }
+      else if (A.phase === 'spaehen') { const n = L.offenMarken(); A.text = '👁️ Wachen markieren: ' + (alle - n) + '/' + alle + (o.drohne() ? ' · Drohne (4)' : ' · ansehen genügt'); if (!n || C.alarm || C.lautlos) { A.phase = 'raeumen'; if (!n) { o.punkte(120, P.pos); o.popupScreen('Alle markiert. Jetzt leise oder laut'); } } }
+      else if (A.phase === 'raeumen') { A.text = C.alarm ? '🚨 Alarm! Noch ' + L.lebend() + ' Gegner' : '🤫 Lager räumen, leise oder laut · noch ' + L.lebend() + ' · unentdeckt'; if (C.bereit) { A.phase = 'beute'; A.zeit = o.zeit(60); } }
+      else { A.text = '💼 Beute sichern: C am Koffer'; if (C.offen) return o.fertig(true, C.entdeckt ? '✅ Lager geräumt!' : '✅ Lager geräumt, niemand hat dich gesehen!', C.entdeckt ? 380 : 720); }
+      if (d > 190) return o.fertig(false, '❌ Zu weit weg: Die Gang ist weitergezogen');
+    }
+    function lagerZiel() { const L = o.lager(), C = L && L.an; if (!C) return null; if (A.phase === 'hin' || A.phase === 'beute') return A.ort; const e = L.naechste(A.phase === 'spaehen'); return e ? e.pos : A.ort; }
+
+    const ARTEN = { zeuge: [zeugeStart, zeuge], rtw: [rtwStart, rtw], kuehl: [kuehlStart, kuehl], lager: [lagerStart, lager] };
     const aus = {
       arten: Object.keys(ARTEN), jetzt: () => A,
       start(art) { if (A) aus.ende(); A = ARTEN[art][0](); if (A) A.seit = 0; return A; },
       schritt(dt) { if (!A) return; A.seit += dt; ARTEN[A.art][1](dt); return A; },
       ziel() {
-        if (!A) return null; if (A.art === 'zeuge') return A.phase === 'hin' ? A.civ.pos : A.bis; if (A.art === 'kuehl') { const s = A.phase === 'hin' ? A.von : A.nach; return P.pos.y < -4 ? s : o.eingang(s); }
+        if (!A) return null; if (A.art === 'lager') return lagerZiel(); if (A.art === 'zeuge') return A.phase === 'hin' ? A.civ.pos : A.bis; if (A.art === 'kuehl') { const s = A.phase === 'hin' ? A.von : A.nach; return P.pos.y < -4 ? s : o.eingang(s); }
         for (const S of A.sperren) if (S.da && !S.weg && S.ort) return S.ort; return A.wagen.mesh.position;
       },
       /* Alles zurueck: Wagen bleiben stehen, bis man weit weg ist. */
       ende() {
-        if (!A) return; if (A.civ && A.civ.getragen) absetzen(); const a = A; A = null; if (a.civ) { a.civ.geisel = false; if (a.civ.mitfahrt) { const m = a.civ.mitfahrt; a.civ.mitfahrt = null; o.ziviRaus(a.civ, m.mesh.position, m.mesh.rotation.y); } } freigeben(a.art === 'rtw' ? a.wagen : null); for (const j of a.jaeger || []) freigeben(j);
+        if (!A) return; if (A.civ && A.civ.getragen) absetzen(); const a = A; A = null; if (a.art === 'lager') { const L = o.lager(); for (const e of a.wachen) e.storyGegner = false; if (L) L.weg(); return; } if (a.civ) { a.civ.geisel = false; if (a.civ.mitfahrt) { const m = a.civ.mitfahrt; a.civ.mitfahrt = null; o.ziviRaus(a.civ, m.mesh.position, m.mesh.rotation.y); } } freigeben(a.art === 'rtw' ? a.wagen : null); for (const j of a.jaeger || []) freigeben(j);
         for (const S of a.sperren || []) if (S.gang) for (const e of S.gang.enemies) e.bewacht = null; if (koffer && a.art === 'kuehl') { koffer.visible = false; o.szene.remove(koffer); }
         const b = a.art === 'rtw' && a.wagen.mesh.userData.blaulicht; if (b) for (const k of b.children) k.visible = false;
       },

@@ -1686,7 +1686,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null, FILM = null;       // Filmszenen im Bosskampf (film.js)
-let HELDEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let HELDEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
 /* Selbst fahren (auto.js) */
@@ -18781,6 +18781,7 @@ function aufprallPunkt(a){
   return Math.abs(megaOberkante(p.x,p.z,p.y)-p.y)<.045 ? p : a.ort;
 }
 function bruchStart(p,kraft,sym=false){
+  if (typeof LAGER !== 'undefined' && LAGER && LAGER.an) LAGER.laerm(p, 30);
   if (EINST.effekte==='aus' || !freierBoden() || inWater(p.x,p.z) ||
       onBridge(p.x,p.z) || p.y<-.01) return false;
   if (typeof WESTUFER !== 'undefined' && WESTUFER && p.x<WESTUFER.KAI+1.2) return false;       // Holzdeck und Matte splittern nicht wie Beton
@@ -19109,7 +19110,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.20.0 · Mehr Details: Haut, Stoff, Haare, Beton, Rüstungen';
+const BAU_STAND = '1.21.0 · Kapitel 2: SEHNE und Gang-Lager';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -43538,6 +43539,8 @@ function updateNetzWand(dt) {
 
 function applyWeb(e) {
   if (e.dead) return;
+  /* Eine ahnungslose Wache ist nach einem Netz erledigt. */
+  if (e.wache && LAGER) { damageEnemy(e, e.hp + 1, 'punch'); if (e.cocoon) { e.cocoon.visible = true; if (e.cocoon.userData.setzeStufe) e.cocoon.userData.setzeStufe(3); } return; }
   /* ---- Netz gegen den Boss ----
      Ein einzelner Netztreffer darf ihn nicht ausschalten - drei Schuesse
      und der Kampf waere vorbei. Er wird stattdessen jedes Mal kurz
@@ -43630,7 +43633,7 @@ function alarmiereGang(e, umkreis) {
   for (const o of e.gang.enemies) {
     if (o.dead || o === e || o.target === 'player') continue;
     /* Bewacher einer Geisel und fliehende Diebe behalten ihre Aufgabe. */
-    if (o.bewacht || o.dieb) continue;
+    if (o.bewacht || o.dieb || o.wache) continue;
     if (Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) > umkreis) continue;
     o.state = 'chase'; o.target = 'player';
   }
@@ -43644,6 +43647,7 @@ function damageEnemy(e, dmg, kind) {
   /* Wer gerade zur Seite gesprungen ist, ist für einen Moment nicht zu
      treffen – sonst wäre das Ausweichen reine Kosmetik. */
   if (e.iFrames > 0) return;
+  if (e.wache && LAGER) dmg = LAGER.getroffen(e, dmg, kind);
   e.abfangZeit=undefined;
   e.antwort=e.abwehr=null;
   if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) UEBUNG.treffer(e, kind);
@@ -45162,6 +45166,8 @@ function updateEnemies(dtBild) {
        sonst blockiert ein patrouillierender Werfer den Punkt fuer alle. */
     if (e.deckung && (e.target !== 'player' || e.flieht || e.rueckzugT > 0)) deckungLoesen(e);
 
+    /* Lagerwachen gehen ihre Runde, bis sie Alarm schlagen (lager.js) */
+    if (e.wache && LAGER && LAGER.wache(e, dt, dp, dpy)) continue;
     if(e.antwort)antwortPruefen(e,dp);
     /* Wer den Helden direkt neben sich hat, lässt den Zivilisten los.
        Vorher galt das nur beim Patrouillieren: Ganoven, die hinter einem
@@ -48854,6 +48860,7 @@ function megaInteraktionKandidat() {
   if (player.dead) return null;
   if (typeof UEBUNG !== 'undefined' && UEBUNG) { const k = UEBUNG.kandidat(); if (k) return k; }
   if (HELFER) { const k = HELFER.kandidat(); if (k) return k; }
+  if (LAGER && LAGER.an) { const k = LAGER.kandidat(); if (k) return k; }
   if (AUFTRAG && MISSION.art === 'auftrag') { const k = AUFTRAG.kandidat(); if (k) return k; }
   if (BASE) { const k = BASE.kandidat(); if (k) return k; }
   const ort = megaOrtKandidat();          // M4: Tueren, Ausgang, Gespraeche
@@ -51855,6 +51862,8 @@ function auftragHolen() {
     eingang: (s) => ({ x: s.x + UB_SCHAECHTE[0].xKopf + 0.8, y: SLAB_H, z: s.z - steig + (UB_SCHAECHTE[0].z0 + UB_SCHAECHTE[0].z1) / 2 }),
     inBahn: () => metroBesetzt() || !!player.zug,
     flieger: () => !!heldKraft(),
+    lager: () => LAGER, lagerOrt: () => { const l = lagerPlaetze().filter((q) => { const d = Math.hypot(q.x - player.pos.x, q.z - player.pos.z); return d > 60 && d < 330; }); if (!l.length) return null; l.sort((a, b) => Math.hypot(a.x - player.pos.x, a.z - player.pos.z) - Math.hypot(b.x - player.pos.x, b.z - player.pos.z)); return l[Math.floor(MEGA_ZUFALL.zahl() * Math.min(6, l.length))]; },
+    drohne: () => !!(HELDEN && HELDEN.jetzt === 'kobalt' && KOENNEN && KOENNEN.hat('drohne', 'kobalt')), wachen: (l) => { MISSION.daten.wachen = l; },
     /* In den Armen vor der Brust: Huefte an Huefte, beide sehen sich an */
     tragen: (c) => {
       const kn = heroVisual.knochen, r = c.visual.root; if (!kn || !kn.spine2 || !kn.hips) return; kn.spine2.getWorldPosition(_v1); kn.hips.getWorldPosition(_v2); const g = heroVisual.root.rotation.y, vx = Math.sin(g), vz = Math.cos(g), hoehe = r.scale.y || 1;
@@ -54067,7 +54076,133 @@ const STORY_DEF = [
     erfolgText: 'Die Stadt ist ruhig. Die Organisation ist es nicht.',
     weichText: 'Die Stadt ist ruhig. Die Organisation ist es nicht.',
     belohnung: { punkte: 250, ruf: 5 } },
+  /* ======================= Kapitel 2: SEHNE =======================
+     Jemand schiesst der Organisation die Leute weg. Der Held folgt den
+     Pfeilen, raeumt ein Lager und stellt am Ende SCHATTEN - mit der
+     Bogenschuetzin an seiner Seite. Danach ist sie spielbar. */
+  { id: 'k1', nr: 9, kapitel: 2, titel: 'Stille Pfeile',
+    kurz: 'Jemand räumt auf und hinterlässt nur Pfeile.',
+    system: 'Spuren · Dächer · Kampf',
+    frei: () => STORY.fertig.indexOf('m8') >= 0,
+    start: 'Leitstelle: Vier Schläger, sauber ausgeschaltet. Keiner hat etwas gesehen. Im Asphalt stecken Pfeile.',
+    phasen: [
+      { ziel: 'Zum Tatort', auf: (m) => { kapOrt(m, 'k1', 5); m.zielPos = { x: m.ort.x, y: 1, z: m.ort.z }; }, pruef: (m) => stNah(m.zielPos, 24) ? 'weiter' : null },
+      { ziel: 'Die Pfeile untersuchen',
+        auf: (m) => { kapOrt(m, 'k1', 5); kapPfeile(m); },
+        pruef: (m, dt) => {
+          let nah = null, nd = 1e9; for (const q of m.pfeile) { if (q.weg) continue; q.g.rotation.y += dt * .8; const d = Math.hypot(q.x - player.pos.x, q.z - player.pos.z); if (d < nd) { nd = d; nah = q; } }
+          if (!nah) return 'weiter'; m.zielPos = { x: nah.x, y: 1, z: nah.z }; STORY.zielText = 'Pfeile untersuchen · noch ' + m.pfeile.filter((q) => !q.weg).length;
+          if (nd < 2.4 && Math.abs(player.pos.y - nah.y) < 2.5) { nah.weg = true; scene.remove(nah.g); SFX.score(); const n = m.pfeile.filter((q) => q.weg).length; stFunk(['Handarbeit. Kein Pfeil von der Stange.', 'Flacher Winkel, von oben. Geschossen vom Dach.', 'An der Spitze hängt ein Stück Stoff. Darauf ein Pfeil Richtung Dach.'][n - 1]); }
+          return null;
+        }, ende: (m) => kapAufraeumen(m) },
+      { ziel: 'Dem Schützen aufs Dach folgen',
+        auf: (m) => { kapOrt(m, 'k1', 5); kapDach(m); if (HELFER) HELFER.lade('sehne'); m.zielPos = { x: m.dach.x, y: m.dach.y + 1, z: m.dach.z }; m.redeT = 0; },
+        pruef: (m, dt) => {
+          kapFigur(m, dt); const d = Math.hypot(player.pos.x - m.dach.x, player.pos.z - m.dach.z);
+          if (!m.redeT) { if (d < 13 && Math.abs(player.pos.y - m.dach.y) < 5) { m.redeT = .01; m.zielPos = null; STORY.zielText = 'Hör ihr zu'; kapSagt('„Du bist laut. Man hört dich drei Straßen weit.“'); kapSagt('„SCHATTEN ist aus dem Transport verschwunden. Ich jage ihn seit Wochen.“'); kapSagt('„Da unten kommen seine Leute. Zeig, was du kannst.“'); } return null; }
+          m.redeT += dt; if (m.redeT > 9.5) { if (!m.fort) { m.fort = true; if (KRAFT.sehne && m.figur) { KRAFT.sehne.helfer = true; KRAFT.sehne.helferin.abgang(m.figur.root.position.clone()); } kapAufraeumen(m); } if (m.redeT > 10.4) return 'weiter'; } return null;
+        }, ende: (m) => kapAufraeumen(m) },
+      { ziel: 'Die Schläger stoppen',
+        auf: (m) => { kapOrt(m, 'k1', 5); m.aufgebaut = false; },
+        pruef: (m, dt) => { if (!nebenBeiAnkunft(m, m.ort, () => { stGangRollen(m.ort.x, m.ort.z, ['schlaeger', 'flink', 'brecher', 'schlaeger', 'werfer']); stFunk('Fünf Mann. Sie suchen die Schützin, nicht dich.'); })) return null; stGeflohenAufraeumen(m, m.ort, 50); nebenKampfHalten(m, m.ort, dt); kapDeckung(m, dt); return stAlleGangsTot() ? 'weiter' : null; } },
+    ],
+    erfolgText: 'Auf dem Boden liegt ein Zettel, mit einem Pfeil festgesteckt: „Er hat ein Lager. Späh es aus, bevor du reingehst.“',
+    belohnung: { punkte: 500, ruf: 6 } },
+
+  { id: 'k2', nr: 10, kapitel: 2, titel: 'Lautlos',
+    kurz: 'Ein Lager voller Wachen. Leise lohnt sich.',
+    system: 'Ausspähen · Schleichen',
+    frei: () => STORY.fertig.indexOf('k1') >= 0,
+    start: 'Leitstelle: Der Zettel stimmt. Container, Zelt, sechs Wachen. Schau erst hin, dann geh rein.',
+    phasen: [
+      { ziel: 'In Sichtweite des Lagers', auf: (m) => { kapOrt(m, 'k2', 9); m.zielPos = { x: m.ort.x, y: 1, z: m.ort.z }; }, pruef: (m) => stNah(m.zielPos, 66) ? 'weiter' : null },
+      { ziel: 'Das Lager ausspähen',
+        auf: (m) => { kapOrt(m, 'k2', 9); kapLager(m); kapSagt('„Sieh dir jede Wache an. Dann weißt du, wo sie stehen.“'); if (heldKraft() && HELDEN.jetzt === 'kobalt' && KOENNEN && KOENNEN.hat('drohne', 'kobalt')) stFunk('Die Drohne (4) kann das von oben.'); },
+        pruef: (m) => { const C = LAGER.an; if (!C) return 'weiter'; const n = LAGER.offenMarken(); m.zielPos = LAGER.naechste(true) ? LAGER.naechste(true).pos : null; STORY.zielText = 'Wachen ansehen und markieren · noch ' + n; return !n || C.alarm || C.lautlos ? 'weiter' : null; } },
+      { ziel: 'Das Lager räumen',
+        auf: (m) => { kapOrt(m, 'k2', 9); if (!LAGER.an) kapLager(m); if (!LAGER.an.alarm) stFunk('Von hinten anschleichen und C drücken. Oder reingehen und Krach machen.'); },
+        pruef: (m, dt) => { const C = LAGER.an; if (!C) return 'weiter'; const e = LAGER.naechste(); m.zielPos = e ? e.pos : { x: C.ort.x, y: C.ort.y + 1, z: C.ort.z }; STORY.zielText = C.alarm ? 'Alarm! Alle ausschalten · noch ' + LAGER.lebend() : 'Leise oder laut räumen · noch ' + LAGER.lebend() + ' · unentdeckt'; stGeflohenAufraeumen(m, m.ort, 60); if (C.alarm) { nebenKampfHalten(m, m.ort, dt); kapDeckung(m, dt); } return C.bereit ? 'weiter' : null; } },
+      { ziel: 'Den Plan aus dem Koffer holen (C)',
+        auf: (m) => { kapOrt(m, 'k2', 9); if (!LAGER.an) kapLager(m); LAGER.an.bereit = true; m.zielPos = { x: m.ort.x, y: 1.5, z: m.ort.z }; },
+        pruef: (m) => { const C = LAGER.an; if (!C || C.offen) { if (C && !C.entdeckt) { addScore(400, 'Niemand hat dich gesehen!', player.pos); kapSagt('„Keiner hat dich gehört. Respekt.“'); } else kapSagt('„Das war laut. Aber es hat funktioniert.“'); return 'weiter'; } return null; } },
+    ],
+    erfolgText: 'Im Koffer liegt ein Treffpunkt. SCHATTEN kommt heute Nacht selbst.',
+    belohnung: { punkte: 700, ruf: 8 } },
+
+  { id: 'k3', nr: 11, kapitel: 2, titel: 'SCHATTEN', nochmal: true, kapitelEnde: 2,
+    kurz: 'Er verschwindet im Rauch. Diesmal nicht.',
+    system: 'Boss · Showdown',
+    frei: () => STORY.fertig.indexOf('k2') >= 0,
+    start: 'Leitstelle: Treffpunkt bestätigt. Er ist nicht allein. Und sie ist auch schon unterwegs.',
+    phasen: [
+      { ziel: 'Zum Treffpunkt', auf: (m) => { kapOrt(m, 'k3', 11); m.zielPos = { x: m.ort.x, y: 1, z: m.ort.z }; if (HELFER) HELFER.lade('sehne'); }, pruef: (m) => stNah(m.zielPos, 28) ? 'weiter' : null },
+      { ziel: 'Die Leibwache ausschalten',
+        auf: (m) => { kapOrt(m, 'k3', 11); m.aufgebaut = false; },
+        pruef: (m, dt) => { if (!nebenBeiAnkunft(m, m.ort, () => { stGangRollen(m.ort.x + 3, m.ort.z + 2, ['waechter', 'flink', 'brecher', 'schlaeger']); stFunk('Vier Leibwächter. SCHATTEN sieht zu.'); })) return null; stGeflohenAufraeumen(m, m.ort, 50); nebenKampfHalten(m, m.ort, dt); return stAlleGangsTot() ? 'weiter' : null; } },
+      { ziel: 'SCHATTEN besiegen',
+        auf: (m) => { kapOrt(m, 'k3', 11); m.aufgebaut = false; m.boss = null; },
+        pruef: (m, dt) => {
+          if (!nebenBeiAnkunft(m, m.ort, () => {
+            if (bossAktiv && !bossAktiv.storyGegner) bossNachEreignis(bossAktiv); const s = stGangRollen(m.ort.x, m.ort.z, ['flink', 'schlaeger', 'flink']).enemies[0];
+            if (s) { MEGA_ZUFALL.klammer(() => machBoss(s, 'SCHATTEN', BOSS_PROFILE.schatten)); s.miniBoss = true; s.schatten = { weg: 0, fenster: 0, hinweis: 0, rauchCd: SCHATTEN_RAUCH.erster }; s.state = 'chase'; s.target = 'player'; m.boss = s; showdownAuf(m, 'sehne'); }
+            stFunk('SCHATTEN löst sich in Rauch auf. Wenn er auftaucht, triff ihn sofort!');
+          })) return null;
+          const b = m.boss; if (b && !b.dead && b.target !== 'player' && !player.dead) { b.state = 'chase'; b.target = 'player'; } showdownTakt(m, dt); return !b || b.dead || enemies.indexOf(b) < 0 ? 'weiter' : null;
+        } },
+    ],
+    erfolgText: 'SCHATTEN sitzt. Diesmal in einer Zelle ohne Rauchabzug.',
+    belohnung: { punkte: 1400, ruf: 12 } },
 ];
+
+/* ---- Kapitel 2: Orte, Pfeile, Dach, Lager ----
+   Jede Phase holt sich, was ihr fehlt: nach einem Wiedereinstieg am
+   Kontrollpunkt ist MISSION.daten leer. */
+function stGangRollen(x, z, rollen) { const g = spawnGang(x, z, rollen.length, 'story', rollen), m = MISSION.daten; m.gangs.push(g); m.gang = g; for (const e of g.enemies) { e.storyGegner = true; m.wachen.push(e); } return g; }
+function kapOrt(m, id, frei) { if (!m.ort && id === 'k2') { const l = lagerPlaetze(); if (l.length) m.ort = l[Math.min(l.length - 1, 2)]; } if (!m.ort) m.ort = nebenOrtFest(id, id === 'k2' ? ['PARK', 'UFER', 'GESCHAEFT', 'WOHN'] : id === 'k3' ? ['ZENTRUM', 'PARK', 'UFER'] : ['GESCHAEFT', 'WOHN', 'ZENTRUM'], frei, id === 'k1' ? 110 : id === 'k2' ? 200 : 150); return m.ort; }
+function kapSagt(t) { if (HELFER) HELFER.sage('SEHNE', '#b6ff5a', t); else popupScreen('SEHNE: ' + t); }
+function kapPfeile(m) {
+  if (m.pfeile) return; m.pfeile = []; for (let i = 0; i < 60 && m.pfeile.length < 3; i++) { const a = i * 2.4, r = 3 + i * .22, x = m.ort.x + Math.cos(a) * r, z = m.ort.z + Math.sin(a) * r; if (!gehPlatzFrei(x, z, .6) || m.pfeile.some((q) => Math.hypot(q.x - x, q.z - z) < 5)) continue; const y = groundY(x, z, 2);
+    const g = stadtOptik(() => { const g = new THREE.Group(), p = KRAFT.sehne ? KRAFT.sehne.pfeilBauen() : new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .8, 6), new THREE.MeshBasicMaterial({ color: 0xb6ff5a })); p.scale.setScalar(1.7); p.rotation.set(Math.PI - .35, 0, .2); p.position.y = .02; g.add(p); const s = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, 1.6, 24, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){gl_FragColor=vec4(vec3(.62,1.,.28)*pow(1.-u.y,2.2)*.55,1.);}' })); s.position.y = .8; g.add(s); return g; }); g.position.set(x, y, z); scene.add(g); m.pfeile.push({ x, y, z, g }); }
+}
+function kapDachSuche(o) {
+  let best = null, bw = 1e9;
+  for (const c of colliders) {
+    const b = c.x1 - c.x0, t = c.z1 - c.z0; if (c.dachProp || c.klein || (c.y0 || 0) > 1 || c.h < 10 || c.h > 40 || b < 8 || t < 8 || b > 60 || t > 60) continue; const x = (c.x0 + c.x1) / 2, z = (c.z0 + c.z1) / 2, d = Math.hypot(x - o.x, z - o.z); if (d < 14 || d > 130) continue; const w = Math.abs(d - 38) + Math.abs(c.h - 18) * .9; if (w >= bw) continue;
+    for (const rand of [2.4, 3.4, 9]) { const rx = Math.max(0, b / 2 - rand), rz = Math.max(0, t / 2 - rand), gx = x + clamp(o.x - x, -rx, rx), gz = z + clamp(o.z - z, -rz, rz); let y = c.h, zu = false; for (const q of collidersNear(gx, gz)) if (gx > q.x0 - .1 && gx < q.x1 + .1 && gz > q.z0 - .1 && gz < q.z1 + .1 && q.h > y - .02 && q.h < c.h + .7) y = Math.max(y, q.h); for (const q of collidersNear(gx, gz)) if (q.h > y + .25 && gx > q.x0 - .9 && gx < q.x1 + .9 && gz > q.z0 - .9 && gz < q.z1 + .9) { zu = true; break; } if (zu) continue; bw = w; best = { x: gx, y, z: gz, w }; break; }
+  }
+  return best;
+}
+/* Gibt es am Tatort kein passendes Dach, steht sie ebenerdig hinter der Ecke. */
+function kapDach(m) { return m.dach = m.dach || kapDachSuche(m.ort) || { x: m.ort.x, y: groundY(m.ort.x, m.ort.z, 2), z: m.ort.z }; }
+/* Die Schuetzin steht am Dachrand und sieht dem Helden entgegen. */
+function kapFigur(m, dt) {
+  const v = HELFER && HELFER.figur('sehne'); if (!v || m.fort) return; if (!m.figur) { m.figur = v; m.bogen = KRAFT.sehne ? stadtOptik(() => KRAFT.sehne.bogenBauen()) : null; if (m.bogen) scene.add(m.bogen); m.fy = Math.atan2(player.pos.x - m.dach.x, player.pos.z - m.dach.z); }
+  const z = Math.atan2(player.pos.x - m.dach.x, player.pos.z - m.dach.z); m.fy += Math.atan2(Math.sin(z - m.fy), Math.cos(z - m.fy)) * (1 - Math.exp(-dt * 3)); v.root.visible = true; v.root.position.set(m.dach.x, m.dach.y, m.dach.z); v.root.rotation.set(0, m.fy, 0); v.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: .7 }, dt);
+  if (m.bogen) { m.bogen.position.set(m.dach.x - Math.sin(m.fy) * .24, m.dach.y + 1.25, m.dach.z - Math.cos(m.fy) * .24); m.bogen.rotation.set(0, m.fy + Math.PI / 2, 0); m.bogen.rotateX(.55); }
+}
+/* Freie Plaetze fuer ein Lager: abseits der Fahrbahn, rundum begehbar, mit
+   moeglichst wenig Baeumen und Baenken. Einmal gesucht, dann gemerkt. */
+let _lagerPlaetze = null;
+function lagerPlaetze() {
+  if (_lagerPlaetze) return _lagerPlaetze; const l = []; for (let x = RAND_X0 + 8; x < RAND_X1 - 8; x += 3.5) for (let z = RASTER_Z0 - 20; z < RASTER_Z1 + 60; z += 3.5) {
+    if (inWater(x, z) || onBridge(x, z) || inGebaeude(x, z)) continue; const y = groundY(x, z, 2); if (y < .18 || y > 1.5 || !imRaster(x, z)) continue; if (ROAD_HALF + 5 > Math.min(Math.abs(x - rasterLinieNah(x, 'x')), Math.abs(z - rasterLinieNah(z, 'z')))) continue; if (!nebenRundumFrei(x, z, 9)) continue;
+    let voll = 0; for (let k = 0; k < 24; k++) { const a = k * 2.4, r = 1.2 + k * .38, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (!gehPlatzFrei(px, pz, .9) || Math.abs(groundY(px, pz, 2) - y) > .35) voll++; } if (voll > 9) continue; l.push({ x, z, y, voll }); }
+  l.sort((a, b) => a.voll - b.voll); const aus = []; for (const q of l) if (!aus.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 26)) aus.push(q); return _lagerPlaetze = aus;
+}
+function kapLager(m) { if (!LAGER) return; LAGER.baue({ ort: m.ort, story: true, beute: 'Plan nehmen', rollen: ['waechter', 'schlaeger', 'flink', 'schlaeger', 'werfer', 'schlaeger'], gang: (x, z, n, r) => stGangRollen(x, z, r), alarm: () => kapSagt('„Zu laut! Ich gebe dir Deckung.“') }); }
+/* Aus der Ferne schiesst sie ab und zu dazwischen. */
+function kapDeckung(m, dt) {
+  const K = KRAFT.sehne; if (!K || !K.helferin || HELDEN.jetzt === 'sehne' || (m.deckT = (m.deckT === undefined ? 4 : m.deckT) - dt) > 0) return; m.deckT = 3.6 + Math.random() * 2; const l = enemies.filter((e) => e.storyGegner && !e.dead && !e.wache && !e.boss && e.pos.distanceTo(player.pos) < 26 && e.pos.y < 2); if (!l.length) return; const e = l[Math.floor(Math.random() * l.length)], w = Math.atan2(m.ort.x - player.pos.x, m.ort.z - player.pos.z) + 1.2; K.helfer = true;
+  K.helferin.schuss(new THREE.Vector3(e.pos.x + Math.sin(w) * 22, e.pos.y + 19, e.pos.z + Math.cos(w) * 22), e, () => { if (!e.dead) { brichAngriffAb(e); damageEnemy(e, 22, 'kick'); e.staggerT = Math.max(e.staggerT || 0, .9); } }, false);
+}
+function kapAufraeumen(m) { if (!m) return; for (const q of m.pfeile || []) if (!q.weg) { q.weg = true; scene.remove(q.g); } if (m.bogen) { scene.remove(m.bogen); m.bogen = null; } if (m.figur) { if (!HELFER || !HELFER.an) m.figur.root.visible = false; m.figur = null; } if (KRAFT.sehne && !(HELFER && HELFER.an)) setTimeout(() => { if (!(HELFER && HELFER.an)) KRAFT.sehne.helfer = false; }, 2500); }
+function kollRaus(c) { let i = colliders.indexOf(c); if (i >= 0) colliders.splice(i, 1); for (let a = Math.floor((c.x0 - 1 - HASH_O) / PITCH); a <= Math.floor((c.x1 + 1 - HASH_O) / PITCH); a++) for (let b = Math.floor((c.z0 - 1 - HASH_O) / PITCH); b <= Math.floor((c.z1 + 1 - HASH_O) / PITCH); b++) { const l = colliderGrid.get(a + ',' + b), k = l ? l.indexOf(c) : -1; if (k >= 0) l.splice(k, 1); } }
+function lagerEinrichten() {
+  if (LAGER || !window.CITY_LAGER) return; LAGER = stadtOptik(() => window.CITY_LAGER(THREE, { player, enemies, szene: scene, optik: stadtOptik, zufall: MEGA_ZUFALL.zahl, boden: groundY, frei: freieSicht, koerper: (e) => collideBody(e), platz: (x, z, r) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && gehPlatzFrei(x, z, r) && groundY(x, z, 2) > -.5 && groundY(x, z, 2) < 1.5,
+    kollRein: (c) => { addCollider(c); gitterZahl.clear(); }, kollRaus, gang: (x, z, n, r) => MEGA_ZUFALL.klammer(() => spawnGang(x, z, n, 'event', r)), kamera: () => camera, nacht: () => clamp(window.__nachtMass || 0, 0, 1), rauch: (x, y, z) => !!(KRAFT.sehne && KRAFT.sehne.rauchAn && KRAFT.sehne.rauchAn(x, y, z)), zeit: () => elapsed, imBild: (x, z) => evImBlick(x, z),
+    markiere: (e, s) => { if (KOENNEN) KOENNEN.markiere(e, s); }, brichAb: brichAngriffAb, schaden: damageEnemy, hieb: heldBewegung, popup: popupScreen, popupWelt: popupWorld, punkte: (n, p) => addScore(n, '', p),
+    klang: (k) => { if (k === 'alarm') { for (let i = 0; i < 4; i++) { SFX.tone(620, .22, 'square', .07, 1, { bei: i * .5 }); SFX.tone(470, .22, 'square', .07, 1, { bei: i * .5 + .25 }); } } else if (k === 'frage') SFX.tone(300, .22, 'triangle', .08, 1.5); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .04, 1); SFX.tone(1650, .07, 'square', .035, 1, { bei: .07 }); } else SFX.score(); } }));
+}
 
 /* ---- Zustand der Geschichte ---- */
 const STORY = {
@@ -54177,6 +54312,7 @@ function storyAufraeumen() {
   const m = MISSION.daten;
   /* M5: was ein Nebenauftrag selbst aufgestellt hat (Spurenmarken, Koffer) */
   if (STORY.aktiv && STORY.aktiv.reihe) nebenAufraeumen();
+  if (STORY.aktiv && STORY.aktiv.kapitel) { kapAufraeumen(m); if (LAGER) LAGER.weg(); }
   if (m) {
     if (m.gangs) {
       for (const g of m.gangs) {
@@ -54296,6 +54432,7 @@ function storyEnde(art) {
     storyAufraeumen();
     if (t) stFunk(t);
     if (d.aktEnde && !nochmal) popupScreen('★ Akt 1 abgeschlossen');
+    if (d.kapitelEnde && !nochmal) popupScreen('★ Kapitel ' + d.kapitelEnde + ' abgeschlossen');
   } else {
     stat.abgebrochen++;
     ptMissionZu('abbruch');
@@ -55817,7 +55954,7 @@ function baueFortschrittAnsicht() {
            '<span class="klein">' + fsEntkomme(offen.kurz) + '</span></span>' +
            '<span class="klein">' + (STORY.aktiv ? 'nach dem Nebenauftrag' : 'J zum Annehmen') + '</span></div>';
     } else {
-      h += '<div class="klein">Akt 1 ist abgeschlossen. Die Organisation steht noch.</div>';
+      h += '<div class="klein">Kapitel 1 und 2 sind abgeschlossen. Die Organisation steht noch.</div>';
     }
   }
   for (const dd of STORY_DEF) {
@@ -56648,7 +56785,7 @@ function heldenEinrichten() {
   if (!window.CITY_HELDEN || !glbModels.hero || !heroVisual || heroVisual.procedural) return;
   HELDEN = window.CITY_HELDEN({ T: THREE, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
     /* Orkan kommt mit dem Sieg ueber den ENFORCER, Sehne mit dem ueber SCHATTEN. */
-    frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0 || (id === 'orkan' ? STORY.fertig.indexOf('m7') >= 0 : id === 'sehne' ? !!(PROG.neben && PROG.neben.fertig.indexOf('s3') >= 0) : false),
+    frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0 || (id === 'orkan' ? STORY.fertig.indexOf('m7') >= 0 : id === 'sehne' ? STORY.fertig.indexOf('k3') >= 0 : false),
     neueFigur: () => makeCharacterVisual('hero', { hero: true }), modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
     gewechselt: (h, vorher) => heldGewechselt(h, vorher) });
   kraefteEinrichten();
@@ -56715,6 +56852,8 @@ function kraefteEinrichten() {
     landeBild: () => { player.landT = .3; heldBewegung('land', .55); }, schlagBild: () => heldBewegung('stampfen', .6) });
   KRAFT.kobalt = stadtOptik(() => window.CITY_KOBALT(THREE, mit('kobalt')));
   if (window.CITY_ORKAN) KRAFT.orkan = stadtOptik(() => window.CITY_ORKAN(THREE, mit('orkan')));
+  if (window.CITY_SEHNE) KRAFT.sehne = stadtOptik(() => window.CITY_SEHNE(THREE, mit('sehne')));
+  lagerEinrichten();
   const taub = () => unterTage() && false || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()) || !!(LEUTE && LEUTE.szene);
   if (window.CITY_KOENNEN) KOENNEN = stadtOptik(() => window.CITY_KOENNEN(THREE, { player, enemies, szene: scene, prog: () => PROG, jetzt: () => HELDEN.jetzt, name: (h) => HELDEN.held(h).name, farbe: (h) => '#' + HELDEN.held(h).farbe.toString(16).padStart(6, '0'), offenHeld: (h) => HELDEN.offen(h),
     kraft: (h) => KRAFT[h], zeit: () => elapsed, kamera: () => camera, boden: groundY, popup: popupScreen, merken: progMerken, sofort: progSofort, hpMax: () => CFG.playerHP, epFaktor: () => (GEWISSEN ? GEWISSEN.ep() : 1), netzen: applyWeb, skillKaufen, skillHat, alteSkills: () => Object.keys(SKILLS).map((id) => Object.assign({ id }, SKILLS[id])),
@@ -56789,7 +56928,7 @@ function baseLaden(loader) {
     /* Im laufenden Auftrag darf man wechseln: jeder Auftrag geht mit jedem Helden. */
     gesperrt: () => player.symAn ? 'Erst zurückverwandeln (T)' : HELFER && HELFER.an ? 'Erst den Kampf beenden' : null,
     betreten: () => { if (PROG.einmalig.indexOf('innen:base') < 0) { PROG.einmalig.push('innen:base'); popupScreen('Willkommen in deiner Base'); progTakt(); } },
-    baum: (h) => { if (KOENNEN) KOENNEN.zeige(true, h); }, kapitel: baseKapitel, lage: () => [['Stufe', stufe + 1], ['Ruf', Math.round(PROG.ruf)], ['Kapitel 1', STORY.fertig.length + ' von 8'], ['Gerettet', PROG.statistik.gerettet]] });
+    baum: (h) => { if (KOENNEN) KOENNEN.zeige(true, h); }, kapitel: baseKapitel, lage: () => [['Stufe', stufe + 1], ['Ruf', Math.round(PROG.ruf)], ['Kapitel 1', STORY_DEF.filter((d) => !d.kapitel && STORY.fertig.indexOf(d.id) >= 0).length + ' von 8'], ['Kapitel 2', STORY_DEF.filter((d) => d.kapitel === 2 && STORY.fertig.indexOf(d.id) >= 0).length + ' von 3'], ['Gerettet', PROG.statistik.gerettet]] });
   stadtOptik(() => { scene.add(BASE.gruppe); BASE.kollider(); BASE.liftBauen(); BASE.lade(loader); });
   /* Wo die Base steht, lag vielleicht eine Sammelmarke: sie wandert auf ihr Dach. */
   for (const s of SAM.liste) if (!s.weg && Math.abs(s.x - BASE.X) < 13 && Math.abs(s.z - BASE.Z) < 15 && s.y > BASE.Y - 7.3) { s.x = BASE.X + 4.4; s.y = BASE.Y + 7.1; s.z = BASE.Z - 9.5; s.mesh.position.set(s.x, s.y, s.z); }
@@ -56797,8 +56936,8 @@ function baseLaden(loader) {
 /* Am Hologrammtisch: die naechste Mission oder Kapitel 1 noch einmal. */
 function baseKapitel() {
   if (MISSION.art || STORY.aktiv) return null; const d = storyOffen();
-  if (d) return { text: 'Kapitel 1 · Mission ' + d.nr + ': ' + d.titel, tun: () => storyStarte(d.id) };
-  return { text: 'Kapitel 1 noch einmal: ENFORCER', tun: () => storyStarte('m7') };
+  if (d) return { text: 'Kapitel ' + (d.kapitel || 1) + ' · Mission ' + (d.kapitel ? d.nr - 8 : d.nr) + ': ' + d.titel, tun: () => storyStarte(d.id) };
+  return { text: 'Kapitel 2 noch einmal: SCHATTEN', tun: () => storyStarte('k3') };
 }
 /* Kurz schwarz, dazwischen fn - derselbe Weg wie in die Innenraeume. */
 function blendeMit(fn) {
@@ -57597,6 +57736,7 @@ function simuliere(dt) {
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
   if (HELFER) HELFER.takt(dt);
+  if (LAGER) LAGER.takt(dt);
   if (FILM) FILM.takt(dt, civilians, cars);
   if (GEWISSEN) GEWISSEN.takt(bildZeit);
   if (LEUTE && welt) LEUTE.takt(dt);
@@ -59219,7 +59359,7 @@ if (window.__WEBHERO_TEST__ === true) {
     /* Nur die Kamera rechnen – so lässt sich das Mitziehen an einem
        vorgegebenen Flug messen, ohne dass die Spielphysik dazwischenfunkt. */
     kamSchritt(dt) { updateCamera(dt || 1 / 60); },
-    get mission() { return MISSION; },
+    get mission() { return MISSION; }, lager() { return LAGER; }, lagerPlaetze() { return lagerPlaetze(); },
     get stufe() { return stufe; },
     get ruf() { return ruf; },
     addScore, hurtCivilian, ersteHilfe, damageEnemy, damagePlayer, respawn, applyWeb,

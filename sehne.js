@@ -80,7 +80,7 @@
     }
     function spannTakt(dt) {
       if (K.cd > 0) K.cd -= dt; const haelt = o.tasten.KeyQ || K.taste > 0; if (K.taste > 0 && !o.tasten.KeyQ) K.taste -= dt;
-      if (K.zieht) { if (!an() || o.gesperrt()) { K.zieht = false; K.spann = 0; return; } const war = K.spann; K.spann = Math.min(1, K.spann + dt / W.schuss.spann); if (war < 1 && K.spann >= 1) klang.voll(); K.bogenT = 2.2; const z = A.ziel(W.schuss.weit, .955); K.zielOrt = z.ort.clone(); if (!K.flug) { const d = Math.atan2(z.ort.x - p.pos.x, z.ort.z - p.pos.z) - p.facing; p.facing += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 14)); } if (!haelt) { K.zieht = false; los(K.spann); K.spann = 0; } }
+      if (K.zieht) { if (!an() || o.zu()) { K.zieht = false; K.spann = 0; return; } const war = K.spann; K.spann = Math.min(1, K.spann + dt / W.schuss.spann); if (war < 1 && K.spann >= 1) klang.voll(); K.bogenT = 2.2; const z = A.ziel(W.schuss.weit, .955); K.zielOrt = z.ort.clone(); if (!K.flug) { const d = Math.atan2(z.ort.x - p.pos.x, z.ort.z - p.pos.z) - p.facing; p.facing += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-dt * 14)); } if (!haelt) { K.zieht = false; los(K.spann); K.spann = 0; } }
     }
 
     /* ======================= Seilpfeil ======================= */
@@ -133,8 +133,8 @@
 
     /* ======================= Rauchsprung ======================= */
     function rauchSprung() {
-      if (o.gesperrt()) return true; if (K.rauchCd > 0 || K.flug) { klang.leer(); return true; } K.rauchCd = W.rauch.cd; const b = V(p.pos.x, p.pos.y, p.pos.z), n = A.flaeche(V(b.x, b.y + .8, b.z), 3.1, W.rauch.dmg, 8, 3.5); if (n) { klang.tritt(); o.ruck(.12); o.halt(.04); K.zaehler.treffer += n; }
-      wolkeSetzen(b, W.rauch.weit, W.rauch.dauer); const d = o.eingabe(), x = d ? d.x : -Math.sin(p.facing), z = d ? d.z : -Math.cos(p.facing); if (d) p.facing = Math.atan2(-d.x, -d.z); flugAb(); K.salto = { t: 0 }; p.vel.set(x * 10.5, 7.2, z * 10.5); p.iFrames = Math.max(p.iFrames || 0, .8); return true;
+      if (o.zu()) return true; if (K.rauchCd > 0 || K.flug) { klang.leer(); return true; } K.rauchCd = W.rauch.cd; const b = V(p.pos.x, p.pos.y, p.pos.z), n = A.flaeche(V(b.x, b.y + .8, b.z), 3.1, W.rauch.dmg, 8, 3.5); if (n) { klang.tritt(); o.ruck(.12); o.halt(.04); K.zaehler.treffer += n; }
+      wolkeSetzen(b, W.rauch.weit, W.rauch.dauer); const d = o.eingabe(), x = d ? d.x : -Math.sin(p.facing), z = d ? d.z : -Math.cos(p.facing); if (d) p.facing = Math.atan2(-d.x, -d.z); p.iFrames = Math.max(p.iFrames || 0, .8); if (o.gesperrt()) { /* drinnen: ein weiter Satz zurueck statt des Saltos */ p.vel.set(x * 9, 5.5, z * 9); p.state = 'air'; p.onGround = false; return true; } flugAb(); K.salto = { t: 0 }; p.vel.set(x * 10.5, 7.2, z * 10.5); p.iFrames = Math.max(p.iFrames || 0, .8); return true;
     }
 
     /* ======================= Tasten 1, 2, 3 ======================= */
@@ -170,7 +170,7 @@
     /* ======================= Je Bild ======================= */
     A.wach = () => pfeile.some((P) => P.z !== 'frei') || wolken.length || K.helfer || !!K.hagel;
     K.takt = function (dt, v) {
-      const da = o.ist(); for (const n of ['seilCd', 'hagelCd', 'rauchCd']) if (K[n] > 0) K[n] = Math.max(0, K[n] - dt); if (!da) { if (K.flug) ende(false); K.zieht = false; K.seil = null; K.salto = null; K.hagel = K.helfer ? K.hagel : null; K.meister = null; }
+      const da = o.ist(); for (const n of ['seilCd', 'hagelCd', 'rauchCd']) if (K[n] > 0) K[n] = Math.max(0, K[n] - dt); if (fernCd > 0) fernCd -= dt; if (!da) { if (K.flug) ende(false); K.zieht = false; K.seil = null; K.salto = null; K.hagel = K.helfer ? K.hagel : null; K.meister = null; }
       if (da) { spannTakt(dt); meisterTakt(dt); seilTakt(dt); } else seilNetz.visible = spitze.visible = false; const sicht = A.takt(dt, da); if (!sicht) return; K.zielt = da && (K.zieht || !!K.meister);
       pfeilTakt(dt); wolkenTakt(dt); hagelTakt(dt); if (da) bogenTakt(dt, v); else bogen.visible = aufgelegt.visible = false;
     };
@@ -178,14 +178,43 @@
       if (!o.ist() || p.dead) return false;
       switch (n) {
         case 'sprung': return K.flug; case 'schwung': p.keinHaltCd = Math.max(p.keinHaltCd || 0, .3); if (o.schwungKnopf() && !o.gesperrt()) seil(); return true;
-        case 'netz': if (o.gesperrt()) return true; if (!K.zieht && K.cd <= 0 && !K.meister && !K.flug) { K.zieht = true; K.spann = 0; K.taste = .05; klang.fang(); } else if (K.flug) { los(.35); } return true;
-        case 'zug': return seil(); case 'symbiont': return o.gesperrt() ? true : hagel(); case 'griff': return rauchSprung(); case 'welle': return rauchSprung();
+        case 'netz': if (o.zu()) return true; if (!K.zieht && K.cd <= 0 && !K.meister && !K.flug) { K.zieht = true; K.spann = 0; K.taste = .05; klang.fang(); } else if (K.flug) { los(.35); } return true;
+        case 'zug': return seil(); case 'symbiont': return o.zu() ? true : hagel(); case 'griff': return rauchSprung(); case 'welle': return rauchSprung();
         case 'katapult': return true; case 'haken': return false; case 'ausweichen': return K.flug; case 'gleiten': case 'klettern': return true;
       } return false;
     };
     K.anzeige = () => [{ k: 'Q', n: K.spreng > 0 ? 'Spreng ' + K.spreng : K.zieht ? 'Spannt' : 'Pfeil', v: K.zieht ? K.spann : 1, an: K.zieht || K.spreng > 0 }, { k: 'E', n: 'Seilpfeil', v: 1 - K.seilCd / W.seil.cd, zu: K.seilCd > 0 }, { k: 'G', n: 'Rauch', v: 1 - K.rauchCd / W.rauch.cd, zu: K.rauchCd > 0 }, { k: 'T', n: 'Hagel', v: 1 - K.hagelCd / W.hagel.cd, zu: K.hagelCd > 0 }];
     K.knoepfe = { tSchwung: 'Seil', tNetz: 'Pfeil', tZip: 'Seil', tWurf: 'Rauch', tSymbiont: 'Hagel', tKatapult: '–', tGleiten: '–' };
-    K.hilfe = [['Q', 'Pfeil schießen, halten: Bogen voll spannen'], ['E / rechte Maustaste', 'Seilpfeil: dorthin ziehen, oder Gegner heran'], ['G', 'Tritt, Salto zurück und Rauch'], ['T', 'Pfeilhagel'], ['Klick / F / R', 'Schläge und Tritte'], ['1', 'Kräutersalbe: heilen (ein Fokus-Feld)'], ['2', 'Meisterschuss: geht durch alle'], ['3', 'drei Sprengköpfe (zwei Felder)'], ['Tipp', 'Wer dich nicht bemerkt hat, nimmt doppelten Schaden']];
+    K.hilfe = [['Q', 'Pfeil schießen, halten: Bogen voll spannen'], ['E / rechte Maustaste', 'Seilpfeil: dorthin ziehen, oder Gegner heran'], ['G', 'Tritt, Salto zurück und Rauch'], ['T', 'Pfeilhagel'], ['Klick', 'auf Abstand schnelle Pfeile, nah Schläge mit dem Bogen'], ['R', 'auf Abstand drei Pfeile auf einmal, nah ein Tritt'], ['1', 'Kräutersalbe: heilen (ein Fokus-Feld)'], ['2', 'Meisterschuss: geht durch alle'], ['3', 'drei Sprengköpfe (zwei Felder)'], ['Tipp', 'Wer dich nicht bemerkt hat, nimmt doppelten Schaden']];
+
+    /* ======================= Kampfstil =======================
+       Nah schlaegt sie mit dem Bogen und sticht mit dem Pfeil, der letzte
+       Schlag ist ein Schuss aus naechster Naehe. Auf Abstand schiesst jeder
+       Klick einen schnellen Pfeil, der Tritt drei auf einmal. */
+    let fernCd = 0, imStil = false; const NAH = [{ art: 'hook', ziel: .30, arm: 'L', reich: 1.45, bogen: true }, { art: 'punch', ziel: .27, arm: 'R', stich: true }, { art: 'hook2', ziel: .33, arm: 'L', reich: 1.45, bogen: true }, { art: 'kick', ziel: .40, arm: 'R' }, { art: 'punch3', ziel: .42, arm: 'R', reich: 1.5, schuss: true, finisher: true }];
+    const vorn = (e) => { const x = e.pos.x - p.pos.x, z = e.pos.z - p.pos.z; return { x, z, l: Math.hypot(x, z) || 1 }; };
+    function schnell(e, dmg, von) { const a = von || o.hand(V(), 'L'), m = A.mitte(e); K.bogenT = 1.8; K.los = .16; K.zielOrt = m.clone(); pfeil(a, m, { art: naechsterArt(), dmg, fall: 1.5, tempo: 82 }); K.zaehler.schuss++; klang.schuss(.35); }
+    K.stil = {
+      folge: NAH, kick: (s) => ({ art: 'kick', ziel: .42, arm: 'R', weg: true, finisher: s >= 4 }),
+      fern(type) {
+        if (o.zu() || p.attack || p.state === 'climb' || K.flug || K.zieht || K.meister) return false;
+        for (const e of G) if (A.lebt(e) && Math.abs(e.pos.y - p.pos.y) < 1.5) { const d = vorn(e); if (d.l < 2.7 && d.x * Math.sin(p.facing) + d.z * Math.cos(p.facing) > -.5) return false; }
+        const L = A.ziele(type === 'kick' ? 3 : 1, 38, .80).filter((q) => o.frei(p.pos.x, p.pos.y + 1.3, p.pos.z, q.pos.x, q.pos.y + 1.1, q.pos.z)); if (!L.length) return false;
+        if (fernCd > 0) return true; const d = vorn(L[0]); p.facing = Math.atan2(d.x, d.z);
+        if (type === 'kick') { fernCd = .75; for (let i = 0; i < 3; i++) schnell(L[i % L.length], 12); K.zaehler.dreifach = (K.zaehler.dreifach || 0) + 1; o.ruck(.05); }
+        else { fernCd = .27; schnell(L[0], 13); K.zaehler.schnell = (K.zaehler.schnell || 0) + 1; }
+        return true;
+      }
+    };
+    K.trifft = function (e, art) {
+      const a = p.attack; if (!o.ist() || A.eigen || imStil || !a || !a.stil || art !== 'punch' && art !== 'kick') return; const s = a.stil, m = A.mitte(e), d = vorn(e); imStil = true; K.bogenT = 1.6;
+      try {
+        if (s.bogen) { A.spritzer(m, 6, 6, .035); A.kugel(m, .7, .5); S.noise(.06, .14, 1200); e.staggerT = Math.max(e.staggerT || 0, .5); }
+        else if (s.stich) { A.spritzer(m, 5, 4, .03); klang.steckt(); A.schaden(e, 5, 'punch'); }
+        else if (s.schuss) { schnell(e, 24, V(p.pos.x + Math.sin(p.facing) * .4, p.pos.y + 1.35, p.pos.z + Math.cos(p.facing) * .4)); A.kugel(m, 1.4, .8); A.stosse(e, d.x / d.l, d.z / d.l, 11, 4.5); o.halt(.06); o.ruck(.16); K.zaehler.nahschuss = (K.zaehler.nahschuss || 0) + 1; }
+        else if (s.weg) { A.stosse(e, d.x / d.l, d.z / d.l, 8.5, 3); A.spritzer(m, 6, 6, .035); if (s.finisher) schnell(e, 16); }
+      } finally { imStil = false; }
+    };
 
     /* ======================= Ausbau (koennen.js) ======================= */
     const W0 = JSON.parse(JSON.stringify(W));

@@ -43,7 +43,7 @@
 #define GLANZ
 uniform sampler2D feinKarte, himmelKarte; uniform vec4 glanz; uniform highp sampler2DShadow sonneA, sonneB; uniform mat4 sonneMA, sonneMB; uniform vec3 glanzHimmel, glanzZenit; uniform vec2 glanzZeit; uniform vec3 glanzKam;
 #ifdef GLANZ_INNEN
-uniform vec4 innenLampen[10]; varying vec3 vLokal, vGroesse;
+uniform vec4 innenLampen[10]; varying vec3 vLokal, vGroesse, vMitte;
 #endif
 vec2 feinEbene( vec3 p, vec3 n ) { vec3 a = abs( n ); return a.y > max( a.x, a.z ) ? p.xz : a.x > a.z ? p.zy : p.xy; }
 float glanzRau( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); vec4 h = fract( sin( vec4( dot( i, vec2( 12.99, 78.23 ) ), dot( i + vec2( 1., 0. ), vec2( 12.99, 78.23 ) ), dot( i + vec2( 0., 1. ), vec2( 12.99, 78.23 ) ), dot( i + 1., vec2( 12.99, 78.23 ) ) ) ) * 43758.5453 ); return mix( mix( h.x, h.y, f.x ), mix( h.z, h.w, f.x ), f.y ); }
@@ -181,7 +181,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 		#ifdef GLANZ_INNEN
 		{
 			/* Innenraeume: Beton mit Schalungsfugen, Kistenholz, Wellblech, Rost, Blech; dazu Lichtkegel je Bildpunkt */
-			vec3 kd = ( .5 - abs( vLokal ) ) * vGroesse, an = abs( gn ); vec2 fq = an.y > .7 ? vLampe.xz : an.x > .7 ? vLampe.zy : vLampe.xy, gk = an.y > .7 ? kd.xz : an.x > .7 ? kd.zy : kd.xy, gg = an.y > .7 ? vGroesse.xz : an.x > .7 ? vGroesse.zy : vGroesse.xy;
+			vec3 lp = vLokal * vGroesse, kd = .5 * vGroesse - abs( lp ), an = abs( gn ), al = abs( normalize( cross( dFdx( lp ), dFdy( lp ) ) + vec3( 1e-9 ) ) ); vec2 fq = ( al.y > .7 ? lp.xz : al.x > .7 ? lp.zy : lp.xy ) + vMitte.xz * .37 + vMitte.y, gk = al.y > .7 ? kd.xz : al.x > .7 ? kd.zy : kd.xy, gg = al.y > .7 ? vGroesse.xz : al.x > .7 ? vGroesse.zy : vGroesse.xy;
 			float kante = min( gk.x, gk.y ), id = length( glanzKam - vLampe ), nah2 = 1. - smoothstep( 8., 26., id ); if ( kante < 0. ) kante = 1.;
 			#if GLANZ_INNEN == 1
 			{ vec2 pl = an.y > .7 ? vec2( 4., 4. ) : vec2( 2.4, 1.5 ), pf = abs( fract( fq / pl + .5 ) - .5 ) * pl; float fu = 1. - smoothstep( .006, .018, min( pf.x, pf.y ) ), hx2 = texture2D( feinKarte, floor( fq / pl ) * .137 + .05 ).r; diffuseColor.rgb *= ( 1. - .50 * fu * nah2 ) * ( .90 + .36 * ( hx2 - .45 ) );
@@ -196,6 +196,9 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 			#elif GLANZ_INNEN == 3
 			{ float rs = texture2D( feinKarte, fq * .19 ).r, rg = texture2D( feinKarte, fq * vec2( .31, .023 ) ).b, w = fract( fq.x / .26 ), we = smoothstep( .04, .16, w ) - smoothstep( .54, .66, w ), sch = ( smoothstep( .02, .10, w ) - smoothstep( .10, .20, w ) ) - ( smoothstep( .52, .60, w ) - smoothstep( .60, .70, w ) );
 			if ( kante < .11 || an.y > .7 ) { we = 1.; sch = 0.; } diffuseColor.rgb *= ( .74 + .28 * we ) * ( 1. + .55 * sch * nah2 ) * ( .80 + .36 * rs ) * ( 1. - .5 * ( 1. - smoothstep( .004, .012, abs( kante - .11 ) ) ) );
+			#ifdef GLANZ_DRAUSSEN
+			rg -= .22;
+			#endif
 			float ro = smoothstep( .60, .80, rg * .62 + ( 1. - rs ) * .55 + .24 * exp( -vLampe.y * 2.6 ) + .16 * exp( -kante * 16. ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .23, .115, .060 ) * ( .55 + .9 * rs ), ro * .85 ); }
 			#elif GLANZ_INNEN == 4
 			{ float rs = texture2D( feinKarte, fq * .33 ).r, rg = texture2D( feinKarte, fq * vec2( .41, .06 ) + .4 ).b; diffuseColor.rgb *= ( .55 + .75 * rs ) * ( .70 + .60 * rg ); }
@@ -205,8 +208,10 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 			#endif
 			/* abgestossene Kanten, Schatten am Fuss */
 			diffuseColor.rgb *= 1. + .30 * ( 1. - smoothstep( .003, .020, kante ) ) * nah2; if ( an.y < .7 ) diffuseColor.rgb *= 1. - .52 * exp( -max( vLampe.y, 0. ) * 3.4 );
+			#ifndef GLANZ_DRAUSSEN
 			vec3 li = vec3( 0. ); for ( int i = 0; i < 10; i ++ ) { vec3 ld = innenLampen[ i ].xyz - vLampe; float l2 = dot( ld, ld ); li += innenLampen[ i ].w * ( .18 + .82 * max( dot( ld, gn ), 0. ) / sqrt( l2 + .01 ) ) / ( 1. + l2 * .115 ); }
 			totalEmissiveRadiance += diffuseColor.rgb * vec3( 1., .80, .54 ) * li; glanzH *= .60;
+			#endif
 		}
 		#endif
 		#ifndef GLANZ_TROCKEN
@@ -252,7 +257,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
       .replace('#include <emissivemap_fragment>', VOR).replace('#include <aomap_fragment>', AO);
     if (n === 'lambert') f = f.replace('* getShadowMask();', '* getShadowMask() * glanzS;');
     else f = f.replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight );', 'getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight ); directLight.color *= glanzS;'));
-    S.vertexShader = '#ifdef GLANZ_INNEN\nvarying vec3 vLokal, vGroesse;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_INNEN\nvLokal = position; vGroesse = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n#endif');
+    S.vertexShader = '#ifdef GLANZ_INNEN\nvarying vec3 vLokal, vGroesse, vMitte;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_INNEN\nvLokal = position; vMitte = modelMatrix[ 3 ].xyz; vGroesse = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n#endif');
     if (n === 'phong' || n === 'standard' || n === 'physical') { f = '#define GLANZ_FORM\n#ifdef GLANZ_AO\nvarying float vLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvarying vec3 vRuhe;\n#endif\n#ifdef GLANZ_FEIN\n#define FEIN_BIAS -.75\n#endif\n' + f.replace('#include <normal_fragment_maps>', FEINN); S.vertexShader = '#ifdef GLANZ_AO\nattribute float figLicht; varying float vLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvarying vec3 vRuhe;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_AO\nvLicht = figLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvRuhe = position;\n#endif'); }
     S.fragmentShader = f;
   }

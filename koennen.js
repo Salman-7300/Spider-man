@@ -37,6 +37,19 @@
       { id: 'ritt', z: 2, name: 'Rückenwind', braucht: 'boeen', text: 'Der Wind trägt dich 15 % schneller.' },
       { id: 'haut', z: 2, name: 'Donnerhaut', kosten: 2, taste: 5, text: 'Acht Sekunden lang halber Schaden, und wer dich schlägt, bekommt einen Blitz.' },
       { id: 'regen', z: 2, name: 'Kind des Regens', text: 'Bei Regen und im eigenen Gewitter heilst du ständig.' }] },
+    sehne: { start: 3, zweige: ['Bogen', 'Köcher', 'Schatten'], teile: [
+      { id: 'zug', z: 0, stufen: 2, name: 'Schwerer Zug', text: 'Alle Pfeile treffen je Stufe 18 % härter.' },
+      { id: 'ruhe', z: 0, name: 'Ruhige Hand', text: 'Der Bogen ist in zwei Dritteln der Zeit voll gespannt.' },
+      { id: 'doppel', z: 0, name: 'Zwei auf der Sehne', kosten: 2, braucht: 'zug', text: 'Ein voll gespannter Schuss schickt zwei Pfeile los, den zweiten auf das nächste Ziel.' },
+      { id: 'meister', z: 0, name: 'Meisterin', braucht: 'ruhe', text: 'Der Meisterschuss trifft 40 % härter.' },
+      { id: 'horch', z: 1, name: 'Horchpfeil', taste: 4, text: 'Steckt irgendwo und lauscht: alle Gegner im Umkreis von 58 Metern werden markiert, auch hinter Wänden.' },
+      { id: 'schock', z: 1, name: 'Schockpfeil', taste: 5, text: 'Setzt alle im Umkreis von fünf Metern drei Sekunden außer Gefecht.' },
+      { id: 'ladung', z: 1, name: 'Größere Ladung', text: 'Zwei Sprengköpfe mehr, und jeder wirkt 30 % weiter.' },
+      { id: 'hagel', z: 1, stufen: 2, name: 'Dichter Hagel', braucht: 'ladung', text: 'Je Stufe sechs Pfeile mehr und zwei Sekunden schneller bereit.' },
+      { id: 'schatten', z: 2, name: 'Aus dem Schatten', text: 'Ahnungslose Gegner trifft sie gut dreimal so hart.' },
+      { id: 'nebel', z: 2, stufen: 2, name: 'Dichter Rauch', text: 'Der Rauch hält je Stufe länger und ist eine Sekunde schneller bereit.' },
+      { id: 'nebelpfeil', z: 2, name: 'Rauchpfeil', taste: 6, braucht: 'nebel', text: 'Setzt eine Rauchwolke dorthin, wo du hinzielst.' },
+      { id: 'seil', z: 2, name: 'Langes Seil', text: 'Der Seilpfeil reicht ein Drittel weiter und zieht schneller.' }] },
     haupt: { start: 0, zweige: ['Bewegung', 'Kampf', 'Held', 'Netzkunst'], teile: [
       { id: 'spuersinn', z: 3, name: 'Spürsinn', taste: 4, text: 'Kurz still sein und fühlen: alle Gegner im Umkreis von 45 Metern werden markiert.' },
       { id: 'falle', z: 3, name: 'Netzfallen', taste: 5, text: 'Drei Fallen am Boden. Wer hineintritt, ist eingewickelt.' },
@@ -157,7 +170,7 @@
     }
     function male() {
       if (!feld) return; const B = BAUM[wer], L = C.level(wer), farbe = o.farbe(wer); feld.style.setProperty('--kf', farbe); let h = '<div class="kasten" role="dialog" aria-modal="true" aria-label="Fähigkeiten"><div class="wahl">';
-      for (const id of ['haupt', 'kobalt', 'orkan']) h += '<button data-h="' + id + '" class="' + (id === wer ? 'an' : '') + '"' + (o.offenHeld(id) ? '' : ' disabled') + '>' + esc(o.name(id)) + '</button>';
+      for (const id of ['haupt', 'kobalt', 'orkan', 'sehne']) h += '<button data-h="' + id + '" class="' + (id === wer ? 'an' : '') + '"' + (o.offenHeld(id) ? '' : ' disabled') + '>' + esc(o.name(id)) + '</button>';
       h += '</div><div class="kopf"><h2>' + esc(o.name(wer)) + '</h2><div class="lv">Level ' + L.n + (L.von ? ' · noch ' + (L.von - L.rest) + ' Erfahrung bis Level ' + (L.n + 1) : ' · höchstes Level') + '<div><i style="width:' + (L.von ? L.rest / L.von * 100 : 100).toFixed(1) + '%"></i></div></div><div class="pkt"><b>' + C.punkte(wer) + '</b>' + (C.punkte(wer) === 1 ? 'Punkt' : 'Punkte') + ' frei</div></div><div class="zw">';
       B.zweige.forEach((n, i) => { h += '<div><h3>' + esc(n) + '</h3>'; if (wer === 'haupt') for (const a of o.alteSkills()) if (ALT_ZWEIG[a.zweig] === i) { const hat = o.skillHat(a.id), kann = !hat && C.punkte('haupt') > 0; h += '<button class="t' + (hat ? ' voll' : kann ? '' : ' zu') + '" data-a="' + a.id + '"><b>' + esc(a.name) + '</b><em>' + (hat ? 'aktiv' : '1 Punkt') + '</em><p>' + esc(a.text) + '</p></button>'; }
         for (const t of B.teile) if (t.z === i) h += karte(wer, t); h += '</div>'; });
