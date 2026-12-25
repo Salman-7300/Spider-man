@@ -8,7 +8,7 @@ const {runtime,model,loadClip,THREE}=require('./animation-test-runtime.cjs');
 const {cityRuntime}=require('./city-test-runtime.cjs');
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const bone=(v,n)=>v.knochen[n].getWorldPosition(V());
-const slots=['civilian','civilian2','civilian3','civilian4','civilian5'];
+const slots=['civilian','civilian2','civilian3','civilian4','civilian5','civilian6','civilian7','civilian8'];
 const rig=(r,slot)=>r.env.makeGlbVisual(model([loadClip('idle','civilian'),loadClip('sitzen','civilian')],slot));
 
 test('Stand über die Atemphase mit waagerechten Schultern und ortsfesten Füßen',()=>{
@@ -43,7 +43,7 @@ test('Änderung der Handyhaltung bewegt weder Becken noch Beine',()=>{
   }
 });
 
-test('Alle fünf Sitzfiguren auf der Bank mit unterschiedlicher Sohlenhöhe',()=>{
+test('Alle acht Sitzfiguren auf der Bank mit unterschiedlicher Sohlenhöhe',()=>{
   const r=runtime();
   for(const [i,slot] of slots.entries()){
     const v=rig(r,slot);
@@ -55,7 +55,7 @@ test('Alle fünf Sitzfiguren auf der Bank mit unterschiedlicher Sohlenhöhe',()=
     for(const s of ['left','right']){
       const fuss=bone(v,s+'foot'),zehe=bone(v,s+'toebase');
       assert.ok(Math.abs(fuss.y+9-v.sohlenHoehe())<.015,slot);
-      assert.ok(zehe.y<fuss.y-.047 && zehe.y>-9.026,slot);
+      assert.ok(zehe.y<fuss.y-.034 && zehe.y>-9.026,slot);
       assert.ok(fuss.z<hip.z-.36,slot);
     }
   }

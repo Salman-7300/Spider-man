@@ -52,6 +52,7 @@
     const f2 = [0, 0, 0, 0], f3 = [0, 0, 0, 0], lm = [0, 0, 0];
     function stoff(U, x, y, z, fein) {
       const [r, g, b] = f, l = r * .3 + g * .59 + b * .11, mx = Math.max(r, g, b), mn = Math.min(r, g, b), A = U.uFa.value, B = U.uFb.value, H = U.uHautF.value, K = U.uFc.value, m0 = U.uKMin.value, gr = U.uKGr.value, ganz = U.uMaske.value > .5;
+      const W = U.uArm && U.uArm.value; if (W && W.x > 0 && Math.abs(x) > W.x) { const mr = (Math.abs(x) - W.x) * W.z + (y - W.y) * W.w; if (mr > 0) y = W.y - mr; } if (U.uEigen && U.uEigen.value && !fein && (mx - mn) / Math.max(mx, .08) > .105) return;      // eigene Farbe (Sohle, Krawatte) bleibt
       let q = (x - m0.x) / gr.x, Y = (y - m0.y) / gr.y, m = 0; const y0 = Y, mu = U.uMuster.value; if (ganz) { Y = (Y - .56) * 3.4; q *= 1.9; }
       if (fein) { lm[0] = q * .5; lm[1] = Math.max(0, Math.min(1, Y)); lm[2] = (z - m0.z) / (gr.z || 1); f2[3] = mu; } else
       if (mu === 1) m = weich(.02, 0, Math.abs(Y - .60) - .085); else if (mu === 2) m = weich(.40, .46, Math.abs(bruch(Y * 8) - .5) * 2); else if (mu === 3) m = .5 * weich(.36, .44, Math.abs(bruch(Y * 6.5) - .5) * 2) + .5 * weich(.36, .44, Math.abs(bruch(q * 9) - .5) * 2); else if (mu === 4) m = weich(.615, .625, Y);
@@ -212,11 +213,11 @@
             else if (mu < 4.5 && mu > 3.5) m = smoothstep(.62 - w, .62 + w, y);
             else if (mu > 4.5) m = smoothstep(.31 + w * 5., .27 - w * 5., length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5));
             vec3 grund = mix(vFa.rgb, vFb.rgb, m); float mit = vFc.a; if (ganz) { if (t.b < t.r + .035) { grund = y0 < .065 ? vFc.rgb * .45 : vFc.rgb; mit = .20; } else mit = .55; }
-            grund = mix(vec3(dot(grund, vec3(.3, .59, .11))), grund, .74) * .94; vec3 ziel = grund * mix(1., clamp(l / max(mit, .02), .25, 1.5), ganz ? 1. : vHaut.r);
+            grund = mix(vec3(dot(grund, vec3(.3, .59, .11))), grund, .74) * .94; vec3 ziel = grund * mix(1., clamp(l / max(mit, .02), .25, 1.5), ganz ? 1. : vHaut.r); if (!ganz) ziel = mix(ziel, t, vHaut.g * smoothstep(.085, .125, (mx - mn) / max(mx, .08)));
             float ha = ganz ? step(mn, t.b + .001) * smoothstep(.02, .06, mx - mn) * step(t.g, t.r) * step(t.b, t.g) : 0.;
             diffuseColor.rgb = mix(ziel, t * vHaut.rgb, ha); figHaut = ha; }
           if (art > .5 && art < 1.5) figHaut = 1.; }`);
-    }; hautMittel.customProgramCacheKey = () => 'figur-bilder-5';
+    }; hautMittel.customProgramCacheKey = () => 'figur-bilder-6';
     /* Ein Teil in der Bindelage, einmal je Netz gerechnet */
     const teilLager = new Map();
     function teilDaten(g, mat, key) {
@@ -260,14 +261,14 @@
         P.set(d.P, e * 3); Q.set(d.Q, e * 4); U.set(d.U, e * 2); if (d.I) for (let i = 0; i < d.I.length; i++) I[z++] = d.I[i] + e; else for (let i = 0; i < d.n; i++) I[z++] = e + i;
         const a = g.attributes, mat = m.material, c = mat.color || C.set(0xffffff), vc = mat.vertexColors && a.color, S0 = mat.userData && mat.userData.passantU, map = mat.map, lage = map && a.uv ? stapel.nr.has(map.image) ? stapel.nr.get(map.image) : m.isSkinnedMesh ? nachlegen(map.image, map.flipY) : undefined : undefined, hau = map && (mat.alphaTest > 0 || mat.transparent);
         let art = lage === undefined ? map && m.isSkinnedMesh ? 4 : 0 : S0 ? (S0.uMaske.value > .5 ? 3 : 2) : 1;
-        const A = S0 && (art === 2 || art === 3) ? S0.uFa.value : c, B = S0 ? S0.uFb.value : c, K = S0 ? S0.uFc.value : c, H = S0 ? art === 2 ? { r: S0.uWeich.value, g: 0, b: 0 } : S0.uHautF.value : c, mu = S0 ? S0.uMuster.value : 0, mit = S0 ? S0.uMittel.value : 0, q0 = S0 ? S0.uKMin.value : null, gr = S0 ? S0.uKGr.value : null, k4 = [b8(A.r), b8(A.g), b8(A.b), b8(art / 4), b8(B.r), b8(B.g), b8(B.b), b8(mu / 8), b8(K.r), b8(K.g), b8(K.b), b8(mit), b8(H.r), b8(H.g), b8(H.b), hau ? 255 : mat.emissiveMap ? 85 : 0];
+        const A = S0 && (art === 2 || art === 3) ? S0.uFa.value : c, B = S0 ? S0.uFb.value : c, K = S0 ? S0.uFc.value : c, H = S0 ? art === 2 ? { r: S0.uWeich.value, g: S0.uEigen ? S0.uEigen.value : 0, b: 0 } : S0.uHautF.value : c, mu = S0 ? S0.uMuster.value : 0, mit = S0 ? S0.uMittel.value : 0, q0 = S0 ? S0.uKMin.value : null, gr = S0 ? S0.uKGr.value : null, AR = S0 && S0.uArm ? S0.uArm.value : null, k4 = [b8(A.r), b8(A.g), b8(A.b), b8(art / 4), b8(B.r), b8(B.g), b8(B.b), b8(mu / 8), b8(K.r), b8(K.g), b8(K.b), b8(mit), b8(H.r), b8(H.g), b8(H.b), hau ? 255 : mat.emissiveMap ? 85 : 0];
         const wdh = map && (map.repeat.x !== 1 || map.repeat.y !== 1 || map.offset.x || map.offset.y);
         for (let i = 0; i < d.n; i++) {
           const j = (e + i) * 4, o1 = d.alt ? d.alt[i] : i; for (let k = 0; k < 4; k++) { FA[j + k] = k4[k]; FB[j + k] = k4[4 + k]; FC[j + k] = k4[8 + k]; HA[j + k] = k4[12 + k]; }
           if (vc) { FA[j] = b8(c.r * wert(vc, o1, 0)); FA[j + 1] = b8(c.g * wert(vc, o1, 1)); FA[j + 2] = b8(c.b * wert(vc, o1, 2)); }
           else if (map && lage === undefined && a.uv) { farbeVon(mat, g, o1); FA[j] = b8(f[0]); FA[j + 1] = b8(f[1]); FA[j + 2] = b8(f[2]); }
           if (wdh) { U[(e + i) * 2] = U[(e + i) * 2] * map.repeat.x + map.offset.x; U[(e + i) * 2 + 1] = U[(e + i) * 2 + 1] * map.repeat.y + map.offset.y; }
-          if (S0) { LA[(e + i) * 3] = (d.R[i * 3] - q0.x) / gr.x; LA[(e + i) * 3 + 1] = (d.R[i * 3 + 1] - q0.y) / gr.y; } LA[(e + i) * 3 + 2] = lage === undefined ? 0 : lage;
+          if (S0) { let my = d.R[i * 3 + 1]; const ax = Math.abs(d.R[i * 3]); if (AR && AR.x > 0 && ax > AR.x) { const mr = (ax - AR.x) * AR.z + (my - AR.y) * AR.w; if (mr > 0) my = AR.y - mr; } LA[(e + i) * 3] = (d.R[i * 3] - q0.x) / gr.x; LA[(e + i) * 3 + 1] = (my - q0.y) / gr.y; } LA[(e + i) * 3 + 2] = lage === undefined ? 0 : lage;
           if (nr) { let s = 0; for (let k = 0; k < 4; k++) { BI[j + k] = nr[wert(a.skinIndex, o1, k)] || 0; const w = Math.round(wert(a.skinWeight, o1, k) * 255); BW[j + k] = w; s += w; } BW[j] = Math.max(0, Math.min(255, BW[j] + 255 - s)); } else { BI[j] = fest; BW[j] = 255; }
         }
         if (a.figLicht) for (let i = 0; i < d.n; i++) AO[e + i] = a.figLicht.array[d.alt ? d.alt[i] : i];

@@ -1,6 +1,6 @@
 /* ======================= Passanten: jeder anders =======================
-   Fuenf Koerper, aber jeder bekommt eigene Kleiderfarben, Muster, Haut- und
-   Haarfarbe, Statur und Zubehoer. Umgefaerbt wird im Shader anhand der
+   Acht Koerper mit eigenem Gesicht und eigener Kleidung (assets/civilian*.glb);
+   jeder bekommt dazu eigene Farben, Muster, Haarfarbe, Statur und Zubehoer. Umgefaerbt wird im Shader anhand der
    Helligkeit der vorhandenen Textur, Falten und Naehte bleiben also.
    window.CITY_PASSANTEN(THREE) -> { kleide(visual, nr) } */
 (function () {
@@ -11,12 +11,12 @@
     const OBEN = [0xa8362f, 0x2c568f, 0x2d6b4c, 0xc08d2e, 0xd6d2c8, 0x23262d, 0x67478a, 0xb8607f, 0x468a99, 0x7a4f30, 0x5d6a35, 0x868e97, 0xc56336, 0x1f3354, 0x9db4c6, 0x6d2030, 0xb8a988, 0x39776f];
     const HOSE = [0x2c3e5e, 0x3f5f8c, 0x1e2024, 0x6d7278, 0xb79f77, 0x4d5535, 0x5b3a2c, 0x7f97b5, 0xd8d2c4, 0x6a2a33];
     const SCHUH = [0xf2f2ee, 0x1d1d20, 0x7a4a2a, 0xc43b35, 0x2f6fb5, 0x8f9398, 0xe2b437, 0x3e6b4a];
-    const HAAR = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x7a4a24, 0xa67c42, 0xbd9c62, 0x86868a, 0xb4b4b8, 0x8a2f1b, 0xb04a76];
+    const HAAR = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x7a4a24, 0xa67c42, 0xbd9c62, 0x86868a, 0xb4b4b8, 0x8a2f1b, 0xb04a76], JUNG = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x6b3f22, 0x7a4a24, 0xa67c42, 0xbd9c62, 0x8a2f1b];
     const HAUT = [0xffffff, 0xf3dccb, 0xe2bfa4, 0xc4967a, 0x9f7257, 0x7c5642, 0xffe9dc];
 
     /* ---- Umfaerben ---- */
-    const VS = '#include <common>\nvarying vec3 vMus;\nuniform vec3 uKMin;\nuniform vec3 uKGr;';
-    const FS = '#include <common>\nvarying vec3 vMus;\nuniform vec3 uFa;\nuniform vec3 uFb;\nuniform vec3 uHautF;\nuniform float uMittel;\nuniform float uMuster;\nuniform float uMaske;\nuniform vec3 uFc;\nuniform float uHose;\nuniform float uWeich;';
+    const VS = '#include <common>\nvarying vec3 vMus;\nuniform vec3 uKMin;\nuniform vec3 uKGr;\nuniform vec4 uArm;';
+    const FS = '#include <common>\nvarying vec3 vMus;\nuniform vec3 uFa;\nuniform vec3 uFb;\nuniform vec3 uHautF;\nuniform float uMittel;\nuniform float uMuster;\nuniform float uMaske;\nuniform vec3 uFc;\nuniform float uHose;\nuniform float uWeich;\nuniform float uEigen;';
     const FARBE = `#include <map_fragment>
 #ifdef USE_MAP
   { vec3 t = texelColor.rgb; float l = dot(t, vec3(.3, .59, .11)); float mx = max(t.r, max(t.g, t.b)), mn = min(t.r, min(t.g, t.b));
@@ -30,40 +30,48 @@
     vec3 grund = mix(uFa, uFb, m); float mit = uMittel; if (ganz) { if (t.b < t.r + .035) { grund = y0 < .065 ? uFc * .45 : uFc; mit = .20; } else mit = .55; }
     grund = mix(vec3(dot(grund, vec3(.3, .59, .11))), grund, .74) * .94;                 // getragene Kleidung leuchtet nicht
     vec3 ziel = grund * mix(1., clamp(l / mit, .25, 1.5), uWeich);
+    /* Farbige Stellen der Kleiderbilder (Sohle, Krawatte, Aufdruck) behalten ihre Farbe; nur Graues ist Stoff. */
+    ziel = mix(ziel, t, uEigen * smoothstep(.085, .125, (mx - mn) / max(mx, .08)));
     /* Ein gemeinsames Bild fuer Haut und Stoff: warme Toene bleiben Haut. */
     float haut = uMaske * step(mn, t.b + .001) * smoothstep(.02, .06, mx - mn) * step(t.g, t.r) * step(t.b, t.g);
     diffuseColor.rgb = mix(ziel, t * uHautF, haut); }
 #endif`;
     const umfaerben = (s) => {
       Object.assign(s.uniforms, s._passant);
-      s.vertexShader = s.vertexShader.replace('#include <common>', VS).replace('#include <begin_vertex>', '#include <begin_vertex>\nvMus = (position - uKMin) / uKGr;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', VS).replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 mp = position; float mr = dot(vec2(abs(mp.x) - uArm.x, mp.y - uArm.y), uArm.zw); if (uArm.x > 0. && abs(mp.x) > uArm.x && mr > 0.) mp.y = uArm.y - mr; vMus = (mp - uKMin) / uKGr; }');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', FS).replace('#include <map_fragment>', FARBE);
     };
-    /* Mittlere Helligkeit des Bildes dort, wo dieses Teil es benutzt. */
+    /* Helligkeit des glatten Stoffs dort, wo dieses Teil das Bild benutzt (oberes Drittel):
+       er bekommt genau die Wunschfarbe, Falten und Naehte werden dunkler. */
     const mittelCache = new Map(); let klein = null;
     function mittel(mesh, map) {
       const key = mesh.geometry.uuid; if (mittelCache.has(key)) return mittelCache.get(key);
       let m = .42;
       try {
         const N = 128; if (!klein) { klein = document.createElement('canvas'); klein.width = klein.height = N; }
-        const g = klein.getContext('2d', { willReadFrequently: true }); g.clearRect(0, 0, N, N); g.drawImage(map.image, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data, uv = mesh.geometry.attributes.uv; let s = 0, n = 0;
+        const g = klein.getContext('2d', { willReadFrequently: true }); g.clearRect(0, 0, N, N); g.drawImage(map.image, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data, uv = mesh.geometry.attributes.uv; const w = [];
         for (let i = 0; i < uv.count; i += Math.max(1, Math.floor(uv.count / 400))) {
           let u = uv.getX(i), v = uv.getY(i); u -= Math.floor(u); v -= Math.floor(v); if (map.flipY) v = 1 - v;
-          const k = (Math.min(N - 1, Math.floor(v * N)) * N + Math.min(N - 1, Math.floor(u * N))) * 4; s += (d[k] * .3 + d[k + 1] * .59 + d[k + 2] * .11) / 255; n++;
+          const k = (Math.min(N - 1, Math.floor(v * N)) * N + Math.min(N - 1, Math.floor(u * N))) * 4, hoch = Math.max(d[k], d[k + 1], d[k + 2]); if (hoch < 24 || (hoch - Math.min(d[k], d[k + 1], d[k + 2])) / hoch > .14) continue; w.push((d[k] * .3 + d[k + 1] * .59 + d[k + 2] * .11) / 255);
         }
-        m = Math.max(.06, s / Math.max(1, n));
+        w.sort((a, b) => a - b); if (w.length) m = Math.max(.06, w[Math.floor(w.length * .68)]);
       } catch (e) { /* Bild noch nicht da: Schaetzwert */ }
       mittelCache.set(key, m); return m;
     }
     const matCache = new Map();
+    /* Achse des haengenden Arms in der Bindelage: Streifen laufen so auch auf dem Aermel quer. */
+    const armCache = new Map(); function armAchse(mesh) {
+      const g = mesh.geometry.uuid; if (armCache.has(g)) return armCache.get(g); const S = mesh.skeleton, ort = (n) => { const i = S.bones.findIndex((b) => b && b.name.replace(/^mixamorig\d*:?/i, '') === n); return i < 0 ? null : new T.Vector3().setFromMatrixPosition(S.boneInverses[i].clone().invert()); };
+      const a = S && ort('LeftArm'), b = S && ort('LeftHand'), r = new T.Vector4(0, 0, 0, 0); if (a && b) { const x = b.x - a.x, y = b.y - a.y, l = Math.hypot(x, y) || 1; r.set(Math.abs(a.x), a.y, Math.abs(x) / l, y / l); } armCache.set(g, r); return r;
+    }
     function stoff(mesh, mat, a, b, muster, maske, haut, hose) {
       const key = [mat.uuid, mesh.geometry.uuid, a, b, muster, haut || 0, hose || 0].join('|'); if (matCache.has(key)) return matCache.get(key);
       const c = mat.clone(), g = mesh.geometry; c.color = new T.Color(0xd4d4d4); if (!g.boundingBox) g.computeBoundingBox();
       const k = g.boundingBox, gr = k.max.clone().sub(k.min), U = { uFa: { value: new T.Color(a) }, uFb: { value: new T.Color(b) }, uHautF: { value: new T.Color(haut || 0xffffff) }, uMittel: { value: mittel(mesh, mat.map) },
         uMuster: { value: muster }, uMaske: { value: maske ? 1 : 0 }, uFc: { value: new T.Color(hose || 0) }, uHose: { value: maske ? .535 : 0 }, uWeich: { value: /hair/i.test(mesh.name) ? .52 : 1 },          // Locken flimmerten: weniger Hell-Dunkel im Haar
-        uKMin: { value: k.min.clone() }, uKGr: { value: gr } };
-      c.onBeforeCompile = function (s) { s._passant = U; umfaerben(s); }; c.customProgramCacheKey = () => 'passant2'; Object.defineProperty(c.userData, 'passantU', { value: U, enumerable: false });
-      if (c.roughness !== undefined) { c.roughness = .9; c.metalness = 0; c.metalnessMap = null; }
+        uKMin: { value: k.min.clone() }, uKGr: { value: gr }, uEigen: { value: maske || /hair/i.test(mesh.name) ? 0 : 1 }, uArm: { value: muster ? armAchse(mesh) : new T.Vector4(0, 0, 0, 0) } };
+      c.onBeforeCompile = function (s) { s._passant = U; umfaerben(s); }; c.customProgramCacheKey = () => 'passant3'; Object.defineProperty(c.userData, 'passantU', { value: U, enumerable: false });
+      if (c.roughness !== undefined) { c.roughness = /shoes/i.test(mesh.name) ? .55 : /hair/i.test(mesh.name) ? .62 : .9; c.metalness = 0; c.metalnessMap = null; }
       matCache.set(key, c); return c;
     }
     function getoent(mat, f) {
@@ -108,48 +116,57 @@
       const o = new T.Mesh(geo, zMat); o.name = 'Passant · ' + name; if (/Rock|Tuete|Aktentasche|Schirm/.test(name)) (v.nurStehend || (v.nurStehend = [])).push(o); if (/Tuete|Aktentasche/.test(name)) { o.userData.lose = true; (v.loses || (v.loses = [])).push(o); } _m.decompose(o.position, o.quaternion, o.scale); k.add(o); return o;
     }
     const Z = window.WEB_HERO_VISUALS && window.WEB_HERO_VISUALS.zubehoer ? window.WEB_HERO_VISUALS.zubehoer() : null;
-    const FRAU = { civilian2: 1, civilian4: 1, civilian5: 1 };
+    /* Was zu welchem Koerper passt: Kleiderfarben je Kleidungsstueck, Haare,
+       Hauttoene, erlaubte Muster und Zubehoer. */
+    const SAKKO = [0xc9b491, 0x3a4660, 0x5b5148, 0x7d2f35, 0x4c5a49, 0x8d8f94, 0x2a2d35, 0xa5714a], ANZUG = [0x3a4256, 0x2b2e35, 0x5a5f69, 0x54483d, 0x34463f, 0x6a5f52], STRICK = [0x54685f, 0x6d2f34, 0x2f425f, 0xa8803f, 0x7a6f63, 0x8a4f35, 0x41474f], MANTEL = [0x92463f, 0xb89a72, 0x30384a, 0x4f5a47, 0x2b2c30, 0x8b8078, 0x5e3b4d], KARO = [0xa8402f, 0x2f5a78, 0x3f6b47, 0xb0803a, 0x6b6f77, 0x6d3a5a], KLEID = [0x42828a, 0xb5503f, 0x2f4a7d, 0xc79a3c, 0x7a3f63, 0x4f7a4c, 0x23262d, 0xc06f86];
+    const HELL = [0xf0efea, 0xe2e4e8, 0xd9cfbd, 0xb9c6d6, 0x2a2c31, 0xc9b2a4], HEMD = [0xeff1f5, 0xc4d2e2, 0xe6dccb, 0xd9c3c6, 0xb7c5b8], JEANS = [0x3f5f8c, 0x2c3e5e, 0x5c7ca3, 0x24272e, 0x6d7278, 0x7f97b5], DUNKEL = [0x15120f, 0x1e1713, 0x2b1c13], GRAU = [0xa6a5a2, 0xc4c3c0, 0x86868a, 0x6b625a, 0xd6d3cc], LEDER = [0x7a4a2a, 0x3a2a20, 0x1d1d20, 0x8d5a34];
+    const HAUTHELL = [0xffffff, 0xfff4ea, 0xf0dccb, 0xe0c4ac, 0xffeee6], HAUTDUNKEL = [0xffffff, 0xf0e8e2, 0xdccfc6];
+    const ART = {
+      civilian: { oben: OBEN, muster: [0, 0, 0, 1, 4], hose: HOSE, schuh: SCHUH, haar: DUNKEL, haut: HAUTDUNKEL, ton: 0x764a34, kapuze: 1 },
+      civilian2: { frau: 1, oben: SAKKO, innen: HELL, hose: HOSE, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xe2b49c },
+      civilian3: { oben: STRICK, innen: HEMD, muster: [0, 0, 1], hose: HOSE, schuh: LEDER, haar: GRAU, haut: HAUTHELL, ton: 0xdcac94, krawatte: 1 },
+      civilian4: { frau: 1, oben: OBEN, hose: JEANS, schuh: SCHUH, haar: JUNG, dunkel: .72, haut: HAUTHELL, ton: 0xe4ba9c },
+      civilian5: { oben: ANZUG, innen: HEMD, gleich: 1, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xd0a288, alt: 1 },
+      civilian6: { frau: 1, oben: MANTEL, innen: HELL, hose: HOSE, schuh: LEDER, haar: GRAU, haut: HAUTHELL, ton: 0xbe8c70 },
+      civilian7: { oben: KARO, innen: HELL, hose: JEANS, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xce9c80 },
+      civilian8: { frau: 1, oben: KLEID, kleid: 1, schuh: SCHUH, haar: DUNKEL, haut: HAUTDUNKEL, ton: 0x68402e, ohneHut: 1 },
+    };
 
     function kleide(v, nr, sitzt) {
       if (!v || !v.root || v.procedural || v.root.userData.passant) return; v.root.userData.passant = nr + 1;
-      const u = (k) => hash(nr, k), frau = !!FRAU[v.modell], alt = u(30) < .16;
-      const oben = wahl(OBEN, u(1)), zwei = wahl(OBEN, (u(1) + .27 + u(2) * .5) % 1), muster = u(3) < .46 ? 0 : 1 + Math.floor(u(4) * 5), hose = wahl(HOSE, u(5)), schuh = wahl(SCHUH, u(6));
-      const haar = alt ? wahl([0x86868a, 0xbcbcc0, 0xa29f99], u(7)) : wahl(HAAR, u(7) * (u(8) < .1 ? 1 : .82)), haut = HAUT[Math.floor(u(9) * HAUT.length)];
+      const A = ART[v.modell] || ART.civilian, u = (k) => hash(nr, k), frau = !!A.frau, alt = u(30) < (A.alt ? .3 : .1);
+      const oben = wahl(A.oben, u(1)), zwei = wahl(OBEN, (u(1) + .27 + u(2) * .5) % 1), muster = A.muster ? A.muster[Math.floor(u(4) * A.muster.length)] : 0, hose = A.gleich ? oben : wahl(A.hose || HOSE, u(5)), schuh = wahl(A.schuh, u(6)), innen = wahl(A.innen || HELL, u(31));
+      const haar = alt && A.haar === JUNG ? wahl([0x86868a, 0xbcbcc0, 0xa29f99], u(7)) : A.dunkel && u(8) < A.dunkel ? wahl(DUNKEL, u(7)) : wahl(A.haar, u(7)), haut = wahl(A.haut, u(9));
       v.root.traverse((o) => {
         if (!o.isSkinnedMesh || !o.material || Array.isArray(o.material) || !o.material.map) return; const n = o.name, m = o.material;
         if (/lash|eyes/i.test(n)) return;
-        if (/^Ch12_1$/.test(n)) o.material = stoff(o, m, oben, zwei, muster === 4 ? 0 : muster, true, wahl([0xffffff, 0xffe6d2, 0xd8b59c], u(9)), hose);
-        else if (/cloth|shirt|tops/i.test(n)) o.material = stoff(o, m, oben, zwei, muster);
-        else if (/pants|bottoms/i.test(n)) o.material = stoff(o, m, hose, hose, 0);
-        else if (/sneakers|heels|shoes/i.test(n)) o.material = stoff(o, m, schuh, schuh, 0);
+        if (/tops/i.test(n)) o.material = stoff(o, m, oben, zwei, muster);
+        else if (/innen/i.test(n)) o.material = stoff(o, m, innen, innen, 0);
+        else if (/bottoms/i.test(n)) o.material = stoff(o, m, hose, hose, 0);
+        else if (/shoes/i.test(n)) o.material = stoff(o, m, schuh, schuh, 0);
         else if (/hair/i.test(n)) o.material = stoff(o, m, haar, haar, 0);
         else if (/body$/i.test(n)) o.material = getoent(m, haut);
       });
-      const F = v.passant = { oben, hose, haut: new T.Color({ civilian2: 0xd6a686, civilian3: 0x6e4a36, civilian4: 0x74503c, civilian5: 0xa97a5c }[v.modell] || 0xcc9c7e).multiply(new T.Color(v.modell === 'civilian3' ? 0xffffff : haut)).getHex(), haar, rock: -1, hut: -1 };
-      /* Statur: gross und schmal bis klein und kraeftig. */
-      const h = .925 + .15 * u(10), b = .93 + .22 * Math.pow(u(11), 1.6); if (!sitzt) v.root.scale.set(b, h, b);
+      const F = v.passant = { oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid || v.modell === 'civilian6' ? oben : -1, hut: -1 };
+      /* Statur: der Koerper bringt Groesse und Bau mit, hier nur noch kleine Unterschiede. */
+      const h = .965 + .07 * u(10), b = .955 + .11 * Math.pow(u(11), 1.6); if (!sitzt) v.root.scale.set(b, h, b);
       const hut = v.root.getObjectByName ? ['cap', 'knit', 'audio'].some((k) => v.root.getObjectByName('Street_' + k)) : false;
       /* Kopf */
       const f = wahl(OBEN, u(12)), z = u(13);
-      if (!hut && v.modell !== 'civilian4') {                       // Locken passen unter keinen Hut
+      if (!hut && !A.ohneHut) {                       // Locken passen unter keinen Hut
         if (z < .16) F.hut = z < .09 ? f : 0xe2cf9f; else if (z < .2) F.hut = 0xf2b21d;
         const zu = Z && !Z.keins; if (zu && z < .60) { if (z < .09) Z.hut(v, 'hut', f, 0x1c1c20); else if (z < .16) Z.hut(v, 'sonne', 0xe2cf9f, f); else if (z < .20) Z.hut(v, 'helm', 0xf2b21d); }                                                       // Dutt und Zopf sind im Haar der Modelle schon drin
         else if (z < .09) an(v, 'head', hol('fedora' + f, () => bau().rohr(.108, .122, .11, 0, .175, -.012, f, 1.12).oval(0, .228, -.012, .108, .02, .122, f).rohr(.2, .2, .012, 0, .122, -.01, f, 1.1, false).rohr(.124, .125, .028, 0, .137, -.012, 0x1c1c20, 1.12).ende()), 'Hut');
         else if (z < .16) an(v, 'head', hol('sonne' + f, () => bau().oval(0, .125, -.015, .124, .12, .14, 0xe2cf9f, Math.PI * .52).rohr(.265, .28, .012, 0, .112, -.01, 0xe2cf9f, 1.05, false).rohr(.127, .128, .03, 0, .132, -.014, f, 1.12).ende()), 'Sonnenhut');
         else if (z < .20) an(v, 'head', hol('helm', () => bau().oval(0, .11, -.012, .135, .145, .155, 0xf2b21d, Math.PI * .5).rohr(.15, .16, .012, 0, .112, .01, 0xf2b21d, 1.18, false).kasten(.03, .03, .26, 0, .235, -.012, 0xf2b21d).ende()), 'Helm');
-        else if (frau && z < .42) an(v, 'head', hol('dutt' + haar, () => bau().oval(0, .20, -.095, .06, .056, .058, haar).ring(.035, .011, 0, .172, -.075, 0x222226, new T.Matrix4().makeRotationX(.8)).ende()), 'Dutt');
-        else if (frau && z < .60) an(v, 'head', hol('zopf' + haar, () => bau().oval(0, .10, -.145, .038, .045, .04, haar).oval(0, .0, -.165, .042, .115, .04, haar).oval(0, -.115, -.155, .03, .075, .028, haar).ende()), 'Zopf');
       }
       if (u(14) < (alt ? .5 : .24)) { const s = u(15) < .5; if (!(Z && !Z.keins && Z.brille(v, s))) an(v, 'head', hol('brille' + s, () => { const B = bau(); for (const q of [-1, 1]) { if (s) B.oval(q * .036, .062, .108, .031, .024, .008, 0x101216); else B.ring(.026, .004, q * .035, .062, .110, 0x2a2420, new T.Matrix4()); B.kasten(.005, .007, .11, q * .073, .066, .055, 0x1a1a1e); } return B.kasten(.018, .005, .006, 0, .066, .113, 0x1a1a1e).ende(); }), 'Brille'); }
-      if (!frau && u(16) < .38 && Z && !Z.keins) Z.bart(v, haar, u(16) < .22); else if (!frau && u(16) < .38) an(v, 'head', hol('bart' + haar, () => bau().oval(0, -.028, .062, .058, .048, .046, haar, Math.PI, Math.PI * .42).ende()), 'Bart');
       /* Hals und Rumpf */
       const w = u(17);
-      const zu2 = Z && !Z.keins; if (zu2 && w < .27) { if (w < .17) Z.schal(v, f); else if (!frau) Z.krawatte(v, zwei); }
+      const zu2 = Z && !Z.keins; if (zu2 && w < .27) { if (w < .17) { if (!A.kapuze) Z.schal(v, f); } else if (A.krawatte) Z.krawatte(v, zwei); }
       else if (w < .17) an(v, 'neck', hol('schal' + f, () => bau().ring(.082, .034, 0, .015, .004, f).ring(.078, .03, 0, .052, .004, f).kasten(.062, .26, .026, .045, -.12, .112, f, .1).ende()), 'Schal');
-      else if (!frau && w < .27) an(v, 'neck', hol('krawatte' + zwei, () => bau().kasten(.03, .03, .018, 0, -.045, .112, zwei).kasten(.044, .27, .012, 0, -.20, .135, zwei).ende()), 'Krawatte');
+      else if (A.krawatte && w < .27) an(v, 'neck', hol('krawatte' + zwei, () => bau().kasten(.03, .03, .018, 0, -.045, .112, zwei).kasten(.044, .27, .012, 0, -.20, .135, zwei).ende()), 'Krawatte');
       if (sitzt) return;
-      /* Rock oder Mantelschoss */
-      if (frau && u(18) < .42) { const rock = wahl([0x23262d, 0x6b2433, 0x2c3e5e, 0x59633a, 0x8c6a48, 0x9a3f3a, 0x35605f, 0x6f6a7d, 0xb9a98a], u(19)), lang = .33 + .16 * u(20); F.rock = rock; if (!(Z && !Z.keins && Z.rock(v, rock, lang))) an(v, 'hips', hol('rock' + rock + lang.toFixed(1), () => bau().rohr(.146, .178 + lang * .13, lang, 0, .03 - lang / 2, .004, rock, .86).ende()), 'Rock'); }
       /* In der Hand. In der Ruhehaltung zeigt der Arm zur Seite: "nach unten" ist dort "nach aussen". */
       const q = u(21), s = 'left', r = 1;
       if (q < .15) an(v, s + 'hand', hol('tuete' + s + (u(23) < .5 ? 'k' : f), () => tuete(r, u(23) < .5 ? 0xc9a36b : f)), 'Tuete');

@@ -9114,13 +9114,16 @@ const GLB_SLOTS = {
   hero: 'assets/hero.glb',
   civilian: 'assets/civilian.glb',
   civilian2: 'assets/civilian2.glb',
-  /* civilian3..5 sind reine T-Pose-Modelle ohne eigene Bewegungsdateien.
-     Sie bekommen die Bewegungen von civilian (verteileZiviBewegungen) -
-     alle Mixamo-Figuren teilen sich dasselbe Skelett, und 55 zusaetzliche
-     Dateien je Modell waeren nur Ladezeit fuer nichts. */
+  /* Acht eigene Passanten: Koerper und Gesichter aus freien Grunddaten
+     (MakeHuman, CC0), Kleidung als Stoff gerechnet, Haare als Straehnen,
+     Bilder selbst gebacken. Nur civilian hat eigene Bewegungsdateien, die
+     anderen bekommen sie von dort (verteileZiviBewegungen). */
   civilian3: 'assets/civilian3.glb',
   civilian4: 'assets/civilian4.glb',
   civilian5: 'assets/civilian5.glb',
+  civilian6: 'assets/civilian6.glb',
+  civilian7: 'assets/civilian7.glb',
+  civilian8: 'assets/civilian8.glb',
 
   thug: 'assets/thug.glb',
   /* Eigene Koerper je Rolle (gebacken wie die Bosse): ein Netz, eigene
@@ -9136,7 +9139,9 @@ const GLB_SLOTS = {
 if (typeof window !== 'undefined' && /[?&]gegner=(alt|grund)/.test(window.location ? window.location.search : '')) for (const k in GLB_SLOTS) if (/^g_/.test(k)) delete GLB_SLOTS[k];
 /* Alle Zivilistenmodelle - fuer die Auswahl beim Erzeugen und fuer die
    Weitergabe der Bewegungen. */
-const ZIVI_SLOTS = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5'];
+const ZIVI_SLOTS = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5', 'civilian6', 'civilian7', 'civilian8'];
+/* Jeder Koerper behaelt seine eigene Groesse; ohne Eintrag gilt 1,76 m. */
+const ZIVI_GROESSE = { civilian: 1.82, civilian2: 1.68, civilian3: 1.73, civilian4: 1.63, civilian5: 1.81, civilian6: 1.61, civilian7: 1.85, civilian8: 1.72 };
 /* Nur diese Slots haben eigene <slot>@<teil>.glb-Dateien. */
 const GLB_ANIM_SLOTS = ['hero', 'civilian', 'civilian2', 'thug'];
 const glbModels = {}; // Slot -> {scene, clips, scale, yOffset, yaw}
@@ -9458,6 +9463,10 @@ function spielenFreigeben() {
 function loadGlbAssets(done) {
   if (typeof THREE.GLTFLoader !== 'function' || location.protocol === 'file:') { done(); ladeFertigMelden(); return; }
   if (typeof window !== 'undefined' && window.CITY_VORAB && !window.CITY_VORAB.ein) { window.CITY_VORAB.ein = true; window.CITY_VORAB.einhaengen(THREE); }
+  /* Jedes geladene Teil zieht Kennungen aus dem Zufall der Stadt. Damit ein
+     neues Modell nicht die halbe Stadt umbaut, geht es nach dem Laden immer
+     an derselben Stelle weiter: Stand davor plus feste Zahl von Zuegen. */
+  const keimVorher = ZUFALL_SEED, LADE_ZUEGE = 5264;
   const loader = new THREE.GLTFLoader();
   const slots = Object.keys(GLB_SLOTS);
   let pending = slots.length;
@@ -9473,6 +9482,9 @@ function loadGlbAssets(done) {
            sonst greift keine Animation. */
         gltf.scene.traverse((o) => {
           if (o.isBone) o.name = knochenName(o.name);
+          /* Die Knochengewichte der Passanten liegen als Bytes in der Datei. Das
+             Vermessen fuer Hut, Riemen und Sitz rechnet mit den rohen Werten. */
+          if (/^civilian/.test(slot) && o.isSkinnedMesh && o.geometry.attributes.skinWeight.normalized) { const w = o.geometry.attributes.skinWeight, f = new Float32Array(w.count * 4); for (let i = 0; i < w.count; i++) { f[i * 4] = w.getX(i) / 255; f[i * 4 + 1] = w.getY(i) / 255; f[i * 4 + 2] = w.getZ(i) / 255; f[i * 4 + 3] = w.getW(i) / 255; } o.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(f, 4)); }
           /* Wie bei den Haeusern: das Spiel rechnet in Anzeigewerten. Mit sRGB
              wurden Haut und Stoff doppelt dunkel, Gesichter kamen als
              dunkles Ziegelrot heraus. Beim Helden bleibt es, wie es ist. */
@@ -9496,7 +9508,7 @@ function loadGlbAssets(done) {
             for (const t of c.tracks) t.name = knochenName(t.name);
             return c;
           }),
-          scale: h > 0.01 ? 1.76 / h : 1,
+          scale: h > 0.01 ? (ZIVI_GROESSE[slot] || 1.76) / h : 1,
           yOffset: -mass.minY,
           xOffset: -(mass.mitteX || 0),
           zOffset: -(mass.mitteZ || 0),
@@ -9518,6 +9530,7 @@ function loadGlbAssets(done) {
     }, undefined, finish);
   }
   function loadCompanionClips() {
+    zufallKeimSetzen(keimVorher); for (let i = 0; i < LADE_ZUEGE; i++) Math.random();
     const jobs = [];
     /* Die gemeinsamen Bewegungen sind fuer alle vier Figuren Byte fuer Byte
        dieselbe Datei. Geladen wird sie einmal (vom Helden), alle bekommen
@@ -17811,9 +17824,8 @@ function makeCharacterVisual(kind, cfg) {
 }
 
 /* ---- Kleidung einfaerben ----
-   Es gibt genau zwei Zivilistenmodelle. Ungefaerbt laufen deshalb ueberall
-   dieselben zwei Personen herum, und wo drei nebeneinander stehen, faellt
-   genau das auf. Die Modelle haben eigene Materialien fuer Oberteil, Hose,
+   Ungefaerbt laufen ueberall dieselben Personen herum, und wo drei
+   nebeneinander stehen, faellt genau das auf. Die Modelle haben eigene Materialien fuer Oberteil, Hose,
    Schuhe und Haar - die werden je Figur kopiert und mit einer eigenen
    Farbe multipliziert. Haut, Augen und Wimpern bleiben unangetastet.
    Weiss heisst "Textur unveraendert lassen". */
@@ -17894,11 +17906,12 @@ const GEGNER_HAUT = {
   flink:    { modell: 'thug', ton: 'stahlblau' },
   waechter: { modell: 'thug', ton: 'oliv' },
   werfer:   { modell: 'thug', ton: 'violett' },
-  duellant: { modell: 'civilian4', ton: 'petrol' },
-  stuermer: { modell: 'civilian5', ton: 'oxblood' },
+  duellant: { modell: 'civilian4', ton: 'petrol', ohne: true },      // eigener Koerper g_duellant; dies ist nur der Ersatz ohne Hautbild
+  stuermer: { modell: 'civilian5', ton: 'oxblood', ohne: true },
 };
 for (const rolle in GEGNER_HAUT) {
   const eintrag = GEGNER_HAUT[rolle];
+  if (eintrag.ohne) { THREE.MathUtils.generateUUID(); continue; }      // gleich viele Zuege wie mit Bild: sonst baut sich die Stadt anders
   ladeTexturDatei('assets/texturen/gegner/' + rolle + '_diffuse.jpg', (t) => {
     /* Am Original abgelesen, nicht geraten: die Textur aus dem GLB hat
        flipY = false und LinearEncoding. Ein per TextureLoader geladenes
@@ -19199,7 +19212,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.26.3 · Scharfes Bild auch auf Laptops';
+const BAU_STAND = '1.27.0 · Acht neue Passanten';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -31397,8 +31410,8 @@ function pendlerLook(nr,teil) {
   const look=ziviLook(nr,teil,0);
   if(!look)return null;
   const slots=ZIVI_SLOTS.filter(key=>glbModels[key]);
-  look.modell=slots[(nr*(slots.length===5?3:1)+Math.floor(nr/7))%slots.length];
-  if(look.modell==='civilian'){
+  look.modell=slots[(nr*(slots.length>4?3:1)+Math.floor(nr/7))%slots.length];
+  {
     look.oben=ZIVI_OBEN[(nr*7+2)%ZIVI_OBEN.length];
     look.unten=ZIVI_UNTEN[(nr*5+1)%ZIVI_UNTEN.length];
     look.haar=ZIVI_HAAR[nr%ZIVI_HAAR.length];
@@ -38257,19 +38270,15 @@ function slWahl(liste, gewicht, u) {
 /* ---- District Flavor, subtil ----
    Nur vorhandene Modelle und Kleidungen, nur eine Gewichtung - in jedem
    Stadtteil kommt jedes Modell vor. Zentrum und Geschaeft etwas mehr
-   lange Hosen und Pullover (civilian5, civilian4) und die gedeckteren
-   Kleidungen, Wohnen und Park etwas mehr Kurzes und Sportliches
-   (civilian, civilian2), Ufer und Mischung gleich verteilt.
-   civilian3 steht ueberall etwas zurueck: es nimmt keine Kleidertoenung
-   an und hat damit nur drei unterscheidbare Fassungen (mit Rucksack, mit
-   Tasche, ohne) - jedes andere Modell hat sechs. Im ersten Lauf mit
-   gleichen Gewichten stellte es 20 von 60 Passanten. */
+   Anzug, Blazer und Mantel und die gedeckteren Kleidungen, Wohnen und
+   Park etwas mehr Kapuzenpulli, Shirt, Karohemd und Kleid, Ufer und
+   Mischung gleich verteilt. */
 const SL_MODELL = {
-  ZENTRUM:   { civilian: 0.8, civilian2: 0.7, civilian3: 0.8, civilian4: 1.2, civilian5: 1.4 },
-  GESCHAEFT: { civilian: 0.8, civilian2: 0.7, civilian3: 0.8, civilian4: 1.2, civilian5: 1.4 },
-  WOHN:      { civilian: 1.3, civilian2: 1.3, civilian3: 0.6, civilian4: 1.0, civilian5: 0.9 },
-  PARK:      { civilian: 1.3, civilian2: 1.3, civilian3: 0.6, civilian4: 1.0, civilian5: 0.9 },
-  _:         { civilian: 1.0, civilian2: 1.0, civilian3: 0.7, civilian4: 1.0, civilian5: 1.0 },
+  ZENTRUM:   { civilian: 0.8, civilian2: 1.4, civilian3: 0.9, civilian4: 0.8, civilian5: 1.6, civilian6: 1.1, civilian7: 0.7, civilian8: 0.9 },
+  GESCHAEFT: { civilian: 0.8, civilian2: 1.4, civilian3: 0.9, civilian4: 0.8, civilian5: 1.6, civilian6: 1.1, civilian7: 0.7, civilian8: 0.9 },
+  WOHN:      { civilian: 1.2, civilian2: 0.8, civilian3: 1.2, civilian4: 1.3, civilian5: 0.6, civilian6: 1.0, civilian7: 1.2, civilian8: 1.0 },
+  PARK:      { civilian: 1.3, civilian2: 0.8, civilian3: 1.1, civilian4: 1.4, civilian5: 0.4, civilian6: 0.8, civilian7: 1.1, civilian8: 1.3 },
+  _:         { civilian: 1.0, civilian2: 1.0, civilian3: 1.0, civilian4: 1.0, civilian5: 1.0, civilian6: 1.0, civilian7: 1.0, civilian8: 1.0 },
 };
 /* Reihenfolge wie OUTFITS in city-visuals.js:
    Alltag, Pendler, Sport, Freizeit, Stadt, Abend. */
@@ -38279,9 +38288,7 @@ const SL_OUTFIT = {
   WOHN:      [1.2, 0.85, 1.2, 1.2, 0.8, 0.75],
   PARK:      [1.2, 0.85, 1.2, 1.2, 0.8, 0.75],
 };
-const SL_ZUBEHOER = ['rucksack', 'tasche', '-', 'rucksack', 'tasche', '-'];
-/* Farbton der Einzelfarben (nur civilian hat eigene Materialien fuer
-   Oberteil, Hose, Schuhe, Haar): im Zentrum leicht zu den dunklen
+/* Farbton der Einzelfarben (Oberteil, Hose, Schuhe, Haar): im Zentrum leicht zu den dunklen
    Eintraegen der vorhandenen Paletten, im Wohngebiet leicht zu den
    hellen. Weiss heisst "Textur unveraendert" und zaehlt als Mitte. */
 const SL_TON = { ZENTRUM: -1, GESCHAEFT: -1, WOHN: 0.6, PARK: 0.6 };
@@ -38306,7 +38313,7 @@ function ziviLook(nr, teil, versuch) {
     modell: slWahl(slots, (sl) => mw[sl] || 1, h(SL_H.MODELL)),
     outfit: slWahl([0, 1, 2, 3, 4, 5], (o) => (ow ? ow[o] : 1), h(SL_H.OUTFIT)),
   };
-  if (look.modell === 'civilian') {
+  {
     look.oben = slFarbe(ZIVI_OBEN, teil, h(SL_H.OBEN));
     look.unten = slFarbe(ZIVI_UNTEN, teil, h(SL_H.UNTEN));
     look.schuh = slFarbe(ZIVI_SCHUH, teil, h(SL_H.SCHUH));
@@ -38314,13 +38321,9 @@ function ziviLook(nr, teil, versuch) {
   }
   return look;
 }
-/* Was man auf der Strasse auseinanderhalten kann. civilian3 hat EIN
-   Material fuer Haut und Kleidung und nimmt keine Kleidertoenung an
-   (gemessen: Ch12_1/Ch12_2, kein Name passt auf dressCivilian) - dort
-   unterscheidet nur das Zubehoer. */
+/* Was man auf der Strasse auseinanderhalten kann: Koerper, Kleidung, Farben. */
 function ziviLookSchluessel(l) {
   if (!l) return '';
-  if (l.modell === 'civilian3') return l.modell + '|' + SL_ZUBEHOER[l.outfit];
   return [l.modell, l.outfit, l.oben || 0, l.unten || 0, l.schuh || 0, l.haar || 0].join('|');
 }
 /* Figur bauen, sobald Ort und Begleiter feststehen: nicht so wie der
@@ -50175,9 +50178,11 @@ const RESP_ZWEITWAGEN_AB = 3;
 const RESP_SICHERN = 5.0, RESP_BEHANDELN = 6.0;
 /* Uniformfarben. Kein Wappen, keine Marke - nur eindeutig erkennbar. */
 const RESP_FARBEN = {
-  polizei: { Topmat: 0x1b2a55, Bottommat: 0x161d33, Shoesmat: 0x14141a },
-  ems:     { Topmat: 0xe8e8ee, Bottommat: 0xc22a28, Shoesmat: 0x14141a },
+  polizei: { Topmat: 0x26386b, Bottommat: 0x1c2543, Shoesmat: 0x17171d, Innenmat: 0xa9bcd8 },
+  ems:     { Topmat: 0xf4f4f8, Bottommat: 0xc22a28, Shoesmat: 0x17171d, Innenmat: 0xf4f4f8 },
 };
+/* Nicht jeder Koerper passt zur Uniform: Streife im Kleid oder Karohemd gibt es nicht. */
+const RESP_KOERPER = { polizei: ['civilian5', 'civilian2'], ems: ['civilian4', 'civilian'] };
 
 /* ---- Uniform statt Zufallskleidung ----
    faerbeKleidung() wuerfelt fuer Passanten. Hier stehen die Farben fest,
@@ -50481,7 +50486,7 @@ function respBaueRtwMesh() {
    Ein Zivilistenmodell in Uniform. Ein eigenes Polizeimodell gibt es
    nicht, und ein erfundenes waere schlechter als ein umgefaerbtes. */
 function respBauePerson(ein, x, z, rolle) {
-  const v = makeCharacterVisual('civilian', {});
+  const K = RESP_KOERPER[ein.art], v = makeCharacterVisual('civilian', K ? { zivi: { modell: K[Math.abs(Math.floor(x * 7 + z * 3)) % K.length] } } : {});
   respUniform(v, ein.art);
   const p = {
     einsatz: ein, rolle,

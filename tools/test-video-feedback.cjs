@@ -185,7 +185,7 @@ test('Bus aisle and all seat leg spaces are hollow; people fit below the ceiling
   const ray = new THREE.Raycaster(V(0, 1.4, -1), V(0, -1, 0));
   const floor = ray.intersectObject(bus, true)[0]; assert.ok(floor && Math.abs(floor.point.y - 0.578) < 0.03);
   for (const [i, pl] of bus.userData.sitzplaetze.entries()) {
-    const slot = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5'][i % 5];
+    const slot = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5', 'civilian6', 'civilian7', 'civilian8'][i % 8];
     const v = runtime().env.makeGlbVisual(model([loadClip('idle', 'civilian')], slot));
     v.root.scale.setScalar(pl.scale); v.root.position.set(pl.x, 0, pl.z);
     v.play('idle', { speed: 0 }, 1 / 60); v.poseSitzen(1, undefined, !!pl.fahrer);

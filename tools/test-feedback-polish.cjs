@@ -16,7 +16,7 @@ function box(env, c) {
     }
 }
 
-for (const slot of ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5']) {
+for (const slot of ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5', 'civilian6', 'civilian7', 'civilian8']) {
   test('Driver reaches forward with bent elbows on real rig: ' + slot, () => {
     const r = runtime(), v = r.env.makeGlbVisual(model([loadClip('idle', 'civilian')], slot));
     v.root.rotation.y = 0.71; v.root.position.set(8, 1, -12);
