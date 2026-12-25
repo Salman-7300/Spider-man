@@ -179,8 +179,9 @@
     /* Einkaufstuete und Aktentasche haengen am Handknochen und drehten sich mit
        ihm: bei gebeugtem Arm stand die Tuete waagerecht ab. Jetzt haengt sie. */
     const _d = V(), _qw = new T.Quaternion(), _qp = new T.Quaternion(), _qa = new T.Quaternion(), RUNTER = V(0, -1, 0);
-    function haenge(v) {
+    function haenge(v, phase, tempo, nahe) {
       if (v.traegt === undefined) { v.traegt = (v.nurStehend || []).filter((b) => /Tuete|Aktentasche/.test(b.name)); for (const b of v.traegt) { b.geometry.computeBoundingBox(); b.userData.zieht = b.geometry.boundingBox.getCenter(V()).normalize(); b.userData.q0 = b.quaternion.clone(); } }
+      if (nahe && v.tragen) for (const b of v.traegt) if (b.visible) v.tragen(/left/i.test(b.parent.name) ? 'left' : 'right', phase || 0, tempo || 0);
       for (const b of v.traegt) { if (!b.visible) continue; b.quaternion.copy(b.userData.q0); b.updateWorldMatrix(true, false); b.getWorldQuaternion(_qw); _d.copy(b.userData.zieht).applyQuaternion(_qw); if (_d.y < -.97) continue; _qa.setFromUnitVectors(_d, RUNTER); _qw.premultiply(_qa); b.parent.getWorldQuaternion(_qp); b.quaternion.copy(_qp.invert().multiply(_qw)); }
     }
     /* ================= Haltung am Ende des Figurenschritts ================= */
@@ -201,7 +202,7 @@
         if (c.isst <= 0) { nimmHand(c); }
       } else if (c.ding && c.ding.art === 'tuete' && c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.ding.m, c.facing + 1.57, Math.sin(o.zeit() * 5 + c.phase) * .06 * Math.min(1, tempo), _w.set(0, -.02, 0));
       if (c.jogger && !w && tempo > 3 && c.visual.greif && dRaum < 26) { const z = c.phase * 1.0, s = Math.sin(c.facing), k = Math.cos(c.facing); for (const q of [1, -1]) { const v = .16 + .16 * Math.sin(z) * q; _w.set(c.pos.x + s * v + k * .20 * q, c.pos.y + 1.10 + .05 * Math.sin(z) * q, c.pos.z + k * v - s * .20 * q); c.visual.greif(q > 0 ? 'left' : 'right', _w, .7); } }
-      if (dRaum < 34) haenge(c.visual);
+      if (dRaum < 34) haenge(c.visual, c.phase, tempo, dRaum < 20 && !w && !(c.isst > 0) && !(c.schirm && c.schirm.visible));
       /* Wer den Schirm aufgespannt hat, traegt nicht noch einen geschlossenen. */
       { const v = c.visual, auf = !!(c.schirm && c.schirm.visible); if (v.zuSchirm === undefined) v.zuSchirm = (v.nurStehend || []).filter((b) => /Schirm/.test(b.name)); if (auf !== !!v.schirmAuf && v.zuSchirm.length) { v.schirmAuf = auf; for (const b of v.zuSchirm) b.visible = !auf; } }
       if (c.zeichen && c.zeichen.visible) { const n = nah(c.pos, P.pos), g = klemm(n / 14, .45, 2.2); c.zeichen.scale.set(g, g, 1); c.zeichen.position.set(c.pos.x, c.pos.y + 2.05 + g * .45 + Math.sin(o.zeit() * 3.2) * .05, c.pos.z); }

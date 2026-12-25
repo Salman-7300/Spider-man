@@ -39,7 +39,7 @@ test('Änderung der Handyhaltung bewegt weder Becken noch Beine',()=>{
         assert.ok(bone(v,key).distanceTo(vorher[j])<.001,slot);
     }
     const hand=bone(v,'righthand').sub(bone(v,'hips'));
-    assert.ok(hand.x<-.045 && hand.y>.25 && hand.z>.18,slot);
+    assert.ok(hand.x<-.045 && hand.y>.2 && hand.y<.3 && hand.z>.18,slot);      // vor der Brust, nicht vor dem Mund
   }
 });
 

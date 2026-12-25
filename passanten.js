@@ -16,7 +16,7 @@
 
     /* ---- Umfaerben ---- */
     const VS = '#include <common>\nvarying vec3 vMus;\nuniform vec3 uKMin;\nuniform vec3 uKGr;';
-    const FS = '#include <common>\nvarying vec3 vMus;\nuniform vec3 uFa;\nuniform vec3 uFb;\nuniform vec3 uHautF;\nuniform float uMittel;\nuniform float uMuster;\nuniform float uMaske;\nuniform vec3 uFc;\nuniform float uHose;';
+    const FS = '#include <common>\nvarying vec3 vMus;\nuniform vec3 uFa;\nuniform vec3 uFb;\nuniform vec3 uHautF;\nuniform float uMittel;\nuniform float uMuster;\nuniform float uMaske;\nuniform vec3 uFc;\nuniform float uHose;\nuniform float uWeich;';
     const FARBE = `#include <map_fragment>
 #ifdef USE_MAP
   { vec3 t = texelColor.rgb; float l = dot(t, vec3(.3, .59, .11)); float mx = max(t.r, max(t.g, t.b)), mn = min(t.r, min(t.g, t.b));
@@ -29,7 +29,7 @@
     else if (uMuster < 5.5 && uMuster > 4.5) m = smoothstep(.31, .27, length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5));
     vec3 grund = mix(uFa, uFb, m); float mit = uMittel; if (ganz) { if (t.b < t.r + .035) { grund = y0 < .065 ? uFc * .45 : uFc; mit = .20; } else mit = .55; }
     grund = mix(vec3(dot(grund, vec3(.3, .59, .11))), grund, .74) * .94;                 // getragene Kleidung leuchtet nicht
-    vec3 ziel = grund * clamp(l / mit, .25, 1.5);
+    vec3 ziel = grund * mix(1., clamp(l / mit, .25, 1.5), uWeich);
     /* Ein gemeinsames Bild fuer Haut und Stoff: warme Toene bleiben Haut. */
     float haut = uMaske * step(mn, t.b + .001) * smoothstep(.02, .06, mx - mn) * step(t.g, t.r) * step(t.b, t.g);
     diffuseColor.rgb = mix(ziel, t * uHautF, haut); }
@@ -60,8 +60,9 @@
       const key = [mat.uuid, mesh.geometry.uuid, a, b, muster, haut || 0, hose || 0].join('|'); if (matCache.has(key)) return matCache.get(key);
       const c = mat.clone(), g = mesh.geometry; c.color = new T.Color(0xd4d4d4); if (!g.boundingBox) g.computeBoundingBox();
       const k = g.boundingBox, gr = k.max.clone().sub(k.min), U = { uFa: { value: new T.Color(a) }, uFb: { value: new T.Color(b) }, uHautF: { value: new T.Color(haut || 0xffffff) }, uMittel: { value: mittel(mesh, mat.map) },
-        uMuster: { value: muster }, uMaske: { value: maske ? 1 : 0 }, uFc: { value: new T.Color(hose || 0) }, uHose: { value: maske ? .535 : 0 }, uKMin: { value: k.min.clone() }, uKGr: { value: gr } };
-      c.onBeforeCompile = function (s) { s._passant = U; umfaerben(s); }; c.customProgramCacheKey = () => 'passant1'; Object.defineProperty(c.userData, 'passantU', { value: U, enumerable: false });
+        uMuster: { value: muster }, uMaske: { value: maske ? 1 : 0 }, uFc: { value: new T.Color(hose || 0) }, uHose: { value: maske ? .535 : 0 }, uWeich: { value: /hair/i.test(mesh.name) ? .52 : 1 },          // Locken flimmerten: weniger Hell-Dunkel im Haar
+        uKMin: { value: k.min.clone() }, uKGr: { value: gr } };
+      c.onBeforeCompile = function (s) { s._passant = U; umfaerben(s); }; c.customProgramCacheKey = () => 'passant2'; Object.defineProperty(c.userData, 'passantU', { value: U, enumerable: false });
       if (c.roughness !== undefined) { c.roughness = .9; c.metalness = 0; c.metalnessMap = null; }
       matCache.set(key, c); return c;
     }
@@ -85,6 +86,18 @@
         ende() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); return g; } };
       return B;
     }
+    /* Papiertuete: unten schmaler, umgeschlagener Rand, Seitenfalten, Aufdruck
+       auf beiden Seiten und zwei Henkel aus Kordel. r: -1 rechte, 1 linke Hand;
+       x zeigt von der Hand weg, also nach unten. */
+    function tuete(r, f) {
+      const B = bau(), hell = new T.Color(f), druck = hell.r * .3 + hell.g * .59 + hell.b * .11 > .42 ? 0x2b2f38 : 0xf0e8da, kordel = 0x5a4634, M = new T.Matrix4();
+      const g = new T.BoxGeometry(.30, .105, .235, 6, 2, 2), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const t = (p.getX(i) + .15) / .30, o = r > 0 ? 1 - t : t, m = 1 - .10 * (1 - o); let y = p.getY(i) * m, z = p.getZ(i) * m; if (Math.abs(p.getZ(i)) > .11 && Math.abs(p.getY(i)) < .02) z *= 1 - .16 * o; p.setXYZ(i, p.getX(i), y, z); }
+      g.computeVertexNormals(); B.geo(g, f, M.clone().setPosition(r * .335, 0, 0)); B.kasten(.032, .112, .243, r * .203, 0, 0, hell.clone().multiplyScalar(.82).getHex());
+      for (const s of [1, -1]) { B.kasten(.085, .004, .085, r * .335, s * .0515, 0, druck, 0); B.kasten(.012, .004, .15, r * .405, s * .0505, 0, druck); B.kasten(.030, .005, .085, r * .335, s * .0522, 0, f);
+        B.geo(new T.TorusGeometry(1, .075, 5, 14, Math.PI), kordel, M.clone().makeBasis(new T.Vector3(0, 0, .046), new T.Vector3(-r * .095, 0, 0), new T.Vector3(0, -r * .05, 0)).setPosition(r * .19, s * .030, 0)); }
+      return B.ende();
+    }
     const cache = new Map(), hol = (key, f) => { if (!cache.has(key)) cache.set(key, f()); return cache.get(key); };
     /* Am Knochen befestigen, gebaut in Koerperachsen rund um dessen Ruheort. */
     const _p = new T.Vector3(), _m = new T.Matrix4();
@@ -92,7 +105,7 @@
       const k = v.knochen && v.knochen[knochen]; if (!k) return null;
       v.root.updateMatrixWorld(true); v.root.worldToLocal(k.getWorldPosition(_p));
       _m.copy(k.matrixWorld).invert().multiply(v.root.matrixWorld).multiply(new T.Matrix4().makeTranslation(_p.x, _p.y, _p.z));
-      const o = new T.Mesh(geo, zMat); o.name = 'Passant · ' + name; if (/Rock|Tuete|Aktentasche|Schirm/.test(name)) (v.nurStehend || (v.nurStehend = [])).push(o); _m.decompose(o.position, o.quaternion, o.scale); k.add(o); return o;
+      const o = new T.Mesh(geo, zMat); o.name = 'Passant · ' + name; if (/Rock|Tuete|Aktentasche|Schirm/.test(name)) (v.nurStehend || (v.nurStehend = [])).push(o); if (/Tuete|Aktentasche/.test(name)) { o.userData.lose = true; (v.loses || (v.loses = [])).push(o); } _m.decompose(o.position, o.quaternion, o.scale); k.add(o); return o;
     }
     const Z = window.WEB_HERO_VISUALS && window.WEB_HERO_VISUALS.zubehoer ? window.WEB_HERO_VISUALS.zubehoer() : null;
     const FRAU = { civilian2: 1, civilian4: 1, civilian5: 1 };
@@ -139,7 +152,7 @@
       if (frau && u(18) < .42) { const rock = wahl([0x23262d, 0x6b2433, 0x2c3e5e, 0x59633a, 0x8c6a48, 0x9a3f3a, 0x35605f, 0x6f6a7d, 0xb9a98a], u(19)), lang = .33 + .16 * u(20); F.rock = rock; if (!(Z && !Z.keins && Z.rock(v, rock, lang))) an(v, 'hips', hol('rock' + rock + lang.toFixed(1), () => bau().rohr(.146, .178 + lang * .13, lang, 0, .03 - lang / 2, .004, rock, .86).ende()), 'Rock'); }
       /* In der Hand. In der Ruhehaltung zeigt der Arm zur Seite: "nach unten" ist dort "nach aussen". */
       const q = u(21), s = 'left', r = 1;
-      if (q < .15) an(v, s + 'hand', hol('tuete' + s + f, () => bau().kasten(.30, .10, .24, r * .33, 0, 0, u(23) < .5 ? 0xc9a36b : f).kasten(.11, .008, .012, r * .13, .035, .05, 0x3a3026).kasten(.11, .008, .012, r * .13, .035, -.05, 0x3a3026).ende()), 'Tuete');
+      if (q < .15) an(v, s + 'hand', hol('tuete' + s + (u(23) < .5 ? 'k' : f), () => tuete(r, u(23) < .5 ? 0xc9a36b : f)), 'Tuete');
       else if (q < .23) an(v, s + 'hand', hol('koffer' + s, () => bau().kasten(.28, .085, .38, r * .28, 0, 0, 0x3b2719).kasten(.05, .02, .13, r * .115, 0, 0, 0x1f1510).kasten(.02, .09, .05, r * .16, 0, .1, 0xb89a4e).kasten(.02, .09, .05, r * .16, 0, -.1, 0xb89a4e).ende()), 'Aktentasche');
       else if (q < .30) an(v, s + 'hand', hol('schirm' + s + f, () => bau().geo(new T.ConeGeometry(.045, .62, 8), f, new T.Matrix4().makeRotationZ(-r * Math.PI / 2 - (r > 0 ? 0 : 0)).setPosition(r * .42, 0, 0)).kasten(.10, .02, .02, r * .07, 0, 0, 0x2a1d14).ende()), 'Schirm');
     }

@@ -123,7 +123,19 @@
       const geo = hol(['rk', v.modell, f, art].join(), () => { const B = bau(), H = M.K.hips, y0 = H.y + .075, n = 40, m = 12, ringe = []; for (let j = 0; j <= m; j++) { const y = y0 - l * j / m, r = umriss(M, V(0, Math.max(y, H.y - .10), H.z), Z, X, .028, 0, Math.PI * 2, n + 1, .27); ringe.push(r); } for (let j = 1; j <= m; j++) for (let i = 0; i <= n; i++) ringe[j][i] = Math.max(ringe[j][i], ringe[j - 1][i] * .995);
         const S = [], W = []; B.gitter(n, m, (u, t) => { const i = Math.round(u * n), j = Math.round(t * m), w = u * 6.283, falte = Math.cos(w * (art === 2 ? 11 : 9) + Math.sin(w * 2) * .6), r = ringe[j][i] + .010 + t * (art === 0 ? .022 : .050) + falte * .011 * t, x = Math.sin(w) * r, q = weich(.10, .75, t) * .80, s = weich(-.10, .10, x); S.push(0, 1, 2, 0); W.push(1 - q, q * s, q * (1 - s), 0); return [x, y0 - l * t, H.z + Math.cos(w) * r, t < .07 ? new T.Color(f).multiplyScalar(.7).getHex() : f, (.90 + .12 * falte * t) * (t > .96 ? .8 : 1)]; });
         const g = B.ende(); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(S, 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(W, 4)); return g; });
-      v.root.updateMatrixWorld(true); const m2 = hol('stoffrock', () => { const q = mat.clone(); q.skinning = true; q.name = 'Rock'; return q; }), o = new T.SkinnedMesh(geo, m2), B = [k.hips, k.leftupleg, k.rightupleg], inv = B.map((b) => new T.Matrix4().copy(b.matrixWorld).invert().multiply(v.root.matrixWorld)); o.name = 'Passant · Rock'; o.frustumCulled = false; o.castShadow = true; v.root.add(o); o.bind(new T.Skeleton(B, inv), new T.Matrix4()); (v.nurStehend || (v.nurStehend = [])).push(o); return o;
+      v.root.updateMatrixWorld(true); const m2 = hol('stoffrock', () => { const q = mat.clone(); q.skinning = true; q.name = 'Rock'; return q; }), o = new T.SkinnedMesh(geo, m2), B = [k.hips, k.leftupleg, k.rightupleg], inv = B.map((b) => new T.Matrix4().copy(b.matrixWorld).invert().multiply(v.root.matrixWorld)); o.name = 'Passant · Rock'; o.frustumCulled = false; o.castShadow = true; v.root.add(o); o.bind(new T.Skeleton(B, inv), new T.Matrix4()); (v.nurStehend || (v.nurStehend = [])).push(o);
+      /* Was der Rock verdeckt, wird nicht gezeichnet: bei grossen Schritten
+         stach sonst der Oberschenkel durch den Stoff. */
+      const H = M.K.hips, oben = H.y + .01, unten = H.y + .075 - l + .055, p = V();
+      v.root.traverse((m) => {
+        if (!m.isSkinnedMesh || m === o || m.userData.figurFern || !/body$|pants|bottoms|^Ch12/i.test(m.name)) return; const g = m.geometry;
+        m.geometry = hol(['unter', v.modell, m.name, g.uuid, art].join(), () => {
+          const n = g.attributes.position.count, weg = new Uint8Array(n), I = g.index ? g.index.array : null, L = I ? I.length : n, neu = []; m.skeleton.update();
+          for (let i = 0; i < n; i++) { p.fromBufferAttribute(g.attributes.position, i); m.boneTransform(i, p); m.localToWorld(p); v.root.worldToLocal(p); if (p.y < oben && p.y > unten && Math.abs(p.x) < .27) weg[i] = 1; }
+          for (let t = 0; t < L; t += 3) { const a = I ? I[t] : t, b = I ? I[t + 1] : t + 1, c = I ? I[t + 2] : t + 2; if (!(weg[a] && weg[b] && weg[c])) neu.push(a, b, c); }
+          const h = new T.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(neu); h.boundingBox = g.boundingBox; h.boundingSphere = g.boundingSphere; Object.assign(h.userData, g.userData); return h; });
+      });
+      return o;
     }
     /* Bart: die Haut am Kinn selbst, drei Millimeter weiter aussen. */
     function bart(v, f, voll) {

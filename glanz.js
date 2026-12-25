@@ -241,6 +241,9 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 		{ vec3 t = texelColor.rgb; float mx = max( t.r, max( t.g, t.b ) ), mn = min( t.r, min( t.g, t.b ) ); feinHaut = step( mn, t.b + .001 ) * smoothstep( .02, .06, mx - mn ) * step( t.g, t.r ) * step( t.b, t.g ); }
 		#endif
 		feinH = mix( texture2D( feinKarte, fq * 2.1 ).b, texture2D( feinKarte, fq * 7.3 ).r, feinHaut ); float fa = mix( .0042, .0011, feinHaut );
+		#elif GLANZ_FEIN == 5
+		/* mittlere Stufe (figuren.js): nur das Licht, die Fasern sieht man dort nicht */
+		feinHaut = figHaut; float fa = 0.;
 		#else
 		feinH = texture2D( feinKarte, fq * vec2( 9., 1.5 ) ).g; float fa = .0016;
 		#endif
