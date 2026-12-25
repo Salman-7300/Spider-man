@@ -159,6 +159,18 @@
       return true;
     }
 
+    /* ---- Waffen fuer eigene Koerper ----
+       Lage in der Bindehaltung des Modells (x links, y hoch, z vorn, 2,5 hoch;
+       in der Datei gedreht), umgerechnet auf den Handknochen. */
+    const DATEI = new T.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1), WAFFE = { schlaeger: { knochen: 'righthand', ort: [-.815, 1.492, .234], bau: () => ZEUG.schlaeger.righthand({ x: .085, y: .012, z: 0 }) }, duellant: { knochen: 'righthand', ort: [-.812, 1.495, .230], bau: () => ZEUG.duellant.righthand({ x: .07, y: .012, z: 0 }) } };
+    function bewaffne(v, art) {
+      if (!v || !v.knochen || v.waffeFuer === art) return false; v.waffeFuer = v.rolleZeug = art; for (const n of v.rolleNetze || []) n.parent && n.parent.remove(n); v.rolleNetze = []; v.schild = null; v.root.updateMatrixWorld(true);
+      const W = WAFFE[art]; let haut = null; v.root.traverse((n) => { if (n.isSkinnedMesh && !haut) haut = n; });
+      if (W && haut && v.knochen[W.knochen]) { const b = v.knochen[W.knochen], i = haut.skeleton.bones.indexOf(b); if (i >= 0) { const key = art + ' eigen'; if (!cache.has(key)) cache.set(key, W.bau().ende()); const m = new T.Matrix4().copy(haut.skeleton.boneInverses[i]).multiply(DATEI).multiply(new T.Matrix4().makeTranslation(...W.ort)).multiply(new T.Matrix4().makeScale(1.39, 1.39, 1.39)), n = new T.Mesh(cache.get(key), mat); m.decompose(n.position, n.quaternion, n.scale); n.name = 'Gegner · ' + W.knochen; n.castShadow = true; n.frustumCulled = false; b.add(n); v.rolleNetze.push(n); } }
+      if (art === 'waechter' && v.knochen.leftforearm) { if (!schildG) schildG = schildNetze(); const vers = new T.Matrix4(); v.schild = [haenge(v, 'leftforearm', schildG[0], mat, vers), haenge(v, 'leftforearm', schildG[1], glas, vers)]; v.rolleNetze.push(...v.schild); }
+      return true;
+    }
+
     /* ---- Haltung: kleine Drehungen in Koerperachsen obendrauf ----
        x = nach vorn neigen, y = nach links drehen, z = nach rechts kippen;
        s = Schrittschwung -1..1, g = Gehtempo 0..1, a = 0 im Kampf, 1 sonst */
@@ -181,7 +193,7 @@
       qd.setFromEuler(eu.set(.06 - .10 * deckung, .30 * (1 - deckung), 0)); sq.multiply(qd).multiply(aufrecht);
       /* Platte vor den Unterarm: 13 cm nach vorn, etwas zur Mitte */
       for (const n of v.schild) { n.quaternion.copy(sq); sw.set(0, 0, 1).applyQuaternion(qd); if (!n.userData.masz) { n.userData.masz = n.scale.x; n.userData.ort = n.position.clone(); }
-        qi.copy(sq).multiply(qe.copy(aufrecht).invert()); sw.set(-.04 - .10 * deckung, -.05, .13).applyQuaternion(qi).multiplyScalar(n.userData.masz); n.position.copy(sw).addScaledVector(n.userData.arm || (n.userData.arm = v.knochen.lefthand ? v.knochen.lefthand.position.clone() : new T.Vector3()), .55); }
+        qi.copy(sq).multiply(qe.copy(aufrecht).invert()); sw.set(-.04 - .10 * deckung, -.05, v.eigenerKoerper ? .20 : .13).applyQuaternion(qi).multiplyScalar(n.userData.masz); n.position.copy(sw).addScaledVector(n.userData.arm || (n.userData.arm = v.knochen.lefthand ? v.knochen.lefthand.position.clone() : new T.Vector3()), v.eigenerKoerper ? 1.05 : .55); }
     }
     const REIHE = ['spine', 'spine1', 'spine2', 'head', 'leftarm', 'rightarm', 'leftforearm', 'rightforearm'];
     function haltung(v, art, lage, h) {
@@ -194,6 +206,35 @@
         b.quaternion.premultiply(qe).premultiply(qd).premultiply(qi);
       }
     }
-    return { kleide, haltung, schild, BAU, stand: () => ({ formen: formen.size, zeug: cache.size }) };
+    /* ---- Schlagspur ----
+       Ein duennes Lichtband genau dort, wo Waffe oder Faust gerade waren.
+       Vorher lag ein flacher weisser Ring um den Gegner und verdeckte im
+       Nahkampf das halbe Bild. Drei Baender reichen fuer alle Gegner. */
+    const BAENDER = [], STUETZ = 9, TEIL = 5, wa = new T.Vector3(), wb = new T.Vector3();
+    function band() {
+      const n = (STUETZ - 1) * TEIL + 1, g = new T.BufferGeometry(), I = []; g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 6), 3)); for (let i = 0; i < n - 1; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(I);
+      const o = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false, toneMapped: false })); o.name = 'Gegner · Schlagspur'; o.frustumCulled = false; o.visible = false; o.renderOrder = 12; return { o, e: null, P: [], n };
+    }
+    function enden(v) {                                              // Anfang und Ende der Klinge, sonst Handgelenk und Knoechel
+      const w = (v.rolleNetze || []).find((n) => /righthand/.test(n.name)), k = v.knochen;
+      if (w) { const g = w.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox, d = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z], a = d[0] > d[1] && d[0] > d[2] ? 'x' : d[1] > d[2] ? 'y' : 'z'; b.getCenter(wa); wb.copy(wa); const lang = Math.abs(b.max[a]) > Math.abs(b.min[a]) ? b.max[a] : b.min[a]; wb[a] = lang; wa[a] = lang * .04; w.localToWorld(wa); w.localToWorld(wb); return true; }
+      if (!k || !k.righthand || !k.rightforearm) return false; k.rightforearm.getWorldPosition(wa); k.righthand.getWorldPosition(wb); wb.addScaledVector(wa.subVectors(wb, wa), .30); wa.multiplyScalar(-1.0).add(wb); return true;
+    }
+    /* liste: Gegner mit e.spurK (Kraft 0..1) im laufenden Schlag; am Ende
+       des Gegnertakts, wenn die Haltung dieses Bildes schon steht. */
+    function spuren(szene, liste, dt) {
+      for (const e of liste) { if (!(e.spurK > 0) || !e.visual || !e.visual.root.visible) continue; let B = BAENDER.find((b) => b.e === e) || BAENDER.find((b) => !b.e); if (!B) { if (BAENDER.length > 2) continue; BAENDER.push(B = band()); szene.add(B.o); } if (B.e !== e) { B.e = e; B.P.length = 0; } e.visual.root.updateMatrixWorld(true); if (enden(e.visual)) B.P.unshift({ a: wa.clone(), b: wb.clone(), t: 0, k: e.spurK, neu: true }); if (B.P.length > STUETZ) B.P.length = STUETZ; e.spurK = 0; }
+      for (const B of BAENDER) {
+        if (!B.e) continue; for (const q of B.P) if (q.neu) q.neu = false; else q.t += dt; while (B.P.length && B.P[B.P.length - 1].t > .20) B.P.pop(); const Q = B.P, m = Q.length; B.o.visible = m > 1; if (!m) { B.e = null; continue; } if (m < 2) continue;
+        const pa = B.o.geometry.attributes.position.array, ca = B.o.geometry.attributes.color.array, cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t), h = (i) => Q[i < 0 ? 0 : i > m - 1 ? m - 1 : i];
+        for (let i = 0; i < B.n; i++) { const f = Math.min(m - 1.0001, i / TEIL), j = Math.floor(f), t = f - j, q0 = h(j - 1), q1 = h(j), q2 = h(j + 1), q3 = h(j + 2), alt = q1.t + (q2.t - q1.t) * t, k = (q1.k + (q2.k - q1.k) * t) * Math.pow(Math.max(0, 1 - alt / .20), 1.6);
+          /* Griff und Richtung getrennt mischen: sonst schneidet das Band bei
+             schnellen Drehungen gerade durch den Kreis statt aussen herum. */
+          for (const x of ['x', 'y', 'z']) { wa[x] = cr(q0.a[x], q1.a[x], q2.a[x], q3.a[x], t); wb[x] = cr(q0.b[x] - q0.a[x], q1.b[x] - q1.a[x], q2.b[x] - q2.a[x], q3.b[x] - q3.a[x], t); } wb.setLength(q1.b.distanceTo(q1.a));
+          for (const s of [0, 1]) { const o = (i * 2 + s) * 3, f2 = s ? 1 : .62, l = k * (s ? .60 : .01); pa[o] = wa.x + wb.x * f2; pa[o + 1] = wa.y + wb.y * f2; pa[o + 2] = wa.z + wb.z * f2; ca[o] = l; ca[o + 1] = l * .90; ca[o + 2] = l * .78; } }
+        B.o.geometry.attributes.position.needsUpdate = B.o.geometry.attributes.color.needsUpdate = true;
+      }
+    }
+    return { kleide, bewaffne, haltung, schild, spuren, BAU, stand: () => ({ formen: formen.size, zeug: cache.size }) };
   };
 })();

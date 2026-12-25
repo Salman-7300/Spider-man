@@ -1716,7 +1716,7 @@ function figurStufen() {
     const L = rechenLast;
     const weg = (g) => { const p = g.position; if (!VERDECKT || !VERDECKT.kugel(p.x, p.y + .95, p.z, 1.25)) return false; FIGUREN.weg(g); return true; };
     for (const c of civilians) if (!(c.zu = weg(c.visual.root))) eine(c.visual, 15 - 2.5 * L, 32 - 10 * L, 4.4 - .7 * L);
-    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L, 7 - 1.4 * L);
+    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L, e.visual.eigenerKoerper ? 19 - 5 * L : 7 - 1.4 * L);      /* eigener Koerper: schon ein Netz, die Zwischenstufe spart nichts */
     for (const g of AUTO_FAHRER) eine(g.visual, 9, 0, 3.4);
     for (const g of BUS_GAST) eine(g.visual, 9, 0, 4);
     for (const g of ZUG_GAST) eine(g.visual, 10, 0, 5);
@@ -9090,7 +9090,17 @@ const GLB_SLOTS = {
   civilian5: 'assets/civilian5.glb',
 
   thug: 'assets/thug.glb',
+  /* Eigene Koerper je Rolle (gebacken wie die Bosse): ein Netz, eigene
+     Farb-, Relief- und Glanzkarte statt Grundmodell mit angehaengten Teilen. */
+  g_schlaeger: 'assets/gegner-schlaeger.glb',
+  g_waechter: 'assets/gegner-waechter.glb',
+  g_werfer: 'assets/gegner-werfer.glb',
+  g_flink: 'assets/gegner-flink.glb',
+  g_brecher: 'assets/gegner-brecher.glb',
+  g_duellant: 'assets/gegner-duellant.glb',
+  g_stuermer: 'assets/gegner-stuermer.glb',
 };
+if (typeof window !== 'undefined' && /[?&]gegner=(alt|grund)/.test(window.location ? window.location.search : '')) for (const k in GLB_SLOTS) if (/^g_/.test(k)) delete GLB_SLOTS[k];
 /* Alle Zivilistenmodelle - fuer die Auswahl beim Erzeugen und fuer die
    Weitergabe der Bewegungen. */
 const ZIVI_SLOTS = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5'];
@@ -9436,6 +9446,7 @@ function loadGlbAssets(done) {
           /* Haare und Wimpern kamen mit Deckkraft 0 aus der Datei: alle Frauen
              liefen mit unsichtbarem Haar herum, und ein Mann war als Ganzes
              durchscheinend. Haare werden ausgestanzt, Koerper sind deckend. */
+          if (/^g_/.test(slot) && o.isMesh && o.material) { o.material.userData.glanzKarte = true; o.material.envMapIntensity = 0; o.material.emissiveIntensity = 1.35; for (const k of ['map', 'normalMap']) if (o.material[k]) o.material[k].anisotropy = 4; }
           if (slot !== 'hero' && o.isMesh) for (const q of Array.isArray(o.material) ? o.material : [o.material]) if (q && (q.transparent || q.opacity < 1)) { const haar = /hair|lash/i.test(q.name); q.opacity = 1; q.transparent = false; q.depthWrite = true; if (haar && slot !== 'civilian') { q.alphaTest = .38; q.side = THREE.DoubleSide; } }
           if (slot !== 'hero' && o.isMesh) for (const q of Array.isArray(o.material) ? o.material : [o.material]) if (q && q.map && q.map.encoding === THREE.sRGBEncoding) { q.map.encoding = THREE.LinearEncoding; q.map.needsUpdate = true; if (q.color) q.color.multiplyScalar(.80); q.needsUpdate = true; }
         });
@@ -9465,7 +9476,7 @@ function loadGlbAssets(done) {
              Modell war also da, es war nur zu dunkel. Die Kurve hebt
              dunkle Stellen deutlich und helle kaum, Zivilisten mit
              hellen Hemden veraendern sich daher fast nicht. */
-          aufhellen: true,
+          aufhellen: !/^g_/.test(slot),
         };
       } catch (e) { /* unbrauchbares Modell -> eingebaute Figur */ }
       /* Vorberechnete Schatten in Falten und Achseln, hoechstens drei Sekunden warten */
@@ -17745,7 +17756,7 @@ function makeCharacterVisual(kind, cfg) {
     m = glbModels[kind];
   }
   const v = m ? makeGlbVisual(m) : makeProceduralVisual(cfg);
-  if ((kind === 'civilian' || (cfg && cfg.model)) && m) {
+  if ((kind === 'civilian' || (cfg && cfg.model && !/^g_/.test(cfg.model))) && m) {
     if (cfg && cfg.zivi) ziviFaerben(v, cfg.zivi); else faerbeKleidung(v);
   }
   /* Welches Modell steckt wirklich dahinter? Fuer die Sichtpruefung
@@ -17759,7 +17770,9 @@ function makeCharacterVisual(kind, cfg) {
   v.modell = (kind === 'thug' && cfg && cfg.model) ? cfg.model
            : (m ? (Object.keys(glbModels).find((k) => glbModels[k] === m) || kind) : null);
   v.quelle = m ? (m.__quelle || null) : 'prozedural';
+  if (/^g_/.test(v.modell || '')) v.eigenerKoerper = 'rolle';
   if (kind !== 'hero' && typeof KLAR !== 'undefined' && KLAR) KLAR.figur(v.root);
+  if (v.eigenerKoerper && typeof GLANZ !== 'undefined' && GLANZ && GLANZ.figur) GLANZ.figur(v.root);
   scene.add(v.root);
   return v;
 }
@@ -19153,7 +19166,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.24.0 · Eigene Bosse und neue Filmszenen';
+const BAU_STAND = '1.25.0 · Gegner mit eigenen Körpern';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -42884,27 +42897,11 @@ const GANOVEN_SCHLAEGE = [
 const KLINGENHIEB = { art: 'hook', dauer: 0.95, treff: 0.6, reichweite: 3.0,
                       wucht: 2.1, klinge: true };
 
-/* Ein leuchtender Bogen zeichnet die Bahn der Klinge nach. */
-let klingenBogen = null;
-function zeigeKlingenBogen(e, t01) {
-  if (!klingenBogen) {
-    const g = new THREE.RingGeometry(1.6, 3.0, 22, 1, 0, Math.PI * 0.85);
-    g.rotateX(-Math.PI / 2);
-    /* Schräg gestellt: der Hieb geht von oben rechts nach unten links
-       durch die Luft und liegt nicht flach auf der Straße. */
-    g.rotateZ(0.75);
-    klingenBogen = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-      color: 0xfff2ec, transparent: true, opacity: 0, side: THREE.DoubleSide,
-      depthWrite: false, blending: THREE.AdditiveBlending }));
-    klingenBogen.renderOrder = 12;
-    scene.add(klingenBogen);
-  }
-  klingenBogen.visible = true;
-  klingenBogen.position.set(e.pos.x, e.pos.y + 1.15, e.pos.z);
-  /* Der Bogen wandert von rechts nach links vor dem Gegner durch die Luft.
-     Die Mitte des Kreisausschnitts zeigt bei facing+PI nach vorn. */
-  klingenBogen.rotation.y = e.facing + Math.PI - 1.2 + clamp(t01, 0, 1) * 2.4;
-  klingenBogen.material.opacity = Math.sin(clamp(t01, 0, 1) * Math.PI) * 0.6;
+/* Ein Lichtband zeichnet die Bahn der Waffe nach (gegner.js: spuren). Es
+   folgt der echten Hand; der alte flache Ring lag quer im Bild. */
+function zeigeSchlagspur(e, a) {
+  const t = (a.t - a.treff + .20) / .34; if (t <= 0 || t >= 1) return;
+  e.spurK = Math.sin(t * Math.PI) * (a.klinge ? 1 : e.visual && e.visual.rolleNetze && e.visual.rolleNetze.length ? .62 : .34);
 }
 
 /* Warnzeichen über dem Kopf: Ausrufezeichen vor einem Schlag,
@@ -43071,7 +43068,18 @@ function truppFuer(cx,cz){
   return TRUPPS[(Math.floor(cx/70)+Math.floor(cz/50)*3+(truppFolge++))&3];
 }
 const GEGNER_LOOK = typeof window !== 'undefined' && window.CITY_GEGNER && !/[?&]gegner=alt/.test(window.location ? window.location.search : '') ? stadtOptik(() => window.CITY_GEGNER(THREE, {})) : null;
-function gegnerZeug(visual, art) { if (GEGNER_LOOK) stadtOptik(() => GEGNER_LOOK.kleide(visual, art)); }
+function gegnerZeug(visual, art) { if (GEGNER_LOOK) stadtOptik(() => { if (visual.eigenerKoerper) GEGNER_LOOK.bewaffne(visual, art); else GEGNER_LOOK.kleide(visual, art); }); }
+/* Welcher Koerper gehoert zur Rolle? Der eigene, sonst das Grundmodell. */
+function gegnerModell(typ) { return typ && glbModels['g_' + typ.art] ? 'g_' + typ.art : typ && typ.model; }
+/* Bekommt ein fertiger Gegner nachtraeglich eine andere Rolle, zieht er in
+   den Koerper dieser Rolle um; Balken, Zeichen und Huelle ziehen mit. */
+function gegnerKoerper(e) {
+  const alt = e && e.visual; if (!alt || e.boss || e.dead || alt.procedural || !alt.root.parent) return false; const soll = gegnerModell(e.typ);
+  if (!soll || alt.modell === soll || !/^g_/.test(soll) && !/^g_/.test(alt.modell || '')) return false;
+  let v = null; MEGA_ZUFALL.klammer(() => { v = makeCharacterVisual('thug', { thug: true, model: soll }); }); const r = alt.root, n = v.root; n.position.copy(r.position); n.rotation.copy(r.rotation); n.scale.copy(r.scale); n.visible = r.visible;
+  for (const k of r.children.slice()) { let leib = false; k.traverse((q) => { if (q.isBone || q.isSkinnedMesh) leib = true; }); if (!leib) n.add(k); }
+  scene.remove(r); if (typeof FIGUREN !== 'undefined' && FIGUREN) FIGUREN.vergiss(alt); e.visual = v; e.blendMats = null; if (!v.eigenerKoerper && CITY_LOOK) { CITY_LOOK.dressEnemy(v, e.typ.art); setzeGegnerHaut(v, e.typ.art); } gegnerZeug(v, e.typ.art); return true;
+}
 function spawnGang(cx, cz, n, quelle, rollen=null) {
   if(!rollen && n>1 && (!quelle || quelle==='ambient'))rollen=truppFuer(cx,cz);
   const trupp=rollen && n>=3 && (quelle==='ambient'||!quelle||quelle==='event');
@@ -43084,13 +43092,12 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
     // Aufträge mit festem Skript behalten ihre eigenen Lebenswerte.
     const leben=typ.hp+(trupp ? typ.art==='brecher'?36:typ.art==='waechter'?13:typ.art==='werfer'?3:7 : 0);
     const visual = makeCharacterVisual('thug', {
-      thug: true, model: typ.model,
+      thug: true, model: gegnerModell(typ),
       shirt: pick(['#3a3f4a', '#54303a', '#2e4038', '#463a2e']),
       pants: pick(['#26262e', '#3a3630', '#2e3440']),
     });
     visual.root.scale.setScalar(typ.groesse);
-    if (CITY_LOOK) CITY_LOOK.dressEnemy(visual, typ.art);
-    setzeGegnerHaut(visual, typ.art);
+    if (!visual.eigenerKoerper) { if (CITY_LOOK) CITY_LOOK.dressEnemy(visual, typ.art); setzeGegnerHaut(visual, typ.art); }
     const hpBar = makeHPBar();
     visual.root.add(hpBar.g);
     const warn = makeWarnzeichen(); visual.root.add(warn);
@@ -44908,8 +44915,6 @@ function koerperBlende(e, a) {
   for(const m of e.blendMats)m.opacity=a;
 }
 function updateEnemies(dtBild) {
-  /* Der Klingenbogen gehört immer nur zum gerade laufenden Hieb. */
-  if (klingenBogen) klingenBogen.visible = false;
   verteileAngriffsrechte(dtBild);
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
@@ -44934,6 +44939,7 @@ function updateEnemies(dtBild) {
        Helden zu den Raeumen am Kartenrand nachzulaufen. */
     if (nebenDrinnen()) continue;
     if (CITY_LOOK && !e.visual.eigenerKoerper) CITY_LOOK.dressEnemy(e.visual, e.boss ? (bossProfil(e).look || 'enforcer') : e.typ.art);
+    if (!e.boss && e.visual.eigenerKoerper === 'rolle' && e.visual.modell !== 'g_' + e.typ.art) gegnerKoerper(e);
     if (!e.boss && e.visual.rolleZeug !== undefined && e.visual.rolleZeug !== e.typ.art && typeof gegnerZeug === 'function') gegnerZeug(e.visual, e.typ.art);
     /* Siehe zeigeWickel: die Netzwickel haengen an den Knochen und
        folgen der Sichtbarkeit der Kokongruppe nicht von selbst. Hier
@@ -45791,7 +45797,7 @@ function updateEnemies(dtBild) {
         e.pos.x += zx * Math.min(2.6, (dp - 0.95)) * dt * 3.2;
         e.pos.z += zz * Math.min(2.6, (dp - 0.95)) * dt * 3.2;
       }
-      if (a.klinge) zeigeKlingenBogen(e, (a.t - a.treff + 0.22) / 0.42);
+      if (a.art !== 'kick' && a.art !== 'knie') zeigeSchlagspur(e, a);
       if (!a.hitDone && a.t > a.treff) {
         a.hitDone = true;
         const reich = a.reichweite;
@@ -46322,6 +46328,7 @@ function updateEnemies(dtBild) {
   /* Hygiene, Bosslebenszyklus und Nachschub gehoeren zur Aussenwelt.
      Drinnen wuerden sie Gegner abbauen und nachliefern, die dort gar
      nicht sein sollen. Mission und Story laufen darunter weiter. */
+  if (GEGNER_LOOK && GEGNER_LOOK.spuren) stadtOptik(() => GEGNER_LOOK.spuren(scene, enemies, dtBild));
   if (!MISSION_INTERIOR.active) {
   gegnerHygiene(dtBild);
   bossLebenszyklus(dtBild);
@@ -47699,7 +47706,7 @@ function megaRollen(gang, rollen) {
     e.hp = e.hpMax = Math.round(typ.hp*(e.anfuehrer ? 1.35 : 1));
     e.radius = 0.4 * typ.groesse;
     if (e.visual && e.visual.root) e.visual.root.scale.setScalar(typ.groesse*(e.elite?1.04:1)*(e.anfuehrer?1.08:1));
-    if (e.visual) {
+    if (e.visual && !gegnerKoerper(e) && !e.visual.eigenerKoerper) {
       if (CITY_LOOK) CITY_LOOK.dressEnemy(e.visual, typ.art);
       setzeGegnerHaut(e.visual, typ.art);
     }
@@ -52839,8 +52846,8 @@ function stArt(e, art) {
   e.radius = 0.4 * t.groesse;
   e.mut = MUT_BASIS[t.art] === undefined ? 0.8 : MUT_BASIS[t.art];
   if (e.visual && e.visual.root) e.visual.root.scale.setScalar(t.groesse);
-  if (CITY_LOOK && CITY_LOOK.dressEnemy) CITY_LOOK.dressEnemy(e.visual, t.art);
-  setzeGegnerHaut(e.visual, t.art);
+  if (!gegnerKoerper(e) && !e.visual.eigenerKoerper) { if (CITY_LOOK && CITY_LOOK.dressEnemy) CITY_LOOK.dressEnemy(e.visual, t.art);
+  setzeGegnerHaut(e.visual, t.art); }
   return e;
 }
 
@@ -57097,6 +57104,19 @@ loadGlbAssets(initActors);
 /* Waehrend die Figuren geladen werden, uebersetzt der Treiber schon die
    Shader der fertigen Stadt (tempo.js). */
 if (TEMPO && (!window.__WEBHERO_TEST__ || window.__WEBHERO_WAERMEN)) TEMPO.vorwaermen({ gleichzeitig: true, nurAnstossen: true });
+
+/* Bilder der Gegner nach und nach auf die Grafikkarte: eins alle halbe
+   Sekunde. Sonst laedt das Bild, in dem eine Rolle zum ersten Mal auftaucht,
+   vier grosse Bilder auf einmal und ruckt mitten im Kampf. */
+if (!window.__WEBHERO_TEST__) (function bilderVorladen() {
+  let reihe = null;
+  const takt = () => {
+    if (document.hidden || !actorsReady || TEMPO && TEMPO.laeuft || window.CITY_SCHUTZ && window.CITY_SCHUTZ.verloren) return setTimeout(takt, 1500);
+    if (!reihe) { const S = new Set(); for (const k in glbModels) if (/^g_/.test(k) && glbModels[k].scene) glbModels[k].scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const n of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (m[n] && m[n].image && m[n].version > 0) S.add(m[n]); }); reihe = [...S]; }
+    const t = reihe.shift(); if (!t) return; try { renderer.initTexture(t); } catch (e) { return; } setTimeout(takt, 500);
+  };
+  setTimeout(takt, 6000);
+})();
 
 /* ======================= Hauptschleife ======================= */
 const clock = new THREE.Clock();

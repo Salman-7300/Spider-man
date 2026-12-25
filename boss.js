@@ -41,7 +41,7 @@
     const p = V(), q = V(); let rauchT = 0, dampfT = 0, hiebAlt = null;
     const ort = (v, n, x, y, z) => { const b = v.knochen && v.knochen[n]; if (!b) return null; b.updateWorldMatrix(true, false); return p.set(x || 0, y || 0, z || 0).applyMatrix4(b.matrixWorld); };
     B.takt = function (dt, e) {
-      if (!e || e.dead || !e.visual || !e.visual.eigenerKoerper || !e.visual.root.visible) return; const v = e.visual, K = KOERPER[v.eigenerKoerper], ph = Math.max(0, Math.min(2, e.bossPhase || 0)), z = o.zeit();
+      if (!e || e.dead || !e.visual || !e.visual.eigenerKoerper || !e.visual.root.visible) return; const v = e.visual, K = KOERPER[v.eigenerKoerper]; if (!K) return; const ph = Math.max(0, Math.min(2, e.bossPhase || 0)), z = o.zeit();
       const hieb = e.attack ? .55 * Math.sin(Math.min(1, (e.attackT || 0) * 3) * Math.PI) : 0, atem = v.eigenerKoerper === 'ENFORCER' ? .16 * Math.sin(z * (2.6 + ph * 1.5)) + .08 * Math.sin(z * 17.3) : .22 * Math.sin(z * 1.9);
       const glut = K.glut[ph] + atem + Math.max(0, hieb); for (const m of v.haeute) m.emissiveIntensity = glut;
       const fern = v.root.position.distanceTo(o.kamera().position); if (fern > 60) return;

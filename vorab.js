@@ -9,7 +9,8 @@
   if (typeof fetch !== 'function' || location.protocol === 'file:' || /[?&]vorab=aus/.test(location.search)) return;
   const L = {
     '': `
-      hero haeuser stadtteile thug civilian civilian2 civilian3 civilian4 civilian5 stadtmoebel bahnhofmoebel base`,
+      hero haeuser stadtteile thug civilian civilian2 civilian3 civilian4 civilian5 stadtmoebel bahnhofmoebel base
+      gegner-schlaeger gegner-waechter gegner-werfer gegner-flink gegner-brecher gegner-duellant gegner-stuermer`,
     'civilian@': `
       froh gelangweilt reden sitzen streiten tippen trinken winken`,
     'hero@': `

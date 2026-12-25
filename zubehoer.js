@@ -17,10 +17,10 @@
     function mass(v) {
       const key = v.modell || 'x'; if (masse.has(key)) return masse.get(key);
       const k = v.knochen; if (!k || !k.head || !k.hips) return null; v.root.updateMatrixWorld(true);
-      const lok = (b) => v.root.worldToLocal(b.getWorldPosition(V())), p = V(), koerper = [], haar = [], augen = [], wimpern = [], M = { K: {} };
+      const lok = (b) => v.root.worldToLocal(b.getWorldPosition(V())), p = V(), koerper = [], haar = [], augen = [], wimpern = [], M = { K: {}, stoff: [], knochen: [], gewicht: [], namen: [] };
       for (const n of ['head', 'neck', 'spine', 'spine1', 'spine2', 'hips', 'leftupleg', 'rightupleg', 'leftarm', 'rightarm']) if (k[n]) M.K[n] = lok(k[n]);
       v.root.traverse((m) => { if (!m.isSkinnedMesh || m.userData.figurFern || /Rock/i.test(m.name) || !m.geometry.attributes.position) return; m.skeleton.update(); const n = m.geometry.attributes.position.count, ziel = /lash/i.test(m.name) ? wimpern : /hair|haar/i.test(m.name) ? haar : /eyes/i.test(m.name) ? augen : koerper;
-        for (let i = 0; i < n; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); m.boneTransform(i, p); m.localToWorld(p); v.root.worldToLocal(p); if (Math.abs(p.x) < .34) ziel.push(p.x, p.y, p.z); } });
+        for (let i = 0; i < n; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); m.boneTransform(i, p); m.localToWorld(p); v.root.worldToLocal(p); if (Math.abs(p.x) < .34) { ziel.push(p.x, p.y, p.z); if (ziel === koerper && Math.abs(p.x) < .30 && p.y > M.K.hips.y - .20 && p.y < M.K.head.y) { const A = m.geometry.attributes, g = [A.skinWeight.getX(i), A.skinWeight.getY(i), A.skinWeight.getZ(i), A.skinWeight.getW(i)], b = [A.skinIndex.getX(i), A.skinIndex.getY(i), A.skinIndex.getZ(i), A.skinIndex.getW(i)]; M.stoff.push(p.x, p.y, p.z); for (let q = 0; q < 4; q++) { const nm = m.skeleton.bones[b[q]].name; let j = M.namen.indexOf(nm); if (j < 0) j = M.namen.push(nm) - 1; M.knochen.push(j); M.gewicht.push(g[q]); } } } } });
       M.koerper = koerper; const H = M.K.head, box = (L, y0) => { const b = [9, -9, 9, -9, 9, -9]; for (let i = 0; i < L.length; i += 3) { if (L[i + 1] < y0) continue; for (let a = 0; a < 3; a++) { b[a * 2] = Math.min(b[a * 2], L[i + a]); b[a * 2 + 1] = Math.max(b[a * 2 + 1], L[i + a]); } } return b; };
       let kb = box(koerper, H.y + .075), hb = haar.length ? box(haar, H.y + .075) : null; if (kb[0] > 5) kb = hb || [-.08, .08, H.y, H.y + .2, H.z - .09, H.z + .1];
       const mix = (a, b, g) => b === null ? a : Math.abs(b) > Math.abs(a) ? a + klemm(b - a, -g, g) : a;
@@ -46,7 +46,7 @@
         /* fn(u, t) -> [x, y, z, farbe, hell]; m Spalten, n Reihen */
         gitter(m, n, fn, um) { const s = P.length / 3; for (let j = 0; j <= n; j++) for (let i = 0; i <= m; i++) { const q = fn(i / m, j / n); B.ecke(q[0], q[1], q[2], q[3], q[4]); } for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) { const a = s + j * (m + 1) + i, b = a + 1, d = a + m + 1, e = d + 1; if (um) I.push(a, d, b, b, d, e); else I.push(a, b, d, b, e, d); } return B; },
         /* Band entlang einer Linie: breite Richtung q, Dicke nach aussen */
-        band(L, q, breit, dick, f) { const n = L.length; const s = P.length / 3; for (let i = 0; i < n; i++) { const a = L[Math.max(0, i - 1)], b = L[Math.min(n - 1, i + 1)], t = V(b.x - a.x, b.y - a.y, b.z - a.z).normalize(), no = V().crossVectors(t, q).normalize(); if (L[i].a && no.dot(L[i].a) < 0) no.negate(); for (const [e, h, k] of [[-1, 0, .8], [-1, 1, 1], [1, 1, 1], [1, 0, .8]]) B.ecke(L[i].x + q.x * e * breit / 2 + no.x * h * dick, L[i].y + q.y * e * breit / 2 + no.y * h * dick, L[i].z + q.z * e * breit / 2 + no.z * h * dick, f, k); } for (let i = 0; i < n - 1; i++) for (let j = 0; j < 3; j++) { const a = s + i * 4 + j; I.push(a, a + 1, a + 4, a + 1, a + 5, a + 4); } return B; },
+        band(L, q, breit, dick, f) { const n = L.length; const s = P.length / 3; for (let i = 0; i < n; i++) { const a = L[Math.max(0, i - 1)], b = L[Math.min(n - 1, i + 1)], t = V(b.x - a.x, b.y - a.y, b.z - a.z).normalize(), no = q ? V().crossVectors(t, q).normalize() : V().copy(L[i].a).addScaledVector(t, -L[i].a.dot(t)).normalize(); if (q && L[i].a && no.dot(L[i].a) < 0) no.negate(); const s2 = q || V().crossVectors(no, t).normalize(), br = breit * (L[i].breit || 1); for (const [e, h, k] of [[-1, 0, .8], [-1, 1, 1], [1, 1, 1], [1, 0, .8]]) B.ecke(L[i].x + s2.x * e * br / 2 + no.x * h * dick, L[i].y + s2.y * e * br / 2 + no.y * h * dick, L[i].z + s2.z * e * br / 2 + no.z * h * dick, f, k); } for (let i = 0; i < n - 1; i++) for (let j = 0; j < 3; j++) { const a = s + i * 4 + j; I.push(a, a + 1, a + 4, a + 1, a + 5, a + 4); } return B; },
         /* runder Kasten */
         kissen(x, y, z, a, b, d, f, hart, zw) { const e = hart || .38, S = (v) => Math.sign(v) * Math.pow(Math.abs(v), e); return B.gitter(18, 10, (u, t) => { const w = u * Math.PI * 2, h = (t - .5) * Math.PI, ch = S(Math.cos(h)); return [x + a * ch * S(Math.cos(w)), y + b * S(Math.sin(h)), z + d * ch * S(Math.sin(w)), zw && t > .47 && t < .56 ? zw : f, .86 + .2 * t]; }); },
         ende() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g; } }; return B;
@@ -54,6 +54,27 @@
     /* Am Knochen befestigen; gebaut ist in Achsen der Figur. */
     const _m = new T.Matrix4();
     function an(v, knochen, geo, name) { const k = v.knochen && v.knochen[knochen]; if (!k) return null; v.root.updateMatrixWorld(true); _m.copy(k.matrixWorld).invert().multiply(v.root.matrixWorld); const o = new T.Mesh(geo, mat); o.name = name; _m.decompose(o.position, o.quaternion, o.scale); k.add(o); return o; }
+
+    /* Linie so weit anheben, dass unter der ganzen Bandbreite kein Stoff mehr
+       heraussteht; danach glaetten, sonst folgt der Riemen jeder Falte. */
+    function heben(M, L, breit, ab) {
+      const Q = M.stoff, n = L.length, hub = new Float32Array(n), q = breit * .62 + .004;
+      for (let i = 0; i < n; i++) { const p = L[i], a = p.a; let m = -.02; for (let j = 0; j < Q.length; j += 3) { const x = Q[j] - p.x, y = Q[j + 1] - p.y, z = Q[j + 2] - p.z; if (x > .09 || x < -.09 || y > .09 || y < -.09 || z > .09 || z < -.09) continue; const h = x * a.x + y * a.y + z * a.z; if (h <= m || h > .07) continue; if (x * x + y * y + z * z - h * h < q * q) m = h; } hub[i] = m > -.02 ? m + ab : 0; }
+      const w = (i) => hub[klemm(i, 0, n - 1)], g = new Float32Array(n), f = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = Math.max(w(i - 1), w(i), w(i + 1)); for (let i = 0; i < n; i++) f[i] = Math.max(w(i), (g[klemm(i - 1, 0, n - 1)] + g[i] * 2 + g[klemm(i + 1, 0, n - 1)]) / 4);
+      for (let i = 0; i < n; i++) L[i].addScaledVector(L[i].a, f[i]); return L;
+    }
+    /* Auf den Stoff naehen: jede Ecke uebernimmt die Gewichte der Kleidung
+       direkt darunter. Riemen bleiben so auf dem Pullover liegen, egal wie
+       er sich bewegt; starr am Brustkorb verschwanden sie in den Falten. */
+    let naehtMat = null; function naehen(v, M, geo, name, art) {
+      if (!geo.attributes.skinIndex) { const haut = hol(['naht', v.modell, art].join(), () => {
+        const P = geo.attributes.position, n = P.count, S = new Uint16Array(n * 4), W = new Float32Array(n * 4), Q = M.stoff, m = Q.length / 3;
+        for (let i = 0; i < n; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), best = [], bd = []; for (let j = 0; j < m; j++) { const a = Q[j * 3] - x, b = Q[j * 3 + 1] - y, c = Q[j * 3 + 2] - z, d = a * a + b * b + c * c; if (bd.length < 6 || d < bd[bd.length - 1]) { let k = bd.length; while (k > 0 && bd[k - 1] > d) k--; bd.splice(k, 0, d); best.splice(k, 0, j); if (bd.length > 6) { bd.pop(); best.pop(); } } }
+          const G = new Map(); best.forEach((j, k) => { const g = 1 / (bd[k] + 1e-5); for (let q = 0; q < 4; q++) { const w = M.gewicht[j * 4 + q]; if (w > 0) G.set(M.knochen[j * 4 + q], (G.get(M.knochen[j * 4 + q]) || 0) + w * g); } }); const L = [...G].sort((a, b) => b[1] - a[1]).slice(0, 4), su = L.reduce((a, b) => a + b[1], 0) || 1; L.forEach(([b, w], k) => { S[i * 4 + k] = b; W[i * 4 + k] = w / su; }); }
+        return [new T.Uint16BufferAttribute(S, 4), new T.Float32BufferAttribute(W, 4)]; }); geo.setAttribute('skinIndex', haut[0]); geo.setAttribute('skinWeight', haut[1]); }
+      v.root.updateMatrixWorld(true); const da = new Map(); v.root.traverse((b) => { if (b.isBone && !da.has(b.name)) da.set(b.name, b); }); const B = M.namen.map((q) => da.get(q) || v.knochen.spine2), inv = B.map((b) => new T.Matrix4().copy(b.matrixWorld).invert().multiply(v.root.matrixWorld));
+      if (!naehtMat) { naehtMat = mat.clone(); naehtMat.skinning = true; naehtMat.name = 'Rock'; } const o = new T.SkinnedMesh(geo, naehtMat); o.name = name; o.frustumCulled = false; v.root.add(o); o.bind(new T.Skeleton(B, inv), new T.Matrix4()); return o;
+    }
 
     /* ======================= Kopf ======================= */
     function hut(v, art, f, f2) {
@@ -100,13 +121,20 @@
     function rucksack(v, f, f2) {
       const M = mass(v); if (!M || !M.K.spine2) return null; const geo = hol(['rs', v.modell, f, f2].join(), () => { const B = bau(), S = M.K.spine2, oben = M.K.neck.y - .015, y = oben - .215, hinten = linie(M, V(0, y, S.z), Z, X, .05, Math.PI - .5, Math.PI + .5, 7, 0)[3].z, d = .068, z = hinten - d - .004;
         B.kissen(0, y, z, .138, .205, d, f, .34); B.kissen(0, y - .075, z - d * .82, .106, .092, .034, f2, .36, 0x20232a); B.kissen(0, y + .135, z - .004, .118, .060, d * .96, f2, .5); B.band([V(-.03, y + .20, z + .02), V(-.022, y + .228, z + .02), V(.022, y + .228, z + .02), V(.03, y + .20, z + .02)], Z, .016, .006, 0x20232a);
-        hochAb = M.K.neck.y + .006; for (const s of [-1, 1]) { const x = s * .088, L = linie(M, V(x, y + .06, S.z), Z, Y, .022, -.62, Math.PI - .25, 22, .003, .24); B.band(L, X, .040, .010, f2); const e = L[0], u = [e, V(x + s * .045, e.y - .055, e.z - .055), V(x + s * .070, y - .10, S.z - .01), V(x + s * .040, y - .165, hinten - .01)]; u.forEach((q) => { q.a = V(s, 0, .4); }); B.band(u, V(0, .5, .85).normalize(), .020, .005, 0x20232a); } hochAb = 9;
-        return B.ende(); }); return an(v, 'spine2', geo, 'CityAccessory');
+        return B.ende(); }), gurte = hol(['rg', v.modell, f2].join(), () => { const B = bau(), S = M.K.spine2, y = M.K.neck.y - .230;
+        hochAb = M.K.neck.y + .006; for (const s of [-1, 1]) {
+          /* Gurt in einem Stueck: vom Ruecken ueber die Schulter auf die Brust und
+             von dort auf der Haut unter dem Arm zurueck zum Rucksack. */
+          const L0 = hol(['gurtlinie', v.modell, s].join(), () => { const x = s * .088, L = linie(M, V(x, y + .06, S.z), Z, Y, .022, -.42, Math.PI - .25, 20, .004, .24), e = L[0], yu = y - .150, w0 = Math.atan2(Math.abs(e.x), e.z - S.z), weg = [], N = 13;
+          for (let i = 1; i <= N; i++) { const t = i / N, h = e.y - .012 + (yu - e.y) * Math.pow(t, .85), w = w0 + (2.62 - w0) * Math.pow(t, 1.15), r = umriss(M, V(0, h, S.z), Z, X, .030, 0, Math.PI * 2, 49, .215), g = (s > 0 ? w : Math.PI * 2 - w) / (Math.PI * 2) * 48, k = Math.floor(g), q = r[k] + (r[Math.min(48, k + 1)] - r[k]) * (g - k) + .006, p = V(Math.sin(w) * s * q, h, S.z + Math.cos(w) * q); p.a = V(Math.sin(w) * s, 0, Math.cos(w)); p.breit = 1 - .40 * weich(0, .35, t); weg.push(p); }
+          const B1 = weg.reverse().concat(L); return heben(M, B1, .036, .002); }); B.band(L0, null, .040, .009, f2); } hochAb = 9;
+        return B.ende(); }); naehen(v, M, gurte, 'Passant · Gurte', 'gurte'); return an(v, 'spine2', geo, 'CityAccessory');
     }
     function umhaenge(v, f, s) {
-      const M = mass(v); if (!M || !M.K.spine1) return null; s = s || 1; const geo = hol(['um', v.modell, f, s].join(), () => { const B = bau(), H = M.K.hips, N = M.K.neck, a = V(s * .10, N.y - .02, N.z), b = V(-s * .155, H.y + .03, H.z), u = V().subVectors(b, a).normalize(), o = V().addVectors(a, b).multiplyScalar(.5), L = linie(M, o, Z, u, .026, 0, Math.PI * 2, 40, .006, .36);
-        B.band(L, V().crossVectors(Z, u).normalize(), .034, .006, new T.Color(f).multiplyScalar(.7).getHex()); const seite = linie(M, V(0, H.y - .02, H.z), X, Z, .05, s > 0 ? Math.PI - .3 : -.3, s > 0 ? Math.PI + .3 : .3, 5, 0)[2].x;
-        const x = seite - s * .050; B.kissen(x, H.y - .045, H.z + .01, .045, .095, .130, f, .34); B.kissen(x - s * .014, H.y - .012, H.z + .01, .040, .064, .134, new T.Color(f).multiplyScalar(.84).getHex(), .34); B.kissen(x - s * .052, H.y - .045, H.z + .01, .006, .014, .016, 0xc6a65a, .5); return B.ende(); }); return an(v, 'spine1', geo, 'CityAccessory');
+      const M = mass(v); if (!M || !M.K.spine1) return null; s = s || 1; const riemen = hol(['ur', v.modell, f, s].join(), () => { const B = bau(), H = M.K.hips, N = M.K.neck, a = V(s * .10, N.y - .02, N.z), b = V(-s * .155, H.y + .03, H.z), u = V().subVectors(b, a).normalize(), o = V().addVectors(a, b).multiplyScalar(.5); const L = hol(['riemenlinie', v.modell, s].join(), () => { hochAb = N.y + .010; const q = heben(M, linie(M, o, Z, u, .026, -Math.PI, Math.PI, 56, .002, .36), .034, .002); q[55].copy(q[0]); q.push(q[1]); return q; });      // Naht hinten, eine Teilung ueberlappt
+        B.band(L, V().crossVectors(Z, u).normalize(), .034, .007, new T.Color(f).multiplyScalar(.7).getHex()); hochAb = 9; return B.ende(); });
+      const geo = hol(['um', v.modell, f, s].join(), () => { const B = bau(), H = M.K.hips, seite = linie(M, V(0, H.y - .02, H.z), X, Z, .05, s > 0 ? Math.PI - .3 : -.3, s > 0 ? Math.PI + .3 : .3, 5, 0)[2].x;
+        const x = seite - s * .050; B.kissen(x, H.y - .045, H.z + .01, .045, .095, .130, f, .34); B.kissen(x - s * .014, H.y - .012, H.z + .01, .040, .064, .134, new T.Color(f).multiplyScalar(.84).getHex(), .34); B.kissen(x - s * .052, H.y - .045, H.z + .01, .006, .014, .016, 0xc6a65a, .5); return B.ende(); }); naehen(v, M, riemen, 'Passant · Riemen', 'riemen' + s); return an(v, 'hips', geo, 'CityAccessory');
     }
     function schal(v, f) {
       const M = mass(v); if (!M || !M.K.neck) return null; const geo = hol(['sl', v.modell, f].join(), () => { const B = bau(), N = M.K.neck, y = N.y + .012, r = umriss(M, V(0, y + .02, N.z), Z, X, .022, 0, Math.PI * 2, 33, .088), f2 = new T.Color(f).multiplyScalar(.80).getHex();
