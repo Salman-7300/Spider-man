@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.34.0</title>
+<title>City Swing 1.35.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -125,7 +125,8 @@
   .heldFrei { position:fixed; left:50%; top:19%; transform:translate(-50%,-14px); padding:18px 38px 20px; border-radius:14px; background:rgba(8,10,18,.88); border:1px solid var(--held); box-shadow:0 0 44px color-mix(in srgb, var(--held) 45%, transparent); color:#f4f6fb; text-align:center; opacity:0; transition:opacity .6s, transform .6s; pointer-events:none; z-index:40; font-family:system-ui,sans-serif; } .heldFrei.da { opacity:1; transform:translate(-50%,0); }
   .heldFrei small { display:block; font-size:13px; color:#b8c3d2; } .heldFrei strong { display:block; font-size:44px; line-height:1.15; letter-spacing:.08em; color:var(--held); } .heldFrei span { display:block; font-size:15px; } .heldFrei em { display:block; font-style:normal; font-size:13px; color:#b8c3d2; margin-top:8px; }
   /* Grosse Bildschirme: die Anzeigen wachsen mit (hudMass in game.js) */
-  body:not(.touch) :is(#topleft,#objective,#hint,#heldLeiste,#heldHilfe,#heldRede,#combo,#fluss,#kampfHinweis,#megaPrompt,#viertel,#bosswrap,.heldFrei) { zoom:var(--hudm,1); }
+  #heldLevel { position:fixed; left:22px; bottom:calc(82px + env(safe-area-inset-bottom)); display:flex; align-items:center; gap:9px; pointer-events:none; z-index:28; color:#eef3f8; font:700 12.5px/1 system-ui,sans-serif; text-shadow:0 1px 3px #000c; } #heldLevel div { width:92px; height:5px; border-radius:3px; background:rgba(8,13,20,.72); overflow:hidden; } #heldLevel i { display:block; height:100%; background:var(--held,#35e6dc); transition:width .4s; } #heldLevel span { color:var(--held,#35e6dc); } body.touch #heldLevel, body.drohnenblick #heldLevel { display:none; }
+  body:not(.touch) :is(#topleft,#heldLevel,#objective,#hint,#heldLeiste,#heldHilfe,#heldRede,#combo,#fluss,#kampfHinweis,#megaPrompt,#viertel,#bosswrap,.heldFrei) { zoom:var(--hudm,1); }
   @media (max-width:760px) { #heldLeiste { bottom:auto; top:64px; gap:6px; } #heldLeiste > div { width:58px; height:40px; } }
   #symb { margin-top:4px; opacity:0; transition:opacity .3s; }
   #symb .sbalken { display:inline-block; width:80px; height:6px; margin-left:6px;
@@ -354,7 +355,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.34.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.35.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -633,19 +634,19 @@
 <script src="helden.js?v=11"></script>
 <script src="boss.js?v=3"></script>
 <script src="schatten.js?v=2"></script>
-<script src="kraft.js?v=4"></script>
+<script src="kraft.js?v=5"></script>
 <script src="bollwerk.js?v=1"></script>
-<script src="kobalt.js?v=9"></script>
+<script src="kobalt.js?v=10"></script>
 <script src="filmtrick.js?v=2"></script>
 <script src="film.js?v=4"></script>
 <script src="ruestung.js?v=1"></script>
-<script src="orkan.js?v=6"></script>
+<script src="orkan.js?v=7"></script>
 <script src="bogen.js?v=1"></script>
-<script src="sehne.js?v=3"></script>
+<script src="sehne.js?v=4"></script>
 <script src="lager.js?v=1"></script>
 <script src="strasse.js?v=3"></script>
-<script src="koennen.js?v=4"></script>
-<script src="drohne.js?v=2"></script>
+<script src="koennen.js?v=5"></script>
+<script src="drohne.js?v=3"></script>
 <script src="helfer.js?v=5"></script>
 <script src="lift.js?v=1"></script>
 <script src="base.js?v=6"></script>
@@ -689,6 +690,6 @@
 <script src="regie.js?v=6"></script>
 <script src="kampf.js?v=6"></script>
 <script src="finisher.js?v=2"></script>
-<script src="game.js?v=1405"></script>
+<script src="game.js?v=1406"></script>
 </body>
 </html>

@@ -19303,7 +19303,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.34.0 · Lebendige Zivis: Haltung, Blicke, Paare, Runden auf Plätzen, Taxi rufen';
+const BAU_STAND = '1.35.0 · Können';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -25988,6 +25988,11 @@ const STUFEN = [
   { punkte: 28000, text: 'Stadtgewissen', hp: 190, wucht: 1.60, frei: null },
   { punkte: 38000, text: 'Stimme der Stadt', hp: 190, wucht: 1.60, frei: null },
   { punkte: 52000, text: 'Symbol',        hp: 190, wucht: 1.60, frei: null },
+  { punkte: 90000, text: 'Hoffnung der Stadt', hp: 190, wucht: 1.60, frei: null },
+  { punkte: 150000, text: 'Wächter der Nacht', hp: 190, wucht: 1.60, frei: null },
+  { punkte: 240000, text: 'Schild der Fünf Viertel', hp: 190, wucht: 1.60, frei: null },
+  { punkte: 360000, text: 'Legende',      hp: 190, wucht: 1.60, frei: null },
+  { punkte: 520000, text: 'Unsterblich',  hp: 190, wucht: 1.60, frei: null },
 ];
 let stufe = 0;
 function stufeFuer(p) {
@@ -26054,7 +26059,8 @@ function progLeer() {
     ruf: 100,
     fertigkeitspunkte: 0,      // noch nicht ausgegeben
     schuld: 0,                 // angefahrene Passanten, die noch offen sind (gewissen.js)
-    heldStand: {},             // Held -> { ep, s: { Faehigkeit: Stufe } } (stufen.js)
+    heldStand: {},             // Held -> { ep, s: { Faehigkeit: Stufe }, pr: { ko, auf, kombo } } (koennen.js)
+    baumV: 0,
     skills: {},                // id -> Stufe (0..n)
     poi: [],                   // besuchte POI-Kennungen
     marken: [],                // eingesammelte Marken-Kennungen
@@ -26139,9 +26145,11 @@ function progPruefen(roh) {
   g.fertigkeitspunkte = Math.round(zahl(roh.fertigkeitspunkte, 0, 99, 0));
   g.schuld      = zahl(roh.schuld, 0, 9, 0);
   if (roh.heldStand && typeof roh.heldStand === 'object') for (const h in roh.heldStand) {
-    if (!/^[a-z]{2,16}$/.test(h)) continue; const r = roh.heldStand[h] || {}, z = g.heldStand[h] = { ep: Math.round(zahl(r.ep, 0, 1e8, 0)), s: {} };
+    if (!/^[a-z]{2,16}$/.test(h)) continue; const r = roh.heldStand[h] || {}, z = g.heldStand[h] = { ep: Math.round(zahl(r.ep, 0, 1e8, 0)), s: {}, v: r.v >= 2 ? 2 : 1, pr: { ko: 0, auf: 0, kombo: 0 } };
+    if (r.pr && typeof r.pr === 'object') for (const k in z.pr) z.pr[k] = Math.round(zahl(r.pr[k], 0, 1e6, 0));
     if (r.s && typeof r.s === 'object') for (const k in r.s) if (/^[a-z0-9]{2,20}$/i.test(k)) { const n = Math.round(zahl(r.s[k], 0, 5, 0)); if (n > 0) z.s[k] = n; }
   }
+  g.baumV = roh.baumV >= 2 ? 2 : 0; if (roh.heldStandAlt && typeof roh.heldStandAlt === 'object') g.heldStandAlt = roh.heldStandAlt;      // Punkte vor dem Umbau des Baums
   g.poi         = listeVonText(roh.poi, 200);
   g.marken      = listeVonText(roh.marken, 200);
   g.meilensteine = listeVonText(roh.meilensteine, 200);
@@ -26288,41 +26296,36 @@ function progAusAltenSchluesseln() {
    Punkten noch wie derselbe anfuehlen - nur etwas geschmeidiger. */
 const SKILLS = {
   /* --- Zweig 1: Bewegung --- */
-  schwungweite: { zweig: 'bewegung', name: 'Weiter Schwung', stufen: 1, wert: [1, 1.15],
+  schwungweite: { zweig: 'bewegung', name: 'Weiter Schwung', stufen: 2, wert: [1, 1.07, 1.15],
     text: 'Der Anker für den Schwung darf 15 % weiter entfernt liegen.',
     stelle: 'Ankersuche beim Schwingen (60 m / 95 m)' },
-  zipweite: { zweig: 'bewegung', name: 'Langer Netz-Zug', stufen: 1, wert: [1, 1.20],
+  zipweite: { zweig: 'bewegung', name: 'Langer Netz-Zug', stufen: 2, wert: [1, 1.10, 1.20],
     text: 'Der Netz-Zug findet Halt auf 20 % größerer Entfernung.',
     stelle: 'Tastweite von zipHaltepunkt (28 m)' },
-  schwungkunst: { zweig: 'bewegung', name: 'Schwungkunst', stufen: 1, wert: [1, 1.5],
+  schwungkunst: { zweig: 'bewegung', name: 'Schwungkunst', stufen: 2, wert: [1, 1.25, 1.5],
     text: 'Perfekte Absprünge, Katapultstarts, Strecken und saubere Bewegungsketten geben halb so viel mehr Punkte.',
     stelle: 'Punkte fuer Absprung, Katapult, Herausforderung und (M6) Bewegungskette' },
   /* --- Zweig 2: Kampf --- */
-  deckungsbrecher: { zweig: 'kampf', name: 'Deckungsbrecher', stufen: 1, wert: [1, 1.25],
+  deckungsbrecher: { zweig: 'kampf', name: 'Deckungsbrecher', stufen: 2, wert: [1, 1.12, 1.25],
     text: 'Schläge nehmen die Deckung eines Gegners 25 % schneller herunter.',
     stelle: 'Deckungsabzug in resolveAttackHit' },
-  abschluss: { zweig: 'kampf', name: 'Sauberer Abschluss', stufen: 1, wert: [1, 1.15],
+  abschluss: { zweig: 'kampf', name: 'Sauberer Abschluss', stufen: 2, wert: [1, 1.07, 1.15],
     text: 'Abschlussschläge treffen 15 % härter – auch Wand- und Luft-Finisher.',
     stelle: 'Finisher-Faktor 1,5 im Schadensweg, (M6) Schaden von Wand- und Luft-Finisher' },
-  kombogespuer: { zweig: 'kampf', name: 'Kombogespür', stufen: 1, wert: [1, 1.4],
+  kombogespuer: { zweig: 'kampf', name: 'Kombogespür', stufen: 2, wert: [1, 1.2, 1.4],
     text: 'Lange Ketten geben deutlich mehr Punkte.',
     stelle: 'Punkte des Schmetterers (40 + Kombo x 10)' },
   /* --- Zweig 3: Held --- */
-  helferhand: { zweig: 'held', name: 'Helferhand', stufen: 1, wert: [1, 1.6],
+  helferhand: { zweig: 'held', name: 'Helferhand', stufen: 2, wert: [1, 1.3, 1.6],
     text: 'Erste Hilfe wirkt aus größerer Entfernung.',
     stelle: 'Reichweite 3,2 m in ersteHilfe' },
-  entdeckerblick: { zweig: 'held', name: 'Entdeckerblick', stufen: 1, wert: [1, 1.35],
+  entdeckerblick: { zweig: 'held', name: 'Entdeckerblick', stufen: 2, wert: [1, 1.17, 1.35],
     text: 'Vom Hocken aus fällt dir Entfernteres auf.',
     stelle: 'ENT_FERN im Entdeckungssystem' },
-  dankbarkeit: { zweig: 'held', name: 'Dankbarkeit', stufen: 1, wert: [1, 1.5],
+  dankbarkeit: { zweig: 'held', name: 'Dankbarkeit', stufen: 2, wert: [1, 1.25, 1.5],
     text: 'Gerettete Passanten bringen dir mehr Ansehen.',
     stelle: 'Rufgewinn bei Erster Hilfe und Rettung' },
 };
-const SKILL_ZWEIGE = [
-  { id: 'bewegung', name: 'Bewegung' },
-  { id: 'kampf',    name: 'Kampf' },
-  { id: 'held',     name: 'Held' },
-];
 
 /* Der Faktor einer Fertigkeit. Ist sie nicht gekauft, ist er 1 - die
    Aufrufstellen rechnen also immer gleich, ob gekauft oder nicht. */
@@ -26334,20 +26337,8 @@ function skillWert(id) {
 }
 function skillHat(id) { return !!(PROG.skills && PROG.skills[id]); }
 
-/* Kaufen. Gibt zurueck, ob es geklappt hat - die Oberflaeche zeigt sonst
-   nichts an. */
-function skillKaufen(id) {
-  const d = SKILLS[id];
-  if (!d) return false;
-  const st = (PROG.skills && PROG.skills[id]) || 0;
-  if (st >= d.stufen) return false;
-  if (PROG.fertigkeitspunkte <= 0) return false;
-  PROG.fertigkeitspunkte--;
-  PROG.skills[id] = st + 1;
-  progSofort();                       // gekaufte Fertigkeit ueberlebt einen Absturz
-  if (typeof popupScreen === 'function') popupScreen('✦ ' + d.name + ' freigeschaltet');
-  return true;
-}
+/* Gekauft wird im Baum des Haupthelden (koennen.js), der die Stufen hierher
+   nach PROG.skills schreibt. */
 
 /* Die drei Streckenarten aus Phase 10. Hier als Liste, damit der
    Meilenstein "jede Art einmal" nicht raten muss. */
@@ -26691,8 +26682,7 @@ function addScore(n, label, worldPos) {
     /* Ein Aufstieg gibt genau einen Fertigkeitspunkt. Fertigkeitspunkte
        entstehen ausschliesslich hier - kein Gegner laesst welche fallen. */
     for (let k = stufe; k < neu; k++) {
-      PROG.fertigkeitspunkte++;
-      PROG.statistik.stufenAufstiege++;
+      PROG.statistik.stufenAufstiege++;      // der Punkt dafuer steckt im Baum des Haupthelden (koennen.js, rang)
     }
     wendeStufeAn(neu, true);
     progSofort();               // ein Aufstieg ueberlebt einen Absturz
@@ -26842,7 +26832,7 @@ function updatePlayer(dt) {
     return;
   }
 
-  if (DROHNE && DROHNE.steuert()) { player.vel.set(0, player.onGround ? 0 : player.vel.y * .9, 0); player.anim = 'idle'; if (player.hurtCd > 0) player.hurtCd -= dt; if (player.iFrames > 0) player.iFrames -= dt; updateHeroVisual(dt); if (player.onGround) DROHNE.heldPose(heroVisual); return; }      // schaut auf das Display
+  if (DROHNE && DROHNE.steuert()) { player.vel.set(0, player.onGround ? 0 : player.vel.y * .9, 0); player.anim = 'idle'; if (player.hurtCd > 0) player.hurtCd -= dt; if (player.iFrames > 0) player.iFrames -= dt; updateHeroVisual(dt); return; }      // schaut auf das Display
   if (LEUTE && LEUTE.heldFuehrt(dt)) { updateHeroVisual(dt); LEUTE.heldPose(heroVisual); return; }      // kurze Szene mit einem Passanten
   if (typeof BASE !== 'undefined' && BASE && BASE.fuehrt(dt)) { updateHeroVisual(dt); return; }   // im Panoramalift, siehe lift.js
   if (typeof heldFlug === 'function' && heldFlug(dt)) return;           // KOBALT fliegt, siehe kobalt.js
@@ -28295,7 +28285,7 @@ function updatePlayer(dt) {
       }
     }
     player.vel.multiplyScalar(1 - 0.02 * dt);
-    const maxV = 40;
+    const maxV = 40 * (KOENNEN ? KOENNEN.schwung() : 1);
     if (player.vel.length() > maxV) player.vel.setLength(maxV);
     if (player.vel.length() > 2) {
       player.facing = dampAngle(player.facing, Math.atan2(player.vel.x, player.vel.z), dt * 8);
@@ -28720,7 +28710,7 @@ function updatePlayer(dt) {
     if (player.comboTimer <= 0) { player.combo = 0; player.stufe = 0; player.ziel = null; updateHUD(); }
   }
   if (player.regenCd > 0) player.regenCd -= dt;
-  else if (player.hp < CFG.playerHP) { player.hp = Math.min(CFG.playerHP, player.hp + dt * 4 * (GEWISSEN ? GEWISSEN.heil() : 1)); updateHUD(); }
+  else if (player.hp < CFG.playerHP) { player.hp = Math.min(CFG.playerHP, player.hp + dt * 4 * (GEWISSEN ? GEWISSEN.heil() : 1) * (KOENNEN ? KOENNEN.heil() : 1)); updateHUD(); }
 
   /* ---- Angriff auswerten ---- */
   if (player.attack) {
@@ -43987,7 +43977,7 @@ function applyWeb(e) {
   e.webStufe = Math.min(3, (e.webStufe || 0) + 1);
   /* Ein angeschlagener einfacher Gegner braucht vor einer Wand nur zwei Netze. */
   if (neuNetz && !schwer && e.webStufe === 2 && anteil <= 0.5 && netzWandFuer(e)) e.webStufe = 3;
-  e.webT = Math.max(e.webT, stark ? 0.9 + e.webStufe * 0.6 : 1.6 + e.webStufe * 1.6);
+  e.webT = Math.max(e.webT, (stark ? 0.9 + e.webStufe * 0.6 : 1.6 + e.webStufe * 1.6) * (KOENNEN ? KOENNEN.netzzeit() : 1));
   /* ---- Die Gruppe bemerkt das Netz ----
      Bisher war ein eingesponnener Ganove fuer seine Kameraden Luft: sie
      liefen daran vorbei, als waere nichts. Jetzt kostet der Anblick Mut,
@@ -44093,7 +44083,7 @@ function damageEnemy(e, dmg, kind) {
       mutSenken(e.pos, 0.7, 30);
     }
     if (!player.symAn) player.symEnergie = clamp(player.symEnergie + 0.055, 0, 1);
-    addScore(50, 'K.O.!', e.pos);
+    addScore(50, 'K.O.!', e.pos); if (KOENNEN && !(UEBUNG && UEBUNG.an)) KOENNEN.ko();
     /* Einen Kameraden fallen zu sehen kostet die anderen Mut - den
        Anfuehrer fallen zu sehen deutlich mehr. */
     /* ---- Der Chef faellt ----
@@ -52251,7 +52241,7 @@ function missionEnde(erfolg, text, punkte) {
   popupScreen(text);
   /* Ein erledigter Auftrag hebt das Ansehen, ein liegengebliebener senkt es. */
   setzeRuf(erfolg ? +5 : -4);
-  if (erfolg && punkte) addScore(punkte, '', player.pos);
+  if (erfolg && punkte) addScore(punkte, '', player.pos); if (erfolg && KOENNEN) KOENNEN.auftrag();
   missionCd = erfolg ? 14 : 22;
 }
 
@@ -56293,10 +56283,8 @@ function fsEntkomme(t) {
 /* ---- M6: "Als Naechstes" in der Fortschrittsansicht ---- */
 function fortschrittNaechstes() {
   const z = [];
-  if (PROG.fertigkeitspunkte > 0) {
-    z.push('✦ ' + PROG.fertigkeitspunkte + ' Fertigkeitspunkt' + (PROG.fertigkeitspunkte > 1 ? 'e' : '') +
-           ' frei – unten bei „Fertigkeiten“ ausgeben');
-  }
+  const freiP = KOENNEN ? KOENNEN.punkte() : 0;
+  if (freiP > 0) z.push('✦ ' + freiP + ' Fähigkeitspunkt' + (freiP > 1 ? 'e' : '') + ' frei für ' + HELDEN.held(HELDEN.jetzt).name + ' – mit K ausgeben');
   if (STORY.aktiv) {
     z.push('▶ Läuft: <b>' + fsEntkomme(STORY.aktiv.titel) + '</b> – ' + fsEntkomme(STORY.zielText || ''));
   } else {
@@ -56354,7 +56342,7 @@ function baueFortschrittAnsicht() {
   h += '<div class="balken"><i style="width:' + (anteil * 100).toFixed(1) + '%"></i></div>';
   h += '<div class="klein">Punkte jetzt ' + player.score +
        ' · Bestwert ' + PROG.bestPunkte +
-       ' · Fertigkeitspunkte <b>' + PROG.fertigkeitspunkte + '</b></div>';
+       (KOENNEN ? ' · Fähigkeitspunkte frei <b>' + KOENNEN.punkte() + '</b>' : '') + '</div>';
 
   /* --- M6: Als Naechstes ---
      Hoechstens vier kurze Zeilen: was man gerade tun kann und was am
@@ -56398,22 +56386,12 @@ function baueFortschrittAnsicht() {
   /* --- M6: besondere Einsaetze --- */
   h += einsaetzeFortschrittHTML();
 
-  /* --- Fertigkeiten --- */
-  h += '<h3>Fertigkeiten</h3>';
-  for (const z of SKILL_ZWEIGE) {
-    h += '<div class="klein" style="margin-top:10px;color:#8fd4ff">' + z.name + '</div>';
-    for (const id in SKILLS) {
-      const d = SKILLS[id];
-      if (d.zweig !== z.id) continue;
-      const hat = skillHat(id);
-      const kann = !hat && PROG.fertigkeitspunkte > 0;
-      h += '<div class="zeile' + (hat ? ' fertig' : '') + '"><span>' +
-           (hat ? '✔ ' : '') + fsEntkomme(d.name) +
-           '<br><span class="klein">' + fsEntkomme(d.text) + '</span></span>' +
-           (hat ? '<span class="klein">aktiv</span>'
-                : '<button class="kauf" data-skill="' + id + '"' +
-                  (kann ? '' : ' disabled') + '>1 Punkt</button>') +
-           '</div>';
+  /* --- Faehigkeiten: Level je Held, der Baum selbst liegt auf K --- */
+  if (KOENNEN) {
+    h += '<h3>Fähigkeiten</h3>';
+    for (const id of ['haupt', 'kobalt', 'orkan', 'sehne']) {
+      if (!HELDEN.offen(id)) continue; const L = KOENNEN.level(id), p = KOENNEN.punkte(id);
+      h += '<div class="zeile"><span><b>' + fsEntkomme(HELDEN.held(id).name) + '</b> · Level ' + L.n + '<br><span class="klein">' + (L.von ? 'noch ' + (L.von - L.rest).toLocaleString('de-DE') + ' Erfahrung bis Level ' + (L.n + 1) : 'höchstes Level') + (p ? ' · ' + p + (p > 1 ? ' Punkte' : ' Punkt') + ' frei' : '') + '</span></span><button class="kauf" data-baum="' + id + '">Baum öffnen</button></div>';
     }
   }
 
@@ -56489,7 +56467,7 @@ function baueFortschrittAnsicht() {
     b.addEventListener('click', () => {
       const id = b.getAttribute('data-nochmal');
       if (id) { zeigeFortschritt(false); if (!storyStarte(id)) popupScreen('Das geht gerade nicht'); return; }
-      if (skillKaufen(b.getAttribute('data-skill'))) baueFortschrittAnsicht();
+      const baum = b.getAttribute('data-baum'); if (baum && KOENNEN) { zeigeFortschritt(false); KOENNEN.zeige(true, baum); }
     });
   }
 }
@@ -57295,7 +57273,7 @@ function kraefteEinrichten() {
   if (!HELDEN || !window.CITY_KOBALT) return;
   const mit = (id) => ({
     player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === id, film: () => FILM,
-    kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: () => !!keys.KeyQ,
+    kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: () => !!keys.KeyQ && !(DROHNE && DROHNE.steuert()),
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => addScore(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },
     dach: (x, z) => { let h = null; for (const c of collidersNear(x, z)) if (!c.klein && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && (h === null || c.h > h)) h = c.h; return h; },
@@ -57316,7 +57294,7 @@ function kraefteEinrichten() {
   lagerEinrichten();
   const taub = () => unterTage() && false || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()) || !!(LEUTE && LEUTE.szene);
   if (window.CITY_KOENNEN) KOENNEN = stadtOptik(() => window.CITY_KOENNEN(THREE, { player, enemies, szene: scene, prog: () => PROG, jetzt: () => HELDEN.jetzt, name: (h) => HELDEN.held(h).name, farbe: (h) => '#' + HELDEN.held(h).farbe.toString(16).padStart(6, '0'), offenHeld: (h) => HELDEN.offen(h),
-    kraft: (h) => KRAFT[h], zeit: () => elapsed, kamera: () => camera, boden: groundY, popup: popupScreen, merken: progMerken, sofort: progSofort, hpMax: () => CFG.playerHP, epFaktor: () => (GEWISSEN ? GEWISSEN.ep() : 1), netzen: applyWeb, skillKaufen, skillHat, alteSkills: () => Object.keys(SKILLS).map((id) => Object.assign({ id }, SKILLS[id])),
+    kraft: (h) => KRAFT[h], zeit: () => elapsed, kamera: () => camera, boden: groundY, popup: popupScreen, merken: progMerken, sofort: progSofort, hpMax: () => CFG.playerHP, epFaktor: () => (GEWISSEN ? GEWISSEN.ep() : 1), netzen: applyWeb, rang: () => stufeFuer(PROG.bestPunkte),
     umbau: (h, hat) => { const k = KRAFT.kobalt; if (k && k.umbau) stadtOptik(() => k.umbau(heroVisual, h === 'kobalt' && HELDEN.getragen === 'kobalt' ? hat : null)); }, laeuft: (id) => id === 'drohne' ? !!(DROHNE && DROHNE.laeuft()) : id === 'haut' ? !!(KRAFT.orkan && KRAFT.orkan.haut > 0) : id === 'kernstrahl' ? !!(KRAFT.kobalt && KRAFT.kobalt.kern) : false,
     gesperrt: (id) => { if (id === 'drohne') { if (!DROHNE) return true; if (taub()) { popupScreen('Hier kann die Drohne nicht starten'); return true; } DROHNE.start(); return true; } return typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()); },
     ruhig: () => !!(MISSION.art || STORY.aktiv || player.attack || LEUTE && LEUTE.szene), klang: (k) => { if (k === 'level') { SFX.score(); if (SFX.fokus) SFX.fokus(); } else if (k === 'kauf') SFX.score(); else if (k === 'netz') SFX.swoosh(); else if (k === 'puls') { SFX.tone(420, .5, 'sine', .10, 1.8); SFX.tone(640, .6, 'sine', .05, 1.6); } else if (k === 'nein') SFX.tone(150, .09, 'square', .04, .8); },
@@ -57324,7 +57302,7 @@ function kraefteEinrichten() {
   { const b = typeof document !== 'undefined' && document.getElementById('koennenKnopf'); if (b) b.addEventListener('click', (e) => { e.stopPropagation(); if (KOENNEN) KOENNEN.zeige(true); }); }
   if (window.CITY_DROHNE) DROHNE = window.CITY_DROHNE(THREE, { player, enemies, szene: scene, optik: stadtOptik, tasten: keys, eingabe: inputDir, kam: () => ({ gier: camYaw, neig: camPitch - .17 }), turbo: () => sprintAn(), kamera: () => camera, zeit: () => elapsed, trifft: weltTreffer, boden: groundY, frei: freieSicht,
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
-    ist: () => HELDEN.jetzt === 'kobalt', darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
+    ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
   filmEinrichten(); ruestungEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
@@ -57383,7 +57361,16 @@ function heldNeuFrei(dt) {
 }
 /* Kleine Leiste mit den Faehigkeiten, nur fuer Helden mit eigener Kraft. */
 let heldLeiste = null, heldLeisteT = 0, heldHilfeT = 0;
+let heldLevel = null, heldLevelT = 0;
+/* Level des Helden mit Balken, darueber hinaus nichts: Zahlen gehoeren in den Baum. */
+function heldLevelAnzeige(dt) {
+  if (typeof document === 'undefined' || !KOENNEN || (heldLevelT -= dt) > 0) return; heldLevelT = .4; const L = KOENNEN.stufe(); if (!L) return;
+  if (!heldLevel) { heldLevel = document.createElement('div'); heldLevel.id = 'heldLevel'; heldLevel.innerHTML = '<b></b><div><i></i></div><span></span>'; document.getElementById('hud').appendChild(heldLevel); }
+  const ton = '#' + HELDEN.held(HELDEN.jetzt).farbe.toString(16).padStart(6, '0'); if (heldLevel.ton !== ton) { heldLevel.ton = ton; heldLevel.style.setProperty('--held', ton); }
+  const [b, d, s] = heldLevel.children, w = (L.v * 100).toFixed(1) + '%', t = 'Level ' + L.n, u = L.frei ? L.frei + (L.frei > 1 ? ' Punkte' : ' Punkt') + ' frei (K)' : ''; if (b.textContent !== t) b.textContent = t; if (d.firstChild.style.width !== w) d.firstChild.style.width = w; if (s.textContent !== u) s.textContent = u;
+}
 function heldAnzeige(dt) {
+  heldLevelAnzeige(dt);
   if (typeof document === 'undefined') return; const k = heldKraft(), module = KOENNEN ? KOENNEN.anzeige() : [];
   if (heldHilfeT > 0 && (heldHilfeT -= dt) <= 0) { const h = document.getElementById('heldHilfe'); if (h) h.style.opacity = 0; }
   if ((!k || !k.anzeige) && !module.length) { if (heldLeiste && heldLeiste.style.display !== 'none') heldLeiste.style.display = 'none'; return; }
@@ -58271,7 +58258,7 @@ function simuliere(dt) {
   if (ersteHaltung) { for (let i = 0; i < 4 && ersteHaltung.length; i++) { const c = ersteHaltung.pop(); if (c.visual && !figurImBild(c.pos)) ziviErsteHaltung(c); } if (!ersteHaltung.length) ersteHaltung = null; }
   if (GANG && welt) GANG.takt(dt); else if (actorsReady && !GANG) gangartAnlegen();
   wegzeichenTakt();
-  if (DROHNE) DROHNE.takt(dt);
+  if (DROHNE) { DROHNE.takt(dt); DROHNE.heldPose(heroVisual, dt); }
   if (KOENNEN) KOENNEN.takt(dt);
   heldAnzeige(dt); heldNeuFrei(dt);
   if (COMBAT_DEBUG) zeigeKampfTafel(dt);
@@ -59280,9 +59267,8 @@ if (window.__WEBHERO_TEST__ === true) {
     progRoh() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } },
     progSchreib(text) { try { localStorage.setItem(SAVE_KEY, text); return true; }
                         catch (e) { return false; } },
-    skillKaufen, skillWert, skillHat,
+    skillWert, skillHat,
     skillListe() { return Object.keys(SKILLS); },
-    punkteGeben(n) { PROG.fertigkeitspunkte += (n || 1); },
     meilenTakt, meilenAnteil,
     /* ---- Die Geschichte, fuer die Pruefskripte ---- */
     story: STORY,

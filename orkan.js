@@ -188,6 +188,7 @@
       const wuchtig = -p.vel.y; if (A.bewege(dt, false) === 'boden') { const st = !!K.sturz; ende(true); p.state = 'ground'; p.onGround = true; p.jumps = 0; p.vel.y = 0; K.boeen = 0; if (st) { K.zaehler.sturz++; vomHimmel(V(p.pos.x, p.pos.y + 1.4, p.pos.z), 0, null); wucht(V(p.pos.x, p.pos.y, p.pos.z), W.sturz.weit, W.sturz.dmg); p.vel.set(0, 0, 0); o.landeBild(); } else { p.vel.multiplyScalar(.7); klang.boe(); A.welle(p.pos, 2, .4, 0xb8b0e8); if (wuchtig > 9) o.landeBild(); } return false; }
       const hv = Math.hypot(p.vel.x, p.vel.z), zb = hv > 2 ? Math.atan2(p.vel.x, p.vel.z) : p.facing, dr = Math.atan2(Math.sin(zb - p.facing), Math.cos(zb - p.facing)); p.facing += dr * (1 - Math.exp(-dt * 6)); K.roll += (klemm(-dr * 1.3, -.6, .6) - K.roll) * (1 - Math.exp(-dt * 6)); K.ein = Math.min(1, K.ein + dt / .22); windA = Math.max(windA, .9); p.state = 'air'; p.anim = 'idle'; p.wallInfo = null; A.uhren(dt); return true;
     };
+    const knie = window.CITY_KNIEND ? window.CITY_KNIEND(T, p) : null;
     const P = { b: 0 };
     K.pose = function (v) {
       if (!v || !v.marionette || !v.knochen) return; const u = klemm(Math.hypot(p.vel.x, p.vel.z) / 24, 0, 1), s = Math.sin(A.zeit * 2.1), c = Math.cos(A.zeit * 1.7); P.b = K.sturz ? 1 : .0;
@@ -242,6 +243,7 @@
       if (an() && !K.flug && p.state === 'air' && !p.onGround && K.luftT > .30 && p.vel.y < 3.5 && (o.tasten.Space || o.schwungKnopf()) && !o.gesperrt()) ritt();
       const sicht = A.takt(dt, da); if (!sicht) return;
       for (const b of blitze) { if (b.t >= 1) { b.m.visible = false; continue; } b.t = Math.min(1, b.t + dt / b.d); if (++b.n % 3 === 0 && b.t < .7) form(b); b.m.material.uniforms.a.value = (1 - b.t) ** 1.2; }
+      if (da && knie) knie(v, dt, A.arm, { an: !K.flug });
       if (da) { K.ausbauTakt(dt, v); K.stilTakt(dt); speerTakt(dt, v); K.markeTakt(); } else { speer.visible = marke.visible = spurM.visible = false; } if (!da) { K.himmel = null; K.hose = null; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
       windA = Math.max(0, windA - dt * 2.4); wind.visible = da && windA > .02; if (wind.visible) { wind.position.set(p.pos.x, p.pos.y + .45, p.pos.z); windMat.uniforms.a.value = Math.min(1, windA); }
       if (da && Math.random() < .05 && v && v.knochen && v.knochen.leftarm) { v.knochen.leftarm.getWorldPosition(tmp); tmp.y += .1; blitz(tmp, V(tmp.x + zu() * .25, tmp.y + .22, tmp.z + zu() * .25), .014, .12, 0, 2); }
@@ -263,9 +265,9 @@
     /* ======================= Ausbau (koennen.js) ======================= */
     const W0 = JSON.parse(JSON.stringify(W)); K.haut = 0; let regnet = 0, hautT = 0;
     K.staerken = function (hat) {
-      const s = 1 + .2 * hat('speer'), g_ = hat('sturm'), e = hat('erdung'), d = hat('donner') ? 1.3 : 1, r = hat('ritt') ? 1.15 : 1; regnet = hat('regen');
-      W.speer.dmg = W0.speer.dmg * s; W.speer.dmgZurueck = W0.speer.dmgZurueck * s; W.speer.entladen.takt = W0.speer.entladen.takt * (e ? .62 : 1); W.speer.entladen.weit = W0.speer.entladen.weit * (e ? 1.4 : 1); W.kette.sprung = W0.kette.sprung + (hat('kette') ? 2 : 0);
-      W.sturm.dauer = W0.sturm.dauer + 3 * g_; W.sturm.dmg = W0.sturm.dmg * (1 + .15 * g_); W.donner.dmg = W0.donner.dmg * d; W.donner.weit = W0.donner.weit * (d > 1 ? 1.2 : 1); W.sturz.dmg = W0.sturz.dmg * d; W.wind.zahl = hat('boeen') ? 5 : W0.wind.zahl; W.ritt.tempo = W0.ritt.tempo * r; W.ritt.turbo = W0.ritt.turbo * r;
+      const s = 1 + .10 * hat('speer'), g_ = hat('sturm'), e = hat('erdung'), d = 1 + .15 * hat('donner'), dw = 1 + .10 * hat('donner'), r = 1 + .08 * hat('ritt'), v = 1 + .10 * hat('spannung'), f = 1 + .10 * hat('wurf'), hi = 1 + .20 * hat('himmel'); regnet = hat('regen');
+      W.speer.dmg = W0.speer.dmg * s; W.speer.dmgZurueck = W0.speer.dmgZurueck * s; W.speer.entladen.takt = W0.speer.entladen.takt * (e ? .62 : 1); W.speer.entladen.weit = W0.speer.entladen.weit * (e ? 1.4 : 1); W.kette.sprung = W0.kette.sprung + hat('kette'); W.kette.dmg = W0.kette.dmg * v; W.speer.tempo = W0.speer.tempo * f; W.speer.weit = W0.speer.weit * f; W.speer.zurueck = W0.speer.zurueck * f; W.himmel.dmg = W0.himmel.dmg * hi; W.himmel.rand = W0.himmel.rand * hi;
+      W.sturm.dauer = W0.sturm.dauer + 2 * g_; W.sturm.dmg = W0.sturm.dmg * v; W.sturm.cd = W0.sturm.cd - 4 * hat('zorn'); W.donner.dmg = W0.donner.dmg * d; W.donner.weit = W0.donner.weit * dw; W.sturz.dmg = W0.sturz.dmg * d; W.sturz.weit = W0.sturz.weit * dw; W.wind.zahl = W0.wind.zahl + hat('boeen'); W.ritt.tempo = W0.ritt.tempo * r; W.ritt.turbo = W0.ritt.turbo * r;
     };
     K.modul = function (id) {
       if (id === 'auge') { let n = 0; for (const e of G) if (A.lebt(e) && e.pos.distanceTo(p.pos) < 60) { if (o.markiere && o.markiere(e, 22)) n++; const m = A.mitte(e); blitz(V(m.x + zu() * 4, m.y + 34, m.z + zu() * 4), V(m.x, m.y + 1.2, m.z), .05, .3, 1, 1.1); } A.welle(p.pos, 30, 1.0, 0x4a3c86); hellB = 1; klang.grollen(); K.streck = .5; o.popup(n ? n + (n > 1 ? ' Gegner entdeckt' : ' Gegner entdeckt') : 'Der Himmel sieht niemanden'); return true; }

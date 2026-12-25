@@ -323,9 +323,9 @@
     /* ======================= Ausbau (koennen.js) ======================= */
     const W0 = JSON.parse(JSON.stringify(W));
     K.staerken = function (hat) {
-      const s = 1 + .18 * hat('zug'); W.schuss.min = W0.schuss.min * s; W.schuss.max = W0.schuss.max * s; W.schuss.spann = W0.schuss.spann * (hat('ruhe') ? .66 : 1); K.doppel = !!hat('doppel'); W.meister.dmg = W0.meister.dmg * (hat('meister') ? 1.4 : 1);
-      W.spreng.weit = W0.spreng.weit * (hat('ladung') ? 1.3 : 1); W.spreng.zahl = W0.spreng.zahl + (hat('ladung') ? 2 : 0); W.hagel.zahl = W0.hagel.zahl + 6 * hat('hagel'); W.hagel.cd = W0.hagel.cd - 2 * hat('hagel');
-      W.leise = W0.leise + (hat('schatten') ? 1 : 0); W.rauch.dauer = W0.rauch.dauer + 1.4 * hat('nebel'); W.rauch.cd = W0.rauch.cd - 1 * hat('nebel'); W.seil.weit = W0.seil.weit * (hat('seil') ? 1.35 : 1); W.seil.tempo = W0.seil.tempo * (hat('seil') ? 1.2 : 1);
+      const s = 1 + .09 * hat('zug'), wt = 1 + .10 * hat('weite'), l_ = hat('ladung'); W.schuss.tempo = W0.schuss.tempo * wt; W.schuss.weit = W0.schuss.weit * wt; W.bola.cd = W0.bola.cd - 1.2 * hat('bola'); W.bola.dauer = W0.bola.dauer + .5 * hat('bola'); W.schuss.min = W0.schuss.min * s; W.schuss.max = W0.schuss.max * s; W.schuss.spann = W0.schuss.spann * (1 - .12 * hat('ruhe')); K.doppel = !!hat('doppel'); W.meister.dmg = W0.meister.dmg * (1 + .20 * hat('meister'));
+      W.spreng.weit = W0.spreng.weit * (1 + .10 * l_); W.spreng.zahl = W0.spreng.zahl + l_; W.hagel.zahl = W0.hagel.zahl + 4 * hat('hagel'); W.hagel.cd = W0.hagel.cd - 1.3 * hat('hagel');
+      W.leise = W0.leise + .35 * hat('schatten'); W.rauch.dauer = W0.rauch.dauer + hat('nebel'); W.rauch.cd = W0.rauch.cd - .7 * hat('nebel'); W.seil.weit = W0.seil.weit * (1 + .17 * hat('seil')); W.seil.tempo = W0.seil.tempo * (1 + .10 * hat('seil'));
     };
     K.modul = function (id) {
       const spezial = (art, u) => { const z = A.ziel(64, .94); nimmZiel(z.e, z.ort); wendeZu(z.ort); S1.schuss({ d: .14, eile: 1.8, kant: .2, fn: (a) => { pfeil(a, z.e && A.lebt(z.e) ? A.mitte(z.e) : z.ort, { art, dmg: u || 8, fall: 6, tempo: 60 }); klang.schuss(.8); } }); K.zaehler.spezial++; return true; };

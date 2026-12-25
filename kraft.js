@@ -3,6 +3,22 @@
    die folgenden). Jeder Held bekommt seinen eigenen Satz in seiner Farbe. */
 (function () {
   'use strict';
+  /* ---- Aus der Hocke zielen ----
+     Wer auf einem Autodach oder an der Dachkante hockt, schiesst und wirft
+     kniend: ein Knie am Boden, Oberkoerper aufrecht, der Arm gestreckt zum
+     Ziel. Vorher ging der Schuss los, waehrend beide Haende am Boden lagen.
+     arm: { ort, hand }; stuetzt: die andere Hand haelt den Unterarm. */
+  window.CITY_KNIEND = function (T, p) {
+    const V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (x, a, b) => x < a ? a : x > b ? b : x, KN = { b: 0 }, lager = new Map(), Q = new T.Quaternion(), ort = V(); let w = 0, L_ = false, da = false;
+    return function (v, dt, arm, x) {
+      const soll = x.an && p.onGround && !p.attack && (!!arm || x.haelt) && (p.perchMix > .03 || w > .01); w = klemm(w + (soll ? dt * 6.5 : -dt * 4.5), 0, 1); if (arm) { ort.copy(arm.ort); L_ = arm.hand === 'L'; da = true; }
+      if (w <= 0 || !da || !x.an || !v || !v.marionette || !v.knochen || p.attack) return w; const e = w * w * (3 - 2 * w), y = p.facing, z_ = x.zittern || 0, i = L_ ? 1 : -1, sh = .98, dx = ort.x - p.pos.x, dy = ort.y - p.pos.y - sh, dz = ort.z - p.pos.z, l = Math.hypot(dx, dy, dz) || 1, vx = (dx * Math.sin(y) + dz * Math.cos(y)) / l, lx = (dx * Math.cos(y) - dz * Math.sin(y)) / l, vy = dy / l;
+      Object.assign(KN, { h: [-.05, 0, .50 + z_, .06, i * .30, 0], s: [.05 - vy * .25, i * .12, 0], k: [-.04 - vy * .3, i * -.36], kopf: [-.04 - vy * .3, i * -.36], fl: L_ ? [-.45, .15, .06, 1.35] : [.31, .17, 0, .02], fr: L_ ? [.31, -.17, 0, .02] : [-.45, -.15, .06, 1.35] });
+      KN[L_ ? 'hl' : 'hr'] = [vx * .62, i * .16 + lx * .62, sh + vy * .62 + z_]; KN[L_ ? 'hr' : 'hl'] = x.stuetzt ? [vx * .34 + .02, i * .06 + lx * .34, sh - .075 + vy * .34] : [.16, i * -.42, .72];
+      lager.clear(); for (const b of Object.values(v.knochen)) if (b && b.quaternion) lager.set(b, b.quaternion.clone()); const hp = v.knochen.hips && v.knochen.hips.position.clone(); v.marionette(KN, p.pos, p.facing, 1);
+      if (e < 1) { for (const [b, q] of lager) b.quaternion.copy(Q.copy(q).slerp(b.quaternion, e)); if (hp) v.knochen.hips.position.lerpVectors(hp, v.knochen.hips.position, e); } v.root.updateMatrixWorld(true); return w;
+    };
+  };
   window.CITY_KRAFT = function (T, o, F) {
     const p = o.player, G = o.enemies, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (v, a, b) => Math.max(a, Math.min(b, v)), zu = () => Math.random() * 2 - 1;
     const g = new T.Group(); g.name = 'Kraft_' + F.name; g.visible = false; o.szene.add(g); const uZ = { value: 0 }, A = { g, uZ, V, klemm, zu, zeit: 0, arm: null };
