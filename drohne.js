@@ -37,7 +37,7 @@
     /* ---- Bild im Drohnenauge ---- */
     let hud = null, teile = null;
     function hudBauen() {
-      if (hud || typeof document === 'undefined') return; const s = document.createElement('style'); s.textContent = `#drohne{position:fixed;inset:0;pointer-events:none;z-index:26;display:none;color:#e9f1f8;font:600 14px/1.3 system-ui,sans-serif;background:radial-gradient(ellipse at center,transparent 58%,rgba(6,12,22,.62) 100%)}
+      if (hud || typeof document === 'undefined') return; const s = document.createElement('style'); s.textContent = `#drohne{position:fixed;inset:0;pointer-events:none;z-index:11;display:none;color:#e9f1f8;font:600 14px/1.3 system-ui,sans-serif;background:radial-gradient(ellipse at center,transparent 58%,rgba(6,12,22,.62) 100%)}
         #drohne .e{position:absolute;width:46px;height:46px;border:3px solid #ffb45cb0}#drohne .e:nth-child(1){left:6%;top:9%;border-right:0;border-bottom:0}#drohne .e:nth-child(2){right:6%;top:9%;border-left:0;border-bottom:0}#drohne .e:nth-child(3){left:6%;bottom:9%;border-right:0;border-top:0}#drohne .e:nth-child(4){right:6%;bottom:9%;border-left:0;border-top:0}
         #drohne .m{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:2px solid #ffffff90;border-radius:50%}#drohne .m i{position:absolute;inset:4px;border-radius:50%;background:#ffb45c;transform:scale(var(--v,0))}
         #drohne .a{position:absolute;left:8%;bottom:13%;zoom:var(--hudm,1)}#drohne .a div{width:170px;height:8px;margin-top:6px;border-radius:4px;background:#0009;overflow:hidden}#drohne .a i{display:block;height:100%;background:#ffb45c}

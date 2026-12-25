@@ -51,7 +51,7 @@
        weiter sinken - bis die Leute halb im Gehweg steckten. Deshalb wird
        zuerst zurueckgenommen, was von uns stammt. */
     const gleich = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) + Math.abs((a.w || 0) - (b.w || 0)) < 1e-6;
-    function nimmZurueck(v) { const G = v.gelegt; if (!G) return; v.gelegt = null; for (const [b, m] of G.k) if (gleich(b.quaternion, m[1])) b.quaternion.copy(m[0]); const h = v.knochen.hips; if (gleich(h.position, G.nach)) h.position.copy(G.vor); }
+    function nimmZurueck(v) { const G = v.gelegt; if (!G) return; v.gelegt = null; for (const [b, m] of G.k) if (gleich(b.quaternion, m[1])) b.quaternion.copy(m[0]); const h = v.knochen.hips; if (h.userData.ruheOrt) h.position.copy(h.userData.ruheOrt); else if (gleich(h.position, G.nach)) h.position.copy(G.vor); }
     L.nimmZurueck = nimmZurueck;
     function lege(v, Q, ort, blick, g, skala) {
       if (v.gelegt) { nimmZurueck(v); v.root.updateMatrixWorld(true); } if (g < .01 || !v.marionette || !v.knochen || v.procedural) return; const k = v.knochen; _A.clear(); for (const n in k) { const b = k[n]; if (b && b.quaternion) _A.set(b, b.quaternion.clone()); } _hp.copy(k.hips.position);

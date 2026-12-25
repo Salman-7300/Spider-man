@@ -12441,6 +12441,12 @@ function makeGlbVisual(m) {
      stattdessen sauber dorthin zurückblenden. */
   const ruheDrehung = new Map();
   inner.traverse((o) => { if (o.isBone) ruheDrehung.set(o, o.quaternion.clone()); });
+  /* Auch der Ort der Huefte wird JETZT gesichert. Die Bewegungsdateien setzen
+     ihn nie (entferneVersatz wirft die Spuren weg). Bisher merkte sich jede
+     Haltung den Wert, den sie vorfand - nach einer Filmszene war das ein schon
+     verschobener. Der blieb fuer immer stehen und wuchs mit jedem Film: Der
+     Held lief dann bis zu 13 m neben seinem Standort her. */
+  if (knochen.hips) knochen.hips.userData.ruheOrt = knochen.hips.position.clone();
   const _qd = new THREE.Quaternion(), _ed = new THREE.Euler();
   const _qz = new THREE.Quaternion();
   const _vw1 = new THREE.Vector3(), _vw2 = new THREE.Vector3();
@@ -17020,7 +17026,7 @@ function makeGlbVisual(m) {
         climbMotion.gesichert = false;
       }
       if (climbMotion.basis) {
-        knochen.hips.position.copy(climbMotion.basis);
+        knochen.hips.position.copy(knochen.hips.userData.ruheOrt || climbMotion.basis);
         climbMotion.basis = null;
       }
       /* Detailstufe nach Entfernung: Skelett-Animation ist teuer, deshalb
@@ -19112,7 +19118,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.22.1 · Weniger Rechenarbeit je Passant';
+const BAU_STAND = '1.22.2 · Held steht wieder richtig';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -29373,7 +29379,7 @@ function bewegungsPose(v) {
         if (!this.aktiv.includes(b)) { this.alt.get(b).copy(b.quaternion); this.aktiv.push(b); }
       },
       reset() {
-        if (this.huefte) { this.huefte.position.copy(this.ursprung); this.huefte = null; }
+        if (this.huefte) { this.huefte.position.copy(this.huefte.userData.ruheOrt || this.ursprung); this.huefte = null; }
         for (const b of this.aktiv) b.quaternion.copy(this.alt.get(b));
         this.aktiv.length = 0;
       },
@@ -29493,7 +29499,7 @@ function flugWechsel(v) {
     m.zeit=0; m.art=art;
   }
   m.ort.copy(p.pos);
-  if (m.aktiv) hip.position.copy(m.basis);
+  if (m.aktiv) hip.position.copy(hip.userData.ruheOrt || m.basis);
   m.aktiv=false;
 }
 
@@ -29606,7 +29612,10 @@ function updateHeroVisual(dt) {
   if (player.schussT > 0) player.schussT = Math.max(0, player.schussT - dt);
   if (player.rollT<=0) player.schrittAusweich=null;
   heroVisual.kampfUebernahme?.();
-  if (heroVisual.knochen) bewegungsPose(heroVisual).reset();
+  if (heroVisual.knochen) {
+    bewegungsPose(heroVisual).reset();
+    const h = heroVisual.knochen.hips; if (h && h.userData.ruheOrt) h.position.copy(h.userData.ruheOrt);
+  }
   r.position.copy(player.pos);
   /* Die Blickrichtung wurde HART gesetzt. Im Schwung dreht sie sich mit
      der Flugrichtung, und die springt am Anker- und Zustandswechsel -
@@ -30229,7 +30238,10 @@ function updateHeroVisual(dt) {
        Wand, statt aussen herumzuklettern. Deshalb wird der Punkt hier auf
        die naechstgelegene Aussenseite geschoben; damit folgt er der
        Fassade um die Ecke. */
-    const hk = player.wallInfo && player.wallInfo.col;
+    /* Nur an der Wand. Sonst schob das zuletzt beruehrte Haus die Figur
+       auch dann aus seinem Grundriss, wenn der Held laengst darunter auf
+       dem Gehweg stand - um bis zu 7 m, in jedem zweiten Bild. */
+    const hk = (player.state === 'climb' || player.state === 'kante' || player.eckT > 0) && player.wallInfo && player.wallInfo.col;
     if (hk) {
       const m = CFG.climbGap;
       const p2 = player.sichtPos;
