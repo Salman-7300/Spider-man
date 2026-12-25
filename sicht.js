@@ -32,8 +32,10 @@
         P.zahl = k; P.stand = stand(P);
       }
       const n = P.Q ? P.zahl : m.count, a = P.Q ? P.q : m.instanceMatrix.array;
-      if (!g.boundingSphere) g.computeBoundingSphere();
-      const b = g.boundingSphere, L = P.lage || (P.lage = new Float32Array(P.cap * 4));
+      /* Eigene Kugel um die einzelne Form: an manchen Netzen haengt die Kugel des ganzen Feldes
+         (alle Parkbaeume), dann galt jeder einzelne Baum als 127 m gross und immer sichtbar. */
+      if (!P.kugel) { const A = g.attributes.position, e = Math.min(A.count, g.index ? A.count : g.drawRange.count), k = new T.Box3(); for (let i = 0; i < e; i++) k.expandByPoint(V.set(A.getX(i), A.getY(i), A.getZ(i))); P.kugel = k.isEmpty() ? new T.Sphere(new T.Vector3(), 0) : k.getBoundingSphere(new T.Sphere()); if (g.boundingSphere && g.boundingSphere.radius < P.kugel.radius) P.kugel = g.boundingSphere; }
+      const b = P.kugel, L = P.lage || (P.lage = new Float32Array(P.cap * 4));
       const wm = m.matrixWorld, we = wm.elements, ws = wm.getMaxScaleOnAxis();
       for (let i = 0, k = 0, q = 0; i < n; i++, k += 16, q += 4) {
         const x = b.center.x, y = b.center.y, z = b.center.z;
@@ -88,22 +90,61 @@
       });
       v.userData.sicht = true; v.raycast = () => {};
       P.maske = m.layers.mask; for (const q of Q || [m]) q.layers.mask = 0; wohin.add(v); P.v = v; paare.push(P);
-      const h = fernGeo(geo);
-      if (h) {                               // zweiter Stellvertreter: einfacheres Modell fuer weiter weg und den Schatten
-        P.mF = mk(16); P.fF = m.instanceColor ? mk(3) : null; P.nF = 0; P.weit = h.userData.nurSchatten ? Infinity : h.userData.wagen ? 19 : Q ? 26 : 40;
-        const f = new T.InstancedMesh(h, m.material, 1); f.name = v.name + ' fern'; f.frustumCulled = false; f.matrixAutoUpdate = false; f.receiveShadow = v.receiveShadow; f.castShadow = P.sch; f.renderOrder = v.renderOrder;
-        if (m.customDepthMaterial) f.customDepthMaterial = m.customDepthMaterial;
-        Object.defineProperties(f, { material: { get: () => m.material }, instanceMatrix: { get: () => schatten && P.mS ? P.mS : P.mF }, instanceColor: { get: () => P.fF }, count: { get: () => schatten ? P.nS : P.nF } });
-        Object.defineProperty(v, 'castShadow', { value: false });
-        f.userData.sicht = true; f.raycast = () => {}; wohin.add(f); P.f = f;
-      }
+      P.st = []; P.geo = geo; P.wohin = wohin; const h = fernGeo(geo);
+      if (h) neueStufe(P, h, h.userData.nurSchatten ? Infinity : h.userData.wagen ? 19 : Q ? 26 : 40);
       lage(P);
     }
+    /* Weiterer Stellvertreter: einfacheres Modell ab hier. Den Schatten wirft immer das einfachste. */
+    function neueStufe(P, h, weit) {
+      const m = P.m, cap = P.cap, mk = (n) => { const a = new T.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(T.DynamicDrawUsage); a.updateRange = { offset: 0, count: 0 }; return a; };
+      const st = { weit, n: 0, m: mk(16), c: m.instanceColor ? mk(3) : null, f: null }, letzte = () => P.st[P.st.length - 1] === st;
+      const f = st.f = new T.InstancedMesh(h, m.material, 1); f.name = P.v.name + ' fern'; f.frustumCulled = false; f.matrixAutoUpdate = false; f.receiveShadow = P.v.receiveShadow; f.renderOrder = P.v.renderOrder;
+      if (m.customDepthMaterial) f.customDepthMaterial = m.customDepthMaterial;
+      Object.defineProperties(f, { material: { get: () => m.material }, castShadow: { get: () => P.sch && !P.schAus && letzte(), set(x) { P.schAus = !x; } }, instanceMatrix: { get: () => schatten && P.mS ? P.mS : st.m }, instanceColor: { get: () => st.c }, count: { get: () => schatten ? P.nS : st.n } });
+      if (!P.st.length) { P.schAus = P.sch && !P.v.castShadow; Object.defineProperty(P.v, 'castShadow', { get: () => false, set(x) { P.schAus = !x; } }); }
+      f.userData.sicht = true; f.raycast = () => {}; P.wohin.add(f); P.st.push(st); f.visible = false; return st;
+    }
+    /* Baumkronen aus Blattkarten: jede n-te Karte, dafuer groesser. Aus der Ferne dieselbe Krone. */
+    function lichter(g, n, f) {
+      const A = g.attributes, I = g.index && g.index.array, z = I ? I.length / 6 : 0; if (!z || A.position.count !== z * 4 || I[1] !== I[0] + 1 || I[5] !== I[0] + 3) return null;
+      const k = Math.ceil(z / n), h = new T.BufferGeometry(), P = new Float32Array(k * 12), J = new Uint16Array(k * 6);
+      for (const name in A) { if (name === 'position') continue; const a = A[name], s = a.itemSize, F = new a.array.constructor(k * 4 * s); for (let i = 0; i < k; i++) for (let j = 0; j < 4 * s; j++) F[i * 4 * s + j] = a.array[i * n * 4 * s + j]; h.setAttribute(name, new T.BufferAttribute(F, s, a.normalized)); }
+      for (let i = 0; i < k; i++) { const o = i * n * 12, m = [0, 0, 0], a = A.position.array; for (let j = 0; j < 12; j++) m[j % 3] += a[o + j] / 4; for (let j = 0; j < 12; j++) P[i * 12 + j] = m[j % 3] + (a[o + j] - m[j % 3]) * f; const v = i * 4; J.set([v, v + 1, v + 2, v, v + 2, v + 3], i * 6); }
+      h.setAttribute('position', new T.BufferAttribute(P, 3)); h.setIndex(new T.BufferAttribute(J, 1)); h.computeBoundingSphere(); return h;
+    }
+    /* Fertige Fassungen aus stufen.js: eine fuer mittlere Entfernung, eine fuer weit weg und den Schatten */
+    const NAH_E = .0225, WEIT_E = .07;
+    aus.stufen = function (ST) {
+      aus.ST = ST; if (!ST || !ST.geht) return;
+      for (const P of paare) {
+        if (!P.los && /Laub$/.test(P.m.name)) { const a = lichter(P.geo, 2, 1.38), b = a && lichter(P.geo, 5, 2.05); if (a) { neueStufe(P, a, 62).e = .049; neueStufe(P, b, 170).e = .135; letzt.cam = null; } continue; }
+        if (P.los || !ST.taugt(P.m)) continue; const alt = P.st[0] && P.st[0].weit < 1e6 ? P.st[0] : null, g = alt ? alt.f.geometry : P.geo, n = ST.anzahl(P.geo) / 3; if (n < 120) continue;
+        const masse = P.lage && P.n && P.kugel.radius > 0 ? Math.max(.05, P.lage[3] / P.kugel.radius) : 1;
+        ST.bitte({ g, mat: P.m.material, fehler: [NAH_E / masse, WEIT_E / masse], fertig: (s) => {
+          const vor = ST.anzahl(g), a = s[0].I, b = s[1].I;
+          if (a.length < vor * .8) { const h = ST.geo(g, a); if (P.st.length) { P.st[0].f.geometry = h; P.st[0].e = NAH_E; } else neueStufe(P, h, 28).e = NAH_E; }
+          if (b.length < (a.length < vor * .8 ? a.length : vor) * .7 && P.n > 5) { const h = ST.geo(g, b); (P.st.length ? neueStufe(P, h, 90) : neueStufe(P, h, 90)).e = WEIT_E; }
+          letzt.cam = null;
+        } });
+      }
+      aus.kachelStufen();
+    };
+    /* Je Stufe fallen auch hier die Kleinteile weg, die dort kleiner als kleinPx waeren. */
+    aus.kachelStufen = function () {
+      const ST = aus.ST, px = aus.pxFuer = aus.kleinPx;
+      for (const v of kacheln) {
+        const u = v.userData; if (!ST.taugt(v)) continue; const g = u.voll || v.geometry; if (!u.marken || g.index.count < 900) continue; u.L = null; v.geometry = g;
+        const bis = ST.FEHLER.map((e) => { const gr = e * px / ST.PX; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < gr) return u.marken[q]; return g.index.count; });
+        g.drawRange.count = Infinity; ST.bitte({ g, mat: v.material, bis, fertig: (s) => { if (px !== aus.kleinPx) return; u.voll = g; u.L = ST.netzeVon(g, s); letzt.cam = null; } });
+      }
+      letzt.cam = null;
+    };
     const schreib = (a, n, s) => { a.updateRange.count = n * s; a.needsUpdate = true; };
     function auswahl(P) {
-      const m = P.m, L = P.lage, q = P.Q ? P.q : m.instanceMatrix.array, B = P.mB.array, C = P.mS && P.mS.array, FB = P.fB && P.fB.array, fq = FB && (P.fq || m.instanceColor.array), D = P.mF && P.mF.array, FD = P.fF && P.fF.array;
+      const m = P.m, L = P.lage, q = P.Q ? P.q : m.instanceMatrix.array, B = P.mB.array, C = P.mS && P.mS.array, FB = P.fB && P.fB.array, fq = FB && (P.fq || m.instanceColor.array), ST = P.st, nst = ST.length;
       const px = letzt.p.x, py = letzt.p.y, pz = letzt.p.z, gross = letzt.hoch / aus.pixel;
-      let b = 0, s = 0, f = 0; const vd = aus.verdeckt && aus.verdeckt.gilt ? aus.verdeckt : null;
+      for (let j = 0; j < nst; j++) { const t = ST[j]; t.n = 0; if (t.e) t.weit = Math.max(j ? 40 : 12, t.e * letzt.hoch / .75); } const ab = nst ? ST[0].weit : 1e9;
+      let b = 0, s = 0; const vd = aus.verdeckt && aus.verdeckt.gilt ? aus.verdeckt : null;
       for (let i = 0, k = 0; i < P.n; i++, k += 4) {
         const x = L[k], y = L[k + 1], z = L[k + 2], r = L[k + 3];
         if (!(r > 0)) continue;
@@ -112,7 +153,7 @@
         const zu = vd && r < 30 && vd.kugel(x, y, z, r);
         if (!zu && (d < r + 8 || r * gross > d && (K.radius = r + 3 + d * .1, F.intersectsSphere(K)))) {
           const u = i * 16;
-          if (D && d > P.weit) { const w = f * 16; for (let j = 0; j < 16; j++) D[w + j] = q[u + j]; if (FD) { FD[f * 3] = fq[i * 3]; FD[f * 3 + 1] = fq[i * 3 + 1]; FD[f * 3 + 2] = fq[i * 3 + 2]; } f++; }
+          if (d > ab) { let t = ST[0]; for (let j = 1; j < nst; j++) if (d > ST[j].weit) t = ST[j]; const D = t.m.array, f = t.n++, w = f * 16; for (let j = 0; j < 16; j++) D[w + j] = q[u + j]; if (t.c) { const FD = t.c.array; FD[f * 3] = fq[i * 3]; FD[f * 3 + 1] = fq[i * 3 + 1]; FD[f * 3 + 2] = fq[i * 3 + 2]; } }
           else {
           const w = b * 16; for (let j = 0; j < 16; j++) B[w + j] = q[u + j];
           if (FB) { FB[b * 3] = fq[i * 3]; FB[b * 3 + 1] = fq[i * 3 + 1]; FB[b * 3 + 2] = fq[i * 3 + 2]; }
@@ -121,8 +162,8 @@
         }
         if (C && (K.radius = r + 6, S.intersectsSphere(K))) { const u = i * 16, w = s * 16; for (let j = 0; j < 16; j++) C[w + j] = q[u + j]; s++; }
       }
-      P.nB = b; P.nS = s; P.v.visible = b + s > 0;
-      if (D) { P.nF = f; P.f.visible = f + s > 0; if (f) { schreib(P.mF, f, 16); if (FD) schreib(P.fF, f, 3); } }
+      P.nB = b; P.nS = s; P.v.visible = b + (nst ? 0 : s) > 0;
+      for (let j = 0; j < nst; j++) { const t = ST[j]; t.f.visible = t.n + (j === nst - 1 ? s : 0) > 0; if (t.n) { schreib(t.m, t.n, 16); if (t.c) schreib(t.c, t.n, 3); } }
       if (b) { schreib(P.mB, b, 16); if (FB) schreib(P.fB, b, 3); }
       if (s) schreib(P.mS, s, 16);
     }
@@ -145,10 +186,13 @@
           S.setFromProjectionMatrix(M.multiplyMatrices(licht.projectionMatrix, licht.matrixWorldInverse));
         }
       }
+      if (aus.ST && aus.pxFuer !== undefined && aus.pxFuer !== aus.kleinPx) aus.kachelStufen();
       if (neu) for (let i = 0; i < kacheln.length; i++) {              // Kleinteile ferner Kacheln weglassen
         const v = kacheln[i], u = v.userData, b = u.kiste; if (!u.marken) continue; W.copy(letzt.p); if (v.parent.matrixWorld.elements[12] || v.parent.matrixWorld.elements[14]) W.sub(V.setFromMatrixPosition(v.parent.matrixWorld));
-        const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), grenze = d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
-        v.geometry.drawRange.count = scene.fog && scene.fog.far > 50 && Math.sqrt(dx * dx + dz * dz) > scene.fog.far ? 0 : e < 0 ? Infinity : e;      // hinter der Nebelgrenze gar nicht
+        const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), nebel = scene.fog && scene.fog.far > 50 && Math.sqrt(dx * dx + dz * dz) > scene.fog.far;
+        if (u.L) { const k = aus.ST.an ? aus.ST.stufe(d) : -1, h = k >= 0 && u.L[k] || u.voll; if (v.geometry !== h) v.geometry = h; if (h !== u.voll) { h.drawRange.count = nebel ? 0 : Infinity; continue; } }
+        const grenze = d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
+        v.geometry.drawRange.count = nebel ? 0 : e < 0 ? Infinity : e;      // hinter der Nebelgrenze gar nicht
       }
       let k = 0, g = 0, s = 0;
       for (const P of paare) {
@@ -156,9 +200,9 @@
         const m = P.m, e = m.matrixWorld.elements;
         const anders = P.Q ? P.stand !== stand(P) : P.n !== m.count || P.version !== m.instanceMatrix.version || P.tx !== e[12] || P.tz !== e[14] || P.fB && P.farbe !== m.instanceColor.version;
         /* Was sich dauernd bewegt, gehoert nicht hierher: Original zurueck. */
-        if (anders) { if (++P.unruhe > 120 && !P.Q) { P.los = true; m.layers.mask = P.maske; P.v.visible = false; if (P.f) P.f.visible = false; continue; } lage(P); } else if (P.unruhe > 0) P.unruhe -= .2;
+        if (anders) { if (++P.unruhe > 120 && !P.Q) { P.los = true; m.layers.mask = P.maske; P.v.visible = false; for (const t of P.st) t.f.visible = false; continue; } lage(P); } else if (P.unruhe > 0) P.unruhe -= .2;
         if (neu || anders) auswahl(P);
-        k += P.n; g += P.nB + (P.nF || 0); s += P.nS;
+        k += P.n; g += P.nB; for (let j = 0; j < P.st.length; j++) g += P.st[j].n; s += P.nS;
       }
       aus.kopien = k; aus.gezeichnet = g; aus.schatten = s; aus.laeufe++; aus.ms += performance.now() - t0;
     }
@@ -188,6 +232,8 @@
     function zerlege(m, kante) {
       const g = m.geometry, p = g.attributes.position, idx = g.index, n = (idx ? idx.count : p.count) / 3 | 0, I = idx ? idx.array : null, A = p.array;
       if (p.isInterleavedBufferAttribute || g.groups.length || m.children.length) return false;
+      /* Kacheln mit wenig Inhalt groesser schneiden: ein Zeichenaufruf kostet so viel wie rund 2000 Dreiecke */
+      { const da = new Set(); for (let t = 0; t < n; t += 3) { const a = I ? I[t * 3] : t * 3; da.add(Math.floor(A[a * 3] / kante) * 1000 + Math.floor(A[a * 3 + 2] / kante)); } kante *= Math.max(1, Math.min(2, Math.sqrt(3600 / (n / da.size)))); }
       const fach = new Map(), nr = new Uint16Array(n), zahl = [];
       for (let t = 0; t < n; t++) {
         const a = I ? I[t * 3] : t * 3, k = (Math.floor(A[a * 3] / kante) + 500) * 1000 + Math.floor(A[a * 3 + 2] / kante) + 500;
@@ -237,6 +283,8 @@
       const topf = new Map();
       for (const m of park) { gesehen.add(m); const p = m.geometry.attributes.position; let j = topf.get(p); if (!j) topf.set(p, j = new Map()); const k = m.material.uuid + m.castShadow; if (!j.has(k)) j.set(k, []); j.get(k).push(m); }
       for (const j of topf.values()) for (const Q of j.values()) anlegen(Q[0], Q);
+      /* Die 900 Originale werden nie gezeichnet, wurden aber je Bild zweimal besucht: in eine ausgeblendete Gruppe. */
+      if (park.length) { const lager = new T.Group(); lager.name = 'ParkAutos · Lager'; lager.visible = false; lager.matrixAutoUpdate = false; scene.add(lager); aus.lager = lager; for (const m of park) lager.add(m); }
       aus.zerlegt = (aus.zerlegt || 0) + gross.filter((m) => { gesehen.add(m); return zerlege(m, aus.kachel); }).length;
       aus.instanzen = paare.length; letzt.cam = null;
       if (fertig) return;
@@ -249,7 +297,8 @@
     /* Zum Vergleichen: Originale zeigen. */
     aus.schalte = function (an) {
       aus.an = an; letzt.cam = null;
-      for (const P of paare) if (!P.los) { for (const q of P.Q || [P.m]) q.layers.mask = an ? 0 : P.maske; P.v.visible = an; if (P.f) P.f.visible = an; }
+      for (const P of paare) if (!P.los) { for (const q of P.Q || [P.m]) q.layers.mask = an ? 0 : P.maske; P.v.visible = an; for (const t of P.st) t.f.visible = an; }
+      if (aus.lager) aus.lager.visible = !an;
       const eltern = new Set(kacheln.map((v) => v.parent)); for (const v of kacheln) v.visible = an; for (const m of eltern) m.layers.mask = an ? 0 : 1;
     };
     return aus;

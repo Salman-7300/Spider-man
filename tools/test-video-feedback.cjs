@@ -434,7 +434,8 @@ function ausweichRuntime() {
   const a = quelle.indexOf('/* ---- Vorausschauen statt anrennen ----');
   const b = quelle.indexOf('/* Weit genug weg, dass ein Versetzen nicht auffaellt? */');
   assert.ok(a > 0 && b > a, 'der Ausweich-Abschnitt fehlt in game.js');
-  const env = { Math, HASH_O: -175, PITCH: 50, colliderGrid: new Map(), console };
+  const env = { Math, HASH_O: -175, PITCH: 50, colliderGrid: new Map(), ENG_RAND: 5, console };
+  env.collidersEng = () => [...env.colliderGrid.values()].flat().filter((c, i, l) => l.indexOf(c) === i);
   vmA.createContext(env);
   vmA.runInContext(quelle.slice(a, b), env);
   env.setzeKlotz = (c) => {

@@ -146,8 +146,11 @@
       const huefte = knochen.find((b) => !b.parent || !b.parent.isBone) || knochen[0], probe = [huefte, ...knochen.filter((b) => /(left|right)(upleg|arm)$|spine1$|head$/i.test(b.name))].slice(0, 7);
       S.figuren++; let stand = NaN;
       /* Knochen nachziehen, wenn sich die Haltung geaendert hat */
+      /* Nur die Knochen, die dieses Netz wirklich braucht, Eltern zuerst. Finger sind ab 15 m keine
+         dabei: sie sind dort einen Bildpunkt gross, machten aber zwei Drittel der Rechnung aus. */
+      const kette = []; if (o.eigen && o.eigen()) { const da = new Set(); for (const b of knochen) { const weg = []; for (let k = b; k && k !== root && !da.has(k); k = k.parent) { weg.push(k); da.add(k); } while (weg.length) kette.push(weg.pop()); } } const eigen = o.eigen && o.eigen();
       const zieh = () => { let s = 0; for (let i = 0; i < probe.length; i++) s += pruef(probe[i]) * (i + 1); root.updateMatrix(); if (root.parent) root.matrixWorld.multiplyMatrices(root.parent.matrixWorld, root.matrix); else root.matrixWorld.copy(root.matrix); if (s === stand) return; stand = s;
-        o.lauf(root, true); x.bindMatrixInverse.copy(root.matrixWorld).invert(); schmutz = true; };
+        if (kette.length) { for (let i = 0; i < kette.length; i++) { const k = kette[i]; if (k.matrixAutoUpdate) eigen(k); k.matrixWorld.multiplyMatrices(k.parent.matrixWorld, k.matrix); } root._tmZwang = true; } else o.lauf(root, true); x.bindMatrixInverse.copy(root.matrixWorld).invert(); schmutz = true; };
       return { x, zieh, an: false, dreiecke, schalt, bild: bildVon(schalt) };
     }
     /* ================= Mittlere Stufe: alle Teile in einem Netz, echte Bilder =================
@@ -241,18 +244,39 @@
       const z = alt.length, Q = new Int8Array(z * 4), U = new Float32Array(z * 2), R = new Float32Array(z * 3); for (let j = 0; j < z; j++) { const i = alt[j]; for (let q = 0; q < 3; q++) { Q[j * 4 + q] = d.Q[i * 4 + q]; R[j * 3 + q] = d.R[i * 3 + q]; } U[j * 2] = d.U[i * 2]; U[j * 2 + 1] = d.U[i * 2 + 1]; }
       return { n: z, P: new Float32Array(P), Q, U, R, I, alt };
     }
+    /* ---- Genaue Fassungen aus stufen.js ----
+       Abweichung in Metern je Stufe: volle Form ab 4,4 m, ab 15 m, ab 27 m -
+       jeweils unter einem Bildpunkt. Gebeugte Gelenke bleiben rund, weil
+       neben Ort, Normale und Bildlage auch zaehlt, an welchen Knochen eine
+       Ecke haengt. Solange der Arbeiter rechnet, gilt die alte Fassung. */
+    const STUFE_E = [.0036, .0115, .022]; let ST = null;
+    S.stufen = function (st) { if (st && st.geht) ST = st; };
+    function nehme(d, I) { const neu = new Int32Array(d.n).fill(-1), alt = [], J = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { const a = I[i]; if (neu[a] < 0) { neu[a] = alt.length; alt.push(a); } J[i] = neu[a]; }
+      const n = alt.length, r = { n, P: new Float32Array(n * 3), Q: new Int8Array(n * 4), U: new Float32Array(n * 2), R: new Float32Array(n * 3), I: J, alt }; for (let j = 0; j < n; j++) { const i = alt[j]; for (let k = 0; k < 3; k++) { r.P[j * 3 + k] = d.P[i * 3 + k]; r.Q[j * 4 + k] = d.Q[i * 4 + k]; r.R[j * 3 + k] = d.R[i * 3 + k]; } r.U[j * 2] = d.U[i * 2]; r.U[j * 2 + 1] = d.U[i * 2 + 1]; } return r; }
+    const bestellt = new Set();
+    /* Liefert die fertige Fassung, false (lohnt nicht) oder undefined (wird noch gerechnet) */
+    function feiner(key, weit, d, masse, m) {
+      const k = 'st' + weit + key; if (teilLager.has(k)) return teilLager.get(k); if (!ST || bestellt.has(key)) return undefined; bestellt.add(key);
+      const n = d.n, sk = m.isSkinnedMesh ? m.skeleton : null, a = m.geometry.attributes, s = sk ? 8 : 5, A = new Float32Array(n * s), I = d.I ? Uint32Array.from(d.I) : Uint32Array.from({ length: n - n % 3 }, (x, i) => i), J = sk ? sk.boneInverses.map((b) => new T.Vector3().setFromMatrixPosition(M.copy(b).invert())) : null;
+      let lp = 0, lu = 0, z = 0; for (let i = 0; i + 1 < I.length; i += 9) { const x = I[i], y = I[i + 1], q = Math.hypot(d.P[x * 3] - d.P[y * 3], d.P[x * 3 + 1] - d.P[y * 3 + 1], d.P[x * 3 + 2] - d.P[y * 3 + 2]); if (q < 1e-9) continue; lp += q; lu += Math.hypot(d.U[x * 2] - d.U[y * 2], d.U[x * 2 + 1] - d.U[y * 2 + 1]); z++; }
+      const wu = z && lu > 1e-6 ? Math.min(400, .8 / (lu / lp * (lp / z))) : .1;
+      for (let i = 0; i < n; i++) { const o1 = i * s; for (let k = 0; k < 3; k++) A[o1 + k] = d.Q[i * 4 + k] / 127; A[o1 + 3] = d.U[i * 2]; A[o1 + 4] = d.U[i * 2 + 1]; if (sk) for (let k = 0; k < 4; k++) { const w = wert(a.skinWeight, i, k), b = J[wert(a.skinIndex, i, k)]; if (w && b) { A[o1 + 5] += w * b.x; A[o1 + 6] += w * b.y; A[o1 + 7] += w * b.z; } } }
+      ST.bitte({ g: m.geometry, I, haut: true, faktor: [.6, .3, .12], satz: { P: d.P, A, s, w: sk ? [.25, .25, .25, wu, wu, .5 / masse * .1, .5 / masse * .1, .5 / masse * .1] : [.25, .25, .25, wu, wu] }, fehler: STUFE_E.map((e) => e * masse), fertig: (r) => { for (let q = 0; q < 3; q++) teilLager.set('st' + q + key, r[q].I.length < I.length * .85 ? nehme(d, r[q].I) : false); } });
+      return undefined;
+    }
+    const HAND = /hand$/i;
     const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255)));
     function baueMittel(v, weit) {      // weit: 0 volle Form, 1 ab etwa 15 m, 2 ab 27 m (noch rund 45 Bildpunkte hoch)
       const root = v.root, teile = []; root.updateMatrixWorld(true); const rInv = new T.Matrix4().copy(root.matrixWorld).invert(), schalt = [];
       const geh = (m) => { if (m.userData.lose) return; if (m.isMesh && !m.isSkinnedMesh && m.material.transparent && m.material.opacity < .6) { m.userData.lose = true; (v.loses || (v.loses = [])).push(m); return; } if (m.isMesh && !m.userData.figurFern) { for (let k = m; k && k !== root; k = k.parent) if (!k.isBone && !schalt.includes(k)) schalt.push(k); let da = true; for (let k = m; k && k !== root; k = k.parent) if (!k.isBone && !k.visible) da = false; if (da && !m.isInstancedMesh && !Array.isArray(m.material) && m.geometry.attributes.normal) teile.push(m); } for (const k of m.children) geh(k); }; geh(root);
       if (!teile.some((m) => m.isSkinnedMesh)) return null; for (const m of teile) if (m.material.map && !(m.material.map.image && m.material.map.image.width > 0)) return undefined;
       const knochen = [], invers = [], platz = new Map(), holeB = (b, i) => { const k = b.uuid + i.elements.map((x) => x.toFixed(3)).join(); let n = platz.get(k); if (n === undefined) { n = knochen.length; platz.set(k, n); knochen.push(b); invers.push(i.clone()); } return n; };
-      const L = []; let n = 0, ni = 0, kante = 0;
-      if (weit) { let y0 = 1e9, y1 = -1e9; for (const m of teile) if (m.isSkinnedMesh) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(m.bindMatrix); y0 = Math.min(y0, b.min.y); y1 = Math.max(y1, b.max.y); } kante = (y1 - y0) * (weit > 1 ? .037 : .0185); }
+      const L = [], offen = []; let n = 0, ni = 0, kante = 0, masse = 1;
+      { let y0 = 1e9, y1 = -1e9; for (const m of teile) if (m.isSkinnedMesh) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(m.bindMatrix); y0 = Math.min(y0, b.min.y); y1 = Math.max(y1, b.max.y); } masse = (y1 - y0) / 1.75; if (weit) kante = (y1 - y0) * (weit > 1 ? .037 : .0185); }
       for (const m of teile) {
         const g = m.geometry; let d, nr = null, fest = 0;
-        if (m.isSkinnedMesh) { if (weit && /lash|zipper|sock/i.test(m.name)) continue; const key = g.uuid + m.bindMatrix.elements.join(); d = teilDaten(g, m.bindMatrix, key); if (weit) { const kw = 'weit' + weit + key; let w = teilLager.get(kw); if (!w) teilLager.set(kw, w = verdichte(d, kante * (/hair/i.test(m.name) ? .75 : 1))); d = w; } nr = m.skeleton.bones.map((b, i) => b ? holeB(b, m.skeleton.boneInverses[i]) : 0); }
-        else { let b = m.parent; while (b && !b.isBone && b !== root) b = b.parent; if (!b || !b.isBone) continue; fest = holeB(b, new T.Matrix4().multiplyMatrices(rInv, b.matrixWorld).invert()); d = teilDaten(g, new T.Matrix4().multiplyMatrices(rInv, m.matrixWorld), null); if (weit && d.n > 60) d = verdichte(d, weit > 1 ? .055 : .026); }
+        if (m.isSkinnedMesh) { if (weit && /lash|zipper|sock/i.test(m.name)) continue; const key = g.uuid + m.bindMatrix.elements.join(); d = teilDaten(g, m.bindMatrix, key); const f1 = ST && d.n > 120 ? feiner(key, weit || 0, d, masse, m) : false; if (f1) d = f1; else if (f1 === undefined) offen.push('st' + (weit || 0) + key); if (weit && !f1) { const kw = 'weit' + weit + key; let w = teilLager.get(kw); if (!w) teilLager.set(kw, w = verdichte(d, kante * (/hair/i.test(m.name) ? .75 : 1))); d = w; } nr = m.skeleton.bones.map((b, i) => { if (!b) return 0; if (weit) { let h = b; while (h && h.isBone && !HAND.test(h.name)) h = h.parent; if (h && h.isBone && h !== b) { const j = m.skeleton.bones.indexOf(h); if (j >= 0) return holeB(h, m.skeleton.boneInverses[j]); } } return holeB(b, m.skeleton.boneInverses[i]); }); }
+        else { let b = m.parent; while (b && !b.isBone && b !== root) b = b.parent; if (!b || !b.isBone) continue; fest = holeB(b, new T.Matrix4().multiplyMatrices(rInv, b.matrixWorld).invert()); const lm = new T.Matrix4().multiplyMatrices(rInv, m.matrixWorld); d = teilDaten(g, lm, null); let f1 = false; if (ST && d.n > 120) { const key = 'zeug' + g.uuid; f1 = feiner(key, weit || 0, d, 1 / Math.max(1e-6, root.matrixWorld.getMaxScaleOnAxis()), m); if (f1) d = nehme(d, f1.alt.length ? Uint32Array.from(f1.I, (x) => f1.alt[x]) : []); else if (f1 === undefined) offen.push('st' + (weit || 0) + key); } if (weit && !f1 && d.n > 60) d = verdichte(d, weit > 1 ? .055 : .026); }
         L.push({ m, g, d, nr, fest, e: n }); n += d.n; ni += d.I ? d.I.length : d.n;
       }
       if (knochen.length > 250) return null;
@@ -275,14 +299,14 @@
       }
       const G = new T.BufferGeometry(), at = (name, arr, k, norm) => G.setAttribute(name, new T.BufferAttribute(arr, k, !!norm));
       at('position', P, 3); at('normal', Q, 4, true); at('aUv', U, 2); at('aFa', FA, 4, true); at('aFb', FB, 4, true); at('aFc', FC, 4, true); at('aHaut', HA, 4, true); at('aLage', LA, 3); at('figLicht', AO, 1, true); at('skinIndex', BI, 4); at('skinWeight', BW, 4, true); G.setIndex(new T.BufferAttribute(I, 1));
-      return fertig(v, G, hautMittel, knochen, invers, ni / 3, schalt, teile.some((m) => m.castShadow));
+      const E = fertig(v, G, hautMittel, knochen, invers, ni / 3, schalt, teile.some((m) => m.castShadow)); E.offen = offen.length ? offen : null; return E;
     }
     /* Die fernen Netze haengen in einer eigenen Gruppe. Waehrend des Zeichnens
        ist die echte Figur ganz ausgeblendet, three.js besucht sie also nicht.
        Ihre Knochen rechnen nur, wenn sie sich bewegt haben; sonst faehrt das
        Netz starr mit der Figur mit. */
     const gruppe = new T.Group(); gruppe.name = 'Ferne'; gruppe.matrixAutoUpdate = false; const jetzt = []; let zahl = 0;
-    S.beginn = function () { for (let i = 0; i < jetzt.length; i++) jetzt[i].visible = false; jetzt.length = 0; zahl++; if (!gruppe.parent) o.scene.add(gruppe);
+    S.beginn = function () { for (let i = 0; i < jetzt.length; i++) jetzt[i].visible = false; jetzt.length = 0; zahl++; for (const q of satzR.values()) q.x.count = 0; if (!gruppe.parent) o.scene.add(gruppe);
       if (zahl % 240 === 0) for (const [m, x] of doppel) { let k = m; while (k.parent) k = k.parent; if (k !== o.scene) { gruppe.remove(x); doppel.delete(m); } } };
     S.ende = function () { for (let i = 0; i < S.versteckt.length; i++) S.versteckt[i].visible = true; S.versteckt.length = 0; };
     S.versteckt = [];
@@ -295,6 +319,7 @@
     function bildVon(l) { let s = 1; for (let i = 0; i < l.length; i++) s = (s * 2 + (l[i].visible ? 1 : 0)) % 9007199254740881; return s; }
     function hol(karte, v, fein, winzig) {
       let e = karte.get(v);
+      if (e && !e.nie && e.offen && S.budget > 0 && e.offen.every((k) => teilLager.has(k))) { e.offen = null; e.bild = NaN; }
       if (e && !e.nie && bildVon(e.schalt) !== e.bild) { if (S.budget <= 0) return null; gruppe.remove(e.x); e.x.geometry.dispose(); e.x.skeleton.dispose(); if (!fein) S.figuren--; karte.delete(v); e = undefined; }
       if (!e && S.budget > 0) { const t = performance.now(); S.budget--; e = stapel.tex ? baueMittel(v, fein ? 0 : winzig ? 2 : 1) : baueFigur(v, fein); if (e === undefined) return null; e = e || { nie: true }; karte.set(v, e); S.ms += performance.now() - t; if (fein) S.mittel = (S.mittel || 0) + 1; }
       return e || null;
@@ -359,6 +384,21 @@
       e.an = weit; if (!weit) return false; w.updateMatrix(); if (w.parent) w.matrixWorld.multiplyMatrices(w.parent.matrixWorld, w.matrix); else w.matrixWorld.copy(w.matrix); zeige(e.x, w); return true;
     };
     S.autoVergiss = function (w) { const e = autos.get(w); if (e && !e.nie) { gruppe.remove(e.x); e.x.geometry.dispose(); S.autos--; } autos.delete(w); };
+
+    /* ---- Raeder ----
+       Jeder nahe Wagen hat vier einzelne Raeder aus demselben Modell. Alle
+       gleichen Raeder aller Wagen kommen in EINEN Zeichenaufruf. */
+    const satzR = new Map();
+    S.raeder = function (w) {
+      const L = w.userData.cityMotion && w.userData.cityMotion.wheels; if (!L || !L.length || !S.an) return; let dran = false;
+      for (let i = 0; i < L.length; i++) {
+        const r = L[i].roll; if (!r || !r.visible || !r.parent || !r.parent.visible || Array.isArray(r.material)) continue; const g = r.geometry; let q = satzR.get(g);
+        if (!q) { const x = new T.InstancedMesh(g, r.material, 96); x.name = 'Raeder'; x.userData.figurFern = true; x.frustumCulled = false; x.matrixAutoUpdate = false; x.raycast = () => {}; x.castShadow = r.castShadow; x.receiveShadow = r.receiveShadow; x.instanceMatrix.setUsage(T.DynamicDrawUsage); x.count = 0; x.visible = false; gruppe.add(x); satzR.set(g, q = { x, mat: r.material }); }
+        if (q.mat !== r.material || q.x.count >= 96) continue; if (!dran) { dran = true; o.lauf(w, false); }
+        r.matrixWorld.toArray(q.x.instanceMatrix.array, q.x.count++ * 16); r.visible = false; S.versteckt.push(r);
+      }
+    };
+    S.raederFertig = function () { for (const q of satzR.values()) { const x = q.x; x.visible = x.count > 0; if (x.count) { x.instanceMatrix.updateRange.offset = 0; x.instanceMatrix.updateRange.count = x.count * 16; x.instanceMatrix.needsUpdate = true; } } };
 
     /* ---- Knochen beim Zeichnen ueberspringen ----
        three.js geht vor jedem Bild durch alle sichtbaren Knoten, auch durch

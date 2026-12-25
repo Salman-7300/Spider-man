@@ -136,7 +136,21 @@
       },
       stock() { const g = new T.Group(), m = new T.Mesh(new T.CylinderGeometry(.006, .009, .36, 7), new T.MeshStandardMaterial({ color: 0xd7b98a, roughness: .7 })); m.position.set(0, .06, .12); m.rotation.x = Math.PI / 2; g.add(m); return g; }
     }, bestand = {};
-    const dingB = (n) => bestand[n] || (bestand[n] = o.optik(DING[n]));
+    /* Trommeln und Koffer bestehen aus gut vierzig Teilen, jedes ein eigener Zeichenaufruf.
+       Zusammengelegt sind es zwei: Matt und Metall, die Farbe steht in den Ecken. */
+    function zusammen(g) {
+      const topf = [[], []]; g.updateMatrixWorld(true); const inv = new T.Matrix4().copy(g.matrixWorld).invert();
+      g.traverse((m) => { const q = m.material; if (m.isMesh && q && !Array.isArray(q) && q.isMeshStandardMaterial && !q.map && !q.transparent && m.geometry.attributes.normal && !m.children.length) topf[q.metalness > .1 ? 1 : 0].push(m); });
+      topf.forEach((l, k) => {
+        if (l.length < 3) return; let n = 0, i = 0; for (const m of l) { n += m.geometry.attributes.position.count; i += m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count; }
+        const P2 = new Float32Array(n * 3), N2 = new Float32Array(n * 3), F2 = new Float32Array(n * 3), I2 = new Uint16Array(i), M4 = new T.Matrix4(), N3 = new T.Matrix3(), v = new T.Vector3(); let e = 0, z = 0;
+        for (const m of l) { const a = m.geometry.attributes, c = m.material.color, x = m.geometry.index; M4.multiplyMatrices(inv, m.matrixWorld); N3.getNormalMatrix(M4); for (let j = 0; j < a.position.count; j++) { v.fromBufferAttribute(a.position, j).applyMatrix4(M4).toArray(P2, (e + j) * 3); v.fromBufferAttribute(a.normal, j).applyMatrix3(N3).normalize().toArray(N2, (e + j) * 3); c.toArray(F2, (e + j) * 3); } const w = x ? x.count : a.position.count; for (let j = 0; j < w; j++) I2[z++] = e + (x ? x.getX(j) : j); e += a.position.count; }
+        const h = new T.BufferGeometry(); h.setAttribute('position', new T.BufferAttribute(P2, 3)); h.setAttribute('normal', new T.BufferAttribute(N2, 3)); h.setAttribute('color', new T.BufferAttribute(F2, 3)); h.setIndex(new T.BufferAttribute(I2, 1));
+        const q = new T.MeshStandardMaterial({ vertexColors: true, roughness: k ? .35 : .65, metalness: k ? .28 : 0, side: l.some((m) => m.material.side === T.DoubleSide) ? T.DoubleSide : T.FrontSide }), m = new T.Mesh(h, q); m.castShadow = l.some((x) => x.castShadow); m.receiveShadow = l.some((x) => x.receiveShadow); for (const x of l) x.parent.remove(x); g.add(m);
+      });
+      return g;
+    }
+    const dingB = (n) => bestand[n] || (bestand[n] = o.optik(() => n === 'stock' ? DING[n]() : zusammen(DING[n]())));
     let musikCd = 2;
     function musikStart(platz, c, wunsch) {
       const art = wunsch || (zf() < .6 ? 'gitarre' : 'trommeln'), M = S.musik = { c, art, x: platz.x, y: platz.y, z: platz.z, blick: platz.blick, t: 0, phase: 'spielt', gr: new T.Group(), hoerer: 0, muenzCd: 0, quelle: null, laut: 0, heilt: false }; S.zaehler.musik++;

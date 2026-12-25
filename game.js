@@ -1700,7 +1700,9 @@ const STAPEL = SICHT && window.CITY_STAPEL && !/[?&]stapel=alt/.test(window.loca
   ? window.CITY_STAPEL({ THREE, scene }) : null;
 /* Einfache Netze fuer Figuren und Autos in der Ferne, siehe figuren.js. */
 const FIGUREN = SICHT && window.CITY_FIGUREN && !/[?&]figuren=alt/.test(window.location ? window.location.search : '')
-  ? window.CITY_FIGUREN({ THREE, scene, renderer, lauf: (r, z) => TEMPO && TEMPO.lauf ? TEMPO.lauf(r, z) : r.updateMatrixWorld(z) }) : null;
+  ? window.CITY_FIGUREN({ THREE, scene, renderer, eigen: () => TEMPO && TEMPO.eigen, lauf: (r, z) => TEMPO && TEMPO.lauf ? TEMPO.lauf(r, z) : r.updateMatrixWorld(z) }) : null;
+/* Einfachere Fassungen fuer weiter weg, im Hintergrund gerechnet (stufen.js) */
+const NETZSTUFEN = SICHT && window.CITY_STUFEN && !/[?&]stufen=aus/.test(window.location ? window.location.search : '') ? window.CITY_STUFEN({ THREE, klammer: (f) => stadtOptik(f), sofort: !!window.__WEBHERO_TEST__ && !window.__STUFEN_LANGSAM }) : null; const _stufenG = new THREE.Vector2();
 let figurTakt = 0; const knochenAus = new WeakSet();
 let FIGUR_NAEHE = 1;
 function figurStufen() {
@@ -1717,7 +1719,7 @@ function figurStufen() {
   };
   stadtOptik(() => {
     const L = rechenLast;
-    const weg = (g) => { const p = g.position; if (!VERDECKT || !VERDECKT.kugel(p.x, p.y + .95, p.z, 1.25)) return false; FIGUREN.weg(g); return true; };
+    const weg = (g) => { const p = g.position; if ((!VERDECKT || !VERDECKT.kugel(p.x, p.y + .95, p.z, 1.25)) && (p.y > -1.6 || durchSchacht(p.x, p.y + .9, p.z, 1.3))) return false; FIGUREN.weg(g); return true; };
     for (const c of civilians) if (!(c.zu = weg(c.visual.root))) eine(c.visual, (15 - 2.5 * L) * FIGUR_NAEHE, 32 - 10 * L, 4.4 - .7 * L);
     for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L, e.visual.eigenerKoerper ? 19 - 5 * L : 7 - 1.4 * L);      /* eigener Koerper: schon ein Netz, die Zwischenstufe spart nichts */
     for (const g of AUTO_FAHRER) eine(g.visual, 9, 0, 3.4);
@@ -1728,7 +1730,9 @@ function figurStufen() {
       if (VERDECKT && !c.held && VERDECKT.kugel(p.x, p.y + 1, p.z, (c.typ && c.typ.laenge || 4.6) / 2 + .7)) { FIGUREN.weg(m); continue; }
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
-      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L); }
+      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L) || FIGUREN.raeder(m); }
+    if (FAHREN) for (const h of FAHREN.wagen) { const m = h.mesh; if (m && m.visible && !FIGUREN.auto(m, Math.hypot(m.position.x - k.x, m.position.y - k.y, m.position.z - k.z), h === FAHREN.auto || h.dellen || h.kaputt ? 1e9 : 24 - 5 * L)) FIGUREN.raeder(m); }
+    FIGUREN.raederFertig();
   });
 }
 /* Haeuser und Baeume werfen ihren Schatten jetzt aus der Stadtkarte. In der
@@ -1762,13 +1766,21 @@ function glanzEinrichten() {
       if (m.isInstancedMesh) { for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); rein(M.premultiply(m.matrixWorld)); } } else rein(m.matrixWorld);
     }
   });
-  GLANZ.anlegen({ renderer, kasten: colliders, kronen, sofort: !!window.__WEBHERO_TEST__ });
+  GLANZ.anlegen({ renderer, kasten: colliders, kronen, sofort: !!window.__WEBHERO_TEST__ && !window.__STUFEN_LANGSAM });
   if (!GLANZ.an()) return;
   scene.traverse((m) => { if (!m.isMesh || !m.castShadow || m.isSkinnedMesh) return; let q = m, st = GLANZ_STATISCH.test(m.name); while (!st && q.parent && q.parent !== scene) { q = q.parent; if (GLANZ_STATISCH.test(q.name)) st = true; } if (st) m.castShadow = false; });
 }
 const _glanzB = new THREE.Vector3();
 function glanzTakt() {
-  if (actorsReady && window.CITY_DICHT && taktBild > 90) window.CITY_DICHT.weiter(THREE, 1.5);
+  if (actorsReady && window.CITY_DICHT && taktBild > 90) {
+    if (NETZSTUFEN && NETZSTUFEN.geht) {
+      if (!NETZSTUFEN.los) { NETZSTUFEN.los = 1; window.CITY_DICHT.an(THREE, NETZSTUFEN); }
+      const ruht = !NETZSTUFEN.takt(camera, renderer.getDrawingBufferSize(_stufenG).y), n = NETZSTUFEN.los;
+      /* Erst doppelte Ecken weg, dann nacheinander die Auftraege, je Bild einer; Nachgeladenes eine Minute spaeter */
+      if (n > 1 && n < 5 || ruht && (n === 1 || n === 5 && taktBild > 2400)) stadtOptik(() => { NETZSTUFEN.los++;
+        if (n === 1) SICHT.stufen(NETZSTUFEN); else if (n === 2 && STAPEL) STAPEL.stufen(NETZSTUFEN); else if (n === 3 && FIGUREN) FIGUREN.stufen(NETZSTUFEN); else if (n > 3) NETZSTUFEN.einzeln(scene, STAPEL ? STAPEL.hat : null); });
+    } else window.CITY_DICHT.weiter(THREE, 1.5);
+  }
   if (window.CITY_SCHAU) { window.CITY_SCHAU.drin.value = imKitHaus(camera.position) ? 1 : 0; window.CITY_SCHAU.nacht.value = SAUM_NACHT.value; }
   if (!GLANZ || !GLANZ.dran) return;
   const drin = typeof MISSION_INTERIOR !== 'undefined' && !!MISSION_INTERIOR.active || player.pos.y < -1.2 || imKitHaus(player.pos); schattenInnen(drin);
@@ -1798,7 +1810,7 @@ function verdecktEinrichten() {
   VERDECKT = window.CITY_VERDECKT(THREE, { kasten: L }); if (SICHT) SICHT.verdeckt = VERDECKT; if (STAPEL) STAPEL.verdeckt = VERDECKT;
   const alt = renderer.shadowMap.render; renderer.shadowMap.render = function () { const a = VERDECKT.aktiv; VERDECKT.aktiv = false; try { return alt.apply(this, arguments); } finally { VERDECKT.aktiv = a; } };
 }
-function sichtEinrichten() { glanzEinrichten(); verdecktEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); schattenAusmisten(); dichteNetze(); }
+function sichtEinrichten() { glanzEinrichten(); verdecktEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten(null, (k) => KIT_KOPIEN.includes(k) ? KIT_SICHT : 0); STAPEL.festeSuchen(); } }); schattenAusmisten(); dichteNetze(); }
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
@@ -1816,6 +1828,7 @@ function zeichneBild() {
   if (VERDECKT) { camera.updateMatrixWorld(); VERDECKT.takt(_verdP.setFromMatrixPosition(camera.matrixWorld)); }
   if (FIGUREN) figurStufen();
   if (STAPEL) { camera.updateMatrixWorld(); STAPEL.vor(camera, !(sun && sun.shadow && renderer.shadowMap.enabled) || !sun.castShadow ? false : sun.shadow.autoUpdate || sun.shadow.needsUpdate); }
+  if (NETZSTUFEN && NETZSTUFEN.los) NETZSTUFEN.vor(camera);
   if (VERDECKT) VERDECKT.aktiv = true;
   if (FEINBILD) FEINBILD.uhrAn();
   /* Beim Wechsel der Grafikstufe kann ein Bild scheitern, waehrend die neuen
@@ -1828,6 +1841,7 @@ function zeichneBild() {
   finally {
     if (FEINBILD) FEINBILD.uhrAus();
     if (VERDECKT) VERDECKT.aktiv = false;
+    if (NETZSTUFEN) NETZSTUFEN.nach();
     if (STAPEL) STAPEL.nach();
     if (FIGUREN) FIGUREN.ende();
     for (const r of aus) r.visible = true;
@@ -3089,7 +3103,7 @@ function addCollider(c) {
      kann, ob die Kletterflaeche DIESELBE geblieben ist. Ohne sie laesst
      sich ein Flattern zwischen zwei Flaechen nicht von einem einmaligen
      Wechsel unterscheiden (problem-2, Punkt A). */
-  if (c.id === undefined) c.id = ++_kollNr;
+  if (c.id === undefined) c.id = ++_kollNr; c._np = 0;
   /* Zu welchem GEBAEUDE gehoert das Hindernis? (problem-2, Reachable
      Visual Climb Skin) Ein Haus besteht aus mehreren Kaesten: die
      Hauskiste mit ihren Kronenbaendern, beim begehbaren Kit-Haus vier
@@ -3101,7 +3115,7 @@ function addCollider(c) {
   /* Nur zum Messen: wo im Code wurde dieses Hindernis angelegt? Fuer die
      Frage "Gesims, Krone oder etwas anderes?" (problem-2, 2G). */
   if (KOLL_QUELLE) c.quelle = (new Error().stack || '').split('\n').slice(2, 4).join(' | ');
-  colliders.push(c);
+  colliders.push(c); if (engGitter.size) engGitter.clear();
   const ci0 = Math.floor((c.x0 - 1 - HASH_O) / PITCH), ci1 = Math.floor((c.x1 + 1 - HASH_O) / PITCH);
   const cj0 = Math.floor((c.z0 - 1 - HASH_O) / PITCH), cj1 = Math.floor((c.z1 + 1 - HASH_O) / PITCH);
   for (let i = ci0; i <= ci1; i++) for (let j = cj0; j <= cj1; j++) {
@@ -3117,6 +3131,25 @@ function collidersNear(x, z) {
   return l;
 }
 const gitterZahl = new Map(), GITTER_LEER = Object.freeze([]);
+/* ---- Feines Raster ----
+   Eine Rasterzelle ist 100 m gross und enthaelt mehrere hundert Hindernisse:
+   Bank, Poller, Laterne, Haus. Jeder Passant pruefte sie alle, in jedem
+   Schritt. Hier steht je 8 m nur, was naeher als 5 m liegt - in derselben
+   Reihenfolge. Lage und Groesse eines Hindernisses aendern sich nie; kommt
+   eins dazu oder faellt eins weg, wird neu sortiert. */
+const ENG_ZELLE = 8, ENG_RAND = 5, engGitter = new Map();
+function collidersEng(x, z) {
+  const i = Math.floor(x / ENG_ZELLE), j = Math.floor(z / ENG_ZELLE), n = i * 65536 + j; let l = engGitter.get(n);
+  if (l) return l;
+  const x0 = i * ENG_ZELLE - ENG_RAND, x1 = x0 + ENG_ZELLE + 2 * ENG_RAND, z0 = j * ENG_ZELLE - ENG_RAND, z1 = z0 + ENG_ZELLE + 2 * ENG_RAND; l = [];
+  /* Die Zelle kann auf einer Rastergrenze liegen: dann aus allen beruehrten 100-m-Zellen, ohne Doppelte. */
+  const a0 = Math.floor((x0 - HASH_O) / PITCH), a1 = Math.floor((x1 - HASH_O) / PITCH), b0 = Math.floor((z0 - HASH_O) / PITCH), b1 = Math.floor((z1 - HASH_O) / PITCH), viele = a0 !== a1 || b0 !== b1;
+  for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) for (const c of colliderGrid.get(a + ',' + b) || GITTER_LEER)
+    if (c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0 && !(viele && l.includes(c))) l.push(c);
+  if (viele) l.sort((p, q) => p.id - q.id);
+  engGitter.set(n, l); return l;
+}
+function kollZelle(i, j) { const n = i * 8192 + j; let l = gitterZahl.get(n); if (!l) { l = colliderGrid.get(i + ',' + j) || GITTER_LEER; gitterZahl.set(n, l); } return l; }
 
 /* ======================= Zebrastreifen-Flaechen =======================
    Gemerkt, damit nichts Erhoehtes darueber gebaut wird. Ein Bordstein
@@ -6923,6 +6956,15 @@ function nahAmSchacht(x, z, r) {
   }
   return false;
 }
+/* Von der Strasse aus sieht man nach unten nur durch die offenen Schaechte. Faellt der
+   Blick zu einem Schild oder Fahrgast nicht durch ein Loch, wird er nicht gezeichnet -
+   an einer Station waren das vierzig Zeichenaufrufe fuer nichts. */
+function durchSchacht(x, y, z, r) {
+  const k = camera.position; if (k.y < .9 || y + r > -.35) return true; if (!ubLoecherOben) ubLoecherOben = ubahnLoecher();
+  const t = k.y / (k.y - y), a = k.x + (x - k.x) * t, b = k.z + (z - k.z) * t, w = r + .5;
+  for (const l of ubLoecherOben) if (a > l.x0 - w && a < l.x1 + w && b > l.z0 - w && b < l.z1 + w) return true;
+  return false;
+}
 function updateUnterwelt() {
   const unten = player.pos.y < SLAB_H - 0.05 ||
                 nahAmSchacht(player.pos.x, player.pos.z);
@@ -6942,9 +6984,9 @@ function updateUnterwelt() {
   const nurOben=unten && p.y>-.6 && !nahAmSchacht(p.x,p.z,6.5);
   if(unten && ubahnMesh)for(const m of ubahnMesh.children)m.visible=Math.abs(player.pos.z-m.userData.achse)<(m.userData.weit||56) && !(nurOben && (m.userData.tief || m.userData.weit));
   if (UB_MOEBEL_GRUPPE.visible !== unten) UB_MOEBEL_GRUPPE.visible = unten;
-  if(unten)for(const m of ubSchilder.children){
+  if(unten && (taktBild%3===0 || !ubSchilder.visible))for(const m of ubSchilder.children){
     if(!m.isLOD && !m.userData.statischUnterTage)continue;
-    m.visible=Math.abs(player.pos.x-m.position.x)<58 && Math.abs(player.pos.z-m.position.z)<37;
+    m.visible=Math.abs(player.pos.x-m.position.x)<58 && Math.abs(player.pos.z-m.position.z)<37 && durchSchacht(m.position.x,m.position.y,m.position.z,.7);
   }
   ubSchilder.visible = unten;
 
@@ -19212,7 +19254,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.27.0 · Acht neue Passanten';
+const BAU_STAND = '1.28.0 · Flüssigeres Bild';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19979,7 +20021,7 @@ function punktSteckt(x, y, z, ausser) {
      liest dasselbe Raster, und die Offline-Tests stellen nur dieses
      bereit. */
   const i = Math.floor((x - HASH_O) / PITCH), j = Math.floor((z - HASH_O) / PITCH);
-  for (const c of colliderGrid.get(i + ',' + j) || []) {
+  for (const c of kollZelle(i, j)) {
     if (c === ausser) continue;
     const y0 = c.y0 === undefined ? -1e9 : c.y0;
     if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y > y0 && y < (c.h || 0))
@@ -20056,20 +20098,16 @@ function kameraWandRichtung(target, dir, distanz, wand) {
    1 = frei, 0 = Startpunkt liegt bereits im Hindernis. */
 function kameraKastenTreffer(von, nach, c, radius) {
   if (c.boden) return bodenKastenTreffer(von, nach, c, radius);
-  let ein = 0, aus = 1;
-  const bereiche = [[von.x, nach.x - von.x, c.x0 - radius, c.x1 + radius],
-                    [von.y, nach.y - von.y, c.y0 === undefined ? -Infinity : c.y0 - radius, c.h + radius],
-                    [von.z, nach.z - von.z, c.z0 - radius, c.z1 + radius]];
-  for (const [start, richtung, min, max] of bereiche) {
-    if (Math.abs(richtung) < 1e-9) {
-      if (start < min || start > max) return 1;
-    } else {
-      let a = (min - start) / richtung, b = (max - start) / richtung;
-      if (a > b) { const tausch = a; a = b; b = tausch; }
-      ein = Math.max(ein, a); aus = Math.min(aus, b);
-      if (ein > aus) return 1;
-    }
-  }
+  /* Drei Achsen nacheinander, ohne Zwischenlisten: diese Pruefung laeuft tausendfach je Bild. */
+  let ein = 0, aus = 1, start = von.x, richtung = nach.x - von.x, min = c.x0 - radius, max = c.x1 + radius;
+  if (Math.abs(richtung) < 1e-9) { if (start < min || start > max) return 1; }
+  else { let a = (min - start) / richtung, b = (max - start) / richtung; if (a > b) { const t = a; a = b; b = t; } if (a > ein) ein = a; if (b < aus) aus = b; if (ein > aus) return 1; }
+  start = von.z; richtung = nach.z - von.z; min = c.z0 - radius; max = c.z1 + radius;
+  if (Math.abs(richtung) < 1e-9) { if (start < min || start > max) return 1; }
+  else { let a = (min - start) / richtung, b = (max - start) / richtung; if (a > b) { const t = a; a = b; b = t; } if (a > ein) ein = a; if (b < aus) aus = b; if (ein > aus) return 1; }
+  start = von.y; richtung = nach.y - von.y; min = c.y0 === undefined ? -Infinity : c.y0 - radius; max = c.h + radius;
+  if (Math.abs(richtung) < 1e-9) { if (start < min || start > max) return 1; }
+  else { let a = (min - start) / richtung, b = (max - start) / richtung; if (a > b) { const t = a; a = b; b = t; } if (a > ein) ein = a; if (b < aus) aus = b; if (ein > aus) return 1; }
   return aus < 0 || ein > 1 ? 1 : Math.max(0, ein);
 }
 /* Haus mit Erdgeschoss-Profil (Arkade, siehe BODEN_PROFIL): die Kiste
@@ -20194,7 +20232,7 @@ function kameraFreierAnteil(von, nach) {
   let frei = 1;
   KAM_BLOCK.wer = null; KAM_BLOCK.grund = null;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    for (const c of colliderGrid.get(i + ',' + j) || []) {
+    for (const c of kollZelle(i, j)) {
       if (_kameraKandidaten.has(c)) continue;
       _kameraKandidaten.add(c);
       let treffer = kameraKastenTreffer(von, nach, c, r);
@@ -20264,7 +20302,7 @@ function kameraLuft(p) {
      Kamerabereich aus game.js heraus, und collidersNear liegt
      ausserhalb davon. */
   const i = Math.floor((p.x - HASH_O) / PITCH), j = Math.floor((p.z - HASH_O) / PITCH);
-  for (const c of colliderGrid.get(i + ',' + j) || []) {
+  for (const c of kollZelle(i, j)) {
     if (c.innen || c.parkAuto) continue;
     const l = kastenLuft(p.x, p.y, p.z, c);
     if (l >= luft) continue;
@@ -20344,7 +20382,7 @@ function kamStreckeBlocker(a, b) {
   const i0 = Math.floor((Math.min(a.x, b.x) - HASH_O) / PITCH), i1 = Math.floor((Math.max(a.x, b.x) - HASH_O) / PITCH);
   const j0 = Math.floor((Math.min(a.z, b.z) - HASH_O) / PITCH), j1 = Math.floor((Math.max(a.z, b.z) - HASH_O) / PITCH);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    for (const c of colliderGrid.get(i + ',' + j) || []) {
+    for (const c of kollZelle(i, j)) {
       if (c.innen || c.parkAuto) continue;
       /* Haengt die Figur in einer Nische der eigenen Wand, ist deren
          Kiste dort nicht die sichtbare Flaeche (siehe Kletterhaut). */
@@ -22684,7 +22722,7 @@ function collideBody(body, prevY, radiusExtra) {
       }
     }
   }
-  const cols = collidersNear(p.x, p.z);
+  const cols = r < 4 ? collidersEng(p.x, p.z) : collidersNear(p.x, p.z);
   for (const c of cols) {
     if (c.boden && bodenKollision(body, c, prevY, r)) continue;
     /* Vorsprünge wie Feuerleiter-Podeste haben eine Unterkante (y0). Sie
@@ -22830,7 +22868,7 @@ function netzWegFrei(von, nach, radius) {
   const j0 = Math.floor((Math.min(von.z, nach.z) - r - HASH_O) / PITCH);
   const j1 = Math.floor((Math.max(von.z, nach.z) + r - HASH_O) / PITCH);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    for (const c of colliderGrid.get(i + ',' + j) || []) {
+    for (const c of kollZelle(i, j)) {
       if (seen.has(c)) continue;
       seen.add(c);
       if (kameraKastenTreffer(von, nach, c, r) < 0.999) return false;
@@ -23631,6 +23669,12 @@ function zipHaltepunkt() {
    Blickrichtung weiter. Wer nicht springt, bleibt in der Hocke sitzen. */
 const PUNKT = { weit: 27, kegel: 0.955, kegelMast: 0.94, setzen: 0.13, fenster: 0.9, schub: 28, hoch: 17.5 };
 const _npD = new THREE.Vector3(), _npB = new THREE.Vector3(), _npZ = new THREE.Vector3();
+let _npNr = 0; const _zieh = { n: -1, x: 1e9, z: 1e9, weit: 0, l: [] };
+/* Masten in der Naehe; neu gesucht wird erst nach 15 m Weg */
+function ziehNah(x, z, weit) {
+  const q = _zieh; if (q.n === ZIEH_FEST.length && q.weit === weit && Math.abs(q.x - x) < 15 && Math.abs(q.z - z) < 15) return q.l;
+  q.n = ZIEH_FEST.length; q.x = x; q.z = z; q.weit = weit; q.l = ZIEH_FEST.filter((m) => Math.abs(m.x - x) < weit + 15 && Math.abs(m.z - z) < weit + 15); return q.l;
+}
 function netzPunkt() {
   if (typeof NETZ === 'undefined' || !NETZ || unterTage() || MISSION_INTERIOR.active) return null;
   camera.getWorldDirection(_npD);
@@ -23645,9 +23689,10 @@ function netzPunkt() {
     if (c < kegel) return;
     kand.push({ x, y, z, nx, nz, art, d, w: (1 - c) * 26 + d * 0.012 - bonus });
   };
-  for (const m of ZIEH_FEST) if (Math.abs(m.x - p.x) < weit && Math.abs(m.z - p.z) < weit) nimm(m.x, m.y, m.z, 0, 0, 'mast', PUNKT.kegelMast, 0.18);
-  for (const c of colliders) {
-    if (c.klein || c.metro || c.innen || c.parkAuto || c.keinKlettern) continue;
+  for (const m of ziehNah(p.x, p.z, weit)) if (Math.abs(m.x - p.x) < weit && Math.abs(m.z - p.z) < weit) nimm(m.x, m.y, m.z, 0, 0, 'mast', PUNKT.kegelMast, 0.18);
+  const zi0 = Math.floor((p.x - weit - HASH_O) / PITCH), zi1 = Math.floor((p.x + weit - HASH_O) / PITCH), zj0 = Math.floor((p.z - weit - HASH_O) / PITCH), zj1 = Math.floor((p.z + weit - HASH_O) / PITCH), lauf = ++_npNr;
+  for (let zi = zi0; zi <= zi1; zi++) for (let zj = zj0; zj <= zj1; zj++) for (const c of kollZelle(zi, zj)) {
+    if (c.klein || c.metro || c.innen || c.parkAuto || c.keinKlettern || c._np === lauf) continue; c._np = lauf;
     if (c.x0 > p.x + weit || c.x1 < p.x - weit || c.z0 > p.z + weit || c.z1 < p.z - weit) continue;
     if (c.h < p.y - 14 || c.h > p.y + 46 || c.h < 3 || c.x1 - c.x0 < 1.6 || c.z1 - c.z0 < 1.6) continue;
     /* Der Punkt auf der Oberkante, den die Blickrichtung am naechsten trifft. */
@@ -24718,7 +24763,7 @@ function kampfFreierWeg(von, nach, radius, hoehe, ohneWagen = false) {
     if (hit < 1) frei = Math.min(frei, Math.max(0, hit - 0.015 / len));
   };
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    for (const c of colliderGrid.get(i + ',' + j) || []) {
+    for (const c of kollZelle(i, j)) {
       if (gesehen.has(c)) continue; gesehen.add(c); pruefe(c);
     }
   }
@@ -31481,8 +31526,9 @@ function baueAutoFahrer() {
 /* Wer im Wagen sitzt, wird nur in jedem vierten Bild neu gesetzt. Dazwischen
    faehrt die Figur starr mit - die Haltung aendert sich kaum, das Ausrichten
    von Haenden und Fuessen kostet aber viel. */
+function weitWeg(p, d) { const x = p.x - camera.position.x, y = p.y - camera.position.y, z = p.z - camera.position.z; return x * x + y * y + z * z > d * d; }
 function sitztFest(g, m, platz, i) {
-  if (typeof figurSpar === 'undefined' || !figurSpar || g.sitzAuf !== m || g.sitzPlatz !== platz || (taktBild + i) % 4 === 0) return false;
+  if (typeof figurSpar === 'undefined' || !figurSpar || g.sitzAuf !== m || g.sitzPlatz !== platz || (taktBild + i) % (weitWeg(m.position, 11) ? 14 : 4) === 0) return false;
   const r = g.visual.root, L = g.sitzOrt, ry = m.rotation.y, co = Math.cos(ry), si = Math.sin(ry);
   r.visible = true; r.position.set(m.position.x + L[0] * co + L[2] * si, m.position.y + L[1], m.position.z - L[0] * si + L[2] * co); r.rotation.y = ry + L[3];
   return true;
@@ -31758,6 +31804,8 @@ function updateInnenLeute(dt) {
       g.visual.root.visible = false; continue;
     }
     g.visual.root.visible = true;
+    /* Wer sitzt und nicht im Bild ist, bleibt, wie er ist; weiter weg reicht jede vierte Haltung. */
+    if (typeof figurSpar !== 'undefined' && figurSpar && g.saass === p && (!figurImBild(g.visual.root.position) || weitWeg(g.visual.root.position, 13) && (innenTeil + i * 3) % 12 > 2)) continue; g.saass = p;
     g.visual.root.position.set(p.x, p.boden, p.z);
     g.visual.root.rotation.y = p.ry;
     const sitzt=p.sitz!==undefined;
@@ -35902,6 +35950,14 @@ function wagenTakt(car) {
   const weit = 85 - 45 * last;
   return d2 > weit * weit ? (d2 > 14400 && last > .5 ? 3 : 2) : 1;
 }
+/* Kurze Listen fuer dieses Bild: Wagen je Achse und Spur, Passanten je 16-m-Zelle, Einsatzwagen */
+const spurListe = new Map(), leuteZelle = new Map(), sirenen = [], _leuteVor = [];
+function wagenListen() {
+  for (const l of spurListe.values()) l.length = 0; for (const l of leuteZelle.values()) l.length = 0; sirenen.length = 0;
+  for (const o of cars) { if (o.notfall) sirenen.push(o); const k = Math.round(o.lane) * 2 + (o.axis === 'x' ? 1 : 0); let l = spurListe.get(k); if (!l) spurListe.set(k, l = []); l.push(o); }
+  for (const c of civilians) { if (c.state === 'hurt' || c.pos.y > 2.2 || c.pos.y < -1.5) continue; const k = Math.floor(c.pos.x / 16) * 8192 + Math.floor(c.pos.z / 16); let l = leuteZelle.get(k); if (!l) leuteZelle.set(k, l = []); l.push(c); }
+}
+function leuteVor(x, z) { _leuteVor.length = 0; const i = Math.floor(x / 16), j = Math.floor(z / 16); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = leuteZelle.get(a * 8192 + b); if (l) for (let q = 0; q < l.length; q++) _leuteVor.push(l[q]); } return _leuteVor; }
 function updateCars(dtBild) {
   updateAmpeln(dtBild);
   if (!neueWagenDa) neueWagentypen();
@@ -35909,6 +35965,7 @@ function updateCars(dtBild) {
   wagenBild++;
   const anteil = verkehrsAnteil();
   const aktiv = Math.round(cars.length * anteil);
+  wagenListen();
   for (const car of cars) {
     /* Jedes Auto hat eine feste Nummer; nur die ersten n sind unterwegs.
        So bleibt dasselbe Auto den ganzen Tag über sichtbar. */
@@ -35936,7 +35993,7 @@ function updateCars(dtBild) {
        sonst steht es beim ersten Rot und die Verfolgung ist vorbei. */
     if (!car.flucht && !bogen) {
       /* Vordermann: Abstand hängt jetzt von der Fahrzeuglänge ab. */
-      for (const o of cars) {
+      for (let sp = -1; sp < 2; sp++) for (const o of spurListe.get((Math.round(car.lane) + sp) * 2 + (car.axis === 'x' ? 1 : 0)) || GITTER_LEER) {
         if (o === car || o.aus || o.axis !== car.axis || Math.abs(o.lane - car.lane) > 0.5) continue;
         const gap = (o.s - car.s) * car.dir - (eigenLaenge + (o.typ ? o.typ.laenge : 4.4)) / 2;
         if (RESP.trace && gap > -3 && gap < 9) {
@@ -36015,7 +36072,7 @@ function updateCars(dtBild) {
        Verkehr etwas Tempo weg. Keine Rettungsgasse, kein Spurwechsel -
        nur ein spuerbares Zoegern, wie man es kennt. */
     if (!car.notfall && !car.flucht) {
-      for (const o of cars) {
+      for (const o of sirenen) {
         if (!o.notfall || !o.sirene || o.aus) continue;
         const dx3 = o.mesh.position.x - (car.axis === 'x' ? car.s : car.lane);
         const dz3 = o.mesh.position.z - (car.axis === 'x' ? car.lane : car.s);
@@ -36059,7 +36116,7 @@ function updateCars(dtBild) {
       /* Nur die Passanten in der Naehe pruefen - alle waeren bei
          zweiundzwanzig Leuten und achtzig Autos ueber tausend Vergleiche
          je Bild, ohne dass es besser wuerde. */
-      for (const c of civilians) {
+      for (const c of leuteVor(px, pz)) {
         if (c.state === 'hurt') continue;
         if (Math.abs(c.pos.x - px) > 16 || Math.abs(c.pos.z - pz) > 16) continue;
         pruefe(c.pos.x, c.pos.z, c.pos.y);
@@ -36670,7 +36727,7 @@ const GEH_GEGENVERKEHR = true;
 function gehPlatzFrei(x, z, r) {
   const y = groundY(x, z);
   const radius = r === undefined ? GEH_FREI : r;
-  for (const c of collidersNear(x, z)) {
+  for (const c of radius < 4 ? collidersEng(x, z) : collidersNear(x, z)) {
     if ((c.h || 0) < 0.5) continue;
     const unten = c.y0 === undefined ? -50 : c.y0;
     /* Nur was zwischen Knie und Kopf liegt, behindert wirklich. */
@@ -41538,8 +41595,19 @@ function kampfRingTakt() {
   if (!best) return;
   kampfRing.an = true; kampfRing.x = (player.pos.x + best.pos.x) / 2; kampfRing.z = (player.pos.z + best.pos.z) / 2; kampfRing.y = player.pos.y; kampfRing.r = Math.min(3.6, 1.9 + bd / 2);
 }
+/* Wagen je 24-m-Zelle, in jede Nachbarzelle eingetragen: eine Abfrage liefert alle
+   Wagen im Umkreis von 24 m. Vorher sah sich jeder Passant jeden Wagen der Stadt an. */
+const autoRaster = new Map(), autoListen = [];
+function autoRasterBauen() {
+  for (const l of autoRaster.values()) { l.length = 0; autoListen.push(l); } autoRaster.clear();
+  for (const car of cars) {
+    if (car.aus || car.held || !car.mesh) continue; const p = car.mesh.position, i = Math.floor(p.x / 24), j = Math.floor(p.z / 24);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const n = a * 8192 + b; let l = autoRaster.get(n); if (!l) autoRaster.set(n, l = autoListen.pop() || []); l.push(car); }
+  }
+}
+function autosNah(x, z) { return autoRaster.get(Math.floor(x / 24) * 8192 + Math.floor(z / 24)) || GITTER_LEER; }
 function updateCivilians(dtBild) {
-  taktBild++;
+  taktBild++; autoRasterBauen();
   kampfRingTakt();
   ziviRasterBauen();
   sammleQuerer();
@@ -41700,7 +41768,7 @@ function updateCivilians(dtBild) {
        quer zur Fahrbahn zur Seite - dorthin, wo der naechste Gehweg ist. */
     if (c.state !== 'hurt' && c.pos.y < 2.5 && (c.autoWeg || 0) <= 0 && !saSitzt(c)) {
       heldWagenAusweichen(c);
-      for (const car of cars) {
+      for (const car of autosNah(c.pos.x, c.pos.z)) {
         if (car.aus || car.held) continue;
         const cx = car.mesh.position.x, cz = car.mesh.position.z;
         if (Math.abs(cx - c.pos.x) > 22 || Math.abs(cz - c.pos.z) > 22) continue;
@@ -42208,7 +42276,7 @@ function updateCivilians(dtBild) {
     }
 
     // von Autos erwischt? → weggestoßen
-    for (const car of cars) {
+    if (c.pos.y >= -.9) for (const car of autosNah(c.pos.x, c.pos.z)) {
       if (car.aus || car.held || c.pos.y<-.9) continue;
       if (Math.abs(car.mesh.position.x - c.pos.x) > 9 || Math.abs(car.mesh.position.z - c.pos.z) > 9) continue;
       const b = carAABB(car);
@@ -44362,8 +44430,10 @@ function freieStrecke(x, y, z, dx, dz, weit, r) {
   const j0 = Math.floor((Math.min(z, ez) - r - HASH_O) / PITCH);
   const j1 = Math.floor((Math.max(z, ez) + r - HASH_O) / PITCH);
   const ux0 = Math.min(x, ex) - r, ux1 = Math.max(x, ex) + r, uz0 = Math.min(z, ez) - r, uz1 = Math.max(z, ez) + r;
+  const eng = weit + r < ENG_RAND - .1;
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-    const zellen = colliderGrid.get(i + ',' + j);
+    if (eng && (i > i0 || j > j0)) continue;
+    const zellen = eng ? collidersEng(x, z) : colliderGrid.get(i + ',' + j);
     if (!zellen) continue;
     for (const c of zellen) {
       if (c.x0 > ux1 || c.x1 < ux0 || c.z0 > uz1 || c.z1 < uz0) continue;   // liegt gar nicht am Weg
@@ -44378,8 +44448,8 @@ function freieStrecke(x, y, z, dx, dz, weit, r) {
       /* Strahl gegen den aufgeblasenen Kasten, nur in x und z. */
       let ein = 0, aus = best;
       let raus = false;
-      for (const [start, richtung, min, max] of
-           [[x, dx, x0, x1], [z, dz, z0, z1]]) {
+      for (let q = 0; q < 2; q++) {
+        const start = q ? z : x, richtung = q ? dz : dx, min = q ? z0 : x0, max = q ? z1 : x1;
         if (Math.abs(richtung) < 1e-9) {
           if (start < min || start > max) { raus = true; break; }
         } else {
@@ -54325,7 +54395,7 @@ function kapDeckung(m, dt) {
   K.helferin.schuss(new THREE.Vector3(e.pos.x + Math.sin(w) * 22, e.pos.y + 19, e.pos.z + Math.cos(w) * 22), e, () => { if (!e.dead) { brichAngriffAb(e); damageEnemy(e, 22, 'kick'); e.staggerT = Math.max(e.staggerT || 0, .9); } }, false);
 }
 function kapAufraeumen(m) { if (!m) return; for (const q of m.pfeile || []) if (!q.weg) { q.weg = true; scene.remove(q.g); } if (m.bogen) { scene.remove(m.bogen); m.bogen = null; } if (m.figur) { if (!HELFER || !HELFER.an) m.figur.root.visible = false; m.figur = null; } if (KRAFT.sehne && !(HELFER && HELFER.an)) setTimeout(() => { if (!(HELFER && HELFER.an)) KRAFT.sehne.helfer = false; }, 2500); }
-function kollRaus(c) { let i = colliders.indexOf(c); if (i >= 0) colliders.splice(i, 1); for (let a = Math.floor((c.x0 - 1 - HASH_O) / PITCH); a <= Math.floor((c.x1 + 1 - HASH_O) / PITCH); a++) for (let b = Math.floor((c.z0 - 1 - HASH_O) / PITCH); b <= Math.floor((c.z1 + 1 - HASH_O) / PITCH); b++) { const l = colliderGrid.get(a + ',' + b), k = l ? l.indexOf(c) : -1; if (k >= 0) l.splice(k, 1); } }
+function kollRaus(c) { engGitter.clear(); let i = colliders.indexOf(c); if (i >= 0) colliders.splice(i, 1); for (let a = Math.floor((c.x0 - 1 - HASH_O) / PITCH); a <= Math.floor((c.x1 + 1 - HASH_O) / PITCH); a++) for (let b = Math.floor((c.z0 - 1 - HASH_O) / PITCH); b <= Math.floor((c.z1 + 1 - HASH_O) / PITCH); b++) { const l = colliderGrid.get(a + ',' + b), k = l ? l.indexOf(c) : -1; if (k >= 0) l.splice(k, 1); } }
 function lagerEinrichten() {
   if (LAGER || !window.CITY_LAGER) return; LAGER = stadtOptik(() => window.CITY_LAGER(THREE, { player, enemies, szene: scene, optik: stadtOptik, zufall: MEGA_ZUFALL.zahl, boden: groundY, frei: freieSicht, koerper: (e) => collideBody(e), platz: (x, z, r) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && gehPlatzFrei(x, z, r) && groundY(x, z, 2) > -.5 && groundY(x, z, 2) < 1.5,
     kollRein: (c) => { addCollider(c); gitterZahl.clear(); }, kollRaus, gang: (x, z, n, r) => MEGA_ZUFALL.klammer(() => spawnGang(x, z, n, 'event', r)), kamera: () => camera, nacht: () => clamp(window.__nachtMass || 0, 0, 1), rauch: (x, y, z) => !!(KRAFT.sehne && KRAFT.sehne.rauchAn && KRAFT.sehne.rauchAn(x, y, z)), zeit: () => elapsed, imBild: (x, z) => evImBlick(x, z),
@@ -56968,7 +57038,7 @@ function heldWort(t) {
 function weltTreffer(von, nach) {
   let f = 1; const s = weltTreffer.s || (weltTreffer.s = new Set()); s.clear();
   const i0 = Math.floor((Math.min(von.x, nach.x) - HASH_O) / PITCH), i1 = Math.floor((Math.max(von.x, nach.x) - HASH_O) / PITCH), j0 = Math.floor((Math.min(von.z, nach.z) - HASH_O) / PITCH), j1 = Math.floor((Math.max(von.z, nach.z) - HASH_O) / PITCH);
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const c of colliderGrid.get(i + ',' + j) || []) { if (s.has(c)) continue; s.add(c); const t = kameraKastenTreffer(von, nach, c, 0); if (t < f) f = t; }
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const c of kollZelle(i, j)) { if (s.has(c)) continue; s.add(c); const t = kameraKastenTreffer(von, nach, c, 0); if (t < f) f = t; }
   if (nach.y < SLAB_H && von.y > SLAB_H) f = Math.min(f, (von.y - SLAB_H) / (von.y - nach.y));
   return f;
 }

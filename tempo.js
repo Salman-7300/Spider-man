@@ -88,7 +88,7 @@
     }
     let takt = 0; const ruhig = typeof window !== 'undefined' && (!window.__WEBHERO_TEST__ || !!window.__WEBHERO_SPAREN);
     /* Nur die Knochen einer Figur, die selbst nicht gezeichnet wird. */
-    aus.lauf = lauf;
+    aus.lauf = lauf; if (!alt) aus.eigen = eigeneMatrix;
     if (!alt) {
       let erster = true;
       scene.updateMatrixWorld = function (zwang) {

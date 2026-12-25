@@ -128,7 +128,7 @@ function runtime(source = fs.readFileSync(path.join(root, 'game.js'), 'utf8')) {
     /* CITY V2: das Raster hat seit Stufe 1 getrennte Achsen, und der
        Kollisions-Hash einen eigenen, festen Ursprung. Der Kamerateil,
        den diese Tests ausschneiden, benutzt HASH_O. */
-    KAT: { aktiv: false }, groundY: () => 0, PITCH: 50, colliderGrid: new Map(),
+    KAT: { aktiv: false }, groundY: () => 0, PITCH: 50, colliderGrid: new Map(), ENG_RAND: 5,
     HASH_O: -175, RASTER_X0: -175, RASTER_X1: 175, RASTER_Z0: -175, RASTER_Z1: 175,
     BLOCKS_X: 7, BLOCKS_Z: 7,
     camera: new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 1000),
@@ -141,6 +141,9 @@ function runtime(source = fs.readFileSync(path.join(root, 'game.js'), 'utf8')) {
     elapsed: 0, clamp: (n, a, b) => Math.max(a, Math.min(b, n)),
     _v1: new THREE.Vector3(), _v2: new THREE.Vector3(), _v3: new THREE.Vector3(),
   };
+  /* Schnellzugriffe aus game.js, hier ohne Zwischenspeicher */
+  env.kollZelle = (i, j) => env.colliderGrid.get(i + ',' + j) || [];
+  env.collidersEng = (x, z) => [...env.colliderGrid.values()].flat().filter((c, i, a) => a.indexOf(c) === i && c.x0 < x + 13 && c.x1 > x - 13 && c.z0 < z + 13 && c.z1 > z - 13);
   const context = vm.createContext(env);
   vm.runInContext([
     /* CITY V2: die Rasterhelfer werden aus game.js GELESEN, nicht hier
