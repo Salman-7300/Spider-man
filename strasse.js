@@ -92,7 +92,7 @@
         const s = Math.sin(c.facing), k = Math.cos(c.facing), vor = tempo > .4 ? .45 : .30, zx = c.pos.x + s * vor + k * .62 * D.seite, zz = c.pos.z + k * vor - s * .62 * D.seite; let wx = D.vx + (zx - D.pos.x) * 2.4, wz = D.vz + (zz - D.pos.z) * 2.4, wv = Math.hypot(wx, wz); const ab_ = Math.hypot(zx - D.pos.x, zz - D.pos.z), ruht = tempo < .35 && ab_ < (D.v < .1 ? .55 : .16) || D.lieb > 0; if (ruht) wv = 0; else if (wv > 7) { wx *= 7 / wv; wz *= 7 / wv; wv = 7; }
         D.v += (wv - D.v) * Math.min(1, dt * 8); if (wv > .05) { const l = Math.min(1, D.v / wv); D.pos.x += wx * l * dt; D.pos.z += wz * l * dt; if (wv > .25) { const z = Math.atan2(wx, wz); D.f += dw(z - D.f) * (1 - Math.exp(-dt * 7)); } }
         const y = o.boden(D.pos.x, D.pos.z, D.pos.y + .6); D.pos.y += (klemm(y, D.pos.y - .6, D.pos.y + .6) - D.pos.y) * Math.min(1, dt * 14);
-        if (d > 64) { D.root.visible = false; continue; } D.root.visible = true;
+        if (d > 64) { D.root.visible = false; continue; } D.root.visible = true; D.haut.castShadow = d < 26;
         /* Verhalten im Stehen */
         D.stehT = D.v < .15 ? D.stehT + dt : 0; const froh = d < 6 && stufe >= 2 && Math.abs(P.pos.y - D.pos.y) < 2 ? 1 : .18; D.froh += (froh - D.froh) * Math.min(1, dt * 2.5); D.sitz += ((D.stehT > 1.6 && !(D.riecht > 0) || D.lieb > 0 ? 1 : 0) - D.sitz) * Math.min(1, dt * (D.v > .2 ? 9 : 3.4));
         if ((D.riechCd -= dt) <= 0 && D.stehT > .5 && D.sitz < .2) { D.riechCd = 7 + zf() * 12; D.riechT = 1.8 + zf() * 1.6; } D.riechT = Math.max(0, (D.riechT || 0) - dt); D.riecht += ((D.riechT > 0 ? 1 : 0) - D.riecht) * Math.min(1, dt * 5);

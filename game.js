@@ -3064,14 +3064,14 @@ function addCollider(c) {
   const cj0 = Math.floor((c.z0 - 1 - HASH_O) / PITCH), cj1 = Math.floor((c.z1 + 1 - HASH_O) / PITCH);
   for (let i = ci0; i <= ci1; i++) for (let j = cj0; j <= cj1; j++) {
     const k = i + ',' + j;
-    if (!colliderGrid.has(k)) colliderGrid.set(k, []);
+    if (!colliderGrid.has(k)) { colliderGrid.set(k, []); gitterZahl.delete(i * 8192 + j); }
     colliderGrid.get(k).push(c);
   }
 }
 function collidersNear(x, z) {
   const i = Math.floor((x - HASH_O) / PITCH), j = Math.floor((z - HASH_O) / PITCH), n = i * 8192 + j;
   let l = gitterZahl.get(n);          // die Listen selbst bleiben dieselben
-  if (!l) { l = colliderGrid.get(i + ',' + j); if (!l) return GITTER_LEER; gitterZahl.set(n, l); }
+  if (!l) { l = colliderGrid.get(i + ',' + j); if (!l) l = GITTER_LEER; gitterZahl.set(n, l); }
   return l;
 }
 const gitterZahl = new Map(), GITTER_LEER = Object.freeze([]);
@@ -15977,7 +15977,9 @@ function makeGlbVisual(m) {
        dass er auf dem Boden bleibt. */
     bodenAusgleich(k) {
       if (!fuesse.length) return;
-      root.updateMatrixWorld(true);
+      /* getWorldPosition rechnet die Kette bis zum Fuss selbst; alle 66
+         Knochen dafuer neu zu setzen, kostete je Figur das Dreifache. */
+      if (m.__quelle === 'hero') root.updateMatrixWorld(true);
       let tiefster = Infinity;
       for (const f of fuesse) { f.getWorldPosition(_vb); tiefster = Math.min(tiefster, _vb.y); }
       const relativ = tiefster - root.position.y;
@@ -16033,7 +16035,7 @@ function makeGlbVisual(m) {
       if (!zehen.length || bodenY === undefined || bodenY === null) return;
       const w = clamp(k === undefined ? 1 : k, 0, 1);
       if (w <= 0) return;
-      root.updateMatrixWorld(true);
+      if (m.__quelle === 'hero') root.updateMatrixWorld(true);
       for (const z of zehen) {
         const fuss = z.parent;
         if (!fuss || !fuss.isBone) continue;
@@ -19110,7 +19112,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.22.0 · BOLLWERK und Leben auf der Strasse';
+const BAU_STAND = '1.22.1 · Weniger Rechenarbeit je Passant';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
