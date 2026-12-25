@@ -972,7 +972,7 @@ const SFX = (() => {
     /* Der Klick auf "Spielen" - erst ab hier gibt es Ton. */
     init() { freigegeben = true; return ac(); },
     /* Für die Musik: laufender Kontext und die aktuelle Lautstärke. */
-    kontext: ac, ausgang, tone, noise,
+    kontext: ac, ausgang, ziel, tone, noise,
     pegel() { return muted ? 0 : lautstaerke; },
     stumm() { return muted; },
     /* Fuer die Pruefstaende: was gerade klingt. */
@@ -1480,8 +1480,9 @@ const MUSIK = (() => {
   }
 
   let modus = 'an';   // 'an' | 'stadt' | 'aus'
+  let ersatz = false, bett = false;      // echte Musik (musik.js) und echte Strasse (klang.js) uebernehmen
   return {
-    starte,
+    starte, ersetze(m, b) { ersatz = m; bett = b; }, lage,
     /* 0 = Streifzug, 1 = Kampf. */
     setIntensitaet(v) { intensitaetZiel = clamp(v, 0, 1); },
     setModus(v) { modus = v || 'an'; },
@@ -1509,7 +1510,7 @@ const MUSIK = (() => {
 
       const p = modus === 'aus' ? 0 : SFX.pegel();
       bus.gain.value = p * 0.85;
-      musikBus.gain.value = modus === 'an' ? 0.55 : 0;
+      musikBus.gain.value = modus === 'an' && !ersatz ? 0.55 : 0;
       /* Beim Streifzug gedaempft, im Kampf offen. */
       musikFilter.frequency.value = 850 + intensitaet * 3600;
 
@@ -1547,7 +1548,7 @@ const MUSIK = (() => {
       rauschFilter.frequency.value = (300 + verkehr * 60 + nass * 110) *
                                      (1 - obenAnteil * 0.6) * (1 - untenAnteil * 0.75);
       rausch.__g.gain.value = 0.9 * (0.55 + 0.45 * verkehr) * (1 - 0.35 * nacht) *
-                              (1 - 0.6 * obenAnteil) * (1 - untenAnteil * 0.8) * (1 - 0.25 * einsatz);
+                              (1 - 0.6 * obenAnteil) * (1 - untenAnteil * 0.8) * (1 - 0.25 * einsatz) * (bett ? .30 : 1);
       windFilter.frequency.value = 620 + tempo01 * (720 + 490 * tempo01);
       wind.__g.gain.value = (obenAnteil * 0.35 + tempo01 * (0.18 + 0.2 * tempo01) + nass * 0.12) *
                             (1 - untenAnteil) * (1 - drin * 0.8);
@@ -1629,7 +1630,7 @@ const MUSIK = (() => {
       }
 
       /* Musikschleife im Voraus planen - nur wenn sie auch hoerbar ist. */
-      if (modus !== 'an') { naechsterTakt = c.currentTime + 0.1; return; }
+      if (modus !== 'an' || ersatz) { naechsterTakt = c.currentTime + 0.1; return; }
       const schrittDauer = intensitaet > 0.35 ? 0.26 : 0.36;
       let schutz = 0;
       while (naechsterTakt < c.currentTime + 0.25 && schutz++ < 16) {
@@ -1640,6 +1641,20 @@ const MUSIK = (() => {
     },
   };
 })();
+
+/* ---- Echte Aufnahmen (klang.js) und Musik (musik.js) ----
+   Beide laden erst nach dem Klick auf "Spielen". Ohne sie bleibt alles beim
+   gerechneten Klang oben. */
+const TON = typeof window !== 'undefined' && window.CITY_KLANG ? window.CITY_KLANG({ SFX, autos: () => cars, meins: () => (typeof FAHREN !== 'undefined' && FAHREN && FAHREN.auto) || null, ohr: () => (typeof DROHNE !== 'undefined' && DROHNE && DROHNE.steuert() ? DROHNE.pos : player.pos), tempo: () => Math.hypot(player.vel.x, player.vel.y, player.vel.z),
+  pan: (dx, dz) => { camera.getWorldDirection(_klangVor); const h = Math.hypot(_klangVor.x, _klangVor.z) || 1, d = Math.hypot(dx, dz) || 1; return clamp((dx * -_klangVor.z + dz * _klangVor.x) / (d * h), -1, 1) * .8 * Math.min(1, d / 3); }, drin: () => MISSION_INTERIOR.active,
+  lage: () => { const l = MUSIK.lage; return { verkehr: l.verkehr, nacht: l.nacht, oben: l.oben, unten: clamp((-1 - player.pos.y) / 4, 0, 1) }; }, leute: () => leuteNah() }) : null;
+const RADIO = typeof window !== 'undefined' && window.CITY_MUSIK ? window.CITY_MUSIK({ SFX, sender: () => EINST.sender || 0, modus: () => EINST.musik, merke: (n) => { EINST.sender = n; einstSpeichern(); }, anmachen: () => { EINST.musik = 'an'; MUSIK.setModus('an'); const m = document.getElementById('setMusik'); if (m) m.value = 'an'; einstSpeichern(); } }) : null;
+let _leuteN = 0, _leuteT = 0;
+let klangRuht = false;                   // Pause: Motoren und Sirenen schweigen, die Musik wird dumpf
+function leuteNah() { if (--_leuteT <= 0) { _leuteT = 12; _leuteN = 0; for (const c of civilians) if (Math.abs(c.pos.x - player.pos.x) < 13 && Math.abs(c.pos.z - player.pos.z) < 13 && Math.abs(c.pos.y - player.pos.y) < 4) _leuteN++; } return _leuteN; }
+if (typeof window !== 'undefined' && window.__WEBHERO_TEST__) { window.__TON = TON; window.__RADIO = RADIO; window.__SFX = SFX; }
+/* Ein grosser Moment: kurzer Einsatz von Trommeln und Blechblaesern. */
+function eposKlang(i) { if (RADIO) RADIO.epos(i); }
 
 /* ======================= Renderer / Szene ======================= */
 let renderer;
@@ -19303,7 +19318,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.35.0 · Können';
+const BAU_STAND = '1.36.0 · Klang und Musik';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19398,7 +19413,7 @@ document.getElementById('clickmsg').addEventListener('click', () => {
   window.WEB_HERO_MENU.closeAll();
   SFX.init();
   /* Musik darf erst nach einer Nutzeraktion starten (Browser-Regel). */
-  MUSIK.starte();
+  MUSIK.starte(); if (TON) TON.lade(); if (RADIO) RADIO.start();
   if (istTouch) {
     /* Auf dem Handy gibt es keine Zeigersperre – dort startet das Spiel
        direkt und die Bildschirmsteuerung übernimmt. */
@@ -19482,6 +19497,7 @@ document.addEventListener('keydown', (e) => {
     case 'ControlLeft': case 'ControlRight': dodge(); e.preventDefault(); break;
     /* H zeigt erst die Tasten des gespielten Helden, noch einmal H die ganze Steuerung */
     case 'KeyH': if (heldKraft() && heldHilfeT <= 0) { heldHilfe(HELDEN.held(HELDEN.jetzt)); break; } window.WEB_HERO_MENU.open('controls'); break;
+    case 'KeyN': if (RADIO) RADIO.naechster(); break;      // Radio: naechster Titel
     case 'KeyM': { const m = SFX.toggleMute(); popupScreen(m ? '🔇 Ton aus' : '🔊 Ton an'); break; }
     /* J nimmt den angebotenen Auftrag an - oder bricht den laufenden ab.
        Nichts startet von selbst: der Spieler entscheidet, ob er gerade
@@ -32435,7 +32451,7 @@ function heliAABB(h) {
 let HELI = null;
 function heliLaden(loader) {
   if (HELI || !window.CITY_HELI || !helis.length) return;
-  HELI = window.CITY_HELI(THREE, { szene: scene, helis, optik: stadtOptik, kollider: colliders, addCollider, spieler: player, kamera: camera, SFX, nacht: () => SAUM_NACHT.value,
+  HELI = window.CITY_HELI(THREE, { szene: scene, helis, optik: stadtOptik, kollider: colliders, addCollider, spieler: player, kamera: camera, SFX, pan: (dx, dz) => { camera.getWorldDirection(_klangVor); const h = Math.hypot(_klangVor.x, _klangVor.z) || 1, d = Math.hypot(dx, dz) || 1; return clamp((dx * -_klangVor.z + dz * _klangVor.x) / (d * h), -1, 1) * .7; }, nacht: () => SAUM_NACHT.value,
     linien: { x: Array.from({ length: 11 }, (_, i) => RASTER_X1 - 500 + i * PITCH), z: Array.from({ length: BLOCKS_Z + 1 }, (_, i) => RASTER_Z0 + i * PITCH) },
     boden: (x, z, y) => y === undefined ? groundY(x, z) : groundY(x, z, y), neuer: () => makeHeliMesh(), melde: () => popupScreen('📹 SKYLINE LIVE berichtet über dich'),
     kampf: () => { if (bossAktiv) return true; let n = 0; for (const e of enemies) if (!e.dead && e.state !== 'patrol' && e.state !== 'idle' && Math.abs(e.pos.x - player.pos.x) < 26 && Math.abs(e.pos.z - player.pos.z) < 26 && ++n > 1) return true; return false; } });
@@ -44078,7 +44094,7 @@ function damageEnemy(e, dmg, kind) {
       addScore(400, '', e.pos);
       if (!e.miniBoss) PROG.statistik.bosse++;     // M5: SCHATTEN ist kein ENFORCER
       progSofort();
-      SFX.boss(2);
+      SFX.boss(2); if (RADIO && !e.miniBoss) setTimeout(() => RADIO.sieg(), 900);
       /* Faellt der Boss, ist der Rest der Gruppe fertig. */
       mutSenken(e.pos, 0.7, 30);
     }
@@ -57251,7 +57267,7 @@ function fokusTaste(i) {
   if (!MANOEVER || player.dead) return; const k = heldKraft(), f = k && k.fokus && k.fokus[i];
   if (!f) { [MANOEVER.heilen, MANOEVER.abschluss, MANOEVER.welle][i](); return; }
   if (innenEingabeGesperrt()) return; const nein = f.nein && f.nein(); if (nein) { popupScreen(nein); return; }
-  if (MANOEVER.nimm(f.kosten)) { MANOEVER.Z.zaehler[['heilung', 'abschluss', 'welle'][i]]++; f.tun(); updateHUD(); }
+  if (MANOEVER.nimm(f.kosten)) { MANOEVER.Z.zaehler[['heilung', 'abschluss', 'welle'][i]]++; f.tun(); if (i > 0) eposKlang(); updateHUD(); }
 }
 function innenEingabeGesperrt() { return MISSION_INTERIOR.sperre || !!(FILM && FILM.an) || !!(BASE && BASE.beschaeftigt()) || !!(HELFER && HELFER.beschaeftigt()) || typeof imAuto === 'function' && imAuto(); }
 /* Texte, die ein Netz voraussetzen, in die Worte des gespielten Helden. */
@@ -57588,7 +57604,8 @@ function animate() {
   requestAnimationFrame(animate);
   if (gefroren) return;
   let dt = Math.min(clock.getDelta(), 0.05);
-  if (!isActive() || !actorsReady) return;
+  if (!isActive() || !actorsReady) { if (!klangRuht) { klangRuht = true; if (TON) TON.still(); } if (RADIO && RADIO.da) RADIO.takt(.016, { modus: EINST.musik, kampf: 0, pause: true, unten: 0 }); return; }
+  klangRuht = false;
   const start = performance.now();
   /* Ein Fehler in einem Schritt darf das Bild nicht einfrieren: melden,
      weiterzeichnen, im naechsten Bild neu versuchen. */
@@ -57706,7 +57723,7 @@ function klangUmgebung(dt) {
 
 /* Musikstimmung: sobald Gegner den Helden verfolgen, wird es lauter und
    schneller; nach dem Kampf beruhigt sich alles wieder von allein. */
-function updateKlang(dt) {
+function updateKlang(dt, bz = dt) {
   if (!MUSIK.laeuft()) return;
   let kampf = 0;
   for (const e of enemies) {
@@ -57722,7 +57739,9 @@ function updateKlang(dt) {
   if (u.einsatz > 0.05) kampf = Math.max(kampf, 0.3 * u.einsatz);
   MUSIK.setIntensitaet(kampf);
   const tempo = Math.hypot(player.vel.x, player.vel.z, player.vel.y);
-  MUSIK.update(dt, player.pos.y, clamp((tempo - 12) / 26, 0, 1), REGEN.staerke > 0.3, u);
+  MUSIK.update(dt, player.pos.y, clamp((tempo - 12) / 26, 0, 1), REGEN.staerke > 0.3, u); MUSIK.ersetze(!!(RADIO && RADIO.da), !!(TON && TON.puffer('strasse')));
+  if (TON) TON.takt(bz);
+  if (RADIO) RADIO.takt(bz, { modus: EINST.musik, kampf, boss: !!bossAktiv && !bossAktiv.dead && kampf > 0, bossNr: bossAktiv && bossAktiv.schatten ? 1 : 0, film: !!(FILM && FILM.an), filmArt: FILM && FILM.an && FILM.an.art, unten: clamp((-1 - player.pos.y) / 4, 0, 1), rede: typeof SPRICHT !== 'undefined' && SPRICHT, pause: false });
 }
 
 /* ---- Gehaltener Gegner und Luftkombo ----
@@ -58318,7 +58337,7 @@ function simuliere(dt) {
   kampfAnzeige();
   updateSymbiont(dt);
   megaSpaeterTakt(dt);
-  updateKlang(dt);
+  updateKlang(dt, bildZeit);
   /* Die Touch-Knöpfe zeigen an, was gerade geht. Das ändert sich nicht von
      Bild zu Bild – fünfmal je Sekunde reicht und kostet nichts. */
   if (touchAktiv) {

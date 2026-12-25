@@ -101,11 +101,11 @@
     const S = o.SFX, klang = {
       start() { S.noise(.5, .22, 0, { tp: 900 }); S.tone(70, .5, 'sawtooth', .10, 3.2); S.noise(.25, .10, 2400); },
       aus() { S.tone(220, .35, 'sawtooth', .06, .3); S.noise(.2, .08, 0, { tp: 700 }); },
-      landung(h) { S.tone(72, .32, 'sine', .26 + .2 * h, .45); S.noise(.22, .16 + .1 * h, 0, { tp: 520 }); S.noise(.1, .10, 2600); },
+      landung(h) { if (S.ton && S.ton('koerper', { v: .35 + .4 * h, rate: .8 })) { S.ton('blech', { v: .10 + .2 * h, rate: .7 }); if (h > .6) S.ton('wucht', { v: .6 * h }); return; } S.tone(72, .32, 'sine', .26 + .2 * h, .45); S.noise(.22, .16 + .1 * h, 0, { tp: 520 }); S.noise(.1, .10, 2600); },
       impuls() { S.tone(880, .13, 'square', .05, .35); S.tone(320, .16, 'sawtooth', .07, .4); S.noise(.07, .07, 3000); },
       strahlAn() { S.tone(180, .3, 'sawtooth', .08, 3.5); S.noise(.18, .08, 1800); },
       rakete(i) { S.noise(.45, .13, 1100, { bei: i * .09 }); S.tone(260, .3, 'sawtooth', .05, 2.2, { bei: i * .09 }); },
-      knall() { S.tone(64, .5, 'sine', .34, .5); S.noise(.5, .30, 0, { tp: 900 }); S.noise(.16, .14, 2200); },
+      knall() { if (S.ton && S.ton('knall', { v: .72 })) return; S.tone(64, .5, 'sine', .34, .5); S.noise(.5, .30, 0, { tp: 900 }); S.noise(.16, .14, 2200); },
       schild() { S.tone(300, .4, 'sine', .11, 2.4); S.tone(452, .5, 'triangle', .07, 1.7); }, hieb() { S.tone(620, .16, 'triangle', .12, .6); S.noise(.06, .07, 3500); }, schildAus() { S.tone(620, .3, 'sine', .08, .4); },
       stoss() { S.tone(110, .4, 'sawtooth', .16, .35); S.noise(.3, .2, 0, { tp: 1300 }); }, leer() { S.tone(140, .09, 'square', .04, .8); } };
     /* Dauerton der Triebwerke: Rauschen durch einen Tiefpass */

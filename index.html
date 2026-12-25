@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.35.0</title>
+<title>City Swing 1.36.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -126,7 +126,13 @@
   .heldFrei small { display:block; font-size:13px; color:#b8c3d2; } .heldFrei strong { display:block; font-size:44px; line-height:1.15; letter-spacing:.08em; color:var(--held); } .heldFrei span { display:block; font-size:15px; } .heldFrei em { display:block; font-style:normal; font-size:13px; color:#b8c3d2; margin-top:8px; }
   /* Grosse Bildschirme: die Anzeigen wachsen mit (hudMass in game.js) */
   #heldLevel { position:fixed; left:22px; bottom:calc(82px + env(safe-area-inset-bottom)); display:flex; align-items:center; gap:9px; pointer-events:none; z-index:28; color:#eef3f8; font:700 12.5px/1 system-ui,sans-serif; text-shadow:0 1px 3px #000c; } #heldLevel div { width:92px; height:5px; border-radius:3px; background:rgba(8,13,20,.72); overflow:hidden; } #heldLevel i { display:block; height:100%; background:var(--held,#35e6dc); transition:width .4s; } #heldLevel span { color:var(--held,#35e6dc); } body.touch #heldLevel, body.drohnenblick #heldLevel { display:none; }
-  body:not(.touch) :is(#topleft,#heldLevel,#objective,#hint,#heldLeiste,#heldHilfe,#heldRede,#combo,#fluss,#kampfHinweis,#megaPrompt,#viertel,#bosswrap,.heldFrei) { zoom:var(--hudm,1); }
+  /* Radio: kleiner Schalter ueber der Tastenleiste */
+  #radio { position:fixed; right:22px; bottom:calc(66px + env(safe-area-inset-bottom)); z-index:28; display:flex; align-items:center; gap:10px; padding:7px 9px 7px 12px; border:0; border-radius:9px; background:rgba(8,13,22,.74); color:#eef3f8; font:600 12.5px/1.2 system-ui,sans-serif; text-align:left; cursor:pointer; opacity:.62; transition:opacity .35s; }
+  #radio.da { opacity:1; } #radio.weg { opacity:0; pointer-events:none; } #radio div { overflow:hidden; } #radio b { display:block; font-weight:700; font-size:13px; white-space:nowrap; } #radio span { display:block; color:#a9b8ca; font-weight:500; font-size:11.5px; white-space:nowrap; }
+  #radio i { display:flex; align-items:flex-end; gap:2px; height:15px; } #radio u { width:3px; height:4px; border-radius:1px; background:#e7b45c; } #radio.laeuft u { animation:radio .9s ease-in-out infinite alternate; } #radio.laeuft u:nth-child(2) { animation-duration:.62s; } #radio.laeuft u:nth-child(3) { animation-duration:.78s; }
+  #radio kbd { min-width:20px; padding:0 4px; border:1px solid #ffffff40; border-radius:5px; background:#ffffff14; font:700 12px/19px system-ui,sans-serif; text-align:center; } @keyframes radio { from { height:3px; } to { height:15px; } }
+  body.drohnenblick #radio { visibility:hidden; } body.touch #radio { right:auto; left:12px; bottom:auto; top:calc(150px + env(safe-area-inset-top)); } body.touch #radio kbd { display:none; } @media (prefers-reduced-motion:reduce) { #radio.laeuft u { animation:none; height:9px; } }
+  body:not(.touch) :is(#topleft,#heldLevel,#radio,#objective,#hint,#heldLeiste,#heldHilfe,#heldRede,#combo,#fluss,#kampfHinweis,#megaPrompt,#viertel,#bosswrap,.heldFrei) { zoom:var(--hudm,1); }
   @media (max-width:760px) { #heldLeiste { bottom:auto; top:64px; gap:6px; } #heldLeiste > div { width:58px; height:40px; } }
   #symb { margin-top:4px; opacity:0; transition:opacity .3s; }
   #symb .sbalken { display:inline-block; width:80px; height:6px; margin-left:6px;
@@ -355,7 +361,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.35.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.36.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -513,7 +519,7 @@
   <!-- Spinnensinn: Zeiger in Richtung der Gefahr, auch wenn sie im Ruecken liegt -->
   <div id="sinn"></div>
   <div id="crosshair"></div>
-  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
+  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>N</kbd> Musik <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
   <div id="help">H öffnet die Steuerung. Esc öffnet das Menü.</div>
   <div id="vignette"></div>
 </div>
@@ -542,7 +548,7 @@
       <input id="setTon" type="range" min="0" max="100" step="5"><span class="wert" id="wTon"></span></div>
     <div class="zeile"><label for="setMusik">Musik</label>
       <select id="setMusik">
-        <option value="an">An – Stadtklang und Musik</option>
+        <option value="an">An – Stadtklang und Musik (N wechselt den Titel)</option>
         <option value="stadt">Nur Stadtklang</option>
         <option value="aus">Aus</option>
       </select></div>
@@ -636,15 +642,15 @@
 <script src="schatten.js?v=2"></script>
 <script src="kraft.js?v=5"></script>
 <script src="bollwerk.js?v=1"></script>
-<script src="kobalt.js?v=10"></script>
+<script src="kobalt.js?v=11"></script>
 <script src="filmtrick.js?v=2"></script>
 <script src="film.js?v=4"></script>
 <script src="ruestung.js?v=1"></script>
-<script src="orkan.js?v=7"></script>
+<script src="orkan.js?v=8"></script>
 <script src="bogen.js?v=1"></script>
-<script src="sehne.js?v=4"></script>
+<script src="sehne.js?v=5"></script>
 <script src="lager.js?v=1"></script>
-<script src="strasse.js?v=3"></script>
+<script src="strasse.js?v=4"></script>
 <script src="koennen.js?v=5"></script>
 <script src="drohne.js?v=3"></script>
 <script src="helfer.js?v=5"></script>
@@ -674,11 +680,11 @@
 <script src="kippen.js?v=2"></script>
 <script src="verkehr.js?v=4"></script>
 <script src="strom.js?v=2"></script>
-<script src="helikopter.js?v=1"></script>
+<script src="helikopter.js?v=2"></script>
 <script src="gangart.js?v=1"></script>
 <script src="taxi.js?v=1"></script>
 <script src="einstieg.js?v=1"></script>
-<script src="auto.js?v=5"></script>
+<script src="auto.js?v=6"></script>
 <script src="passanten.js?v=10"></script>
 <script src="sturz.js?v=2"></script>
 <script src="gewissen.js?v=1"></script>
@@ -690,6 +696,8 @@
 <script src="regie.js?v=6"></script>
 <script src="kampf.js?v=6"></script>
 <script src="finisher.js?v=2"></script>
-<script src="game.js?v=1406"></script>
+<script src="klang.js?v=1"></script>
+<script src="musik.js?v=1"></script>
+<script src="game.js?v=1407"></script>
 </body>
 </html>

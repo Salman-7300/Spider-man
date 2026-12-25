@@ -107,7 +107,7 @@
       const hinein = (von, a, b) => { const u = gl(a, b, t); E.ort = von.clone().lerp(ort(.26, -.06), u); E.ort.y = von.y + (m.position.y + .12 - von.y) * u * .5; E.blick = winkel(zu, w.gier, gl(a, b + .14, t) * .82); };
       if (E.art === 'normal') {
         const steh = ort(.50, -.42), lauf = Math.min(.26, .08 + w.von.distanceTo(steh) * .12); E.ort = w.von.clone().lerp(steh, gl(0, lauf, t)); E.gang = t < lauf && w.von.distanceTo(steh) > .5 ? 1 : 0; E.hand = gl(.22, .40, t) * (1 - gl(.84, .96, t));
-        if (t > .40) einmal('auf', () => { WG.oeffnen(m, true, 6.5); o.SFX.autotuer(.10); }); if (t > .60) einmal('raus', () => fahrerWeg(c));
+        if (t > .40) einmal('auf', () => { WG.oeffnen(m, true, 6.5); o.SFX.autotuer(.10, true); }); if (t > .60) einmal('raus', () => fahrerWeg(c));
         E.ort.addScaledVector(aussen, .26 * gl(.42, .66, t) * (1 - gl(.78, .98, t))); if (t > .80) hinein(E.ort.clone(), .82, 1.10); E.sitz = gl(1.02, 1.40, t); E.zu = gl(1.32, 1.44, t) * (1 - gl(1.60, 1.70, t)); if (t > 1.42) einmal('zu_', () => WG.oeffnen(m, false, 12)); if (t > 1.62) einmal('klapp', () => o.SFX.autotuer(.12));
       } else if (E.art === 'reissen') {
         const steh = ort(.62, -.36); E.ort = w.von.clone().lerp(steh, gl(0, .20, t)); E.gang = t < .20 && w.von.distanceTo(steh) > .5 ? 1 : 0; E.hand = gl(.16, .30, t) * (1 - gl(1.20, 1.28, t)); const zug = gl(.34, .74, t);

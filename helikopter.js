@@ -233,7 +233,10 @@
     /* ---- Rotorklang ---- dumpfes Schlagen, lauter wenn die Maschine zukommt */
     let k = null;
     function klang(staerke, h, cam) {
-      const S = o.SFX, c = S && S.kontext && S.kontext(); if (!c || !S.ausgang || !k && staerke < .01) return;
+      const S = o.SFX, c = S && S.kontext && S.kontext();
+      /* Echte Aufnahmen: Blattschlag traegt weit, die Turbine hoert man nur nah. */
+      if (S && S.dauer) { if (k) { k.v.gain.setTargetAtTime(0, c.currentTime, .1); } if (staerke > .004 && h) { _q.copy(cam).sub(h.mesh.position); const l = _q.length() || 1, d = klemm(1 + (h.vx * _q.x + h.v.y * _q.y + h.vz * _q.z) / l / 300, .93, 1.07), r = (.45 + .55 * h.drehzahl) * d, pan = o.pan ? o.pan(h.mesh.position.x - cam.x, h.mesh.position.z - cam.z) : 0; S.dauer('rotor', 'rotor', Math.min(.62, .80 * staerke), pan, r, 500 + 6500 * staerke); S.dauer('turbine', 'turbine', .42 * staerke * staerke, pan, r, 1200 + 9000 * staerke); } return; }
+      if (!c || !S.ausgang || !k && staerke < .01) return;
       if (!k) { const l = c.sampleRate, b = c.createBuffer(1, l * 2, l), d = b.getChannelData(0); let x = 0; for (let i = 0; i < d.length; i++) { x = x * .97 + (zf() * 2 - 1) * .24; const t = i / l * 17 % 1; d[i] = x * (.25 + 1.5 * Math.pow(1 - t, 5)) + (zf() * 2 - 1) * .02; }
         const q = c.createBufferSource(), f = c.createBiquadFilter(), v = c.createGain(); q.buffer = b; q.loop = true; f.type = 'lowpass'; f.frequency.value = 500; v.gain.value = 0; q.connect(f); f.connect(v); v.connect(S.ausgang()); q.start(); k = { q, f, v }; }
       let rate = 1; if (h) { rate = .35 + .65 * h.drehzahl; _q.copy(cam).sub(h.mesh.position); const l = _q.length() || 1; rate *= klemm(1 + (h.vx * _q.x + h.v.y * _q.y + h.vz * _q.z) / l / 260, .92, 1.08); }
