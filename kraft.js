@@ -13,7 +13,7 @@
     const zusatz = { transparent: true, depthWrite: false, blending: T.AdditiveBlending }, wellen = [], kugeln = [];
     for (let i = 0; i < 6; i++) {
       const m = new T.ShaderMaterial(Object.assign({ side: T.DoubleSide, uniforms: { t: { value: 0 }, f: { value: new T.Color(F.hell) } }, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: 'uniform float t;uniform vec3 f;varying vec2 u;void main(){float r=length(u);if(r>1.)discard;float a=exp(-pow((r-t*.92)*(9.+6.*t),2.))*(1.-t);a+=.14*(1.-t)*(1.-t)*smoothstep(t,0.,r);gl_FragColor=vec4(f*a*.85,1.);}' }, zusatz));
+        fragmentShader: 'uniform float t;uniform vec3 f;varying vec2 u;void main(){float r=length(u);if(r>1.)discard;float a=exp(-pow(abs((r-t*.92)*(9.+6.*t)),2.))*(1.-t);a+=.14*(1.-t)*(1.-t)*smoothstep(t,0.,r);gl_FragColor=vec4(f*a*.85,1.);}' }, zusatz));
       const q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.rotation.x = -Math.PI / 2; q.visible = false; q.renderOrder = 6; g.add(q); wellen.push({ q, m, t: 9, dauer: .5 });
       const k = new T.ShaderMaterial(Object.assign({ uniforms: { t: { value: 0 }, s: { value: 1 } }, vertexShader: 'varying vec3 n,v;void main(){vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-m.xyz);gl_Position=projectionMatrix*m;}',
         fragmentShader: `uniform float t,s;varying vec3 n,v;void main(){float r=abs(dot(normalize(n),normalize(v)));vec3 c=mix(${glsl(tief)},vec3(1.),pow(r,1.8)*(1.-t));gl_FragColor=vec4(c*pow(r,1.2+3.*t)*(1.-t)*(1.-t)*1.25*s,1.);}` }, zusatz)); const b = new T.Mesh(new T.SphereGeometry(1, 18, 12), k); b.visible = false; b.renderOrder = 7; g.add(b); kugeln.push({ q: b, m: k, t: 9, r: 1 });

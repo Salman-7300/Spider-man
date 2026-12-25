@@ -1686,7 +1686,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null, FILM = null;       // Filmszenen im Bosskampf (film.js)
-let HELDEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let HELDEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
 /* Selbst fahren (auto.js) */
@@ -1782,7 +1782,9 @@ function sichtEinrichten() { glanzEinrichten(); verdecktEinrichten(); stadtOptik
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
-  if (GLANZ) renderer.toneMappingExposure = EINST.grafik === 'ultra' && REGIE && REGIE.bild.moeglich() ? -1 : 1.06;
+  /* Filmszenen laufen ab "hoch" immer durch die Bildkette (Tiefenunschaerfe, Filmfarben). */
+  const kette = REGIE && REGIE.bild.moeglich() && (EINST.grafik === 'ultra' || EINST.grafik === 'hoch' && !!(FILM && FILM.an)); if (REGIE && !(FILM && FILM.an)) REGIE.bild.film.an = REGIE.bild.film.staerke = 0;
+  if (GLANZ) renderer.toneMappingExposure = kette ? -1 : 1.06;
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
   const aus = figurenAusblenden();
   if (GLANZ && actorsReady && heroVisual && taktBild % 15 === 0) GLANZ.figur(heroVisual.root);
@@ -1795,7 +1797,7 @@ function zeichneBild() {
   if (FIGUREN) figurStufen();
   if (STAPEL) { camera.updateMatrixWorld(); STAPEL.vor(camera, !(sun && sun.shadow && renderer.shadowMap.enabled) || !sun.castShadow ? false : sun.shadow.autoUpdate || sun.shadow.needsUpdate); }
   if (VERDECKT) VERDECKT.aktiv = true;
-  if (REGIE && EINST.grafik === 'ultra' && REGIE.bild.moeglich()) REGIE.bild.zeichne('hoch');
+  if (kette) REGIE.bild.zeichne('hoch');
   else renderer.render(scene, camera);
   if (VERDECKT) VERDECKT.aktiv = false;
   if (STAPEL) STAPEL.nach();
@@ -1946,6 +1948,7 @@ function baueRegen() {
   scene.add(regenPunkte);
 }
 
+const STURM = { ziel: 0, k: 0 };
 function updateWetter(dt) {
   if (!regenPunkte) baueRegen();
   REGEN.naechsterWechsel -= dt;
@@ -1955,6 +1958,9 @@ function updateWetter(dt) {
   }
   const ziel = (REGEN.an && REGEN.erlaubt) ? 1 : 0;
   REGEN.staerke += clamp(ziel - REGEN.staerke, -dt * 0.25, dt * 0.25);
+  /* Sturm im Bosskampf: zieht in der Filmszene auf und geht nach dem Sieg. */
+  if (STURM.ziel && !(FILM && FILM.an) && !bossAktiv) STURM.ziel = 0;
+  if (STURM.ziel || STURM.k) { STURM.k += clamp(STURM.ziel - STURM.k, -dt * .16, dt * .55); REGEN.staerke = Math.max(REGEN.staerke, STURM.k); }
   regenPunkte.material.opacity = REGEN.staerke * 0.42;
   regenPunkte.visible = REGEN.staerke > 0.02;
   if (!regenPunkte.visible) return;
@@ -2049,6 +2055,7 @@ function updateTagNacht(dt) {
        zappenduster. */
     sun.intensity *= 1 - REGEN.staerke * 0.25;
   }
+  if (typeof FILM !== 'undefined' && FILM && FILM.an) filmLicht(FILM.licht);
   glanzTakt();
   if (metropole) metropole.update(dt,tagAnteil,daemmer,REGEN.staerke,SONNENSCHEIBE,FOG_FERN_MAX,blau,TAG.fenster,TAG.laternen);
   window.__nacht = tagAnteil < 0.35; window.__nachtMass = 1 - tagAnteil;
@@ -17686,6 +17693,14 @@ function makeGlbVisual(m) {
                          t: +current.time.toFixed(3), gewicht: +current.getEffectiveWeight().toFixed(2),
                          laeuft: current.isRunning() } : null;
     },
+    /* Eine geladene Bewegung an einer beliebigen Stelle direkt in die Knochen
+       schreiben, ohne Mischer (film.js). t: 0..1 im Clip. */
+    probe(key, t) {
+      const c = findClip(m.clips, key); if (!c) return false; const S = this.proben || (this.proben = {}); let P = S[key];
+      if (!P) { P = S[key] = []; for (const s of c.tracks) { const i = s.name.lastIndexOf('.'), b = s.name.slice(i + 1) === 'quaternion' && root.getObjectByName(s.name.slice(0, i)); if (b) P.push([b, s.createInterpolant(new Float32Array(4))]); } }
+      const z = clamp(t, 0, 1) * c.duration, bp = bewegungsPose(this); for (const [b, q] of P) { bp.merke(b); b.quaternion.fromArray(q.evaluate(z)); }
+      if (knochen.hips) { if (!bp.huefte) { bp.huefte = knochen.hips; bp.ursprung.copy(knochen.hips.position); } knochen.hips.position.copy(knochen.hips.userData.ruheOrt || bp.ursprung); } return true;
+    },
     /* Wie lange dauert eine geladene Bewegung? Damit lässt sich die
        Spielmechanik auf die Bewegungsdatei abstimmen, statt umgekehrt. */
     clipDauer(key) {
@@ -19138,7 +19153,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.23.0 · Leute scharf bis in die Ferne';
+const BAU_STAND = '1.24.0 · Eigene Bosse und neue Filmszenen';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -24624,7 +24639,7 @@ function starteLuftkombo(e) {
 
 // Swept body/line against existing world boxes. This keeps the attack's
 // short forward step from teleporting through thin walls or parked vehicles.
-function kampfFreierWeg(von, nach, radius, hoehe) {
+function kampfFreierWeg(von, nach, radius, hoehe, ohneWagen = false) {
   const len = von.distanceTo(nach);
   if (len < 1e-8) return 1;
   const i0 = Math.floor((Math.min(von.x, nach.x) - radius - HASH_O) / PITCH);
@@ -24648,7 +24663,7 @@ function kampfFreierWeg(von, nach, radius, hoehe) {
       if (gesehen.has(c)) continue; gesehen.add(c); pruefe(c);
     }
   }
-  for (const car of cars) {
+  if (!ohneWagen) for (const car of cars) {
     if (car.aus) continue;
     const b = carAABB(car);
     pruefe({ ...b, h: b.top, y0: car.mesh.position.y + 0.02 });
@@ -43255,6 +43270,7 @@ function machBoss(e, name, profil) {
     e.visual.root.scale.setScalar(P.typ.groesse);
     e.radius = 0.4 * P.typ.groesse;
   }
+  if (BOSS) BOSS.umziehen(e);      // eigener Koerper, sobald er geladen ist (boss.js)
   if (e.hpBar && e.hpBar.g) e.hpBar.g.visible = false;
   if (!e.eliteZeichen && e.visual && e.visual.root) {
     e.eliteZeichen = machEliteZeichen();
@@ -44917,7 +44933,7 @@ function updateEnemies(dtBild) {
        draussen - seine Gegner frieren ein wie alle anderen, statt dem
        Helden zu den Raeumen am Kartenrand nachzulaufen. */
     if (nebenDrinnen()) continue;
-    if (CITY_LOOK) CITY_LOOK.dressEnemy(e.visual, e.boss ? (bossProfil(e).look || 'enforcer') : e.typ.art);
+    if (CITY_LOOK && !e.visual.eigenerKoerper) CITY_LOOK.dressEnemy(e.visual, e.boss ? (bossProfil(e).look || 'enforcer') : e.typ.art);
     if (!e.boss && e.visual.rolleZeug !== undefined && e.visual.rolleZeug !== e.typ.art && typeof gegnerZeug === 'function') gegnerZeug(e.visual, e.typ.art);
     /* Siehe zeigeWickel: die Netzwickel haengen an den Knochen und
        folgen der Sichtbarkeit der Kokongruppe nicht von selbst. Hier
@@ -54049,7 +54065,7 @@ const STORY_DEF = [
         auf: (m) => {
           const o = stOrt(50);
           m.ort = o; m.zielPos = { x: o.x, y: 1, z: o.z };
-          stFunk('Er wartet. Er will, dass du kommst.');
+          stFunk('Er wartet. Er will, dass du kommst.'); if (BOSS) BOSS.hol('ENFORCER');
         },
         pruef: (m) => stNah(m.zielPos, 22) ? 'weiter' : null },
       { ziel: 'ENFORCER besiegen',
@@ -54198,7 +54214,7 @@ const STORY_DEF = [
     phasen: [
       { ziel: 'Zum Treffpunkt', auf: (m) => { kapOrt(m, 'k3', 11); m.zielPos = { x: m.ort.x, y: 1, z: m.ort.z }; if (HELFER) HELFER.lade('sehne'); }, pruef: (m) => stNah(m.zielPos, 28) ? 'weiter' : null },
       { ziel: 'Die Leibwache ausschalten',
-        auf: (m) => { kapOrt(m, 'k3', 11); m.aufgebaut = false; },
+        auf: (m) => { kapOrt(m, 'k3', 11); m.aufgebaut = false; if (BOSS) BOSS.hol('SCHATTEN'); },
         pruef: (m, dt) => { if (!nebenBeiAnkunft(m, m.ort, () => { stGangRollen(m.ort.x + 3, m.ort.z + 2, ['waechter', 'flink', 'brecher', 'schlaeger']); stFunk('Vier Leibwächter. SCHATTEN sieht zu.'); })) return null; stGeflohenAufraeumen(m, m.ort, 50); nebenKampfHalten(m, m.ort, dt); return stAlleGangsTot() ? 'weiter' : null; } },
       { ziel: 'SCHATTEN besiegen',
         auf: (m) => { kapOrt(m, 'k3', 11); m.aufgebaut = false; m.boss = null; },
@@ -55275,7 +55291,7 @@ const SCHATTEN_RAUCH = { weg: 0.55, fenster: 0.8, abstand: 2.4, taumel: 2.6, feg
    Unfallrauch aus M1 hob sich im ersten Bild auf grauem Asphalt kaum ab,
    und die Vorwarnung muss man sehen. Dunkel, kurz, aufsteigend - und der
    Unfallrauch bleibt, wie er war. */
-const SCHATTEN_QUALM_N = 14;
+const SCHATTEN_QUALM_N = 14, _tagV = new THREE.Vector3();
 function schattenQualm() {
   if (NEBEN.qualm) return NEBEN.qualm;
   MEGA_ZUFALL.klammer(() => {
@@ -55299,6 +55315,8 @@ function schattenQualm() {
   return NEBEN.qualm;
 }
 function schattenWolke(pos, n) {
+  /* Der neue Rauch (filmtrick.js) laeuft am Boden weich aus statt hart abzureissen. */
+  if (TRICK) { MEGA_ZUFALL.klammer(() => { for (let i = 0; i < n * 2; i++) TRICK.wolke(_tagV.set(pos.x + rand(-.5, .5), pos.y + rand(.2, 1.7), pos.z + rand(-.5, .5)), i % 3 ? 'violett' : 'dunkel', rand(.5, .85)); }); return; }
   const R = schattenQualm();
   let k = 0;
   MEGA_ZUFALL.klammer(() => {
@@ -56850,6 +56868,9 @@ function heldenEinrichten() {
     neueFigur: () => makeCharacterVisual('hero', { hero: true }), modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
     gewechselt: (h, vorher) => heldGewechselt(h, vorher) });
   kraefteEinrichten();
+  if (window.CITY_BOSS && HELDEN.figurAus) BOSS = window.CITY_BOSS(THREE, { trick: TRICK, szene: scene, lade: HELDEN.lade, figur: (g) => HELDEN.figurAus(g), kamera: () => camera, zeit: () => elapsed,
+    vergiss: (v) => { if (FIGUREN) FIGUREN.vergiss(v); }, zisch: (p) => { const l = klangLage(p.x, p.z, 40); if (l.v > .02) SFX.zisch && SFX.zisch(l.v * .3); },
+    angezogen: (e) => { if (KLAR) KLAR.figur(e.visual.root); if (GLANZ && GLANZ.figur) GLANZ.figur(e.visual.root); } });
   HELDEN.start();
   if (BASE) BASE.helden(HELDEN);
 }
@@ -56935,10 +56956,32 @@ function kraefteEinrichten() {
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, heldSchlag: heldBewegung, klang: (k) => { if (k === 'schlag') SFX.wucht ? SFX.wucht(1) : SFX.kick(); else SFX.kick(); } });
 }
 /* ---- Filmszenen (film.js) ---- */
+/* Eigenes Licht je Einstellung: die Sonne steht dort, wo sie die Figuren
+   am besten zeichnet, eine Lampe (Feuer, Ofen, Blitz) kommt dazu. */
+function filmLicht(L) {
+  if (!L || !L.an) return; SONNE_RICHTUNG.copy(L.dir); const nass = REGEN.staerke, tag = TAG.licht, blitz = L.blitz || 0;
+  sun.intensity = lerp(.62, 1.62, tag) * (1 - .52 * nass) * L.kraft + blitz * 1.9; sun.color.setHex(L.farbe).lerp(_tagB.setHex(0xa9bcff), Math.max(1 - tag, .8 * nass) * .85); if (blitz > .02) sun.color.lerp(_tagB.setHex(0xe6eeff), Math.min(1, blitz));
+  himmel.intensity *= L.fuell * (1 - .06 * nass) + blitz * .5; himmel.color.lerp(_tagB.setHex(0x8fa6d8), .5 * nass);
+  if (L.lampe > 0) { untenLicht.intensity = L.lampe; untenLicht.position.copy(L.lampeOrt); untenLicht.color.setHex(L.lampeFarbe); } else untenLicht.intensity = 0;
+  scene.fog.near *= 1 - .55 * nass; scene.fog.far *= 1 - .38 * nass; scene.background.multiplyScalar(1 - .28 * nass); scene.fog.color.multiplyScalar(1 - .18 * nass);
+}
+function filmLichtAus() { untenLicht.color.setHex(0xfff0d0); untenLicht.intensity = 0; }
 function filmEinrichten() {
   if (!window.CITY_FILM || !HELDEN || !FINISHER) return;
   const frei = (x, z) => { if ((x < RAND_X0 || x > RAND_X1) && !(x > PROM_X0 && x < RIVER_X0) || inWater(x, z) || onBridge(x, z) || inGebaeude(x, z)) return false; const y = groundY(x, z, 2); return y > -.5 && y < 1.5; };
-  FILM = window.CITY_FILM(THREE, { player, enemies, SFX, boden: groundY, weg: kampfFreierWeg, tauglich: frei, held: () => heroVisual, heldId: () => HELDEN.jetzt, name: (id) => id === 'haupt' ? 'DU' : HELDEN.held(id).name, farbe: (id) => '#' + HELDEN.held(id).farbe.toString(16).padStart(6, '0'), kraft: (id) => KRAFT[id],
+  TRICK = window.CITY_TRICK ? window.CITY_TRICK(THREE, { boden: groundY, szene: scene, kamera: () => camera, hoehe: () => renderer.getDrawingBufferSize(new THREE.Vector2()).y }) : null;
+  const wrack = []; const wrackWeg = (w) => { scene.remove(w.m); kollRaus(w.c); wrack.splice(wrack.indexOf(w), 1); };
+  const groesse = (e) => BOSS && e.koerper && BOSS.koerper[e.koerper] ? BOSS.koerper[e.koerper].groesse : (e.typ && e.typ.groesse) || 1;
+  const wagenVorbild = (ort) => { let best = null, bw = 1e9; for (const c of cars) { if (!c.mesh || c.held || !c.typ || c.typ.art !== 'pkw' && c.typ.art !== 'taxi') continue; const w = c.mesh.position.distanceTo(ort) + (c.typ.art === 'taxi' ? 60 : 0); if (w < bw) { bw = w; best = c.mesh; } } return best; };
+  FILM = window.CITY_FILM(THREE, { trick: TRICK, groesse, wagenVorbild, szene: scene, optik: stadtOptik, linse: REGIE ? REGIE.bild.film : null, sturm: (k) => { STURM.ziel = k; }, lichtAus: filmLichtAus, kugel: (id) => KRAFT[id] && KRAFT[id].A,
+    /* Ein Wagen, der im Film zu Bruch ging, bleibt als Wrack liegen - mit
+       Kollision, sonst liefe man hindurch. Hoechstens zwei, dann weg. */
+    wrack: (m, ort, rx, rz) => { while (wrack.length > 1) wrackWeg(wrack[0]); const c = { x0: ort.x - rx, x1: ort.x + rx, z0: ort.z - rz, z1: ort.z + rz, h: ort.y + 1.25, klein: true, wrack: true }; addCollider(c); gitterZahl.clear(); wrack.push({ m, c }); },
+    wrackPruef: () => { for (const w of wrack.slice()) if (w.m.position.distanceTo(player.pos) > 75 || !bossAktiv && w.m.position.distanceTo(player.pos) > 40) wrackWeg(w); },
+    player, enemies, SFX, boden: groundY, weg: (a, b, r, h) => kampfFreierWeg(a, b, r, h, true), tauglich: frei,
+    /* Der Verkehr steht waehrend der Szene still und unsichtbar. Wer danach
+       mitten auf der Buehne stuende, wartet ein Stueck weiter hinten. */
+    wagenRaeumen: (liste, ort) => { for (const c of liste) { if (c.held || c.eventId || c.notfall || c.kurve || !c.axis || c.mesh.position.distanceTo(ort) > 15) continue; for (let w = 18; w < 70; w += 5) { const s = c.s - c.dir * w; if (s < c.sMin + 2 || s > c.sMax - 2) break; const x = c.axis === 'x' ? s : c.mesh.position.x, z = c.axis === 'x' ? c.mesh.position.z : s; if (Math.hypot(x - ort.x, z - ort.z) < 16 || cars.some((q) => q !== c && !q.aus && Math.hypot(q.mesh.position.x - x, q.mesh.position.z - z) < 10)) continue; c.s = s; c.mesh.position.x = x; c.mesh.position.z = z; c.tempoJetzt = 0; break; } } }, held: () => heroVisual, heldId: () => HELDEN.jetzt, name: (id) => id === 'haupt' ? 'DU' : HELDEN.held(id).name, farbe: (id) => '#' + HELDEN.held(id).farbe.toString(16).padStart(6, '0'), kraft: (id) => KRAFT[id],
     brichAb: brichAngriffAb, staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, ring: MANOEVER.ring, funken: treffEffekt, hand: heroHandPos, faden: flashWebShot, ruck: (s) => { camShake = Math.max(camShake, s); }, wackeln: () => camShake * regieKraft(), drinnen: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || metroBesetzt() || typeof imAuto === 'function' && imAuto() || player.pos.y > 1.5,
     imHaus: (x, z) => inGebaeude(x, z), alarm: (v) => { let n = 0; for (const c of collidersNear(v.x, v.z)) if (c.parkAuto && n < 2 && Math.hypot((c.x0 + c.x1) / 2 - v.x, (c.z0 + c.z1) / 2 - v.z) < 14) { n++; MANOEVER.alarmAn(c); } }, spaeter: (t, f) => setTimeout(f, t * 1000), beginnt: () => { if (player.state === 'climb' || player.state === 'swing') player.state = 'air'; swingHeld = false; hideObjective(); } });
   document.addEventListener('mousedown', () => { if (FILM.an) FILM.taste('Klick'); }, true);
@@ -57795,6 +57838,8 @@ function simuliere(dt) {
      Geisel mitten in ihrer Animation einfrieren. */
   updateCivilians(dt);
   updateEnemies(dt);
+  if (BOSS) BOSS.takt(dt, bossAktiv);
+  if (TRICK) TRICK.takt(dt, TAG.licht);
   if (UEBUNG) UEBUNG.takt(dt);
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);

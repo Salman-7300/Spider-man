@@ -31,7 +31,7 @@
     const bogen = bogenBauen(), aufgelegt = pfeilBauen(); g.add(bogen, aufgelegt);
 
     /* ======================= Pfeile ======================= */
-    const SPUR = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { f: { value: new T.Color(0xb6ff5a) } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 f;varying vec2 u;void main(){float r=1.-abs(u.x*2.-1.);gl_FragColor=vec4(mix(f,vec3(1.),r*r*.6)*pow(r,1.5)*pow(u.y,1.6)*.85,1.);}' });
+    const SPUR = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { f: { value: new T.Color(0xb6ff5a) } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 f;varying vec2 u;void main(){float r=1.-abs(u.x*2.-1.);gl_FragColor=vec4(mix(f,vec3(1.),r*r*.6)*pow(max(0.,r),1.5)*pow(max(0.,u.y),1.6)*.85,1.);}' });
     const pfeile = []; for (let i = 0; i < 30; i++) { const q = pfeilBauen(); q.visible = false; const s = new T.Group(); for (const w of [0, Math.PI / 2]) { const m = new T.Mesh(new T.PlaneGeometry(.10, 3.2), SPUR); m.position.y = -1.8; m.rotation.y = w; m.renderOrder = 6; s.add(m); } q.add(s); g.add(q); pfeile.push({ q, s, z: 'frei', t: 0, pos: V(), v: V() }); }
     let nr = 0; const frei = () => pfeile.find((x) => x.z === 'frei') || pfeile.filter((x) => x.z === 'steckt').sort((a, b) => b.t - a.t)[0] || pfeile[nr++ % pfeile.length];
     /* art: 'normal' | 'spreng' | 'rauch' | 'schock' | 'horch' | 'hagel' | 'meister' | 'seil'; von: eigener Helfer statt Spieler */

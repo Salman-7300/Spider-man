@@ -42,7 +42,7 @@
     function lade(datei) {
       if (!holen[datei]) holen[datei] = new Promise((ja, nein) => {
         const l = new T.GLTFLoader();
-        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; const karte = /kobalt|bollwerk|orkan|sehne/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace('.glb', ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, undefined, nein);
+        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; const karte = /kobalt|bollwerk|orkan|sehne|boss-/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, undefined, nein);
       }).catch((e) => { delete holen[datei]; throw e; });
       return holen[datei];
     }
@@ -138,12 +138,12 @@
     /* ---- Zweite Figur desselben Helden: Helfer im Kampf ----
        o.neueFigur baut eine vollstaendige Spielfigur mit allen Bewegungen,
        sie bekommt nur eine andere Haut. */
-    H.figur = function (id) {
-      const h = held(id);
-      return lade(h.datei).then((g) => o.optik(() => {
+    H.figur = (id) => lade(held(id).datei).then((g) => H.figurAus(g));
+    H.figurAus = function (g) {
+      return o.optik(() => {
         const v = o.neueFigur(); let vorbild = null; const weg = []; v.root.traverse((q) => { if (q.isSkinnedMesh) { vorbild = vorbild || q; weg.push(q); } }); if (!vorbild) return null;
         const teile = haut(g, v.root, vorbild); for (const m of teile) { m.material.name = 'Helferhaut'; vorbild.parent.add(m); } for (const q of weg) q.visible = false; return v;
-      }));
+      });
     };
 
     /* ---- Standfigur fuer die Base ----

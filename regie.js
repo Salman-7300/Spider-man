@@ -93,20 +93,34 @@ window.CITY_REGIE = function (T, o) {
       c+=(texture2D(bild,vUv+schritt*1.3846).rgb+texture2D(bild,vUv-schritt*1.3846).rgb)*.3162;
       c+=(texture2D(bild,vUv+schritt*3.2308).rgb+texture2D(bild,vUv-schritt*3.2308).rgb)*.0703;
       gl_FragColor=vec4(c,1.); }`);
-  const matEnde = mat({ bild: { value: null }, ao: { value: null }, hell1: { value: null }, hell2: { value: null },
+  /* Linse fuer Filmszenen: was nicht im Fokus steht, wird weich. Halbe
+     Aufloesung, 26 Proben auf einer Spirale. Scharfes vorn wischt nicht in
+     den weichen Hintergrund: jede Probe zaehlt nur so weit, wie sie selbst
+     unscharf ist. */
+  const TIEFE_GLSL = 'uniform sampler2D tiefe; uniform vec2 nf; uniform vec3 linse; float weite(vec2 u){ float z=texture2D(tiefe,u).x; return nf.x*nf.y/(nf.y-z*(nf.y-nf.x)); } float kreis(float d){ return clamp(linse.y*(abs(1.-linse.x/d)-linse.z),0.,1.); }';
+  const matLinse = mat({ bild: { value: null }, tiefe: { value: null }, nf: { value: new T.Vector2() }, linse: { value: new T.Vector3(5, 0, 0) }, form: { value: new T.Vector2() } }, `
+    varying vec2 vUv; uniform sampler2D bild; uniform vec2 form; ${TIEFE_GLSL}
+    void main(){
+      float dm=weite(vUv), km=kreis(dm); vec3 s=min(texture2D(bild,vUv).rgb,vec3(4.)); float g=1.; float w=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831;
+      for(int i=0;i<26;i++){ float r=sqrt((float(i)+.5)/26.), a=w+float(i)*2.39996; vec2 u=vUv+vec2(cos(a),sin(a))*r*form; float d=weite(u), k=kreis(d); if(d>dm)k=min(k,km*1.4); float f=smoothstep(r-.25,r+.05,k); s+=min(texture2D(bild,u).rgb,vec3(4.))*f; g+=f; }
+      gl_FragColor=vec4(s/g,1.); }`);
+  const film = { an: 0, fokus: 5, staerke: 0, rand: .12, blende: .012 };
+  let linsenBild = null;
+  const matEnde = mat({ weich: { value: null }, tiefe: { value: null }, nf: { value: new T.Vector2() }, linse: { value: new T.Vector3(5, 0, 0) }, film: { value: 0 }, bild: { value: null }, ao: { value: null }, hell1: { value: null }, hell2: { value: null },
     aoK: { value: 0 }, leuchten: { value: 0 }, kontrast: { value: 0 }, saett: { value: 1 }, vig: { value: 0 },
     heller: { value: 1 }, blur: { value: 0 }, mitte: { value: new T.Vector2(.5, .5) }, zeit: { value: 0 } }, `
-    varying vec2 vUv; uniform sampler2D bild,ao,hell1,hell2;
+    varying vec2 vUv; uniform sampler2D bild,ao,hell1,hell2,weich; uniform float film; ${TIEFE_GLSL}
     uniform float aoK,leuchten,kontrast,saett,vig,blur,zeit,heller; uniform vec2 mitte;
     void main(){
       vec3 c;
       if(blur>.004){ vec2 d=(vUv-mitte); float k=blur*.075*smoothstep(.05,.7,length(d)); c=vec3(0.);
         for(int i=0;i<10;i++)c+=texture2D(bild,vUv-d*k*float(i)/9.).rgb; c/=10.; }
       else c=texture2D(bild,vUv).rgb;
+      float unscharf=linse.y>0.?smoothstep(.04,.42,kreis(weite(vUv))):0.; if(unscharf>0.)c=mix(c,texture2D(weich,vUv).rgb,unscharf);
       float l=dot(c,vec3(.299,.587,.114));
       float a=texture2D(ao,vUv).r;
       // Leuchtendes (Fenster, Reklame, Himmel) bekommt keinen Kontaktschatten.
-      c*=mix(1.,a,aoK*(1.-smoothstep(.72,1.05,l)));
+      c*=mix(1.,a,aoK*(1.-unscharf)*(1.-smoothstep(.72,1.05,l)));
       c+=(texture2D(hell1,vUv).rgb*.6+texture2D(hell2,vUv).rgb*.9)*leuchten;
       c*=heller;
       // Kurve: Schatten satter, Lichter laufen weich aus statt abzureissen.
@@ -117,6 +131,8 @@ window.CITY_REGIE = function (T, o) {
       float g=dot(x,vec3(.299,.587,.114));
       x=mix(vec3(g),x,saett);
       x+=mix(vec3(-.004,.002,.014),vec3(.014,.004,-.012),smoothstep(.12,.8,g));
+      // Film: kuehle Schatten, warme Lichter, etwas mehr Zeichnung.
+      if(film>0.){ x=mix(x,x*x*(3.-2.*min(x,1.)),.16*film); x+=mix(vec3(-.016,.004,.022),vec3(.020,.004,-.020),smoothstep(.10,.75,g))*film; }
       vec2 q=vUv-.5; x*=1.-vig*smoothstep(.12,.62,dot(q,q)*1.35);
       x+=(fract(sin(dot(gl_FragCoord.xy+zeit,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
       gl_FragColor=vec4(x,1.);
@@ -135,7 +151,7 @@ window.CITY_REGIE = function (T, o) {
     ziel = new Art(breite, hoehe, { minFilter: T.LinearFilter, magFilter: T.LinearFilter,
       format: T.RGBAFormat, type: T.HalfFloatType, stencilBuffer: false });
     ziel.samples = 4;
-    ziel.depthTexture = new T.DepthTexture(breite, hoehe, T.UnsignedIntType);
+    ziel.depthTexture = new T.DepthTexture(breite, hoehe, T.UnsignedIntType); if (linsenBild) { linsenBild.dispose(); linsenBild = null; }
     const w = Math.max(2, breite >> 1), h = Math.max(2, hoehe >> 1);
     klein = [rt(w, h), rt(w, h), rt(w >> 1, h >> 1), rt(w >> 1, h >> 1), rt(w >> 3, h >> 3), rt(w >> 3, h >> 3)];
   }
@@ -143,7 +159,7 @@ window.CITY_REGIE = function (T, o) {
 
   let blurStaerke = 0, bildFehler = !gl2 || !T.WebGLMultisampleRenderTarget;
   const bild = {
-    moeglich: () => !bildFehler,
+    moeglich: () => !bildFehler, film,
     /* stufe: 'hoch' mit Kontaktschatten, 'mittel' ohne */
     zeichne(stufe) {
       const W = WERTE.bild;
@@ -174,14 +190,18 @@ window.CITY_REGIE = function (T, o) {
         matWeich.uniforms.bild.value = klein[b].texture;
         matWeich.uniforms.schritt.value.set(0, 1 / q.height); gang(matWeich, q);
       }
-      const e = matEnde.uniforms;
+      const e = matEnde.uniforms, linse = film.an > 0 && film.staerke > 0;
+      e.film.value = film.an; e.tiefe.value = ziel.depthTexture; e.nf.value.set(camera.near, camera.far); e.linse.value.set(film.fokus, linse ? film.staerke : 0, film.rand);
+      if (linse) {
+        if (!linsenBild) linsenBild = rt(Math.max(2, breite >> 1), Math.max(2, hoehe >> 1)); const u = matLinse.uniforms; u.bild.value = ziel.texture; u.tiefe.value = ziel.depthTexture; u.nf.value.copy(e.nf.value); u.linse.value.copy(e.linse.value); u.form.value.set(film.blende * hoehe / breite, film.blende); gang(matLinse, linsenBild); e.weich.value = linsenBild.texture;
+      }
       e.bild.value = ziel.texture; e.ao.value = klein[0].texture; e.hell1.value = klein[2].texture; e.hell2.value = klein[4].texture;
       e.aoK.value = mitAO ? W.ao : 0; {
         const tag = o.licht ? klemm(o.licht(), 0, 1) : 1;
         e.leuchten.value = misch(W.leuchtenNacht, W.leuchten, tag); e.kontrast.value = misch(W.kontrastNacht, W.kontrast, tag);
         e.heller.value = misch(W.hellerNacht, W.heller, tag);
       }
-      e.saett.value = W.saettigung; e.vig.value = W.vignette; e.blur.value = blurStaerke;
+      e.saett.value = W.saettigung; e.vig.value = W.vignette + .16 * film.an; e.blur.value = blurStaerke;
       e.zeit.value = (e.zeit.value + 1) % 97;
       gang(matEnde, null);
       renderer.info.autoReset = altInfo; renderer.shadowMap.autoUpdate = altSchatten;

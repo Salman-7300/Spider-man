@@ -69,7 +69,7 @@
     const wellen = []; for (let i = 0; i < 4; i++) {
       const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, f: { value: new T.Color(1, .55, .15) } },
         vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: 'uniform float t;uniform vec3 f;varying vec2 u;void main(){float r=length(u);float a=exp(-pow((r-t*.92)*(9.+6.*t),2.))*(1.-t);a+=.35*(1.-t)*(1.-t)*smoothstep(t,0.,r);if(r>1.)discard;gl_FragColor=vec4(f*a*1.6,1.);}' });
+        fragmentShader: 'uniform float t;uniform vec3 f;varying vec2 u;void main(){float r=length(u);float a=exp(-pow(abs((r-t*.92)*(9.+6.*t)),2.))*(1.-t);a+=.35*(1.-t)*(1.-t)*smoothstep(t,0.,r);if(r>1.)discard;gl_FragColor=vec4(f*a*1.6,1.);}' });
       const q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.rotation.x = -Math.PI / 2; q.visible = false; q.renderOrder = 6; g.add(q); wellen.push({ q, m, t: 9, dauer: .5 }); }
     function welle(ort, weit, dauer, farbe) { const w = wellen.find((q) => q.t >= q.dauer) || wellen[0]; w.t = 0; w.dauer = dauer || .5; w.q.position.set(ort.x, ort.y + .06, ort.z); w.q.scale.setScalar(weit); w.m.uniforms.f.value.setHex(farbe || 0xff9a35); w.q.visible = true; }
     const blitze = []; for (let i = 0; i < 5; i++) { const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, s: { value: 1 } }, vertexShader: 'varying vec3 n,v;void main(){vec4 m=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-m.xyz);gl_Position=projectionMatrix*m;}',
