@@ -195,8 +195,11 @@
       if (window.CITY_DICHT) window.CITY_DICHT(T, geo);
       const netz = new T.InstancedMesh(geo, mat, MAX); netz.name = 'Passanten · Fernmenge'; netz.frustumCulled = false; netz.castShadow = false; netz.receiveShadow = true; netz.count = 0; netz.instanceMatrix.setUsage(T.DynamicDrawUsage); o.scene.add(netz);
       const C = new T.Color(), M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(), V = new T.Vector3(), HOCH = new T.Vector3(0, 1, 0);
-      const setzF = (a, i, f) => { if (f < 0) a.setXYZ(i, -1, 0, 0); else { C.setHex(f); a.setXYZ(i, C.r, C.g, C.b); } a.needsUpdate = true; };
-      function look(i, F) { L[i].F = F; setzF(att.iOben, i, F.oben); setzF(att.iHose, i, F.hose); setzF(att.iHaut, i, F.haut); setzF(att.iHaar, i, F.haar); setzF(att.iRock, i, F.rock); setzF(att.iHut, i, F.hut); }
+      /* Gezeichnet wird nur, wer im Bild ist: die Sichtbaren ruecken im Netz
+         nach vorn, ihre Farben ziehen mit um. */
+      const FARB = ['iOben', 'iHose', 'iHaut', 'iHaar', 'iRock', 'iHut'], platz = new Int32Array(MAX).fill(-1);
+      const setzF = (l, k, f) => { const a = l.C || (l.C = new Float32Array(18)); if (f < 0) { a[k * 3] = -1; a[k * 3 + 1] = a[k * 3 + 2] = 0; } else { C.setHex(f); a[k * 3] = C.r; a[k * 3 + 1] = C.g; a[k * 3 + 2] = C.b; } };
+      function look(i, F) { L[i].F = F; const l = L[i]; [F.oben, F.hose, F.haut, F.haar, F.rock, F.hut].forEach((f, k) => setzF(l, k, f)); for (let k = 0; k < MAX; k++) if (platz[k] === i) platz[k] = -1; }
       /* Naechste Kante am Knoten: nicht ueber die Fahrbahn, nicht gleich zurueck. */
       function weiter(l) {
         const von = l.a, hier = l.b, kn = W[hier]; let best = -1, w = -1;
@@ -223,7 +226,7 @@
       }
       function start(n, farben) { for (let i = L.length; i < Math.min(MAX, n); i++) { L.push({ tempo: 1.15 + Math.random() * .75, ph: Math.random() * 6, q: (Math.random() - .5) * .7, an: false, h: .93 + Math.random() * .14 }); look(i, farben[i % farben.length]); neu(L[i], true); } }
       function takt(dt, zahl) {
-        soll = Math.min(L.length, zahl); const p = o.player.pos; cd -= dt; const pruefen = cd <= 0; if (pruefen) cd = .12; let j = 0; if ((vollCd -= dt) <= 0) { vollCd = .7; for (let i = soll; i < L.length; i++) L[i].an = false; zaehle(); }
+        soll = Math.min(L.length, zahl); const p = o.player.pos; cd -= dt; const pruefen = cd <= 0; if (pruefen) cd = .12; let j = 0, sicht = 0, umzug = false; if ((vollCd -= dt) <= 0) { vollCd = .7; for (let i = soll; i < L.length; i++) L[i].an = false; zaehle(); }
         for (let i = 0; i < soll; i++) {
           const l = L[i]; if (!l.an) { if (pruefen && Math.random() < .3) neu(l); }
           else { l.t += l.tempo * dt; l.ph += l.tempo * dt * 4.6; if (l.t >= l.len) weiter(l); ort(l); const z = Math.atan2(l.dx, l.dz), d = Math.atan2(Math.sin(z - l.dreh), Math.cos(z - l.dreh)); l.dreh += d * Math.min(1, dt * 6); }
@@ -234,9 +237,12 @@
             look(i, alt.F); l.an = false; if (Math.hypot(alt.x - p.x, alt.z - p.z) > 40 && alt.a >= 0 && alt.b >= 0 && W[alt.a] && W[alt.b] && alt.a !== alt.b && !W[alt.a].tot && W[alt.a].y > -.5 && W[alt.b].y > -.5) { l.a = alt.a; l.b = alt.b; strecke(l); l.t = Math.min(l.len, Math.max(0, (alt.x - W[l.a].x) * l.dx + (alt.z - W[l.a].z) * l.dz)); l.dreh = alt.f; l.an = true; ort(l); if (Math.hypot(l.x - alt.x, l.z - alt.z) > 6) neu(l); } else neu(l); }
             /* Niemand frei: ausser Sicht woanders weiterlaufen, in Sicht umdrehen. */
             else if (!o.imBild({ x: l.x, y: l.y, z: l.z })) neu(l); else if ((l.x - p.x) * l.dx + (l.z - p.z) * l.dz < 0) { const a = l.a; l.a = l.b; l.b = a; const t = l.len - l.t; strecke(l); l.t = Math.max(0, t); l.q = -l.q; } }
-          V.set(l.x, l.y, l.z); Q.setFromAxisAngle(HOCH, l.dreh || 0); S.setScalar(l.an ? l.h : 0); netz.setMatrixAt(i, M.compose(V, Q, S)); gang.setXY(i, l.ph % 6.28318, 1);
+          if (!l.an || o.nurSicht !== false && !o.imBild({ x: l.x, y: l.y, z: l.z })) continue; const n = sicht++;
+          V.set(l.x, l.y, l.z); Q.setFromAxisAngle(HOCH, l.dreh || 0); S.setScalar(l.h); netz.setMatrixAt(n, M.compose(V, Q, S)); gang.setXY(n, l.ph % 6.28318, 1);
+          if (platz[n] !== i) { platz[n] = i; umzug = true; for (let k = 0; k < 6; k++) { const a = att[FARB[k]].array; a[n * 3] = l.C[k * 3]; a[n * 3 + 1] = l.C[k * 3 + 1]; a[n * 3 + 2] = l.C[k * 3 + 2]; } }
         }
-        netz.count = soll; netz.instanceMatrix.needsUpdate = true; gang.needsUpdate = true;
+        if (umzug) for (let k = 0; k < 6; k++) att[FARB[k]].needsUpdate = true;
+        netz.count = sicht; netz.visible = sicht > 0; netz.instanceMatrix.needsUpdate = true; gang.needsUpdate = true;
       }
       return { start, takt, liste: L, netz, ecken: n, tausche: () => tausche };
     }

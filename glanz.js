@@ -58,10 +58,12 @@ float sonnenBlick( highp sampler2DShadow k, vec3 p ) {
 	return texture( k, p );
 }
 float sonnenSchatten( vec3 w, vec3 n ) {
-	if ( glanz.y < .01 || w.y < -.8 ) return 1.;
+	if ( glanz.y < .01 ) return 1.;
+	/* Treppenschaechte: mit jedem Meter unter dem Gehweg weniger Sonne */
+	float tief = 1. - smoothstep( -2.6, -.5, w.y ); if ( w.y < -.8 ) return 1. - glanz.y * tief;
 	vec3 p = w + n * .16;
 	float a = sonnenBlick( sonneA, ( sonneMA * vec4( p, 1. ) ).xyz ), b = sonnenBlick( sonneB, ( sonneMB * vec4( p, 1. ) ).xyz );
-	return 1. - glanz.y * ( 1. - mix( a, b, glanz.w ) );
+	return 1. - glanz.y * ( 1. - mix( a, b, glanz.w ) * ( 1. - tief ) );
 }
 /* Was sich in Lack, Glas und Ruestung spiegelt: Himmel, eine Haeuserzeile, die Strasse */
 vec3 glanzUmgebung( vec3 r, float rau, float frei ) {

@@ -22,7 +22,7 @@
     const F = new T.Frustum(), S = new T.Frustum(), M = new T.Matrix4(), K = new T.Sphere(), V = new T.Vector3(), W = new T.Vector3(), G = new T.Vector2();
     const licht = new T.OrthographicCamera(-90, 90, 90, -90, 10, 400);
     const letzt = { cam: null, p: new T.Vector3(1e9, 0, 0), q: new T.Quaternion(), fov: 0, hoch: 0, s: new T.Vector3(1e9, 0, 0), z: new T.Vector3() };
-    const aus = { laeufe: 0, ms: 0, kopien: 0, gezeichnet: 0, schatten: 0, paare, kacheln, an: true, pixel: 2 };
+    const aus = { laeufe: 0, ms: 0, kopien: 0, gezeichnet: 0, schatten: 0, paare, kacheln, an: true, pixel: 2, kleinPx: 2.2, kachel: 120 };
 
     /* ---- Kopien ---- */
     function lage(P) {                       // Mitte und Halbmesser jeder Kopie
@@ -145,6 +145,11 @@
           S.setFromProjectionMatrix(M.multiplyMatrices(licht.projectionMatrix, licht.matrixWorldInverse));
         }
       }
+      if (neu) for (let i = 0; i < kacheln.length; i++) {              // Kleinteile ferner Kacheln weglassen
+        const v = kacheln[i], u = v.userData, b = u.kiste; if (!u.marken) continue; W.copy(letzt.p); if (v.parent.matrixWorld.elements[12] || v.parent.matrixWorld.elements[14]) W.sub(V.setFromMatrixPosition(v.parent.matrixWorld));
+        const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), grenze = d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < 4; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
+        v.geometry.drawRange.count = scene.fog && scene.fog.far > 50 && Math.sqrt(dx * dx + dz * dz) > scene.fog.far ? 0 : e < 0 ? Infinity : e;      // hinter der Nebelgrenze gar nicht
+      }
       let k = 0, g = 0, s = 0;
       for (const P of paare) {
         if (P.los) continue;
@@ -159,6 +164,24 @@
     }
 
     /* ---- Kacheln ---- */
+    /* ---- Inseln ----
+       Ein grosses Netz besteht aus tausenden losen Teilen: Gesimse, Rohre,
+       Schilder, Nieten. Je Dreieck die Groesse seiner Insel; in jeder Kachel
+       stehen grosse Teile vorn, winzige hinten. Aus der Ferne wird nur der
+       vordere Abschnitt gezeichnet: was kleiner als zwei Bildpunkte waere,
+       kostet dann nichts mehr. */
+    function inseln(A, I, n, ecken) {
+      const W = new Int32Array(ecken), find = (a) => { while (W[a] !== a) { W[a] = W[W[a]]; a = W[a]; } return a; }; for (let i = 0; i < ecken; i++) W[i] = i;
+      const gr = 1 << Math.ceil(Math.log2(ecken * 2)), tafel = new Int32Array(gr).fill(-1), q = (v) => Math.round(v * 200);
+      for (let i = 0; i < ecken; i++) { const x = q(A[i * 3]), y = q(A[i * 3 + 1]), z = q(A[i * 3 + 2]); let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)); h = (h ^ h >>> 15) & gr - 1; for (;;) { const j = tafel[h]; if (j < 0) { tafel[h] = i; break; } if (q(A[j * 3]) === x && q(A[j * 3 + 1]) === y && q(A[j * 3 + 2]) === z) { W[i] = find(j); break; } h = h + 1 & gr - 1; } }
+      for (let t = 0; t < n; t++) { const a = find(I ? I[t * 3] : t * 3), b = find(I ? I[t * 3 + 1] : t * 3 + 1), c = find(I ? I[t * 3 + 2] : t * 3 + 2); W[b] = a; W[find(c)] = a; }
+      const box = new Map(), G = new Float32Array(n);
+      for (let t = 0; t < n; t++) for (let j = 0; j < 3; j++) { const a = I ? I[t * 3 + j] : t * 3 + j, k = find(a), x = A[a * 3], y = A[a * 3 + 1], z = A[a * 3 + 2]; let b = box.get(k); if (!b) box.set(k, b = [x, y, z, x, y, z]); else { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (z < b[2]) b[2] = z; if (x > b[3]) b[3] = x; if (y > b[4]) b[4] = y; if (z > b[5]) b[5] = z; } }
+      /* Groesse = zweitlaengste Kante: ein langes duennes Rohr verschwindet mit seiner Dicke */
+      for (const b of box.values()) { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((x, y) => y - x); b.g = Math.min(d[1] + d[2] * .5, d[0]) + d[0] * .06; }
+      for (let t = 0; t < n; t++) G[t] = box.get(find(I ? I[t * 3] : t * 3)).g; return G;
+    }
+    const STUFEN_G = [2.2, 1.1, .55, .28];
     function zerlege(m, kante) {
       const g = m.geometry, p = g.attributes.position, idx = g.index, n = (idx ? idx.count : p.count) / 3 | 0, I = idx ? idx.array : null, A = p.array;
       if (p.isInterleavedBufferAttribute || g.groups.length || m.children.length) return false;
@@ -168,8 +191,9 @@
         let f = fach.get(k); if (f === undefined) { f = zahl.length; fach.set(k, f); zahl.push(0); } nr[t] = f; zahl[f]++;
       }
       if (zahl.length < 3) return false;
-      const teile = zahl.map((z) => ({ i: new (p.count > 65535 ? Uint32Array : Uint16Array)(z * 3), n: 0, x0: 1e9, y0: 1e9, z0: 1e9, x1: -1e9, y1: -1e9, z1: -1e9 }));
-      for (let t = 0; t < n; t++) { const f = teile[nr[t]];
+      const G1 = inseln(A, I, n, p.count), stufe = (g) => { let k = 0; while (k < 4 && g < STUFEN_G[k]) k++; return k; }, folge = new Uint32Array(n), ab = [0, 0, 0, 0, 0, 0]; for (let t = 0; t < n; t++) ab[stufe(G1[t]) + 1]++; for (let k = 1; k < 6; k++) ab[k] += ab[k - 1]; for (let t = 0; t < n; t++) folge[ab[stufe(G1[t])]++] = t;
+      const teile = zahl.map((z) => ({ marken: [0, 0, 0, 0], i: new (p.count > 65535 ? Uint32Array : Uint16Array)(z * 3), n: 0, x0: 1e9, y0: 1e9, z0: 1e9, x1: -1e9, y1: -1e9, z1: -1e9 }));
+      for (let o1 = 0; o1 < n; o1++) { const t = folge[o1], f = teile[nr[t]], st = stufe(G1[t]); for (let k = st; k < 4; k++) f.marken[k] = f.n + 3;
         for (let j = 0; j < 3; j++) { const a = I ? I[t * 3 + j] : t * 3 + j; f.i[f.n++] = a; const x = A[a * 3], y = A[a * 3 + 1], z = A[a * 3 + 2];
           if (x < f.x0) f.x0 = x; if (x > f.x1) f.x1 = x; if (y < f.y0) f.y0 = y; if (y > f.y1) f.y1 = y; if (z < f.z0) f.z0 = z; if (z > f.z1) f.z1 = z; } }
       for (const f of teile) {
@@ -179,7 +203,7 @@
         const v = new T.Mesh(h, m.material); Object.defineProperty(v, 'material', { get: () => m.material, set() {} });
         v.userData.sicht = true; v.name = (m.name || 'Netz') + ' · Kachel'; v.matrixAutoUpdate = false; v.castShadow = m.castShadow; v.receiveShadow = m.receiveShadow; v.renderOrder = m.renderOrder;
         if (m.customDepthMaterial) v.customDepthMaterial = m.customDepthMaterial;
-        m.add(v); kacheln.push(v);
+        v.userData.marken = f.marken; v.userData.kiste = [f.x0, f.y0, f.z0, f.x1, f.y1, f.z1]; m.add(v); kacheln.push(v);
       }
       m.layers.mask = 0; return true;
     }
@@ -210,7 +234,7 @@
       const topf = new Map();
       for (const m of park) { gesehen.add(m); const p = m.geometry.attributes.position; let j = topf.get(p); if (!j) topf.set(p, j = new Map()); const k = m.material.uuid + m.castShadow; if (!j.has(k)) j.set(k, []); j.get(k).push(m); }
       for (const j of topf.values()) for (const Q of j.values()) anlegen(Q[0], Q);
-      aus.zerlegt = (aus.zerlegt || 0) + gross.filter((m) => { gesehen.add(m); return zerlege(m, 120); }).length;
+      aus.zerlegt = (aus.zerlegt || 0) + gross.filter((m) => { gesehen.add(m); return zerlege(m, aus.kachel); }).length;
       aus.instanzen = paare.length; letzt.cam = null;
       if (fertig) return;
       const alt = renderer.shadowMap.render;

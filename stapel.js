@@ -202,7 +202,10 @@
       for (let i = 0; i < feste.length; i++) {
         const f = feste[i], k = f.k; if (f.nie || !k.visible) continue; const p = k.position;
         if (p.x !== f.px || p.y !== f.py || p.z !== f.pz || k.quaternion._w !== f.rw || k.scale.y !== f.sy) { f.nie = true; continue; }
-        if (schatten) { const dx = f.x - cx, dz = f.z - cz, w = 105 + f.r; if (dx * dx + dz * dz < w * w) continue; }
+        const dx = f.x - cx, dz = f.z - cz, weit = Math.sqrt(dx * dx + dz * dz) - f.r;
+        /* Hinter der Nebelgrenze ist alles nur noch Nebelfarbe. */
+        if (scene.fog && scene.fog.far > 50 && weit > scene.fog.far) { k.visible = false; versteckt.push(k); n++; continue; }
+        if (schatten && weit < 105) { if (f.wirft === undefined) { f.wirft = f.innen = false; k.traverse((m) => { if (!m.isMesh) return; if (m.userData.nurInnen) f.innen = true; else if (m.castShadow) f.wirft = true; }); } if (f.wirft || S.innen && f.innen) continue; }
         for (let j = 0; j < 6; j++) { const q = P[j], m = q.normal; if (m.x * f.x + m.y * f.y + m.z * f.z + q.constant < -f.r) { k.visible = false; versteckt.push(k); n++; break; } }
       }
       S.ausserhalb = n;
@@ -212,7 +215,7 @@
     S.vor = function (camera, schatten) {
       versteckt.length = 0; if (!S.an || !glieder.length) return; const t0 = performance.now();
       if (camera) verdecke(camera);
-      if (camera) { kam.setFromMatrixPosition(camera.matrixWorld); for (const s of stapel) if (s.weit && s.n) { const b = s.v.geometry.boundingSphere, r = s.weit + b.radius; s.v.visible = b.center.distanceToSquared(kam) < r * r; } }
+      if (camera) { kam.setFromMatrixPosition(camera.matrixWorld); for (const s of stapel) if (s.weit && s.n) { const b = s.v.geometry.boundingSphere, r = s.weit + b.radius; s.v.visible = b.center.distanceToSquared(kam) < r * r; } const nebel = scene.fog && scene.fog.far > 50 ? scene.fog.far : 1e9; for (const s of stapel) if (s.n && !s.weit) { const b = s.v.geometry.boundingSphere; s.v.visible = Math.hypot(b.center.x - kam.x, b.center.z - kam.z) - b.radius < nebel; } }
       for (let i = 0; i < knoten.length; i++) { const k = knoten[i]; if (k.fort) continue; if (!gleich(k)) { k.fort = true; for (const G of k.g) wirfRaus(G); letzte = null; } }
       for (let i = 0; i < proben.length; i++) { const b = proben[i]; if (!b.fort && farben(b.m) !== b.w) { b.fort = true; for (const G of b.g) wirfRaus(G); letzte = null; } }
       if (!letzte) {

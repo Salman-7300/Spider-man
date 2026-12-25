@@ -717,8 +717,11 @@ vec3 irScheibe( inout float alpha ) {
       const fuss = lobby+.38;
       const kopf = h-.12;
       const rand = width/2-.25;
-      const leiste=(b,l,x,y,c)=>inside(lamps,b,l,.006,x,y,.003,c);
-      const feld=(b,l,x,y,c)=>bar(b,l,.008,x,y,.006,c);
+      /* Nur die Vorderseite: von den anderen fuenf Seiten der millimeterduennen
+         Leisten sieht man nie etwas, sie kosteten aber zehn von zwoelf Dreiecken. */
+      const blatt=(batch,b,l,x,y,tiefe,c)=>{const [px,pz]=local(x,depth/2-tiefe);batch.panel(b,l,px,y,pz,c,ry);};
+      const leiste=(b,l,x,y,c)=>blatt(lamps,b,l,x,y,0,c);
+      const feld=(b,l,x,y,c)=>blatt(solid,b,l,x,y,.002,c);
       for(let j=0;j<=cols;j++){
         const x=-rand+j*step, a=Math.abs(2*j/cols-1);
         const hoehe=Math.min(kopf-fuss,stein ? rise*(3.25-2.2*a) : rise*(1+(j%2)*.55));
@@ -794,7 +797,7 @@ vec3 irScheibe( inout float alpha ) {
     if (auf) return null;
     const interior = new THREE.LOD(); interior.name = 'OfficeDetails';
     interior.addLevel(rooms.mesh(materials.stone, 'OfficeFurniture'), 0);
-    interior.addLevel(new THREE.Group(), 150);
+    interior.addLevel(new THREE.Group(), 64);      // Empfang und Sitzgruppen hinter getoentem Glas
     const panes = new THREE.Mesh(fensterGeometrie(glazing), materials.innenGlas);
     panes.name = 'Glazing'; panes.castShadow = false; panes.receiveShadow = true; panes.renderOrder = 2;
     group.add(solid.mesh(materials.stone, 'Structure'), panes, lamps.mesh(materials.light, 'OfficeLights'), interior);

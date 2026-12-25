@@ -1643,7 +1643,7 @@ const MUSIK = (() => {
 
 /* ======================= Renderer / Szene ======================= */
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+try { renderer = new THREE.WebGLRenderer({ antialias: !(typeof window !== 'undefined' && window.CITY_FEINBILD_AN), powerPreference: 'high-performance' }); }
 catch (e) {
   if (typeof window !== 'undefined' && window.CITY_SCHUTZ) window.CITY_SCHUTZ.zeige('Der Browser gibt keine 3D-Grafik frei',
     'Nach mehreren Aussetzern sperrt Chrome die Grafikkarte. Öffne dann die Adresse chrome://restart, danach das Spiel. Bleibt es so, schalte in den Browser-Einstellungen unter System die Grafikbeschleunigung ein.');
@@ -1651,6 +1651,8 @@ catch (e) {
 }
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+/* ---- FEINBILD: eigene Kantenglaettung und Schaerfe (feinbild.js) ---- */
+const FEINBILD = typeof window !== 'undefined' && window.CITY_FEINBILD ? window.CITY_FEINBILD(THREE, renderer, (f) => stadtOptik(f)) : null;
 renderer.shadowMap.enabled = true;
 /* PCFSoftShadowMap ist der teuerste Filter; auf schwacher Grafik kostet
    er sichtbar Bildrate, ohne dass man den Unterschied im Spiel bemerkt. */
@@ -1731,6 +1733,22 @@ function figurStufen() {
 /* Haeuser und Baeume werfen ihren Schatten jetzt aus der Stadtkarte. In der
    laufenden Schattenkarte bleibt nur, was sich bewegt oder klein ist. */
 const GLANZ_STATISCH = /Building_|Downtown_|Brownstone|Structure|Office|TreeBranches|TreeFoliage|Laub|Staemme|StrassenBaum|Hochhaus|Kulisse|Uferbau|BusShell_Haus/;
+/* Haeuser, Baeume und Fernes gehoeren nicht in die laufende Schattenkarte.
+   Nach dem Start kamen sie ueber die Stapel und nachgeladene Modelle wieder
+   hinein: 630 000 Dreiecke je Schattenbild. Deshalb zweimal ausgemistet. */
+const SCHATTEN_AUS = /Building_|Downtown_|Brownstone|Structure|Office|Tree|Laub|Staemme|StrassenBaum|Hochhaus|Kulisse|Uferbau|BusShell_Haus|Kachel|Westufer|Bezirksdetails|Parkboden|Parkstreifen|Skyline|Facade|Concrete|FLR/;
+function schattenAusmisten() {
+  if (!GLANZ || !GLANZ.dran || /[?&]glanz=alt/.test(window.location ? window.location.search : '')) return;
+  scene.traverse((m) => { if (!m.isMesh || !m.castShadow || m.isSkinnedMesh) return; let q = m, st = SCHATTEN_AUS.test(m.name) || !!(m.material && m.material.name && SCHATTEN_AUS.test(m.material.name)); while (!st && q.parent && q.parent !== scene) { q = q.parent; if (SCHATTEN_AUS.test(q.name)) st = true; }
+    if (!st && !m.isInstancedMesh) { const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() > 24) st = true; }
+    if (st) { m.castShadow = false; m.userData.nurInnen = true; HAUS_SCHATTEN.push(m); } });
+}
+/* In Raeumen und unter der Erde ist die Stadtkarte aus: dort muessen Decken,
+   Waende und der Gehweg selbst Schatten werfen, sonst schiene die Sonne durch. */
+const HAUS_SCHATTEN = []; let hausSchatten = false;
+function schattenInnen(drin) {
+  if (drin === hausSchatten) return; hausSchatten = drin; for (const m of HAUS_SCHATTEN) m.castShadow = drin; if (STAPEL) STAPEL.innen = drin; if (sun && sun.shadow) sun.shadow.needsUpdate = true;
+}
 function glanzEinrichten() {
   if (!GLANZ || GLANZ.dran) return; GLANZ.dran = true;
   const kronen = [], M = new THREE.Matrix4(), B = new THREE.Box3();
@@ -1752,7 +1770,8 @@ function glanzTakt() {
   if (actorsReady && window.CITY_DICHT && taktBild > 90) window.CITY_DICHT.weiter(THREE, 1.5);
   if (window.CITY_SCHAU) { window.CITY_SCHAU.drin.value = imKitHaus(camera.position) ? 1 : 0; window.CITY_SCHAU.nacht.value = SAUM_NACHT.value; }
   if (!GLANZ || !GLANZ.dran) return;
-  GLANZ.takt({ zeit: elapsed, sonne: SONNE_RICHTUNG, tag: TAG.licht, nass: REGEN.staerke, dunst: scene.fog.color, himmel: scene.background, drin: typeof MISSION_INTERIOR !== 'undefined' && !!MISSION_INTERIOR.active || player.pos.y < -1.2 || imKitHaus(player.pos),
+  const drin = typeof MISSION_INTERIOR !== 'undefined' && !!MISSION_INTERIOR.active || player.pos.y < -1.2 || imKitHaus(player.pos); schattenInnen(drin);
+  GLANZ.takt({ zeit: elapsed, sonne: SONNE_RICHTUNG, tag: TAG.licht, nass: REGEN.staerke, dunst: scene.fog.color, himmel: scene.background, drin,
     bald(v) { const w = (TAG.zeit + 1.1 / 360) * Math.PI * 2, h = -Math.cos(w); v.set(Math.sin(w), Math.max(.115, h), .46 * Math.sin(w) + .23 * h); } });
 }
 /* Feste Netze: doppelte Ecken nur noch einmal rechnen lassen (stapel.js) */
@@ -1778,7 +1797,7 @@ function verdecktEinrichten() {
   VERDECKT = window.CITY_VERDECKT(THREE, { kasten: L }); if (SICHT) SICHT.verdeckt = VERDECKT; if (STAPEL) STAPEL.verdeckt = VERDECKT;
   const alt = renderer.shadowMap.render; renderer.shadowMap.render = function () { const a = VERDECKT.aktiv; VERDECKT.aktiv = false; try { return alt.apply(this, arguments); } finally { VERDECKT.aktiv = a; } };
 }
-function sichtEinrichten() { glanzEinrichten(); verdecktEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); dichteNetze(); }
+function sichtEinrichten() { glanzEinrichten(); verdecktEinrichten(); stadtOptik(() => { SICHT.einrichten(); if (STAPEL) { STAPEL.einrichten((k) => /^Building_/.test(k.name)); STAPEL.festeSuchen(); } }); schattenAusmisten(); dichteNetze(); }
 /* Die Bildaufbereitung (Kontaktschatten, Leuchten, Spiegelung) kostet rund
    130 MB Grafikspeicher zusaetzlich. Sie laeuft deshalb nur auf "Ultra". */
 function zeichneBild() {
@@ -1797,8 +1816,11 @@ function zeichneBild() {
   if (FIGUREN) figurStufen();
   if (STAPEL) { camera.updateMatrixWorld(); STAPEL.vor(camera, !(sun && sun.shadow && renderer.shadowMap.enabled) || !sun.castShadow ? false : sun.shadow.autoUpdate || sun.shadow.needsUpdate); }
   if (VERDECKT) VERDECKT.aktiv = true;
+  if (FEINBILD) FEINBILD.uhrAn();
   if (kette) REGIE.bild.zeichne('hoch');
+  else if (FEINBILD && FEINBILD.moeglich()) FEINBILD.zeichne(scene, camera);
   else renderer.render(scene, camera);
+  if (FEINBILD) FEINBILD.uhrAus();
   if (VERDECKT) VERDECKT.aktiv = false;
   if (STAPEL) STAPEL.nach();
   if (FIGUREN) FIGUREN.ende();
@@ -3405,13 +3427,16 @@ function baueUBahnMesh() {
   const felder=new Map();
   for(const t of ubDekoTeile){
     const dz=Math.round((t.z-UB_Z)/100)*100;
-    const id=dz+'/'+(t.w>65?'linie':Math.floor(t.x/40));
-    if(!felder.has(id))felder.set(id,{dz,teile:[]});
+    /* Was tief liegt, kommt in eigene Netze: von der Strasse aus sieht man im
+       offenen Schacht nur die obere Treppe. */
+    const tief=t.y+t.h/2<-3.9;
+    const id=dz+'/'+(t.w>65?'linie':Math.floor(t.x/40))+(tief?'/tief':'');
+    if(!felder.has(id))felder.set(id,{dz,tief,teile:[]});
     felder.get(id).teile.push(t);
   }
-  for(const {dz,teile} of felder.values()){
+  for(const {dz,tief,teile} of felder.values()){
     const m=new THREE.Mesh(verschmelzeBoxen(teile),mat);
-    m.userData.achse=UB_Z+dz;m.receiveShadow=true;
+    m.userData.achse=UB_Z+dz;m.userData.tief=tief;m.receiveShadow=true;
     ubahnMesh.add(m);
   }
   metroGruppe.add(ubahnMesh);
@@ -6882,12 +6907,12 @@ function baueZuege() {
    damit beim Hinabsteigen nichts aufpoppt. */
 const UB_SICHT_NAH = 25;
 let ubLoecherOben = null;
-function nahAmSchacht(x, z) {
+function nahAmSchacht(x, z, r) {
   if (!ubLoecherOben) ubLoecherOben = ubahnLoecher();
   for (const l of ubLoecherOben) {
     const dx = Math.max(l.x0 - x, 0, x - l.x1);
     const dz = Math.max(l.z0 - z, 0, z - l.z1);
-    if (dx < UB_SICHT_NAH && dz < UB_SICHT_NAH) return true;
+    if (dx < (r || UB_SICHT_NAH) && dz < (r || UB_SICHT_NAH)) return true;
   }
   return false;
 }
@@ -6907,7 +6932,8 @@ function updateUnterwelt() {
     scene.fog.near=40;scene.fog.far=89;
   }
   if (ubahnMesh && ubahnMesh.visible !== unten) ubahnMesh.visible = unten;
-  if(unten && ubahnMesh)for(const m of ubahnMesh.children)m.visible=Math.abs(player.pos.z-m.userData.achse)<(m.userData.weit||56);
+  const nurOben=unten && p.y>-.6 && !nahAmSchacht(p.x,p.z,6.5);
+  if(unten && ubahnMesh)for(const m of ubahnMesh.children)m.visible=Math.abs(player.pos.z-m.userData.achse)<(m.userData.weit||56) && !(nurOben && (m.userData.tief || m.userData.weit));
   if (UB_MOEBEL_GRUPPE.visible !== unten) UB_MOEBEL_GRUPPE.visible = unten;
   if(unten)for(const m of ubSchilder.children){
     if(!m.isLOD && !m.userData.statischUnterTage)continue;
@@ -19166,7 +19192,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.25.0 · Gegner mit eigenen Körpern';
+const BAU_STAND = '1.26.0 · Scharfes Bild auch auf Laptops';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -21346,7 +21372,7 @@ function updateCamera(dt) {
   kamTelemetrie(dt);
 
   // Sonne folgt dem Spieler (Schattenausschnitt)
-  if (typeof REGIE !== 'undefined' && REGIE) REGIE.sonne(sun, SONNE_RICHTUNG, player.pos, camForward(), EINST.grafik === 'ultra');
+  if (typeof REGIE !== 'undefined' && REGIE) REGIE.sonne(sun, SONNE_RICHTUNG, player.pos, camForward(), EINST.grafik === 'ultra', EINST.grafik === 'mittel');
   else {
     sun.position.copy(player.pos).addScaledVector(SONNE_RICHTUNG, 150);
     sun.target.position.copy(player.pos);
@@ -31722,7 +31748,7 @@ function updateInnenLeute(dt) {
 }
 
 /* ======================= Kontaktschatten =======================
-   Auf den Grafikstufen "mittel" und "niedrig" ist die Schattenkarte aus -
+   Auf der Grafikstufe "niedrig" ist die Schattenkarte aus -
    dann wirft keine Figur mehr einen Schatten, und ohne Schatten unter den
    Fuessen sieht JEDE Figur aus, als schwebte sie ueber der Strasse. Genau
    das war der Eindruck, und gemessen stimmte er nicht: der tiefste Fuss
@@ -31781,7 +31807,9 @@ function updateFlecken() {
      doppelt gemoppelt und wuerde unter der Figur dunkel durchschlagen. */
   /* Nachts wirft der Mond aber kaum einen, und die Laternen gar keinen:
      ohne den Fleck standen alle wie ausgeschnitten auf der Strasse. */
-  const fleckKraft = renderer.shadowMap.enabled ? .82 * clamp((SAUM_NACHT.value - .15) / .55, 0, 1) : 1;
+  /* Im Schatten der Haeuser wirft auch tagsueber niemand einen eigenen: dort
+     bleibt der weiche Fleck, etwas schwaecher. */
+  const fleckKraft = renderer.shadowMap.enabled ? Math.max(.46, .82 * clamp((SAUM_NACHT.value - .15) / .55, 0, 1)) : 1;
   if (fleckKraft < .03) { fleckMesh.count = 0; return; }
   fleckMesh.material.opacity = fleckKraft;
   let n = 0;
@@ -55888,11 +55916,12 @@ function wendeKarteAn() {
 }
 /* Was die Grafikstufe an den SHADERN aendert: Schatten und Moebel hinter
    den Fenstern. Jeder Wechsel braucht andere Programme. */
+const grafikArt = (s) => s === 'niedrig' ? 0 : s === 'mittel' ? 1 : 2;      // gleiche Art = gleiche Shader
 function grafikShader(stufe) {
-  const schatten = stufe === 'hoch' || stufe === 'ultra';
+  const schatten = stufe !== 'niedrig';
   renderer.shadowMap.enabled = schatten;
   if (sun) sun.castShadow = schatten;
-  if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(!schatten);
+  if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(grafikArt(stufe) < 2);
 }
 /* ---- Grafikstufe im laufenden Spiel wechseln ----
    Frueher wurden alle Programme der neuen Stufe im naechsten Bild auf
@@ -55900,7 +55929,7 @@ function grafikShader(stufe) {
    entstehen sie nebenher, und erst danach wird umgeschaltet. */
 let grafikGezeigt = null;
 function wechsleGrafik(meldung) {
-  const nach = EINST.grafik, gleich = (nach === 'hoch' || nach === 'ultra') === (grafikGezeigt === 'hoch' || grafikGezeigt === 'ultra');
+  const nach = EINST.grafik, gleich = grafikArt(nach) === grafikArt(grafikGezeigt);
   const fertig = () => { if (EINST.grafik !== nach) { wechsleGrafik(meldung); return; } wendeGrafikAn(); if (meldung) popupScreen(meldung); };
   if (!TEMPO || !actorsReady || gleich) { fertig(); return; }
   if (TEMPO.laeuft) return;                       // der laufende Wechsel prueft am Ende selbst nach
@@ -55908,9 +55937,9 @@ function wechsleGrafik(meldung) {
   TEMPO.vorwaermen({ zustand() { grafikShader(nach); return () => grafikShader(alt); }, fertig });
 }
 function wendeGrafikAn() {
-  const stufeG = EINST.grafik, schatten = stufeG === 'hoch' || stufeG === 'ultra';
+  const stufeG = EINST.grafik, schatten = stufeG !== 'niedrig';
   grafikGezeigt = stufeG;
-  if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(!schatten);
+  if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(grafikArt(stufeG) < 2);
   renderer.shadowMap.enabled = schatten;
   if (sun) sun.castShadow = schatten;
   REGEN.erlaubt = stufeG !== 'niedrig';
@@ -57085,14 +57114,14 @@ function initActors() {
   baueParkStreifen();
   /* Zusatzverkehr - ganz zuletzt, siehe spawnZusatzVerkehr */
   spawnZusatzVerkehr();
-  glanzEinrichten();
+  glanzEinrichten(); schattenAusmisten();
   actorsReady = true;
 }
 if (window.CITY_SCHUTZ) window.CITY_SCHUTZ.wache(renderer.domElement, {
   lage() { return EINST.grafik + (TEMPO && TEMPO.laeuft ? ', beim Vorbereiten' : '') + ', ' + renderer.info.programs.length + ' Shader, Ort ' +
     Math.round(player.pos.x) + '/' + Math.round(player.pos.y) + '/' + Math.round(player.pos.z); },
   vorher() { EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel'; einstSpeichern(); progSofort(); },
-  wieder() { if (GLANZ && GLANZ.dran) GLANZ.neu(); wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.grafik;
+  wieder() { if (FEINBILD) FEINBILD.neu(); if (GLANZ && GLANZ.dran) GLANZ.neu(); wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.grafik;
     const da = () => { window.CITY_SCHUTZ.warten = false; popupScreen('Grafik läuft wieder, jetzt auf "' + EINST.grafik + '"'); };
     /* Nach der Rueckkehr sind alle Shader weg - auch dann einen nach dem anderen. */
     if (TEMPO && !TEMPO.laeuft) { window.CITY_SCHUTZ.warten = true; TEMPO.vorwaermen({ fertig: da }); } else da(); },
@@ -57130,13 +57159,16 @@ let karteCd = 0;
    höchstens ein Bild hinterher, was man nicht sieht.
    Zusätzlich regelt sich die Auflösung selbst herunter, wenn es klemmt:
    auf einem hochauflösenden Bildschirm ist das der wirksamste Hebel. */
+/* Anteil der Bildpunkte: mit feinbild.js bleibt der Bildschirm voll
+   aufgeloest, nur die Szene wird kleiner gerechnet und danach geschaerft. */
+function setzeSchaerfe(max) { if (FEINBILD && FEINBILD.moeglich()) FEINBILD.faktor = pixelStufe; else renderer.setPixelRatio(max * pixelStufe); }
 let schattenBild = 0;
 let bildZeit = 16.7, letzteMessung = 0, pixelStufe = 1, regelCd = 60;
 /* Grosse Fenster beginnen gleich mit gut drei Millionen Bildpunkten statt
    erst nach einigen ruckelnden Sekunden dort anzukommen. */
 if (typeof window !== 'undefined' && window.innerWidth > 0 && window.__WEBHERO_TEST__ !== true) {
   const m = Math.min(window.devicePixelRatio || 1, 2), p = window.innerWidth * window.innerHeight * m * m;
-  if (p > 3.3e6) { pixelStufe = Math.max(0.6, Math.sqrt(3.3e6 / p)); renderer.setPixelRatio(m * pixelStufe); }
+  if (p > 3.3e6) { pixelStufe = Math.max(0.6, Math.sqrt(3.3e6 / p)); setzeSchaerfe(m); }
 }
 /* Zeit im eigenen Programm je Bild. Liegt fast alles dort, hilft eine
    kleinere Aufloesung nicht - dann wird das Bild nur unscharf. */
@@ -57161,13 +57193,26 @@ function regleQualitaet(msJetzt) {
   let neu = pixelStufe;
   /* Auf einem sehr breiten Fenster (3400 x 1330) sind selbst 65 Prozent noch
      zwei Millionen Bildpunkte: dort darf die Schaerfe weiter herunter. */
-  const punkte = window.innerWidth * window.innerHeight * max * max, tief = clamp(Math.sqrt(1.5e6 / Math.max(1, punkte)), 0.46, 0.65), unten = rechenZeit > bildZeit * 0.72 ? Math.max(tief, 0.72) : tief;
+  const punkte = window.innerWidth * window.innerHeight * max * max, tief = clamp(Math.sqrt(1.5e6 / Math.max(1, punkte)), 0.46, FEINBILD ? 0.75 : 0.65), unten = rechenZeit > bildZeit * 0.72 ? Math.max(tief, 0.72) : tief;
   if (TEMPO && TEMPO.laeuft) return;
-  if (bildZeit > 23 && pixelStufe > unten) neu = Math.max(unten, pixelStufe - (bildZeit > 38 ? 0.3 : 0.15));
+  const karte = FEINBILD && FEINBILD.messungen > 6 ? FEINBILD.gpuZeit : 0;
+  if (karte) {
+    /* Die Grafikkarte wird gemessen: nur wenn sie wirklich bremst UND weniger
+       Bildpunkte etwas bringen, wird die Szene kleiner gerechnet. Brachte der
+       letzte Schritt keine sechs Prozent, geht er zurueck und bleibt aus. */
+    if (schaerfeProbe) { const p = schaerfeProbe; schaerfeProbe = null; if (karte > p.karte * .94) { neu = p.stufe; schaerfeRuhe = msJetzt + 45000; } }
+    else if (bildZeit > 21 && karte > 16 && karte > rechenZeit * .9 && pixelStufe > tief && msJetzt > schaerfeRuhe) { neu = Math.max(tief, pixelStufe - .1); schaerfeProbe = { stufe: pixelStufe, karte }; FEINBILD.messungen = 0; }
+    else if (karte < 11 && pixelStufe < 1) neu = Math.min(1, pixelStufe + .05);
+    /* Luft uebrig: echte Glaettung dazu, erst zwei, dann vier Proben je Punkt. */
+    const p0 = FEINBILD.proben, hoechst = EINST.grafik === 'ultra' || EINST.grafik === 'hoch' ? 4 : EINST.grafik === 'mittel' ? 2 : 0; let p1 = p0;
+    if (p0 > hoechst) p1 = hoechst; else if (p0 && karte > 17) { p1 = p0 === 4 ? 2 : 0; glattGrenze = p1; } else if (pixelStufe >= 1 && neu >= 1 && !schaerfeProbe) { if (p0 === 0 && Math.min(hoechst, glattGrenze) >= 2 && karte < 12) p1 = 2; else if (p0 === 2 && Math.min(hoechst, glattGrenze) >= 4 && karte < 9) p1 = 4; }
+    if (p1 !== p0) { FEINBILD.proben = p1; FEINBILD.messungen = 0; }
+  }
+  else if (bildZeit > 23 && pixelStufe > unten) neu = Math.max(unten, pixelStufe - (bildZeit > 38 ? 0.3 : 0.15));
   else if (bildZeit < 13.5 && pixelStufe < 1) neu = Math.min(1, pixelStufe + 0.1);
   if (neu !== pixelStufe) {
     pixelStufe = neu;
-    renderer.setPixelRatio(max * pixelStufe);
+    setzeSchaerfe(max);
   }
   /* ---- Notbremse ----
      Der Regler konnte bisher NUR die Bildaufloesung senken. Reicht das
@@ -57180,7 +57225,7 @@ function regleQualitaet(msJetzt) {
   /* Nur wenn wirklich die Grafikkarte wartet: rechnet der Prozessor zu lange,
      bringt eine schlechtere Grafik nichts. Die Stufe gilt fuer diese Sitzung,
      gespeichert wird nur, was der Spieler selbst einstellt. */
-  if (bildZeit > 30 && rechenZeit < bildZeit * .62 && pixelStufe <= unten + 0.01 && EINST.grafik !== 'niedrig') {
+  if (bildZeit > 30 && (karte ? karte > 26 && karte > rechenZeit && (pixelStufe <= tief + .01 || msJetzt < schaerfeRuhe) : rechenZeit < bildZeit * .62 && pixelStufe <= unten + 0.01) && EINST.grafik !== 'niedrig') {
     if (++stufeSchlecht >= 3) {
       stufeSchlecht = 0; grafikNot = grafikNot || EINST.grafik;
       EINST.grafik = EINST.grafik === 'ultra' ? 'hoch' : EINST.grafik === 'hoch' ? 'mittel' : 'niedrig';
@@ -57190,7 +57235,7 @@ function regleQualitaet(msJetzt) {
     }
   } else if (bildZeit < 20) stufeSchlecht = 0;
 }
-let stufeSchlecht = 0;
+let stufeSchlecht = 0, schaerfeProbe = null, schaerfeRuhe = 0, glattGrenze = 4;
 
 let knopfCd = 0;
 /* Nur fuer Tests: haelt die Bildschleife an, damit eine gesetzte Kamera

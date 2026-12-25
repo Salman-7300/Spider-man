@@ -241,17 +241,17 @@
       return { n: z, P: new Float32Array(P), Q, U, R, I, alt };
     }
     const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255)));
-    function baueMittel(v, weit) {
+    function baueMittel(v, weit) {      // weit: 0 volle Form, 1 ab etwa 15 m, 2 ab 27 m (noch rund 45 Bildpunkte hoch)
       const root = v.root, teile = []; root.updateMatrixWorld(true); const rInv = new T.Matrix4().copy(root.matrixWorld).invert(), schalt = [];
       const geh = (m) => { if (m.userData.lose) return; if (m.isMesh && !m.isSkinnedMesh && m.material.transparent && m.material.opacity < .6) { m.userData.lose = true; (v.loses || (v.loses = [])).push(m); return; } if (m.isMesh && !m.userData.figurFern) { for (let k = m; k && k !== root; k = k.parent) if (!k.isBone && !schalt.includes(k)) schalt.push(k); let da = true; for (let k = m; k && k !== root; k = k.parent) if (!k.isBone && !k.visible) da = false; if (da && !m.isInstancedMesh && !Array.isArray(m.material) && m.geometry.attributes.normal) teile.push(m); } for (const k of m.children) geh(k); }; geh(root);
       if (!teile.some((m) => m.isSkinnedMesh)) return null; for (const m of teile) if (m.material.map && !(m.material.map.image && m.material.map.image.width > 0)) return undefined;
       const knochen = [], invers = [], platz = new Map(), holeB = (b, i) => { const k = b.uuid + i.elements.map((x) => x.toFixed(3)).join(); let n = platz.get(k); if (n === undefined) { n = knochen.length; platz.set(k, n); knochen.push(b); invers.push(i.clone()); } return n; };
       const L = []; let n = 0, ni = 0, kante = 0;
-      if (weit) { let y0 = 1e9, y1 = -1e9; for (const m of teile) if (m.isSkinnedMesh) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(m.bindMatrix); y0 = Math.min(y0, b.min.y); y1 = Math.max(y1, b.max.y); } kante = (y1 - y0) * .0185; }
+      if (weit) { let y0 = 1e9, y1 = -1e9; for (const m of teile) if (m.isSkinnedMesh) { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox.clone().applyMatrix4(m.bindMatrix); y0 = Math.min(y0, b.min.y); y1 = Math.max(y1, b.max.y); } kante = (y1 - y0) * (weit > 1 ? .037 : .0185); }
       for (const m of teile) {
         const g = m.geometry; let d, nr = null, fest = 0;
-        if (m.isSkinnedMesh) { if (weit && /lash|zipper|sock/i.test(m.name)) continue; const key = g.uuid + m.bindMatrix.elements.join(); d = teilDaten(g, m.bindMatrix, key); if (weit) { const kw = 'weit' + key; let w = teilLager.get(kw); if (!w) teilLager.set(kw, w = verdichte(d, kante * (/hair/i.test(m.name) ? .75 : 1))); d = w; } nr = m.skeleton.bones.map((b, i) => b ? holeB(b, m.skeleton.boneInverses[i]) : 0); }
-        else { let b = m.parent; while (b && !b.isBone && b !== root) b = b.parent; if (!b || !b.isBone) continue; fest = holeB(b, new T.Matrix4().multiplyMatrices(rInv, b.matrixWorld).invert()); d = teilDaten(g, new T.Matrix4().multiplyMatrices(rInv, m.matrixWorld), null); if (weit && d.n > 60) d = verdichte(d, .026); }
+        if (m.isSkinnedMesh) { if (weit && /lash|zipper|sock/i.test(m.name)) continue; const key = g.uuid + m.bindMatrix.elements.join(); d = teilDaten(g, m.bindMatrix, key); if (weit) { const kw = 'weit' + weit + key; let w = teilLager.get(kw); if (!w) teilLager.set(kw, w = verdichte(d, kante * (/hair/i.test(m.name) ? .75 : 1))); d = w; } nr = m.skeleton.bones.map((b, i) => b ? holeB(b, m.skeleton.boneInverses[i]) : 0); }
+        else { let b = m.parent; while (b && !b.isBone && b !== root) b = b.parent; if (!b || !b.isBone) continue; fest = holeB(b, new T.Matrix4().multiplyMatrices(rInv, b.matrixWorld).invert()); d = teilDaten(g, new T.Matrix4().multiplyMatrices(rInv, m.matrixWorld), null); if (weit && d.n > 60) d = verdichte(d, weit > 1 ? .055 : .026); }
         L.push({ m, g, d, nr, fest, e: n }); n += d.n; ni += d.I ? d.I.length : d.n;
       }
       if (knochen.length > 250) return null;
@@ -288,14 +288,14 @@
     S.weg = function (r) { if (r.visible) { r.visible = false; S.versteckt.push(r); } };
     function zeige(x, r) { x.visible = true; x.matrixWorld.copy(r.matrixWorld); jetzt.push(x); r.visible = false; S.versteckt.push(r); }
     const pruef = (b) => { const q = b.quaternion; return q._x + q._y * 3 + q._z * 7 + q._w * 13 + b.position.y; };
-    const figs = new WeakMap(), mitte = new WeakMap();
+    const figs = new WeakMap(), mitte = new WeakMap(), kleine = new WeakMap();
     /* Welche Teile gerade zu sehen sind. Aendert sich das (Tasche abgelegt,
        Schirm aufgespannt), passt das zusammengelegte Netz nicht mehr. */
     function bildVon(l) { let s = 1; for (let i = 0; i < l.length; i++) s = (s * 2 + (l[i].visible ? 1 : 0)) % 9007199254740881; return s; }
-    function hol(karte, v, fein) {
+    function hol(karte, v, fein, winzig) {
       let e = karte.get(v);
       if (e && !e.nie && bildVon(e.schalt) !== e.bild) { if (S.budget <= 0) return null; gruppe.remove(e.x); e.x.geometry.dispose(); e.x.skeleton.dispose(); if (!fein) S.figuren--; karte.delete(v); e = undefined; }
-      if (!e && S.budget > 0) { const t = performance.now(); S.budget--; e = stapel.tex ? baueMittel(v, !fein) : baueFigur(v, fein); if (e === undefined) return null; e = e || { nie: true }; karte.set(v, e); S.ms += performance.now() - t; if (fein) S.mittel = (S.mittel || 0) + 1; }
+      if (!e && S.budget > 0) { const t = performance.now(); S.budget--; e = stapel.tex ? baueMittel(v, fein ? 0 : winzig ? 2 : 1) : baueFigur(v, fein); if (e === undefined) return null; e = e || { nie: true }; karte.set(v, e); S.ms += performance.now() - t; if (fein) S.mittel = (S.mittel || 0) + 1; }
       return e || null;
     }
     /* Was nicht zum Koerper gehoert, wird weiter einzeln gezeichnet: Dinge in
@@ -325,15 +325,17 @@
         }
       }
       if (stapel.geht && !stapel.tex) return false;
+      /* Ganz weit weg: noch einmal gut halbiert. Fehlt das Netz noch, tut es solange das mittlere. */
+      if (S.an && S.zwang === undefined && stapel.tex) { const w0 = kleine.get(v); if (d > Math.max(ab + 4, w0 && w0.an ? 25 : 27)) { const w = hol(kleine, v, false, true); if (w && !w.nie) { const f = figs.get(v), n = mitte.get(v); if (f) f.an = true; if (n) n.an = false; w.an = true; w.zieh(); w.x.castShadow = d < schatten; zeigeHand(v, d, schatten); zeige(w.x, v.root); return true; } } else if (w0) w0.an = false; }
       let e = figs.get(v); const weit = S.zwang !== undefined ? S.zwang : S.an && d > (e && e.an ? ab - 1.6 : ab);
       if (weit) { e = hol(figs, v, false); if (!e) return false; if (e.nie) return false; }
       if (!e || e.nie) return false;
       e.an = weit; if (!weit) return false;
       e.zieh(); e.x.castShadow = d < schatten; zeigeHand(v, d, schatten); zeige(e.x, v.root); return true;
     };
-    S.wartet = (v) => !figs.has(v);
+    S.wartet = (v) => !figs.has(v) && !kleine.has(v);
     /* Neue Kleider oder neues Zeug: beim naechsten Mal neu bauen. */
-    S.vergiss = function (v) { const n = mitte.get(v); mitte.delete(v); if (n && !n.nie) { gruppe.remove(n.x); n.x.geometry.dispose(); n.x.skeleton.dispose(); } const e = figs.get(v); figs.delete(v); if (!e || e.nie) return; gruppe.remove(e.x); e.x.geometry.dispose(); e.x.skeleton.dispose(); S.figuren--; };
+    S.vergiss = function (v) { const w = kleine.get(v); kleine.delete(v); if (w && !w.nie) { gruppe.remove(w.x); w.x.geometry.dispose(); w.x.skeleton.dispose(); S.figuren--; } const n = mitte.get(v); mitte.delete(v); if (n && !n.nie) { gruppe.remove(n.x); n.x.geometry.dispose(); n.x.skeleton.dispose(); } const e = figs.get(v); figs.delete(v); if (!e || e.nie) return; gruppe.remove(e.x); e.x.geometry.dispose(); e.x.skeleton.dispose(); S.figuren--; };
 
     /* ---- Auto ---- */
     const autos = new WeakMap();
