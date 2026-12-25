@@ -12,7 +12,7 @@
     /* art: [Farbe innen, Farbe aussen, Deckkraft, Leuchtanteil, Bild, Dauer, Wachstum, Auftrieb, Bremse] */
     const ART = {
       dunkel: [0x2a2624, 0x4a4542, .62, 0, 0, 1.9, 3.2, 1.25, 1.0], glut: [0xff7626, 0x241d1b, .74, .75, 0, 1.6, 2.6, 1.5, 1.0], dampf: [0xe4e9ee, 0xc4ccd4, .40, 0, 0, .75, 3.4, .8, 2.4],
-      schleier: [0x54468a, 0x2c2350, .20, .06, 0, 2.4, 2.2, .06, .8], violett: [0x3b2a5c, 0x1c1530, .55, .10, 0, 1.3, 2.6, .3, 1.2], staub: [0xb9ad9b, 0x9c9184, .46, 0, 0, 1.5, 4.2, .5, 2.6], feuer: [0xffb050, 0xd8400c, .95, 1, 0, .70, 1.9, 2.6, 1.6], brand: [0xffa040, 0xd03c08, .95, 1, 1, .72, .5, 2.2, .6],
+      schleier: [0x54468a, 0x2c2350, .20, .06, 0, 2.4, 2.2, .06, .8], violett: [0x4a3478, 0x221a3c, .44, .10, 0, 1.3, 2.6, .3, 1.2], staub: [0xb9ad9b, 0x9c9184, .46, 0, 0, 1.5, 4.2, .5, 2.6], feuer: [0xffb050, 0xd8400c, .95, 1, 0, .70, 1.9, 2.6, 1.6], brand: [0xffa040, 0xd03c08, .95, 1, 1, .72, .5, 2.2, .6],
       qualm: [0x1d1b1b, 0x3c3937, .74, 0, 0, 3.2, 3.4, 1.7, .35], blau: [0xd8f0ff, 0x3f7dff, .7, .95, 1, .45, 2.0, .6, 2.0]
     };
     const P = []; let netz = null, geo = null, kopf = 0, hell = 1;
@@ -34,7 +34,7 @@
     function anlegen() {
       if (netz) return netz; geo = new T.BufferGeometry(); const a = (n, k) => { const q = new T.BufferAttribute(new Float32Array(N * k), k); q.setUsage(T.DynamicDrawUsage); geo.setAttribute(n, q); }; a('position', 3); a('daten', 4); a('ton', 4); a('erde', 1); geo.setDrawRange(0, 0);
       const m = new T.ShaderMaterial({ uniforms: { bild: { value: bild() }, hoehe: { value: 700 } }, transparent: true, depthWrite: false, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
-        vertexShader: 'attribute vec4 daten,ton;attribute float erde;varying vec4 vT;varying vec3 vD;varying vec2 vE;uniform float hoehe;void main(){vT=ton;vD=daten.yzw;vE=vec2(erde,daten.x);vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=min(1023.,daten.x*hoehe*projectionMatrix[1][1]/max(.1,-p.z));}',
+        vertexShader: 'attribute vec4 daten,ton;attribute float erde;varying vec4 vT;varying vec3 vD;varying vec2 vE;uniform float hoehe;void main(){vT=ton;vD=daten.yzw;vE=vec2(erde,daten.x);vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;vT.a*=smoothstep(.35*daten.x,1.5*daten.x+.6,-p.z);gl_PointSize=min(1023.,daten.x*hoehe*projectionMatrix[1][1]/max(.1,-p.z));}',
         fragmentShader: 'uniform sampler2D bild;varying vec4 vT;varying vec3 vD;varying vec2 vE;void main(){vec2 q=gl_PointCoord-.5;float tief=smoothstep(0.,.42,vE.x-q.y*vE.y);float c=cos(vD.x),s=sin(vD.x);q=vec2(c*q.x-s*q.y,s*q.x+c*q.y)+.5;if(q.x<0.||q.y<0.||q.x>1.||q.y>1.)discard;vec4 b=texture2D(bild,vec2((q.x+vD.y)*.5,1.-q.y));float a=b.a*tief,L=vD.z;vec3 rauch=vT.rgb*(.42+.95*b.r)*(.86+.28*(1.-gl_PointCoord.y));float hz=a*(.45+.85*b.r);vec3 flamme=mix(vT.rgb*vec3(.55,.16,.06),vT.rgb*vec3(1.1,.72,.45),smoothstep(.10,.55,hz))+vec3(.75,.62,.30)*smoothstep(.52,.98,hz)*vT.g*1.6;gl_FragColor=vec4(mix(rauch,flamme,L)*a*vT.a,a*vT.a*(1.-L*.42));}' });
       netz = new T.Points(geo, m); netz.name = 'Filmrauch'; netz.frustumCulled = false; netz.renderOrder = 8; netz.visible = false; o.szene.add(netz); for (let i = 0; i < N; i++) P.push({ t: 1, dauer: 1, p: V(), v: V(), f0: new T.Color(), f1: new T.Color(), d: 0 }); return netz;
     }

@@ -2099,6 +2099,7 @@ function updateTagNacht(dt) {
     sun.intensity *= 1 - REGEN.staerke * 0.25;
   }
   if (typeof FILM !== 'undefined' && FILM && FILM.an) filmLicht(FILM.licht);
+  if (typeof SCHATTENREICH !== 'undefined' && SCHATTENREICH && SCHATTENREICH.finster > .004) finsterLicht(SCHATTENREICH.finster);
   glanzTakt();
   if (metropole) metropole.update(dt,tagAnteil,daemmer,REGEN.staerke,SONNENSCHEIBE,FOG_FERN_MAX,blau,TAG.fenster,TAG.laternen);
   window.__nacht = tagAnteil < 0.35; window.__nachtMass = 1 - tagAnteil;
@@ -19254,7 +19255,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.28.0 · Flüssigeres Bild';
+const BAU_STAND = '1.29.0 · SEHNE mit Bogen, SCHATTEN aus dem Schatten';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -24776,7 +24777,7 @@ function kampfFreierWeg(von, nach, radius, hoehe, ohneWagen = false) {
 }
 
 function nahkampfZielFrei(e) {
-  if (!e || e.dead) return false;
+  if (!e || e.dead || e.unsichtbar) return false;
   const von = new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z);
   const nach = new THREE.Vector3(e.pos.x, e.pos.y + 1.1, e.pos.z);
   return kampfFreierWeg(von, nach, 0.035, 0.08) >= 1;
@@ -24836,7 +24837,7 @@ function kampfZiel(richtung) {
   const fz = richtung ? richtung.z : Math.cos(player.facing);
   let ziel = null, best = Infinity;
   for (const e of enemies) {
-    if (e.dead || e.gehalten || e.anWand || Math.abs(e.pos.y-player.pos.y) > .85) continue;
+    if (e.dead || e.gehalten || e.unsichtbar || e.anWand || Math.abs(e.pos.y-player.pos.y) > .85) continue;
     const dx = e.pos.x-player.pos.x, dz = e.pos.z-player.pos.z;
     const d = Math.hypot(dx,dz);
     const konter = player.konterT > 0 && player.konterZiel === e;
@@ -25038,7 +25039,7 @@ function nearestEnemy(maxDist, minDot, nurFreieSicht) {
   let best = null, bestD = maxDist;
   const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
   for (const e of enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.unsichtbar) continue;
     const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
     const d = Math.hypot(dx, dz);
     if (d > bestD || Math.abs(e.pos.y - player.pos.y) > 2.5) continue;
@@ -43361,6 +43362,7 @@ const BOSS_PHASEN = [
    Angriffsbuch, eigene Phasen und ein paar Einhaengepunkte (Ansatz und
    Ausfuehrung eines Spezialangriffs, Takt, Netz, nach dem Angriff). Ohne
    Profil liest jede Stelle dieselben drei Tabellen wie vorher. */
+let SCHATTENREICH = null;   // schatten.js: der Boss, der durch den Boden geht
 const BOSS_PROFILE = { enforcer: { typ: BOSS_TYP, angriffe: BOSS_ANGRIFFE, phasen: BOSS_PHASEN } };
 function bossProfil(e) { return (e && e.bossProfil) || BOSS_PROFILE.enforcer; }
 function machBoss(e, name, profil) {
@@ -43841,7 +43843,9 @@ function damageEnemy(e, dmg, kind) {
   if (typeof KOENNEN !== 'undefined' && KOENNEN) dmg *= KOENNEN.gibt(e, kind);
   /* Wer gerade zur Seite gesprungen ist, ist für einen Moment nicht zu
      treffen – sonst wäre das Ausweichen reine Kosmetik. */
-  if (e.iFrames > 0) return;
+  if (e.iFrames > 0 || e.unsichtbar) return;
+  if (e.klon) { if (SCHATTENREICH) SCHATTENREICH.klonWeg(e); return; }
+  if (e.reich && SCHATTENREICH && !e.schutzlos) { dmg *= SCHATTENREICH.faktor(e, dmg, kind); SCHATTENREICH.getroffen(e); }
   if (e.wache && LAGER) dmg = LAGER.getroffen(e, dmg, kind);
   e.abfangZeit=undefined;
   e.antwort=e.abwehr=null;
@@ -45030,7 +45034,7 @@ function koerperBlende(e, a) {
 function updateEnemies(dtBild) {
   verteileAngriffsrechte(dtBild);
   for (let i = enemies.length - 1; i >= 0; i--) {
-    const e = enemies[i];
+    const e = enemies[i]; if (!e) continue;
     /* Im Bild des K.O. bleibt die letzte Haltung stehen: der Koerper faellt
        aus ihr heraus statt aus dem Stand. */
     { const bp = bewegungsPosen.get(e.visual); if (bp) { if (e.dead && e.sturz === undefined) { bp.aktiv.length = 0; bp.huefte = null; } else bp.reset(); } }
@@ -45039,6 +45043,8 @@ function updateEnemies(dtBild) {
       if (!FILM || !FILM.an) e.film = false;
       else { e.visual.root.scale.setScalar(e.visual.root.scale.x); e.visual.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dtBild); FILM.stelleFeind(e); e.hpBar.g.visible = false; if (e.warn) e.warn.visible = false; if (e.eliteZeichen) e.eliteZeichen.visible = false; continue; }
     }
+    /* SCHATTEN und seine Trugbilder fuehrt schatten.js, solange er durch den Boden geht. */
+    if (SCHATTENREICH && (e.reich || e.klon) && SCHATTENREICH.fuehrt(e, dtBild)) continue;
     /* Teil eines Finishers: finisher.js fuehrt beide Figuren. */
     if (e.finish && !e.dead && FINISHER && FINISHER.an && FINISHER.an.e === e) {
       e.visual.root.scale.setScalar(e.visual.root.scale.x); e.visual.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dtBild); FINISHER.stelleFeind(); e.hpBar.g.visible = false; continue;
@@ -52434,7 +52440,7 @@ function showdownTakt(m, dt) {
   if (!s.auftritt) { if (bereit && FILM.spiele('auftritt', { boss: b })) s.auftritt = 1; else if (s.t > 4) s.auftritt = 2; return; }
   if (!s.helfer) return; const v = HELFER.figur(s.helfer);
   if (!s.ankunft) { if (b.hp > b.hpMax * .52 && s.t < 75 && player.hp > CFG.playerHP * .22) return; if (v && bereit && FILM.spiele('ankunft', { boss: b, helfer: s.helfer, figur: v, nach: (r) => { s.ankunft = 1; s.t = 0; player.hp = Math.min(CFG.playerHP, player.hp + CFG.playerHP * .5); if (MANOEVER) MANOEVER.Z.fokus = 3; updateHUD(); m.helfer = HELFER.uebernimm(s.helfer, b, r.helferOrt, r.helferBlick); if (r.frueh) updateHUD(); } })) return; s.warte = (s.warte || 0) + dt; if (s.warte > 8) { s.ankunft = 2; m.helfer = HELFER.rufe(s.helfer, b); } return; }
-  if (!s.finale && b.hp <= b.hpMax * .16) { if (v && bereit && FILM.spiele('finale', { boss: b, helfer: s.helfer, figur: v, nach: (r) => { s.finale = 1; b.hpMin = 0; b.iFrames = 0; HELFER.nachFinale(r.helferOrt, r.helferBlick); if (r.geschafft) addScore(500, 'Perfekter Doppelschlag!', b.pos); damageEnemy(b, b.hp + 5, 'kick'); if (b.vel) b.vel.set(0, 0, 0); } })) return; s.warteF = (s.warteF || 0) + dt; if (s.warteF > 7) { s.finale = 2; b.hpMin = 0; } }
+  if (!s.finale && b.hp <= b.hpMax * .16) { if (v && bereit && FILM.spiele('finale', { boss: b, helfer: s.helfer, figur: v, nach: (r) => { s.finale = 1; b.hpMin = 0; b.iFrames = 0; HELFER.nachFinale(r.helferOrt, r.helferBlick); if (r.geschafft) addScore(500, 'Perfekter Doppelschlag!', b.pos); b.schutzlos = true; b.unsichtbar = false; damageEnemy(b, b.hp + 5, 'kick'); if (b.vel) b.vel.set(0, 0, 0); } })) return; s.warteF = (s.warteF || 0) + dt; if (s.warteF > 7) { s.finale = 2; b.hpMin = 0; } }
 }
 /* Einen Ort in der Stadt suchen, der zur Geschichte passt: ein Bezirk,
    in dem der Spieler noch nicht alles kennt, sonst ein tauglicher Platz. */
@@ -54343,8 +54349,8 @@ const STORY_DEF = [
         pruef: (m, dt) => {
           if (!nebenBeiAnkunft(m, m.ort, () => {
             if (bossAktiv && !bossAktiv.storyGegner) bossNachEreignis(bossAktiv); const s = stGangRollen(m.ort.x, m.ort.z, ['flink', 'schlaeger', 'flink']).enemies[0];
-            if (s) { MEGA_ZUFALL.klammer(() => machBoss(s, 'SCHATTEN', BOSS_PROFILE.schatten)); s.miniBoss = true; s.schatten = { weg: 0, fenster: 0, hinweis: 0, rauchCd: SCHATTEN_RAUCH.erster }; s.state = 'chase'; s.target = 'player'; m.boss = s; showdownAuf(m, 'sehne'); }
-            stFunk('SCHATTEN löst sich in Rauch auf. Wenn er auftaucht, triff ihn sofort!');
+            if (s) { MEGA_ZUFALL.klammer(() => machBoss(s, 'SCHATTEN', SCHATTENREICH ? BOSS_PROFILE.schattenreich : BOSS_PROFILE.schatten)); s.miniBoss = true; if (SCHATTENREICH) { SCHATTENREICH.beginne(s); SCHATTENREICH.vorbereiten(); } else s.schatten = { weg: 0, fenster: 0, hinweis: 0, rauchCd: SCHATTEN_RAUCH.erster }; s.state = 'chase'; s.target = 'player'; m.boss = s; showdownAuf(m, 'sehne'); }
+            stFunk('Er geht durch den Boden. Triff ihn, wenn er auftaucht!');
           })) return null;
           const b = m.boss; if (b && !b.dead && b.target !== 'player' && !player.dead) { b.state = 'chase'; b.target = 'player'; } showdownTakt(m, dt); return !b || b.dead || enemies.indexOf(b) < 0 ? 'weiter' : null;
         } },
@@ -54375,9 +54381,9 @@ function kapDachSuche(o) {
 function kapDach(m) { return m.dach = m.dach || kapDachSuche(m.ort) || { x: m.ort.x, y: groundY(m.ort.x, m.ort.z, 2), z: m.ort.z }; }
 /* Die Schuetzin steht am Dachrand und sieht dem Helden entgegen. */
 function kapFigur(m, dt) {
-  const v = HELFER && HELFER.figur('sehne'); if (!v || m.fort) return; if (!m.figur) { m.figur = v; m.bogen = KRAFT.sehne ? stadtOptik(() => KRAFT.sehne.bogenBauen()) : null; if (m.bogen) scene.add(m.bogen); m.fy = Math.atan2(player.pos.x - m.dach.x, player.pos.z - m.dach.z); }
+  const v = HELFER && HELFER.figur('sehne'); if (!v || m.fort) return; if (!m.figur) { m.figur = v; m.fy = Math.atan2(player.pos.x - m.dach.x, player.pos.z - m.dach.z); }
   const z = Math.atan2(player.pos.x - m.dach.x, player.pos.z - m.dach.z); m.fy += Math.atan2(Math.sin(z - m.fy), Math.cos(z - m.fy)) * (1 - Math.exp(-dt * 3)); v.root.visible = true; v.root.position.set(m.dach.x, m.dach.y, m.dach.z); v.root.rotation.set(0, m.fy, 0); v.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: .7 }, dt);
-  if (m.bogen) { m.bogen.position.set(m.dach.x - Math.sin(m.fy) * .24, m.dach.y + 1.25, m.dach.z - Math.cos(m.fy) * .24); m.bogen.rotation.set(0, m.fy + Math.PI / 2, 0); m.bogen.rotateX(.55); }
+  if (KRAFT.sehne && KRAFT.sehne.helferin) KRAFT.sehne.helferin.bild(dt, v, { yaw: m.fy, pos: v.root.position, kampf: true, tempo: 0, boden: true });
 }
 /* Freie Plaetze fuer ein Lager: abseits der Fahrbahn, rundum begehbar, mit
    moeglichst wenig Baeumen und Baenken. Einmal gesucht, dann gemerkt. */
@@ -54394,7 +54400,7 @@ function kapDeckung(m, dt) {
   const K = KRAFT.sehne; if (!K || !K.helferin || HELDEN.jetzt === 'sehne' || (m.deckT = (m.deckT === undefined ? 4 : m.deckT) - dt) > 0) return; m.deckT = 3.6 + Math.random() * 2; const l = enemies.filter((e) => e.storyGegner && !e.dead && !e.wache && !e.boss && e.pos.distanceTo(player.pos) < 26 && e.pos.y < 2); if (!l.length) return; const e = l[Math.floor(Math.random() * l.length)], w = Math.atan2(m.ort.x - player.pos.x, m.ort.z - player.pos.z) + 1.2; K.helfer = true;
   K.helferin.schuss(new THREE.Vector3(e.pos.x + Math.sin(w) * 22, e.pos.y + 19, e.pos.z + Math.cos(w) * 22), e, () => { if (!e.dead) { brichAngriffAb(e); damageEnemy(e, 22, 'kick'); e.staggerT = Math.max(e.staggerT || 0, .9); } }, false);
 }
-function kapAufraeumen(m) { if (!m) return; for (const q of m.pfeile || []) if (!q.weg) { q.weg = true; scene.remove(q.g); } if (m.bogen) { scene.remove(m.bogen); m.bogen = null; } if (m.figur) { if (!HELFER || !HELFER.an) m.figur.root.visible = false; m.figur = null; } if (KRAFT.sehne && !(HELFER && HELFER.an)) setTimeout(() => { if (!(HELFER && HELFER.an)) KRAFT.sehne.helfer = false; }, 2500); }
+function kapAufraeumen(m) { if (!m) return; for (const q of m.pfeile || []) if (!q.weg) { q.weg = true; scene.remove(q.g); } if (m.figur) { if (!HELFER || !HELFER.an) m.figur.root.visible = false; m.figur = null; } if (KRAFT.sehne && !(HELFER && HELFER.an)) setTimeout(() => { if (!(HELFER && HELFER.an)) KRAFT.sehne.helfer = false; }, 2500); }
 function kollRaus(c) { engGitter.clear(); let i = colliders.indexOf(c); if (i >= 0) colliders.splice(i, 1); for (let a = Math.floor((c.x0 - 1 - HASH_O) / PITCH); a <= Math.floor((c.x1 + 1 - HASH_O) / PITCH); a++) for (let b = Math.floor((c.z0 - 1 - HASH_O) / PITCH); b <= Math.floor((c.z1 + 1 - HASH_O) / PITCH); b++) { const l = colliderGrid.get(a + ',' + b), k = l ? l.indexOf(c) : -1; if (k >= 0) l.splice(k, 1); } }
 function lagerEinrichten() {
   if (LAGER || !window.CITY_LAGER) return; LAGER = stadtOptik(() => window.CITY_LAGER(THREE, { player, enemies, szene: scene, optik: stadtOptik, zufall: MEGA_ZUFALL.zahl, boden: groundY, frei: freieSicht, koerper: (e) => collideBody(e), platz: (x, z, r) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && gehPlatzFrei(x, z, r) && groundY(x, z, 2) > -.5 && groundY(x, z, 2) < 1.5,
@@ -56704,9 +56710,12 @@ function kampfAnzeige() {
     if (!kampfHinweis.hidden) kampfHinweis.hidden = true;
     return;
   }
-  const inhalt = kampfAktionen[aktion];
+  /* Jeder Held nennt seine eigenen Schlaege: [Name, Taste, Pad, Finger] */
+  const heldH = typeof heldKraft === 'function' && heldKraft() && heldKraft().hinweise, eigen = heldH && heldH[aktion];
+  if (heldH && eigen === null) { if (!kampfHinweis.hidden) kampfHinweis.hidden = true; return; }
+  const inhalt = eigen ? kampfAktionen[aktion].map((t, i) => eigen[i] || t) : kampfAktionen[aktion];
   const taste = inhalt[touchAktiv ? 3 : padAktiv ? 2 : 1];
-  if (kampfHinweis.dataset.aktion !== aktion || kampfHinweis.firstElementChild.textContent !== taste) {
+  if (kampfHinweis.dataset.aktion !== aktion || kampfHinweis.firstElementChild.textContent !== taste || kampfHinweis.children[1].textContent !== inhalt[0]) {
     kampfHinweis.dataset.aktion = aktion;
     kampfHinweis.firstElementChild.textContent = taste;
     kampfHinweis.children[1].textContent = inhalt[0];
@@ -56997,8 +57006,27 @@ function heldenEinrichten() {
   if (window.CITY_BOSS && HELDEN.figurAus) BOSS = window.CITY_BOSS(THREE, { trick: TRICK, szene: scene, lade: HELDEN.lade, figur: (g) => HELDEN.figurAus(g), kamera: () => camera, zeit: () => elapsed,
     vergiss: (v) => { if (FIGUREN) FIGUREN.vergiss(v); }, zisch: (p) => { const l = klangLage(p.x, p.z, 40); if (l.v > .02) SFX.zisch && SFX.zisch(l.v * .3); },
     angezogen: (e) => { if (KLAR) KLAR.figur(e.visual.root); if (GLANZ && GLANZ.figur) GLANZ.figur(e.visual.root); } });
+  schattenreichEinrichten();
   HELDEN.start();
   if (BASE) BASE.helden(HELDEN);
+}
+/* ---- Der Boss aus Kapitel 2 (schatten.js) ---- */
+const REICH_TYP = Object.assign({}, SCHATTEN_TYP, { hp: 1500, ausweichen: .25 });
+BOSS_PROFILE.schattenreich = { typ: REICH_TYP, angriffe: SCHATTEN_ANGRIFFE.filter((a) => !a.spezial),
+  phasen: [{ ab: .68, aggression: 1, telegraph: 1.2, kombo: 2, tempo: 1, name: 'Im Schatten' }, { ab: .36, aggression: 1.2, telegraph: 1.1, kombo: 3, tempo: 1.1, name: 'Drei Gesichter' }, { ab: 0, aggression: 1.4, telegraph: 1, kombo: 3, tempo: 1.16, name: 'Finsternis' }],
+  look: 'duellant', netz: (e) => !!(SCHATTENREICH && SCHATTENREICH.netz(e)), nachAngriff: schattenNach };
+function schattenreichEinrichten() {
+  if (!window.CITY_SCHATTEN || !BOSS) return;
+  /* Die naechste freie Hauswand, aus der er springen kann */
+  const wand = (q, weit) => { let b = null, bd = weit; for (const c of colliders) { if (c.klein || c.h < q.y + 7.5 || (c.y0 || 0) > q.y + .5 || q.x < c.x0 - weit || q.x > c.x1 + weit || q.z < c.z0 - weit || q.z > c.z1 + weit || c.x1 - c.x0 < 3 && c.z1 - c.z0 < 3) continue; const kx = clamp(q.x, c.x0, c.x1), kz = clamp(q.z, c.z0, c.z1), dx = q.x - kx, dz = q.z - kz, d = Math.hypot(dx, dz); if (d < 2.5 || d > bd) continue; const nx = Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) : 0, nz = nx ? 0 : Math.sign(dz), x = kx + nx * .5, z = kz + nz * .5; if (inWater(x, z) || !versteckFrei(x, z, q.y, .2) || kameraKastenTreffer(V3(x + nx * .2, q.y + 5.5, z + nz * .2), V3(q.x, q.y + 1.2, q.z), c, 0) < 1 || weltTreffer(V3(x + nx * .2, q.y + 5.5, z + nz * .2), V3(q.x, q.y + 1.2, q.z)) < .97) continue; bd = d; b = { x: kx, y: groundY(x, z, q.y + 1), z: kz, nx, nz }; } return b; };
+  SCHATTENREICH = stadtOptik(() => window.CITY_SCHATTEN(THREE, { player, enemies, szene: scene, film: () => FILM, zeit: () => elapsed, boden: groundY, trifft: weltTreffer, wand, brichAb: brichAngriffAb, leiste: updateBoss,
+    platz: (x, z, y) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && versteckFrei(x, z, y, .4), popup: popupScreen, popupWelt: popupWorld,
+    verletze: (d, von) => { if (player.rollT > 0 || player.dodgeT > 0) { const e = SCHATTENREICH.an; if (e && !e.unsichtbar && e.pos.distanceTo(player.pos) < 4) { player.konterT = 1.45; player.konterZiel = e; popupWorld('Ausgewichen!', player.pos, '#9fe8ff'); } return; } damagePlayer(d, von); },
+    funken: treffEffekt, wolke: (q, gr, v) => { if (TRICK) MEGA_ZUFALL.klammer(() => TRICK.wolke(q.clone(), 'violett', gr, v && v.clone(), .8)); }, ruck: (k) => { camShake = Math.max(camShake, k); }, zeitlupe: (k) => { zeitlupe = Math.max(zeitlupe, k); }, einschlag: (q, k) => { if (!bruchStart(q.clone(), k, true)) staubWolke(q, 2.4); },
+    klonBauen: () => MEGA_ZUFALL.klammer(() => stadtOptik(() => { const n = gangs.length, g = spawnGang(player.pos.x, player.pos.z, 1, 'story', ['flink']), e = g.enemies[0]; enemies.splice(enemies.indexOf(e), 1); if (gangs.indexOf(g) >= 0) gangs.splice(gangs.indexOf(g), 1); e.storyGegner = true; e.miniBoss = true; e.visual.root.visible = false; e.hpBar.g.visible = false; BOSS.verkleide(e, 'SCHATTEN'); return e; })),
+    klonRein: (k, q) => { if (enemies.indexOf(k) < 0) enemies.push(k); k.pos.copy(q); k.vel.set(0, 0, 0); k.state = 'chase'; k.target = 'player'; k.staggerT = k.betaeubtT = k.webT = 0; k.film = false; k.iFrames = 0; }, klonRaus: (k) => { const i = enemies.indexOf(k); if (i >= 0) enemies.splice(i, 1); k.visual.root.visible = false; if (player.ziel === k) player.ziel = null; },
+    klang: (k) => { if (k === 'sinkt') { SFX.noise(.45, .13, 0, { tp: 700 }); SFX.tone(150, .4, 'sine', .10, .35); } else if (k === 'steigt') { SFX.noise(.5, .12, 0, { tp: 900 }); SFX.tone(60, .5, 'sine', .14, 2.2); } else if (k === 'kriecht') SFX.noise(.35, .05, 0, { tp: 520 }); else if (k === 'stoss') { SFX.noise(.12, .18, 1500); SFX.tone(95, .2, 'square', .08, .5); } else if (k === 'hieb') { SFX.noise(.10, .14, 2800); SFX.tone(900, .12, 'triangle', .04, .5); } else if (k === 'wurf') { SFX.noise(.16, .16, 2400); SFX.tone(1100, .2, 'triangle', .05, .6); } else if (k === 'puff') SFX.noise(.35, .14, 0, { tp: 1200 }); else if (k === 'erwischt') { SFX.tone(1320, .3, 'triangle', .10, .5); SFX.noise(.2, .2, 1800); if (SFX.perfekt) SFX.perfekt(); } else if (k === 'schrei') { SFX.tone(420, .5, 'sawtooth', .05, .5); SFX.noise(.5, .10, 1400); } else if (k === 'finster') { SFX.tone(46, 2.4, 'sine', .28, .8); SFX.noise(2, .08, 0, { tp: 400 }); } else if (k === 'wucht') { SFX.tone(44, .7, 'sine', .32, .5); SFX.noise(.5, .24, 0, { tp: 700 }); } } }));
+  if (window.__WEBHERO_TEST__) window.__SR = SCHATTENREICH;
 }
 function heldGewechselt(h, vorher) {
   if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
@@ -57045,10 +57073,11 @@ function weltTreffer(von, nach) {
 function kraefteEinrichten() {
   if (!HELDEN || !window.CITY_KOBALT) return;
   const mit = (id) => ({
-    player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === id,
+    player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === id, film: () => FILM,
     kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: () => !!keys.KeyQ,
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => addScore(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },
+    dach: (x, z) => { let h = null; for (const c of collidersNear(x, z)) if (!c.klein && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && (h === null || c.h > h)) h = c.h; return h; },
     boden: groundY, koerper: collideBody, trifft: weltTreffer, frei: freieSicht, wagenZiel, wagenTreffer, innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
     /* SCHATTEN taucht aus dem Rauch auf: was beim Haupthelden das Netz tut, tut hier jede Kraft. */
     schaden: (e, d, a) => { if (e.schatten && e.schatten.fenster > 0) schattenNetz(e); damageEnemy(e, d, a); }, brichAb: brichAngriffAb, funken: treffEffekt, hand: heroHandPos,
@@ -57077,7 +57106,7 @@ function kraefteEinrichten() {
     ist: () => HELDEN.jetzt === 'kobalt', darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
   filmEinrichten();
-  if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { film: () => FILM, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
+  if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
     figur: (id) => HELDEN.figur(id).then((v) => { if (v) scene.add(v.root); return v; }), zeit: () => elapsed, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, heldSchlag: heldBewegung, klang: (k) => { if (k === 'schlag') SFX.wucht ? SFX.wucht(1) : SFX.kick(); else SFX.kick(); } });
 }
@@ -57091,6 +57120,10 @@ function filmLicht(L) {
   if (L.lampe > 0) { untenLicht.intensity = L.lampe; untenLicht.position.copy(L.lampeOrt); untenLicht.color.setHex(L.lampeFarbe); } else untenLicht.intensity = 0;
   scene.fog.near *= 1 - .55 * nass; scene.fog.far *= 1 - .38 * nass; scene.background.multiplyScalar(1 - .28 * nass); scene.fog.color.multiplyScalar(1 - .18 * nass);
 }
+/* SCHATTEN loescht das Licht: nah bleibt es lesbar, dahinter ist nichts mehr. */
+function finsterLicht(k) {
+  sun.intensity *= 1 - .84 * k; himmel.intensity *= 1 - .70 * k; himmel.color.lerp(_tagB.setHex(0x7a5cff), .45 * k); scene.background.lerp(_tagB.setHex(0x05030c), .94 * k); scene.fog.color.lerp(_tagB.setHex(0x07040f), .96 * k); scene.fog.near = lerp(scene.fog.near, 5, Math.sqrt(k)); scene.fog.far = lerp(scene.fog.far, 30, Math.sqrt(k));
+}
 function filmLichtAus() { untenLicht.color.setHex(0xfff0d0); untenLicht.intensity = 0; }
 function filmEinrichten() {
   if (!window.CITY_FILM || !HELDEN || !FINISHER) return;
@@ -57099,7 +57132,7 @@ function filmEinrichten() {
   const wrack = []; const wrackWeg = (w) => { scene.remove(w.m); kollRaus(w.c); wrack.splice(wrack.indexOf(w), 1); };
   const groesse = (e) => BOSS && e.koerper && BOSS.koerper[e.koerper] ? BOSS.koerper[e.koerper].groesse : (e.typ && e.typ.groesse) || 1;
   const wagenVorbild = (ort) => { let best = null, bw = 1e9; for (const c of cars) { if (!c.mesh || c.held || !c.typ || c.typ.art !== 'pkw' && c.typ.art !== 'taxi') continue; const w = c.mesh.position.distanceTo(ort) + (c.typ.art === 'taxi' ? 60 : 0); if (w < bw) { bw = w; best = c.mesh; } } return best; };
-  FILM = window.CITY_FILM(THREE, { trick: TRICK, groesse, wagenVorbild, szene: scene, optik: stadtOptik, linse: REGIE ? REGIE.bild.film : null, sturm: (k) => { STURM.ziel = k; }, lichtAus: filmLichtAus, kugel: (id) => KRAFT[id] && KRAFT[id].A,
+  FILM = window.CITY_FILM(THREE, { reich: () => SCHATTENREICH, trick: TRICK, groesse, wagenVorbild, szene: scene, optik: stadtOptik, linse: REGIE ? REGIE.bild.film : null, sturm: (k) => { STURM.ziel = k; }, lichtAus: filmLichtAus, kugel: (id) => KRAFT[id] && KRAFT[id].A,
     /* Ein Wagen, der im Film zu Bruch ging, bleibt als Wrack liegen - mit
        Kollision, sonst liefe man hindurch. Hoechstens zwei, dann weg. */
     wrack: (m, ort, rx, rz) => { while (wrack.length > 1) wrackWeg(wrack[0]); const c = { x0: ort.x - rx, x1: ort.x + rx, z0: ort.z - rz, z1: ort.z + rz, h: ort.y + 1.25, klein: true, wrack: true }; addCollider(c); gitterZahl.clear(); wrack.push({ m, c }); },
@@ -57988,6 +58021,7 @@ function simuliere(dt) {
   }
   if(welt){updateAufzuege(dt); metroVorher.copy(player.pos); metroBand(dt); umstiegBand(dt);}
   if (MANOEVER) MANOEVER.vor();
+  if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
   if (FAHREN && welt) FAHREN.schritt(dt);
   updatePlayer(dt);
   if(welt){metroGrenzen(dt);metroBedienung(dt);}
@@ -58001,6 +58035,7 @@ function simuliere(dt) {
   updateCivilians(dt);
   updateEnemies(dt);
   if (BOSS) BOSS.takt(dt, bossAktiv);
+  if (SCHATTENREICH) SCHATTENREICH.takt(dt);
   if (TRICK) TRICK.takt(dt, TAG.licht);
   if (UEBUNG) UEBUNG.takt(dt);
   if (BASE && welt) BASE.takt(dt);

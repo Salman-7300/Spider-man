@@ -7,7 +7,7 @@
     const p = o.player, G = o.enemies, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (v, a, b) => Math.max(a, Math.min(b, v)), zu = () => Math.random() * 2 - 1;
     const g = new T.Group(); g.name = 'Kraft_' + F.name; g.visible = false; o.szene.add(g); const uZ = { value: 0 }, A = { g, uZ, V, klemm, zu, zeit: 0, arm: null };
     const tmp = V(), tmp2 = V(), tmp3 = V(), hell = new T.Color(F.hell), tief = new T.Color(F.tief), glsl = (c) => 'vec3(' + [c.r, c.g, c.b].map((v) => v.toFixed(3)).join(',') + ')';
-    A.lebt = (e) => e && !e.dead && !e.gehalten && e.pos;
+    A.lebt = (e) => e && !e.dead && !e.gehalten && !e.unsichtbar && e.pos;
 
     /* ---- Ring am Boden, Lichtkugel, Teilchen ---- */
     const zusatz = { transparent: true, depthWrite: false, blending: T.AdditiveBlending }, wellen = [], kugeln = [];

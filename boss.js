@@ -34,6 +34,12 @@
       });
     };
 
+    /* Ein Trugbild: gleicher Koerper, dunkel, ohne Glut in Augen und Klingen */
+    B.verkleide = function (e, name) {
+      const K = KOERPER[name]; return B.hol(name).then((g) => { if (!g || !e.visual) return false; const alt = e.visual, r = alt.root, v = o.figur(g); if (!v) return false; const n = v.root; n.scale.setScalar(K.groesse); n.visible = r.visible; for (const k of r.children.slice()) { let leib = false; k.traverse((q) => { if (q.isBone || q.isSkinnedMesh) leib = true; }); if (!leib) n.add(k); } if (r.parent) { r.parent.add(n); r.parent.remove(r); } if (o.vergiss) o.vergiss(alt); e.visual = v; v.eigenerKoerper = name; v.haeute = [];
+        n.traverse((q) => { if (q.isSkinnedMesh && q.material && q.material.color) { const m = q.material.clone(); m.onBeforeCompile = q.material.onBeforeCompile; m.customProgramCacheKey = q.material.customProgramCacheKey; m.color.multiplyScalar(.62); if (m.emissive) m.emissiveIntensity = .12; q.material = m; } }); e.koerper = name; if (o.angezogen) o.angezogen(e); return true; });
+    };
+
     /* Rauch kommt aus dem gemeinsamen Vorrat (filmtrick.js) */
     B.rauch = (ort, art, gr) => { if (o.trick) o.trick.wolke(ort, art, gr); };
 
@@ -51,7 +57,7 @@
         if (rauchT <= 0) { rauchT = [.17, .11, .065][ph]; const b = ort(v, 'spine2'); if (b) { const i = Math.random() < .6 ? -1 : 1; q.set(b.x + (c * .13 * i - s * .20) * g, b.y + .52 * g, b.z + (-s * .13 * i - c * .20) * g); B.rauch(q, ph > 1 ? 'glut' : 'dunkel', .26 + .07 * ph); } }
         /* nach einem schweren Schlag laesst der Kolben Dampf ab */
         if (hiebAlt && !e.attack && dampfT <= 0) { dampfT = .8; const h = ort(v, 'righthand'); if (h) for (let i = 0; i < 4; i++) B.rauch(q.copy(h), 'dampf', .30); if (o.zisch) o.zisch(v.root.position); }
-      } else if (rauchT <= 0) { rauchT = .075; const b = ort(v, Math.random() < .5 ? 'leftupleg' : 'rightupleg'); if (b) { q.copy(b); q.x += (Math.random() - .5) * .4; q.z += (Math.random() - .5) * .4; q.y -= .2 + Math.random() * .4; B.rauch(q, 'violett', .36); } }
+      } else if (rauchT <= 0) { rauchT = .11; const b = ort(v, Math.random() < .5 ? 'leftupleg' : 'rightupleg'); if (b) { q.copy(b); q.x += (Math.random() - .5) * .4; q.z += (Math.random() - .5) * .4; q.y -= .2 + Math.random() * .4; B.rauch(q, 'violett', .24); } }
       hiebAlt = e.attack || null;
     };
     return B;

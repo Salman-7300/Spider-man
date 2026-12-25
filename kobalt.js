@@ -20,7 +20,7 @@
     const p = o.player, G = o.enemies, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (v, a, b) => Math.max(a, Math.min(b, v));
     const K = { flug: false, u: 0, roll: 0, strahl: { an: false, t: 0, hitze: 0, zu: false }, impulsCd: 0, seite: 1, raketen: [], raketenCd: 0, schild: 0, schildCd: 0, schildHieb: 0, absorbiert: 0, stossCd: 0, sturz: null, dash: null, zeit: 0, schub: 0,
       zaehler: { start: 0, landung: 0, strahl: 0, impuls: 0, raketen: 0, treffer: 0, schild: 0, stoss: 0, einschlag: 0, ramme: 0 } };
-    const tmp = V(), tmp2 = V(), tmp3 = V(), hoch = V(0, 1, 0), lebt = (e) => e && !e.dead && !e.gehalten && e.pos;
+    const tmp = V(), tmp2 = V(), tmp3 = V(), hoch = V(0, 1, 0), lebt = (e) => e && !e.dead && !e.gehalten && !e.unsichtbar && e.pos;
     const an = () => o.ist() && !p.dead;
 
     /* ======================= Zeichnen ======================= */
@@ -230,6 +230,8 @@
 
     /* ---- Schild ---- */
     function schildAn() { if (K.schild > 0) { K.schild = Math.min(K.schild, .25); return true; } if (K.schildCd > 0) { klang.leer(); o.popup('Schild lädt noch ' + Math.ceil(K.schildCd) + ' s'); return true; } K.schild = W.schild.dauer; K.schildCd = W.schild.cd; K.absorbiert = 0; K.zaehler.schild++; klang.schild(); return true; }
+    /* In einer Filmszene stoert die Schildkugel: sie faellt ohne Stosswelle weg */
+    K.filmBeginnt = function () { K.schild = 0; K.absorbiert = 0; K.schildHieb = 0; schild.visible = false; };
     K.schutz = function (dmg) { if (!an() || K.schild <= 0) return false; K.absorbiert += dmg; K.schildHieb = 1; klang.hieb(); return true; };
 
     /* ======================= Fliegen ======================= */
@@ -520,6 +522,9 @@
     K.tuerArt = 'strahl'; K.tuer = function (ort, t) { if (t < .14) return; if (!(K.fremdT > 0)) klang.strahlAn(); K.fremdT = .06; K.fremdOrt = (K.fremdOrt || V()).copy(ort); K.fremdOrt.y += .55 - .9 * klemm((t - .14) / .44, 0, 1); };
     K.gesperrtB = () => !!(K.brenn || K.kern);
     K.anzeige = () => [{ k: 'Q', n: 'Strahl', v: 1 - K.strahl.hitze, zu: K.strahl.zu }, { k: 'E', n: K.schwer ? 'Kanonen' : 'Raketen', v: 1 - K.raketenCd / W.raketen.cd, zu: K.raketenCd > 0 }, { k: 'G', n: K.flug ? 'Einschlag' : 'Stoß', v: 1 - K.stossCd / W.stoss.cd, zu: K.stossCd > 0 }, { k: 'T', n: K.schild > 0 ? 'Schild ' + Math.ceil(K.schild) : 'Schild', v: K.schild > 0 ? K.schild / W.schild.dauer : 1 - K.schildCd / W.schild.cd, zu: K.schildCd > 0 && K.schild <= 0, an: K.schild > 0 }];
+    /* Was der Kampfhinweis bei diesem Helden nennt */
+    const HL = { deckung: ['Deckung brechen'], wand: null, netz: null, ramme: null, luftEnde: ['Luftabschluss', 'F', 'Y', 'Tritt'], salve: ['Düsenhaken', 'Klick', 'X', 'Schlag'], feger: ['Düsentritt'], abschluss: ['Düsentritt'], luft: ['Düsentritt'], finale: ['Brennpunkt'] }, HS = Object.assign({}, HL, { salve: ['Schwerer Haken', 'Klick', 'X', 'Schlag'], feger: ['Rammtritt'], abschluss: ['Rammtritt'], deckung: ['Deckung zertrümmern'] });
+    Object.defineProperty(K, 'hinweise', { get: () => K.schwer ? HS : HL });
     K.knoepfe = { tSchwung: 'Fliegen', tNetz: 'Strahl', tZip: 'Raketen', tWurf: 'Stoß', tSymbiont: 'Schild', tKatapult: 'Start', tGleiten: 'Turbo' };
     K.hilfe = [['Leertaste in der Luft', 'Triebwerke an'], ['W A S D + Maus', 'fliegen, wohin du schaust'], ['Leertaste / C', 'steigen / sinken'], ['Shift', 'Turbo'], ['V', 'Raketenstart, im Flug Triebwerke aus'], ['Q halten', 'Energiestrahl'], ['E', 'Zielraketen, Markierte zuerst'], ['4 5 6', 'Drohne, Störimpuls, Kernstrahl (freischalten: K)'], ['T', 'Schild'], ['G', 'Stoßwelle, im Flug Einschlag'], ['Linksklick', 'Schläge mit Mini-Laser, auf Abstand Schnellfeuer'], ['F', 'Düsentritt'], ['1', 'Reparatur (ein Fokus-Feld)'], ['2', 'Brennpunkt: beide Strahlen auf ein Ziel'], ['3', 'Raketenhagel (zwei Felder)']];
     K.W = W; return K;
