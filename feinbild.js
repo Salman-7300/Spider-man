@@ -100,7 +100,7 @@
           ziel = pZ > 1 && T.WebGLMultisampleRenderTarget ? new T.WebGLMultisampleRenderTarget(wZ, hZ, art) : new T.WebGLRenderTarget(wZ, hZ, art); if (pZ > 1) ziel.samples = pZ;
           ziel.depthTexture = new T.DepthTexture(wZ, hZ, T.UnsignedIntType); zwei = new T.WebGLRenderTarget(wZ, hZ, Object.assign({ depthBuffer: false }, art)); });
         }
-        R.setRenderTarget(ziel); R.render(szene, kamera);
+        try { R.setRenderTarget(ziel); R.render(szene, kamera); } catch (e) { R.setRenderTarget(null); throw e; }
         const I = R.info.render, calls = I.calls, tri = I.triangles, punkte = I.points, linien = I.lines, auto = R.info.autoReset, sch = R.shadowMap.autoUpdate, nu = R.shadowMap.needsUpdate; R.info.autoReset = false; R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = false;
         if (pZ < 4) { flaeche.material = kanten; kanten.uniforms.bild.value = ziel.texture; kanten.uniforms.texel.value.set(1 / wZ, 1 / hZ); R.setRenderTarget(zwei); R.render(buehne, kam); }
         const u = scharf.uniforms; flaeche.material = scharf; u.bild.value = pZ < 4 ? zwei.texture : ziel.texture; u.texel.value.set(1 / wZ, 1 / hZ); u.masse.value.set(wZ, hZ); u.gross.value = wZ < bx ? 1 : 0; u.kraft.value = F.kraft + (wZ < bx ? .25 : 0); R.setRenderTarget(null); R.render(buehne, kam);

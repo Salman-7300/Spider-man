@@ -1818,14 +1818,20 @@ function zeichneBild() {
   if (STAPEL) { camera.updateMatrixWorld(); STAPEL.vor(camera, !(sun && sun.shadow && renderer.shadowMap.enabled) || !sun.castShadow ? false : sun.shadow.autoUpdate || sun.shadow.needsUpdate); }
   if (VERDECKT) VERDECKT.aktiv = true;
   if (FEINBILD) FEINBILD.uhrAn();
-  if (kette) REGIE.bild.zeichne('hoch');
-  else if (FEINBILD && FEINBILD.moeglich()) FEINBILD.zeichne(scene, camera);
-  else renderer.render(scene, camera);
-  if (FEINBILD) FEINBILD.uhrAus();
-  if (VERDECKT) VERDECKT.aktiv = false;
-  if (STAPEL) STAPEL.nach();
-  if (FIGUREN) FIGUREN.ende();
-  for (const r of aus) r.visible = true;
+  /* Beim Wechsel der Grafikstufe kann ein Bild scheitern, waehrend die neuen
+     Shader entstehen: aufraeumen, melden, naechstes Bild. */
+  try {
+    if (kette) REGIE.bild.zeichne('hoch');
+    else if (FEINBILD && FEINBILD.moeglich()) FEINBILD.zeichne(scene, camera);
+    else renderer.render(scene, camera);
+  } catch (e) { if (window.__WEBHERO_TEST__) throw e; schrittFehler(e); }
+  finally {
+    if (FEINBILD) FEINBILD.uhrAus();
+    if (VERDECKT) VERDECKT.aktiv = false;
+    if (STAPEL) STAPEL.nach();
+    if (FIGUREN) FIGUREN.ende();
+    for (const r of aus) r.visible = true;
+  }
 }
 /* ---- Figuren ausserhalb des Bildes ----
    Alle Figuren haben frustumCulled = false (die Huellkugel einer Figur mit
@@ -19193,7 +19199,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.26.2 · Scharfes Bild auch auf Laptops';
+const BAU_STAND = '1.26.3 · Scharfes Bild auch auf Laptops';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -57207,15 +57213,22 @@ function regleQualitaet(msJetzt) {
   const karte = FEINBILD && FEINBILD.messungen > 6 ? FEINBILD.gpuZeit : 0;
   if (karte) {
     /* Die Grafikkarte wird gemessen: nur wenn sie wirklich bremst UND weniger
-       Bildpunkte etwas bringen, wird die Szene kleiner gerechnet. Brachte der
-       letzte Schritt keine sechs Prozent, geht er zurueck und bleibt aus. */
-    if (schaerfeProbe) { const p = schaerfeProbe; schaerfeProbe = null; if (karte > p.karte * .94) { neu = p.stufe; schaerfeRuhe = msJetzt + 45000; } }
-    else if (bildZeit > 21 && karte > 16 && karte > rechenZeit * .9 && pixelStufe > tief && msJetzt > schaerfeRuhe) { neu = Math.max(tief, pixelStufe - .1); schaerfeProbe = { stufe: pixelStufe, karte }; FEINBILD.messungen = 0; }
+       Bildpunkte etwas bringen, wird die Szene kleiner gerechnet. Es zaehlt,
+       was ankommt: laeuft das Spiel nach zwei Schritten nicht schneller (der
+       Bildschirm zeigt nur 60 oder 30 Bilder, nichts dazwischen), kommt die
+       volle Schaerfe zurueck und bleibt eine Weile. */
+    if (schaerfeProbe) {
+      const p = schaerfeProbe, hilft = bildZeit < p.bild * .92, spart = karte < p.karte * .95;
+      if (hilft) schaerfeProbe = null;
+      else if (spart && p.schritte < 2 && pixelStufe > tief) { p.schritte++; p.karte = karte; neu = Math.max(tief, pixelStufe - .1); FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
+      else { neu = p.stufe; schaerfeProbe = null; schaerfeRuhe = msJetzt + 60000; FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
+    }
+    else if (bildZeit > 21 && karte > 16 && karte > rechenZeit * .9 && pixelStufe > tief && msJetzt > schaerfeRuhe) { neu = Math.max(tief, pixelStufe - .1); schaerfeProbe = { stufe: pixelStufe, karte, bild: bildZeit, schritte: 1 }; FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
     else if (karte < 11 && pixelStufe < 1) neu = Math.min(1, pixelStufe + .05);
     /* Luft uebrig: echte Glaettung dazu, erst zwei, dann vier Proben je Punkt. */
     const p0 = FEINBILD.proben, hoechst = EINST.grafik === 'ultra' || EINST.grafik === 'hoch' ? 4 : EINST.grafik === 'mittel' ? 2 : 0; let p1 = p0;
     if (p0 > hoechst) p1 = hoechst; else if (p0 && karte > 17) { p1 = p0 === 4 ? 2 : 0; glattGrenze = p1; } else if (pixelStufe >= 1 && neu >= 1 && !schaerfeProbe) { if (p0 === 0 && Math.min(hoechst, glattGrenze) >= 2 && karte < 12) p1 = 2; else if (p0 === 2 && Math.min(hoechst, glattGrenze) >= 4 && karte < 9) p1 = 4; }
-    if (p1 !== p0) { FEINBILD.proben = p1; FEINBILD.messungen = 0; }
+    if (p1 !== p0) { FEINBILD.proben = p1; FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
   }
   else if (bildZeit > 23 && pixelStufe > unten) neu = Math.max(unten, pixelStufe - (bildZeit > 38 ? 0.3 : 0.15));
   else if (bildZeit < 13.5 && pixelStufe < 1) neu = Math.min(1, pixelStufe + 0.1);
@@ -57253,7 +57266,7 @@ let gefroren = false;
 const SCHRITT_FEHLER = new Map();
 function schrittFehler(e) {
   const k = String(e && e.message); const n = (SCHRITT_FEHLER.get(k) || 0) + 1; SCHRITT_FEHLER.set(k, n);
-  if (n === 1) console.error('Simulationsschritt abgebrochen:', e);
+  if (n === 1) console.error('Bild oder Simulationsschritt abgebrochen:', e);
 }
 function animate() {
   requestAnimationFrame(animate);
