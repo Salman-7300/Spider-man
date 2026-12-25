@@ -17,7 +17,7 @@
     const V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (x, a, b) => x < a ? a : x > b ? b : x, zf = Math.random, wahl = (l) => l[Math.floor(zf() * l.length)], P = o.player;
     const gl = (a, b, x) => { const t = klemm((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, misch = (a, b, u) => a.map((v, i) => v + ((b[i] === undefined ? v : b[i]) - v) * u), nah = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const L = { zaehler: { laden: 0, imbiss: 0, foto: 0, uhr: 0, schuh: 0, regen: 0, helfer: 0, zeuge: 0, meiden: 0, fan: 0, gruss: 0, abklatschen: 0, selfie: 0, autogramm: 0, hinweis: 0, beruhigt: 0, entschuldigt: 0, gefallen: 0, erfuellt: 0 }, gefallen: null };
-    const stufe = () => o.rufStufe();
+    const stufe = () => o.rufStufe(), HD = window.CITY_HAENDE ? window.CITY_HAENDE(T, o) : null; L.haende = HD;
 
     /* ================= Haltungen ================= */
     const STAND = { b: 0, h: [0, 0, .93, .03, 0, 0], s: [.04, 0, 0], k: [0, 0], kopf: [.05, 0], hl: [.06, .27, .84], hr: [.06, -.27, .84], fl: [.03, .11, .10, 0], fr: [-.03, -.11, .10, 0] };
@@ -28,10 +28,10 @@
       schuh: H({ h: [-.06, 0, .50, .52, 0, 0], s: [.46, 0, 0], kopf: [.30, 0], hl: [.34, .17, .16], hr: [.32, .05, .16], fl: [.28, .12, .10, 0], fr: [-.40, -.11, .13, 1.15] }),
       knien: H({ h: [-.05, 0, .47, .42, 0, 0], s: [.40, 0, 0], kopf: [.36, 0], hl: [.52, .16, .30], hr: [.52, -.14, .30], fl: [.24, .13, .10, 0], fr: [-.42, -.11, .13, 1.15] }),
       kaufen: H({ h: [.02, 0, .92, .06, 0, 0], kopf: [.12, 0], hr: [.42, -.12, 1.12] }),
-      warm: H({ s: [.14, 0, 0], kopf: [.16, 0], hl: [.20, -.07, 1.16], hr: [.23, .07, 1.10] }),
+      warm: H({ s: [.14, 0, 0], kopf: [.16, 0], hl: [.25, .030, 1.14], hr: [.25, -.030, 1.12] }),
       schau: H({ h: [.03, 0, .92, .08, 0, 0], kopf: [.14, .12], hl: [.10, .22, 1.0], hr: [.10, -.24, .86] }),
       entsetzt: H({ h: [-.05, 0, .92, -.08, 0, 0], s: [.10, 0, 0], kopf: [.10, 0], hl: [.17, .09, 1.44], hr: [.17, -.09, 1.44] }),
-      telefon: H({ kopf: [.10, -.16], hr: [.09, -.13, 1.50], hl: [.16, .20, 1.02] }),
+      telefon: H({ kopf: [.10, -.16], hr: [.09, -.165, 1.385], hl: [.16, .20, 1.02] }),
       winken: H({ kopf: [-.04, 0], hr: [.14, -.42, 1.72], hl: [.06, .27, .84] }),
       hoch: H({ h: [.03, 0, .93, .04, 0, 0], kopf: [-.05, 0], hr: [.36, -.12, 1.58] }),
       geben: H({ h: [.02, 0, .92, .05, 0, 0], kopf: [.14, 0], hr: [.42, -.08, 1.16], hl: [.36, .10, 1.12] }),
@@ -41,7 +41,11 @@
       schimpfen: H({ h: [.06, 0, .93, .12, 0, 0], s: [.08, 0, 0], hr: [.34, -.20, 1.52], kopf: [.02, 0] }),
       bitte: H({ h: [.05, 0, .92, .10, 0, 0], kopf: [-.12, 0], hl: [.32, .12, 1.18], hr: [.32, -.12, 1.18] }),
       zeigen: H({ h: [.02, 0, .93, .03, 0, 0], kopf: [-.05, 0], hr: [.62, -.20, 1.42] }),
+      /* wartet auf ein Autogramm: Block links, Stift rechts */
+      block: H({ h: [.02, 0, .92, .05, 0, 0], kopf: [.04, 0], hl: [.28, .10, 1.10], hr: [.27, -.17, 1.20] }),
+      zeigHandy: H({ kopf: [-.03, 0], hr: [.27, -.20, 1.33], hl: [.12, .42, 1.62] }),
       kopfschutz: null };
+    if (HD) for (const n in HALT) if (HALT[n] && HD.FORM[n]) HALT[n].hand = HD.FORM[n];
     const _A = new Map(), _hp = V(), _w = V();
     /* Haltung ueber die laufende Bewegung blenden, g = 0..1 */
     const BEINE = ['leftupleg', 'leftleg', 'leftfoot', 'rightupleg', 'rightleg', 'rightfoot', 'hips'];
@@ -53,13 +57,16 @@
     const gleich = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) + Math.abs((a.w || 0) - (b.w || 0)) < 1e-6;
     function nimmZurueck(v) { const G = v.gelegt; if (!G) return; v.gelegt = null; for (const [b, m] of G.k) if (gleich(b.quaternion, m[1])) b.quaternion.copy(m[0]); const h = v.knochen.hips; if (h.userData.ruheOrt) h.position.copy(h.userData.ruheOrt); else if (gleich(h.position, G.nach)) h.position.copy(G.vor); }
     L.nimmZurueck = nimmZurueck;
-    function lege(v, Q, ort, blick, g, skala) {
+    function lege(v, Q, ort, blick, g, skala, nach) {
       if (v.gelegt) { nimmZurueck(v); v.root.updateMatrixWorld(true); } if (g < .01 || !v.marionette || !v.knochen || v.procedural) return; const k = v.knochen; _A.clear(); for (const n in k) { const b = k[n]; if (b && b.quaternion) _A.set(b, b.quaternion.clone()); } _hp.copy(k.hips.position);
       /* Jede Figur ist anders gross: die Huefthoehe kommt aus ihrer eigenen
          Standhaltung. Im Stehen bleiben die Beine ganz, wie sie sind. */
       const nat = k.hips.getWorldPosition(_w).y - ort.y, steht = Q.h[2] > .88 && Math.abs(Q.fl[0]) < .05; Q = Object.assign({}, Q, { natur: true, h: steht ? [0, 0, nat, 0, 0, 0] : [Q.h[0], Q.h[1], Q.h[2] * nat / .93, Q.h[3], Q.h[4], Q.h[5]] }, steht ? { s: [Q.s[0] + Q.h[3], Q.s[1] + Q.h[4], Q.s[2]] } : null);
+      /* Arme an die Groesse anpassen, sonst telefonieren kleine Leute ueber dem Kopf. */
+      if (Q.hand && k.rightarm) { const sh = klemm((k.rightarm.getWorldPosition(_w).y - ort.y) / 1.43, .82, 1.08), an_ = (z) => [z[0], z[1], z[2] * sh]; Q.hl = an_(Q.hl); Q.hr = an_(Q.hr); }
       if (!v.marionette(Q, ort, blick, skala || 1)) return;
       if (steht) { for (const n of BEINE) if (k[n]) k[n].quaternion.copy(_A.get(k[n])); k.hips.position.copy(_hp); v.root.updateMatrixWorld(true); }
+      if (HD && Q.hand) HD.forme(v, Q.hand, blick); if (nach) nach(v); if (HD && (Q.hand || nach)) v.root.updateMatrixWorld(true);
       if (g < .995) { for (const [b, q] of _A) { const z = b.quaternion.clone(); b.quaternion.copy(q).slerp(z, g); } _w.copy(k.hips.position); k.hips.position.copy(_hp).lerp(_w, g); v.root.updateMatrixWorld(true); }
       const G = new Map(); for (const [b, q] of _A) G.set(b, [q, b.quaternion.clone()]); v.gelegt = { k: G, vor: _hp.clone(), nach: k.hips.position.clone() };
     }
@@ -83,7 +90,7 @@
       const k = teile[art].clone(); if (art === 'katze') k.userData = { schwanz: k.children[k.children.length - 1] }; return k;
     }
     function gibHand(c, art, seite) { nimmHand(c); const m = ding(art); if (!c.visual.inDieHand) return; const lage = art === 'tuete' ? V(0, .05, .02) : art === 'zettel' ? V(0, .10, .04) : V(0, .085, .035); c.visual.inDieHand(seite || 'R', m, lage); c.ding = { m, art, seite: seite || 'R' }; }
-    function nimmHand(c) { if (c.ding) { if (c.ding.m.parent) c.ding.m.parent.remove(c.ding.m); c.ding = null; } }
+    function nimmHand(c) { if (c.ding) { if (c.ding.stift && c.ding.stift.parent) c.ding.stift.parent.remove(c.ding.stift); if (c.ding.m.parent) c.ding.m.parent.remove(c.ding.m); c.ding = null; } }
     /* Zeichen ueber dem Kopf */
     const zMat = {}; function zeichen(c, text, farbe) {
       if (!text) { if (c.zeichen) c.zeichen.visible = false; return; }
@@ -162,10 +169,10 @@
         case 'buh': { G(c, 0, 0, 0); dreh(c, Math.atan2(P.pos.x - c.pos.x, P.pos.z - c.pos.z), dt); zeig('schimpfen'); if (w.t > 2.4) { ende(c, 14); return false; } return true; }
         case 'fan': {
           const d = nah(c.pos, P.pos); if (d > 16 || Math.abs(P.pos.y - c.pos.y) > 4 || w.t > 15) { ende(c, 25); return false; } dreh(c, Math.atan2(P.pos.x - c.pos.x, P.pos.z - c.pos.z), dt);
-          if (d > 1.9) { gehZu(c, P.pos.x, P.pos.z, 2.6, 1.8); return true; } G(c, 0, 0, 0); zeig({ selfie: 'winken', autogramm: 'geben', abklatschen: 'hoch' }[w.wunsch]); w.handy = w.wunsch === 'selfie'; if (w.wunsch === 'autogramm' && !c.ding) { gibHand(c, 'zettel', 'L'); } zeichen(c, { selfie: '◉', autogramm: '✎', abklatschen: '✋' }[w.wunsch], '#2f8f6b'); return true;
+          if (d > 1.9) { gehZu(c, P.pos.x, P.pos.z, 2.6, 1.8); return true; } G(c, 0, 0, 0); zeig({ selfie: 'zeigHandy', autogramm: 'block', abklatschen: 'hoch' }[w.wunsch]); w.handy = w.wunsch === 'selfie'; if (w.wunsch === 'autogramm' && HD && (!c.ding || c.ding.art !== 'block') && c.visual.legeInHand) { nimmHand(c); c.ding = { m: HD.block(), stift: HD.stift(), art: 'block', seite: 'L' }; } zeichen(c, { selfie: '◉', autogramm: '✎', abklatschen: '✋' }[w.wunsch], '#2f8f6b'); return true;
         }
         case 'mit': {                                          // gemeinsame Szene mit dem Helden
-          G(c, 0, 0, 0); const S = L.szene; if (!S || S.c !== c) { ende(c, 40); return false; } w.handy = S.art === 'selfie'; if (S.pose) zeig(S.pose); if (S.blickC !== undefined) dreh(c, S.blickC, dt, 14); return true;
+          G(c, 0, 0, 0); const S = L.szene; if (!S || S.c !== c) { ende(c, 40); return false; } w.handy = S.art === 'selfie' && !S.bildAn; w.handySeite = S.arm; if (S.pose) zeig(S.pose); if (S.blickC !== undefined) dreh(c, S.blickC, dt, 14); return true;
         }
         case 'gefallen': { G(c, 0, 0, 0); dreh(c, Math.atan2(P.pos.x - c.pos.x, P.pos.z - c.pos.z), dt, 4); zeig(Math.floor(w.t / 3.2) % 2 ? 'zeigen' : 'bitte'); if (w.pose === 'zeigen' && L.gefallen && L.gefallen.p) c.facing = Math.atan2(L.gefallen.p.x - c.pos.x, L.gefallen.p.z - c.pos.z); return true; }
       }
@@ -180,27 +187,33 @@
        ihm: bei gebeugtem Arm stand die Tuete waagerecht ab. Jetzt haengt sie. */
     const _d = V(), _qw = new T.Quaternion(), _qp = new T.Quaternion(), _qa = new T.Quaternion(), RUNTER = V(0, -1, 0);
     function haenge(v, phase, tempo, nahe) {
-      if (v.traegt === undefined) { v.traegt = (v.nurStehend || []).filter((b) => /Tuete|Aktentasche/.test(b.name)); for (const b of v.traegt) { b.geometry.computeBoundingBox(); b.userData.zieht = b.geometry.boundingBox.getCenter(V()).normalize(); b.userData.q0 = b.quaternion.clone(); } }
-      if (nahe && v.tragen) for (const b of v.traegt) if (b.visible) v.tragen(/left/i.test(b.parent.name) ? 'left' : 'right', phase || 0, tempo || 0);
-      for (const b of v.traegt) { if (!b.visible) continue; b.quaternion.copy(b.userData.q0); b.updateWorldMatrix(true, false); b.getWorldQuaternion(_qw); _d.copy(b.userData.zieht).applyQuaternion(_qw); if (_d.y < -.97) continue; _qa.setFromUnitVectors(_d, RUNTER); _qw.premultiply(_qa); b.parent.getWorldQuaternion(_qp); b.quaternion.copy(_qp.invert().multiply(_qw)); }
+      if (v.traegt === undefined) { v.traegt = (v.nurStehend || []).filter((b) => /Tuete|Aktentasche|Schirm/.test(b.name)); for (const b of v.traegt) { b.geometry.computeBoundingBox(); b.userData.zieht = b.geometry.boundingBox.getCenter(V()).normalize(); b.userData.q0 = b.quaternion.clone(); b.userData.p0 = b.position.clone(); } }
+      if (nahe && v.tragen) for (const b of v.traegt) if (b.visible && !b.userData.steht) v.tragen(/left/i.test(b.parent.name) ? 'left' : 'right', phase || 0, tempo || 0);
+      for (const b of v.traegt) { if (!b.visible || b.userData.steht) continue; b.quaternion.copy(b.userData.q0); b.position.copy(b.userData.p0); b.updateWorldMatrix(true, false); b.getWorldQuaternion(_qw); _d.copy(b.userData.zieht).applyQuaternion(_qw); _qa.setFromUnitVectors(_d, RUNTER); _qw.premultiply(_qa); b.parent.getWorldQuaternion(_qp); _qp.invert(); b.quaternion.copy(_qp).multiply(_qw); if (nahe !== undefined && !/Schirm/.test(b.name)) { _d.set(0, .036, 0).applyQuaternion(_qp).divideScalar(Math.max(1e-4, _w.setFromMatrixScale(b.parent.matrixWorld).x)); b.position.add(_d); } }
     }
     /* ================= Haltung am Ende des Figurenschritts ================= */
     L.posiert = (c) => !!(c.vorhaben && c.vorhaben.an) || c.isst > 0;
+    /* Wer sitzt, kniet oder beide Haende braucht, stellt die Tuete ab. */
+    const BEIDE = new Set(['foto', 'schuh', 'knien', 'warm', 'bitte', 'block', 'geben', 'zeigHandy', 'selfie', 'entsetzt', 'daumen']), sitzt = (c) => !!c.saAnker && c.saArt === 'sitzen' && (c.saPhase === 'da' || c.saPhase === 'setzen' && c.saW > .15 || c.saPhase === 'auf' && c.saW > .30);
     L.haltung = function (c, dt, dRaum, tempo) {
-      const w = c.vorhaben; if (c.visual.gelegt) nimmZurueck(c.visual); if (dRaum > 42) { if (w) w.g = w.an ? 1 : 0; c.rest = null; return; }
+      const w = c.vorhaben; if (HD && dRaum < 70) HD.taschen(c, sitzt(c) ? 2 : w && w.an && w.t > .15 && BEIDE.has(w.pose) ? 1 : 0, dt);
+      if (c.visual.gelegt) nimmZurueck(c.visual); if (dRaum > 42) { if (w) w.g = w.an ? 1 : 0; c.rest = null; return; }
       if (w) {
         const soll = w.an ? 1 : 0; if (w.pose && w.pose !== w.alt) { if (w.alt && w.g > .3) { w.von = w.alt; w.uT = 0; } w.alt = w.pose; } w.uT = Math.min(1, (w.uT === undefined ? 1 : w.uT) + dt * 3.6);
         w.g = klemm(w.g + (soll - w.g) * Math.min(1, dt * 9), 0, 1); const p = w.alt && HALT[w.alt];
-        if (p && w.g > .02) { let Q = p; if (w.von && w.uT < 1) { const u = gl(0, 1, w.uT), A = HALT[w.von]; Q = { b: 0 }; for (const k of ['h', 's', 'k', 'kopf', 'hl', 'hr', 'fl', 'fr']) Q[k] = misch(A[k], p[k], u); } if (w.alt === 'winken' || w.alt === 'schimpfen') { Q = Object.assign({}, Q); const z = o.zeit() * (w.alt === 'winken' ? 9 : 12) + c.phase; Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(z) * .11, Q.hr[2] - (w.alt === 'schimpfen' ? Math.abs(Math.sin(z)) * .10 : 0)]; }
-          if (w.alt === 'knien') { Q = Object.assign({}, Q); const z = Math.sin(o.zeit() * 2.4 + c.phase) * .03; Q.hl = [Q.hl[0], Q.hl[1], Q.hl[2] + z]; Q.hr = [Q.hr[0], Q.hr[1], Q.hr[2] - z]; } if (L.strasse) Q = L.strasse.pose(c, w, Q); lege(c.visual, Q, c.pos, c.facing, w.g); if (w.alt === 'foto' || w.alt === 'winken' || w.alt === 'hoch' || w.alt === 'entsetzt') offen(c.visual, w.alt === 'foto' ? .5 : .1); }
-        if (c.handy) { if (w.handy && w.g > .4) { c.handy.visible = true; if (c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.handy, c.facing + Math.PI, w.pose === 'telefon' ? 1.2 : .06, _w.set(0, .07, 0)); } else if (w.an) c.handy.visible = false; }
+        if (p && w.g > .02) { let Q = p; if (w.von && w.uT < 1) { const u = gl(0, 1, w.uT), A = HALT[w.von]; Q = { b: 0 }; for (const k of ['h', 's', 'k', 'kopf', 'hl', 'hr', 'fl', 'fr']) Q[k] = misch(A[k], p[k], u); Q.hand = p.hand; } if (w.alt === 'winken' || w.alt === 'schimpfen') { Q = Object.assign({}, Q); const z = o.zeit() * (w.alt === 'winken' ? 9 : 12) + c.phase; Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(z) * .11, Q.hr[2] - (w.alt === 'schimpfen' ? Math.abs(Math.sin(z)) * .10 : 0)]; }
+          if (w.alt === 'knien') { Q = Object.assign({}, Q); const z = Math.sin(o.zeit() * 2.4 + c.phase) * .03; Q.hl = [Q.hl[0], Q.hl[1], Q.hl[2] + z]; Q.hr = [Q.hr[0], Q.hr[1], Q.hr[2] - z]; } if (L.strasse) Q = L.strasse.pose(c, w, Q); { const b = HD && w.pose !== 'uhr' && c.visual.traegt && c.visual.traegt.find((q) => q.visible && !q.userData.steht), d_ = c.ding && c.ding.art === 'tuete' && !(HD && HD.steht(c.ding.m)); if (b || d_ && HD) { const li = b ? /left/i.test(b.parent.name) : c.ding.seite === 'L', z = li ? 1 : -1; Q = Object.assign({}, Q, { hand: Object.assign({}, Q.hand, li ? { l: ['faust', [.08, 0, -1], [0, -1, 0]] } : { r: ['faust', [.08, 0, -1], [0, 1, 0]] }) }); Q[li ? 'hl' : 'hr'] = [.03, .25 * z, .80]; if (w.alt === 'daumen' && li) { Q.hr = [.24, -.24, 1.28]; Q.hand.r = ['daumen', [1, .15, .05], [0, 1, 0]]; } } }
+          if (w.alt === 'winken' && HD) { const z = Math.sin(o.zeit() * 9 + c.phase); Q.hand = Object.assign({}, Q.hand, { r: ['flach', [.05, -.10 + z * .30, 1], [1, 0, 0]] }); }
+          const S = L.szene, mit = HD && w.art === 'mit' && S && S.c === c && S.H; if (mit && S.art === 'selfie') Q = Object.assign({}, Q, { kopf: S.t < 2.8 ? [-.05, -.12 * (S.aussen || 1)] : [.22, .10 * (S.aussen || 1)], s: [.02, 0, .04 * (S.aussen || 1)] }); lege(c.visual, Q, c.pos, c.facing, w.g, 1, mit ? (v) => HD.arme(S, 'C', v) : null); }
+        if (c.handy) { if (w.handy && w.g > .4) { c.handy.visible = true; if (c.visual.legeInHand && HD) { c.visual.legeInHand(w.handySeite || 'R', c.handy, .128, .024, 0, .10); c.handyInHand = !w.handySeite || w.handySeite === 'R'; } else if (c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.handy, c.facing + Math.PI, w.pose === 'telefon' ? 1.2 : .06, _w.set(0, .07, 0)); } else if (w.an) c.handy.visible = false; }
+        if (c.ding && c.ding.art === 'block') { const da = w.g > .35; c.ding.m.visible = c.ding.stift.visible = da; c.visual.legeInHand('L', c.ding.m, .118, .016, 0, 0, .55); c.visual.legeInHand('R', c.ding.stift, .125, .035, .0, -1.25); }
         if (c.schirm && w.an) c.schirm.visible = false;
-      } else if (c.rest) { const r = c.rest; r.g -= dt * 4; if (r.g > .02 && r.pose && tempo < 2.5) lege(c.visual, HALT[r.pose] || STAND, c.pos, c.facing, r.g); else c.rest = null; }
+      } else if (c.ding && c.ding.art === 'block') nimmHand(c); if (w) {} else if (c.rest) { const r = c.rest; r.g -= dt * 4; if (r.g > .02 && r.pose && tempo < 2.5) lege(c.visual, HALT[r.pose] || STAND, c.pos, c.facing, r.g); else c.rest = null; }
       /* Essen und Trinken im Gehen: die Hand geht alle paar Sekunden zum Mund. */
       if (c.isst > 0) {
         c.isst -= dt; if (!c.ding) c.isst = 0; else if (!w && c.visual.greif) { const z = (o.zeit() + c.phase) % 4.4, m = gl(0, .5, z) * (1 - gl(1.1, 1.6, z)), s = Math.sin(c.facing), k = Math.cos(c.facing), vor = .24 - .10 * m, li = -.20 + .13 * m; _w.set(c.pos.x + s * vor + k * li, c.pos.y + 1.10 + .34 * m, c.pos.z + k * vor - s * li); c.visual.greif('right', _w, .95); if (c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.ding.m, c.facing, c.ding.art === 'becher' ? -.7 * m : .1, _w.set(0, .03, 0)); }
         if (c.isst <= 0) { nimmHand(c); }
-      } else if (c.ding && c.ding.art === 'tuete' && c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.ding.m, c.facing + 1.57, Math.sin(o.zeit() * 5 + c.phase) * .06 * Math.min(1, tempo), _w.set(0, -.02, 0));
+      } else if (c.ding && c.ding.art === 'tuete' && !(HD && HD.steht(c.ding.m)) && c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.ding.m, c.facing + 1.57, Math.sin(o.zeit() * 5 + c.phase) * .06 * Math.min(1, tempo), _w.set(0, -.02, 0));
       if (c.jogger && !w && tempo > 3 && c.visual.greif && dRaum < 26) { const z = c.phase * 1.0, s = Math.sin(c.facing), k = Math.cos(c.facing); for (const q of [1, -1]) { const v = .16 + .16 * Math.sin(z) * q; _w.set(c.pos.x + s * v + k * .20 * q, c.pos.y + 1.10 + .05 * Math.sin(z) * q, c.pos.z + k * v - s * .20 * q); c.visual.greif(q > 0 ? 'left' : 'right', _w, .7); } }
       if (dRaum < 34) haenge(c.visual, c.phase, tempo, dRaum < 20 && !w && !(c.isst > 0) && !(c.schirm && c.schirm.visible));
       /* Wer den Schirm aufgespannt hat, traegt nicht noch einen geschlossenen. */
@@ -209,7 +222,6 @@
       if (c.nass && tempo > 2.6 && c.visual.greif) { _w.set(c.pos.x + Math.sin(c.facing) * .10, c.pos.y + 1.80, c.pos.z + Math.cos(c.facing) * .10); c.visual.greif('right', _w, .9); }
       c.nass = !!(w && w.art === 'regen' && w.phase === 0); if (c.hund && L.strasse) L.strasse.nach(c, dRaum);
     };
-    function offen(v, k) { if (v.faust) { v.faust('L', k); v.faust('R', k); } }
 
     /* ================= Unfall: Helfer und Zeugen ================= */
     L.zeugen = function (ort, art, opfer) {
@@ -280,20 +292,21 @@
       return { text: { hinweis: 'Nach Hinweisen fragen', abklatschen: 'Abklatschen', gruss: 'Grüßen' }[c.wunsch], tun: () => szene(c, c.wunsch) };
     };
     /* ---- Eine kurze gemeinsame Szene ---- */
-    const DAUER = { fragen: 1.7, selfie: 2.5, autogramm: 2.1, abklatschen: 1.15, gruss: 1.3, hinweis: 2.0, beruhigen: 1.9, entschuldigen: 1.9, zurueck: 1.9, helfen: 1.5 };
+    const DAUER = { fragen: 1.7, selfie: 3.6, autogramm: 3.7, abklatschen: 1.45, gruss: 1.6, hinweis: 2.0, beruhigen: 1.9, entschuldigen: 1.9, zurueck: 1.9, helfen: 1.5 };
     function szene(c, art) {
       if (c.vorhaben) ende(c, 0); beginne(c, 'mit'); const S = L.szene = { c, art, t: 0, d: DAUER[art], pose: null }, dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1; S.nx = dx / d; S.nz = dz / d; P.vel.set(0, 0, 0); S.blickP = Math.atan2(dx, dz); S.blickC = Math.atan2(-dx, -dz); S.von = P.pos.clone();
-      const soll = art === 'abklatschen' ? 1.02 : art === 'selfie' ? .62 : 1.15; S.zu = V(c.pos.x - S.nx * soll, P.pos.y, c.pos.z - S.nz * soll); if (!o.wegFrei(P.pos.x, P.pos.z, S.zu.x, S.zu.z, true)) S.zu.copy(P.pos);
+      if (c.ding && c.ding.art === 'block') nimmHand(c); S.t1 = .62; if (art === 'abklatschen' && zf() < .4) { S.faust = true; S.t2 = 1.22; S.d = 1.95; }
+      const soll = art === 'abklatschen' ? (HD ? HD.abstand(c) : .84) : art === 'selfie' ? .56 : art === 'autogramm' ? .92 : 1.15; S.zu = V(c.pos.x - S.nx * soll, P.pos.y, c.pos.z - S.nz * soll); if (!o.wegFrei(P.pos.x, P.pos.z, S.zu.x, S.zu.z, true)) S.zu.copy(P.pos);
       /* Beim Selfie drehen sich beide zur Handykamera. */
       if (art === 'selfie') { const a = Math.atan2(S.nz, -S.nx); let best = a, bw = -1; for (const q of [a, a + Math.PI]) { const w = o.sicht(c.pos.x, c.pos.y + 1.5, c.pos.z, c.pos.x + Math.sin(q) * 2.6, c.pos.y + 1.6, c.pos.z + Math.cos(q) * 2.6); if (w > bw) { bw = w; best = q; } } S.blickP = S.blickC = best; }
-      if (L.zaehler[art] !== undefined) L.zaehler[art]++; o.klang('an');
+      if (HD) HD.ende(L.letzte); L.letzte = S; if (L.zaehler[art] !== undefined) L.zaehler[art]++; o.klang('an');
     }
     L.szeneMit = szene;
     L.heldHilft = function (c) { if (L.szene || !P.onGround) return; const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z; L.szene = { c: null, art: 'helfen', t: 0, d: DAUER.helfen, blickP: Math.atan2(dx, dz), von: P.pos.clone(), zu: P.pos.clone() }; };
     const lohn = (c, ruf, punkte, text) => { o.setzeRuf(ruf, 'Ruf +' + ruf, c.pos); if (punkte) o.punkte(punkte, text, c.pos); };
     function pointe(S) {                                       // der Moment in der Mitte
       const c = S.c; if (!c) return; c.grussBis = o.zeit() + 95;
-      if (S.art === 'abklatschen') { o.klang('klatsch'); o.funken(V((P.pos.x + c.pos.x) / 2, P.pos.y + 1.5, (P.pos.z + c.pos.z) / 2)); lohn(c, 1, 15); o.popup(wahl(['„Jaaa!“', '„Beste Stadt der Welt!“', '„Danke für alles!“']), c.pos, '#c9f5d9'); }
+      if (S.art === 'abklatschen') { o.klang('klatsch'); o.funken(S.treff ? S.treff.clone() : V((P.pos.x + c.pos.x) / 2, P.pos.y + 1.5, (P.pos.z + c.pos.z) / 2)); lohn(c, 1, 15); o.popup(wahl(['„Jaaa!“', '„Beste Stadt der Welt!“', '„Danke für alles!“']), c.pos, '#c9f5d9'); }
       else if (S.art === 'gruss') { lohn(c, 1, 10); o.popup(wahl(['„Schön, dich zu sehen!“', '„Pass auf dich auf!“', '„Hallo, Held!“']), c.pos, '#e8f3ff'); }
       else if (S.art === 'selfie') { o.klang('foto'); blitzBild(); lohn(c, 2, 25, 'Selfie'); }
       else if (S.art === 'autogramm') { lohn(c, 2, 25, 'Autogramm'); o.popup('„Das hänge ich mir an die Wand!“', c.pos, '#c9f5d9'); }
@@ -306,33 +319,36 @@
     let blitz = null; function blitzBild() { if (typeof document === 'undefined') return; if (!blitz) { blitz = document.createElement('div'); blitz.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40;transition:opacity .35s'; document.body.appendChild(blitz); } blitz.style.transition = 'none'; blitz.style.opacity = .85; setTimeout(() => { blitz.style.transition = 'opacity .4s'; blitz.style.opacity = 0; }, 60); }
     /* Der Held bleibt waehrend der Szene stehen. */
     L.heldFuehrt = function (dt) {
-      const S = L.szene; if (!S) return false; S.t += dt; const u = gl(0, .3, S.t), t = S.t; if (P.dead || (P.hurtCd || 0) > .2 && S.t > .3 || S.c && S.c.state !== 'walk') { L.szene = null; return false; }
-      P.pos.x = S.von.x + (S.zu.x - S.von.x) * u; P.pos.z = S.von.z + (S.zu.z - S.von.z) * u; P.vel.set(0, 0, 0); P.anim = 'idle'; P.facing += Math.atan2(Math.sin(S.blickP - P.facing), Math.cos(S.blickP - P.facing)) * (1 - Math.exp(-dt * 13)); P.ziel = null;
-      const a = S.art; if (S.c && !S.fertig) S.pose = a === 'abklatschen' ? (t > .1 && t < .8 ? 'hoch' : null) : a === 'gruss' ? 'winken' : a === 'selfie' ? 'selfie' : a === 'autogramm' ? 'geben' : a === 'hinweis' ? 'geben' : a === 'fragen' ? 'zeigen' : a === 'zurueck' ? 'geben' : a === 'beruhigen' ? 'warm' : 'schau';
-      const punkt = { fragen: .7, abklatschen: .46, gruss: .55, selfie: 1.35, autogramm: 1.35, hinweis: .8, beruhigen: 1.1, entschuldigen: .9, zurueck: .75, helfen: 9 }[a]; if (!S.fertig && t > punkt) { S.fertig = true; if (a === 'abklatschen') S.pose = 'hoch'; pointe(S); }
-      if (a === 'abklatschen' && t > .72) S.pose = null; if (t >= S.d) { L.szene = null; return false; }
+      const S = L.szene; if (!S) return false; S.t += dt; const u = gl(0, .3, S.t), t = S.t; if (P.dead || (P.hurtCd || 0) > .2 && S.t > .3 || S.c && S.c.state !== 'walk') { if (HD) HD.ende(S); L.szene = null; return false; }
+      P.pos.x = S.von.x + (S.zu.x - S.von.x) * u; P.pos.z = S.von.z + (S.zu.z - S.von.z) * u; P.vel.set(0, 0, 0); P.anim = 'idle'; P.facing += Math.atan2(Math.sin(S.blickP - P.facing), Math.cos(S.blickP - P.facing)) * (1 - Math.exp(-dt * 13)); P.ziel = null; if (HD && S.c) HD.rechne(S);
+      const a = S.art; if (S.c && !S.fertig) S.pose = a === 'abklatschen' ? 'hoch' : a === 'gruss' ? 'winken' : a === 'selfie' ? 'selfie' : a === 'autogramm' ? 'block' : a === 'hinweis' ? 'geben' : a === 'fragen' ? 'zeigen' : a === 'zurueck' ? 'geben' : a === 'beruhigen' ? 'warm' : 'schau';
+      const punkt = { fragen: .7, abklatschen: S.t1, gruss: .55, selfie: 1.72, autogramm: 2.95, hinweis: .8, beruhigen: 1.1, entschuldigen: .9, zurueck: .75, helfen: 9 }[a]; if (!S.fertig && t > punkt) { S.fertig = true; if (a === 'abklatschen') S.pose = 'hoch'; pointe(S); }
+      if (S.faust && !S.zwei && t > S.t2) { S.zwei = true; o.klang('klatsch'); o.funken(S.treff.clone()); }
+      if (S.c && t > S.d - .30 && a !== 'hinweis') S.pose = null; if (S.fertig && t > 3 && t < S.d - .35 && o.eingabe && o.eingabe()) S.d = t + .33;
+      if (t >= S.d) { if (HD) HD.ende(S); L.szene = null; return false; }
       return true;
     };
-    const HELD = { fragen: 'schau', abklatschen: 'hoch', gruss: 'winken', selfie: 'daumen', autogramm: 'geben', hinweis: 'schau', beruhigen: 'geben', entschuldigen: 'bitte', zurueck: 'geben', helfen: 'knien', streicheln: 'knien', muenze: 'geben' };
+    const HELD = { fragen: 'schau', abklatschen: 'hoch', gruss: 'winken', selfie: 'schau', autogramm: 'schau', hinweis: 'schau', beruhigen: 'geben', entschuldigen: 'bitte', zurueck: 'geben', helfen: 'knien', streicheln: 'knien', muenze: 'geben' };
     L.heldPose = function (v) {
-      const S = L.szene; if (!S || !v || v.procedural) return; const g = gl(0, S.art === 'abklatschen' ? .30 : .38, S.t) * (1 - gl(S.d - .32, S.d, S.t)); let Q = HALT[HELD[S.art]]; Q = Object.assign({}, Q);
-      if (S.art === 'gruss') Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(S.t * 13) * .10, Q.hr[2]]; if (S.art === 'autogramm') { Q.hr = [.36 + Math.sin(S.t * 17) * .015, .02 + Math.cos(S.t * 23) * .03, 1.13]; Q.hl = [.36, .10, 1.08]; Q.kopf = [.32, 0]; }
+      const S = L.szene; if (!S || !v || v.procedural) return; const g = gl(0, S.art === 'abklatschen' ? .26 : .38, S.t) * (1 - gl(S.d - .32, S.d, S.t)); let Q = HALT[HELD[S.art]]; Q = Object.assign({}, Q);
+      if (S.art === 'gruss') { const z = Math.sin(S.t * 13); Q.hr = [Q.hr[0], Q.hr[1] + z * .10, Q.hr[2]]; Q.hand = { r: ['flach', [.05, -.10 + z * .30, 1], [1, 0, 0]], l: ['locker'] }; } if (S.art === 'autogramm') { const n = gl(.6, 1.1, S.t) * (1 - gl(2.5, 2.9, S.t)); Q.kopf = [.08 + .30 * n, 0]; Q.s = [.04 + .10 * n, 0, 0]; } if (S.art === 'selfie') { Q.kopf = [-.05, .24 * (S.aussen || 1)]; Q.s = [.02, 0, .05 * -(S.aussen || 1)]; }
       if (S.art === 'entschuldigen') { Q.kopf = [.34 * (1 - gl(1, 1.5, S.t)), 0]; Q.s = [.16, 0, 0]; } if (S.art === 'beruhigen') { Q.hr = [.62, -.10, 1.34]; Q.hl = [.12, .25, .90]; }
       if (S.art === 'streicheln') { const z = Math.sin(S.t * 7); Q.hr = [.60 + z * .07, -.06, .56 + z * .03]; Q.hl = [.34, .22, .44]; }
-      if (S.art === 'abklatschen') { const z = gl(.30, .46, S.t) * (1 - gl(.46, .62, S.t)); Q.hr = [.34 + .17 * z, -.12, 1.56 + .03 * z]; }
-      lege(v, Q, P.pos, P.facing, g); offen(v, S.art === 'autogramm' ? .8 : S.art === 'selfie' ? .7 : .08);
+      if (S.art === 'abklatschen') { const z = gl(.30, S.t1, S.t) * (1 - gl(S.t1 + .2, S.t1 + .5, S.t)); Q.s = [.05 + .05 * z, .22 * z - .12 * (1 - z), 0]; }
+      lege(v, Q, P.pos, P.facing, g, 1, HD && S.H ? (q) => HD.arme(S, 'P', q) : null);
     };
     /* Selfie aus Sicht des Handys */
-    const M = new T.Matrix4(), q1 = new T.Quaternion(), kp = V(), kz = V(); let kg = 0;
+    const M = new T.Matrix4(), q1 = new T.Quaternion(), kp = V(), kz = V(); let kg = 0, kf = 50, kn = 1;
     L.kamera = function (cam, dt) {
-      const S = L.szene, an = !!(S && S.art === 'selfie' && S.t > .35 && S.t < S.d - .25); kg = klemm(kg + (an ? dt / .35 : -dt / .35), 0, 1); if (kg <= 0) return;
+      const S = L.szene; if (HD) { HD.dinge(S); const K = HD.kamera(S); kg = klemm(kg + (K ? dt / .32 : -dt / .40), 0, 1); if (K) { kp.copy(K.pos); kz.copy(K.ziel); kf = K.fov; kn = K.g; } if (kg <= 0) return; const g = kg * kg * (3 - 2 * kg) * kn; cam.position.lerp(kp, g); M.lookAt(kp, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += (kf - cam.fov) * g; cam.updateProjectionMatrix(); return; }
+      const an = !!(S && S.art === 'selfie' && S.t > .35 && S.t < S.d - .25); kg = klemm(kg + (an ? dt / .35 : -dt / .35), 0, 1); if (kg <= 0) return;
       if (S && S.art === 'selfie') { const a = S.blickP, mx = (P.pos.x + S.c.pos.x) / 2, mz = (P.pos.z + S.c.pos.z) / 2, y = P.pos.y; kp.set(mx + Math.sin(a) * 1.75, y + 1.74, mz + Math.cos(a) * 1.75); kz.set(mx, y + 1.36, mz); }
       const g = kg * kg * (3 - 2 * kg); cam.position.lerp(kp, g); M.lookAt(kp, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += (58 - cam.fov) * g; cam.updateProjectionMatrix();
     };
 
     /* ================= Je Bild ================= */
     L.takt = function (dt) {
-      if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt); if (L.strasse) L.strasse.takt(dt);
+      if (HD) HD.fege(dt); if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt); if (L.strasse) L.strasse.takt(dt);
       if ((wahlCd -= dt) > 0) return; wahlCd = .4; let n = 0; const l = [];
       for (const c of o.leute) { if (c.vorhaben) { n++; continue; } if (!frei(c)) continue; wesen(c); if (c.state === 'flee') continue; c.willCd -= .4; if (c.willCd > 0) continue; const d = nah(c.pos, P.pos); if (d < 60 && d > 4) l.push(c); else c.willCd = 4 + zf() * 8; }
       if (n < 14 && l.length) nimmVor(wahl(l)); if (belegt.size > 60) for (const [k, t] of belegt) if (t < o.zeit()) belegt.delete(k);

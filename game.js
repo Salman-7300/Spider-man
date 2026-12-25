@@ -1823,7 +1823,7 @@ function zeichneBild() {
   if (KLAR && actorsReady) {
     /* Nachzuegler (spaet geladene Farben): je Bild eine Figur nachsehen */
     const e = enemies.length && enemies[taktBild % enemies.length], c = civilians.length && civilians[taktBild % civilians.length]; if (e) KLAR.figur(e.visual.root); if (c && c.visual) KLAR.figur(c.visual.root);
-    KLAR.vorBild(camera, renderer, player.pos, !player.dead && !(FINISHER && FINISHER.an) && !(FILM && FILM.an) && !(DROHNE && DROHNE.steuert()) && !MISSION_INTERIOR.active);
+    KLAR.vorBild(camera, renderer, player.pos, !player.dead && !(FINISHER && FINISHER.an) && !(FILM && FILM.an) && !(LEUTE && LEUTE.szene && LEUTE.szene.c) && !(DROHNE && DROHNE.steuert()) && !MISSION_INTERIOR.active);
   }
   if (VERDECKT) { camera.updateMatrixWorld(); VERDECKT.takt(_verdP.setFromMatrixPosition(camera.matrixWorld)); }
   if (FIGUREN) figurStufen();
@@ -15797,6 +15797,30 @@ function makeGlbVisual(m) {
         if (b) drehZuRuhe(b, 0, FAUST_DAUMEN, FAUST_KRUEMM * 0.5, w);
       }
     },
+    /* ---- Eine Hand in einer bestimmten Form ----
+       Die Marionette schliesst jede Hand zur Faust; wer gruesst, zeigt oder
+       etwas haelt, braucht eine eigene. finger, flaeche: Weltrichtungen, in
+       die die Finger zeigen und die Handflaeche schaut. */
+    handForm(seite, form, finger, flaeche, w = 1) {
+      const p = seite === 'L' ? 'left' : 'right', F = HAND_FORM[form] || HAND_FORM.locker, sp = p === 'left' ? 1 : -1;
+      ['index', 'middle', 'ring', 'pinky'].forEach((f, j) => { for (let g = 1; g <= 3; g++) { const b = knochen[p + 'hand' + f + g]; if (b) drehZuRuhe(b, (g === 1 ? 1.15 : g === 2 ? 1.35 : 1.0) * F.f[j], 0, g === 1 ? sp * F.s * (1.3 - j) : 0, w); } });
+      for (let g = 1; g <= 3; g++) { const b = knochen[p + 'handthumb' + g]; if (b) drehZuRuhe(b, .35 * F.d - (g === 1 && F.ab > .5 ? .28 : 0), g === 1 ? sp * .5 * F.d : 0, sp * ((g === 1 ? F.ab || 0 : 0) - (g === 1 ? .55 : .75) * F.d), w); }
+      if (finger && flaeche) setzeHand(p, finger, flaeche, w);
+    },
+    /* Handgelenk an einen Punkt der Welt, der Ellbogen haengt natuerlich. */
+    handAn(seite, ziel, w = 1, hoch = 0) {
+      const p = seite === 'L' ? 'left' : 'right', i = seite === 'L' ? 1 : -1, arm = knochen[p + 'arm'], el = knochen[p + 'forearm'], hand = knochen[p + 'hand']; if (!arm || !el || !hand) return;
+      const y = root.rotation.y, vb = V3(Math.sin(y), 0, Math.cos(y)), lb = V3(Math.cos(y), 0, -Math.sin(y)), s = arm.getWorldPosition(V3(0, 0, 0)); gliedZiel(arm, el, hand, ziel, s.clone().lerp(ziel, .4).addScaledVector(vb, -.35).addScaledVector(lb, i * .42).addScaledVector(WELT_HOCH, -.34 + hoch), w, null, 0, true);
+    },
+    armLang(seite) { const p = seite === 'L' ? 'left' : 'right', a = knochen[p + 'arm'], e = knochen[p + 'forearm'], h = knochen[p + 'hand']; if (!a || !e || !h) return .5; const A = a.getWorldPosition(V3(0, 0, 0)), E = e.getWorldPosition(V3(0, 0, 0)); return A.distanceTo(E) + E.distanceTo(h.getWorldPosition(V3(0, 0, 0))); },
+    /* Ein Ding fest in die Hand legen: Y laeuft mit den Fingern, Z schaut
+       aus der Handflaeche. Es dreht sich mit der Hand und schwebt nie. */
+    legeInHand(seite, obj, vor, auf, quer = 0, kipp = 0, dreh = 0) {
+      const p = seite === 'L' ? 'left' : 'right', hb = handBasis[p], bone = knochen[p + 'hand']; if (!hb || !bone) return false;
+      if (obj.parent !== bone) { bone.add(obj); obj.userData.lose = true; const l = this.loses || (this.loses = []); if (!l.includes(obj)) l.push(obj); }
+      bone.updateWorldMatrix(true, false); const f = 1 / Math.max(1e-4, _va.setFromMatrixScale(bone.matrixWorld).x), x = V3(0, 0, 0).crossVectors(hb.finger, hb.flaeche);
+      obj.position.copy(hb.finger).multiplyScalar(vor).addScaledVector(hb.flaeche, auf).addScaledVector(x, quer).multiplyScalar(f); obj.scale.setScalar(f); obj.quaternion.setFromRotationMatrix(_mA.makeBasis(x, hb.finger, hb.flaeche)); if (dreh) obj.rotateZ(dreh); if (kipp) obj.rotateX(kipp); return true;
+    },
     /* eng: 0 = Dachkante (volle Breite), 1 = schmaler Halt. Auf einer
        Laterne oder einem Ampelmast ist der Halt gemessen 0,60 m breit,
        die Hocke stellt die Fuesse aber 0,74 m auseinander - Fuesse und
@@ -17827,6 +17851,13 @@ function makeProceduralVisual(cfg) {
 }
 
 /** Erzeugt die Optik einer Figur: GLB-Modell falls geladen, sonst eingebaute Figur. */
+/* Handformen: Beugung je Finger (Zeige- bis kleiner Finger), Spreizung,
+   Beugung des Daumens und wie weit er absteht. */
+const HAND_FORM = {
+  flach: { f: [.02, .03, .05, .09], s: .10, d: .05, ab: .10 }, offen: { f: [.10, .12, .15, .20], s: .14, d: .05, ab: .22 }, locker: { f: [.24, .30, .36, .42], s: .03, d: .30 },
+  stuetzen: { f: [.05, .06, .08, .12], s: .06, d: .20, ab: .12 }, halten: { f: [.40, .44, .48, .52], s: .04, d: .42, ab: .10 }, zeigen: { f: [.02, .86, .92, .95], s: 0, d: .75 }, daumen: { f: [.90, .92, .95, .98], s: 0, d: 0, ab: .82 },
+  stift: { f: [.46, .52, .70, .78], s: 0, d: .52 }, faust: { f: [.92, .95, .98, 1], s: 0, d: .95 }
+};
 function makeCharacterVisual(kind, cfg) {
   let m = null;
   if (kind === 'civilian') {
@@ -19255,7 +19286,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.29.0 · SEHNE mit Bogen, SCHATTEN aus dem Schatten';
+const BAU_STAND = '1.30.0 · Haende die sich beruehren';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -42450,11 +42481,11 @@ function gewissenAnlegen() {
 function leuteAnlegen() {
   let staende = null; const HIMMEL = ['Süden', 'Südosten', 'Osten', 'Nordosten', 'Norden', 'Nordwesten', 'Westen', 'Südwesten'];
   const richtung = (von, zu) => HIMMEL[((Math.round(Math.atan2(zu.x - von.x, zu.z - von.z) / (Math.PI / 4)) % 8) + 8) % 8];
-  return window.CITY_LEUTE(THREE, { SFX, gegner: enemies, hpMax: () => CFG.playerHP, boden: groundY, imBild: (x, z) => evImBlick(x, z), sparsam: () => EINST.grafik === 'niedrig', platz: (x, z, r) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && gehPlatzFrei(x, z, r), musikPlaetze, kameraRechts: () => _musikRe.setFromMatrixColumn(camera.matrixWorld, 0),
+  return window.CITY_LEUTE(THREE, { SFX, eingabe: inputDir, gegner: enemies, hpMax: () => CFG.playerHP, boden: groundY, imBild: (x, z) => evImBlick(x, z), sparsam: () => EINST.grafik === 'niedrig', platz: (x, z, r) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && gehPlatzFrei(x, z, r), musikPlaetze, kameraRechts: () => _musikRe.setFromMatrixColumn(camera.matrixWorld, 0),
     gang: (x, z, n, r) => MEGA_ZUFALL.klammer(() => spawnGang(x, z, n, 'event', r)), gegnerWeg: (e) => { const i = enemies.indexOf(e); if (i >= 0) bossEntfernen(e, i); }, gegnerNah: (p, w) => enemies.some((e) => !e.dead && e.state === 'chase' && Math.abs(e.pos.x - p.x) < w && Math.abs(e.pos.z - p.z) < w),
     ruhig: () => !MISSION.art && !STORY.aktiv && !EV.liste.some((e) => Math.hypot(e.ort.x - player.pos.x, e.ort.z - player.pos.z) < 60) && !enemies.some((e) => !e.dead && e.state === 'chase' && e.pos.distanceTo(player.pos) < 30),
     player, leute: civilians, szene: scene, optik: stadtOptik, zeit: () => elapsed, regen: () => REGEN.staerke, rufStufe: () => (GEWISSEN ? GEWISSEN.stufe() : 2), kamera: () => camera.position, heldFigur: () => heroVisual,
-    popup: popupWorld, popupScreen, setzeRuf, punkte: (n, t, p) => addScore(n, t || '', p), tilge: (v) => { if (GEWISSEN) GEWISSEN.schuld = GEWISSEN.schuld - v; }, funken: (p) => treffEffekt(p, .5, 0xfff0c0),
+    popup: popupWorld, popupScreen, setzeRuf, punkte: (n, t, p) => addScore(n, t || '', p), tilge: (v) => { if (GEWISSEN) GEWISSEN.schuld = GEWISSEN.schuld - v; }, funken: (p) => treffEffekt(p, .16, 0xfff0c0),
     klang: (k) => { if (k === 'klatsch') SFX.klatsch(); else if (k === 'foto') SFX.fotoKlick(); else if (k === 'greifen') SFX.swoosh(); },
     tueren: () => BI_TUEREN, staende: () => staende || (staende = SD.liste.filter((e) => e.art === 'Imbiss' || e.art === 'Kiosk')),
     wegFrei: (ax, az, bx, bz, strasse) => gehKanteFrei({ x: ax, z: az }, { x: bx, z: bz }, strasse || groundY(ax, az, 2) < SLAB_H - .05), sicht: (ax, ay, az, bx, by, bz) => weltTreffer(_v3.set(ax, ay, az), _v2.set(bx, by, bz)),
