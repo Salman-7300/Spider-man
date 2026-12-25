@@ -19192,7 +19192,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.26.0 · Scharfes Bild auch auf Laptops';
+const BAU_STAND = '1.26.1 · Scharfes Bild auch auf Laptops';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -32943,9 +32943,14 @@ function moebelImBild(kamera,schatten) {
   for(const f of MOEBEL_FELDER){
     if(!f.nah || !f.netz.visible)continue;
     let n=0, neu=false;
+    /* Zeichnet sicht.js dieses Feld (Original auf Ebene 0 stumm), sucht es sich
+       die sichtbaren Kopien selbst. Hier stehen dann einfach alle nahen: die
+       Auswahl wechselte sonst mit jedem Schattenbild, sicht.js hielt das Feld
+       fuer bewegt und gab es auf - 600 000 Dreiecke je Bild zu viel. */
+    const fremd=SICHT && f.netz.layers.mask===0;
     for(const i of f.nah){
       const k=f.kugeln[i];
-      if(!moebelBlick.intersectsSphere(k) && !(licht && licht.intersectsSphere(k)))continue;
+      if(!fremd && !moebelBlick.intersectsSphere(k) && !(licht && licht.intersectsSphere(k)))continue;
       if(f.index[n]!==i){
         f.netz.setMatrixAt(n,f.alle[i]);
         f.index[n]=i;

@@ -156,7 +156,7 @@
         const m = P.m, e = m.matrixWorld.elements;
         const anders = P.Q ? P.stand !== stand(P) : P.n !== m.count || P.version !== m.instanceMatrix.version || P.tx !== e[12] || P.tz !== e[14] || P.fB && P.farbe !== m.instanceColor.version;
         /* Was sich dauernd bewegt, gehoert nicht hierher: Original zurueck. */
-        if (anders) { if (++P.unruhe > 60 && !P.Q) { P.los = true; m.layers.mask = P.maske; P.v.visible = false; if (P.f) P.f.visible = false; continue; } lage(P); } else if (P.unruhe > 0) P.unruhe -= .2;
+        if (anders) { if (++P.unruhe > 120 && !P.Q) { P.los = true; m.layers.mask = P.maske; P.v.visible = false; if (P.f) P.f.visible = false; continue; } lage(P); } else if (P.unruhe > 0) P.unruhe -= .2;
         if (neu || anders) auswahl(P);
         k += P.n; g += P.nB + (P.nF || 0); s += P.nS;
       }
