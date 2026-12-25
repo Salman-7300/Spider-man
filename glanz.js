@@ -81,7 +81,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 	float f = ( .035 + .93 * pow( 1. - clamp( v.y, 0., 1. ), 4. ) ) * mix( .34, 1., pf ), weit = min( 26., 6.4 / r.y );
 	float frei = himmelSicht( vec3( w.x + r.x * 16., 14., w.z + r.z * 16. ) );
 	vec3 c = mix( glanzHimmel, glanzZenit, smoothstep( .05, .7, r.y ) ) * mix( .12, 1., frei * frei );
-	vec3 l = texture2D( lampenKarte, ( w.xz + r.xz * weit - vec2( ${z(X0)}, ${z(Z0)} ) ) * vec2( ${z(1 / B)}, ${z(1 / H)} ) ).rgb;
+	vec3 l = texture2D( lampenKarte, clamp( ( w.xz + r.xz * weit - vec2( ${z(X0)}, ${z(Z0)} ) ) * vec2( ${z(1 / B)}, ${z(1 / H)} ), .0015, .9985 ) * vec2( .5, 1. ) ).rgb;
 	/* Laternen als weicher Streifen, nie als weisse Pfuetze */
 	vec3 lg = l * l * lampen.x * 1.2; c += lg / ( 1. + 1.5 * max( lg.r, max( lg.g, lg.b ) ) );
 	return c * f * smoothstep( 130., 70., d );
@@ -89,6 +89,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 #endif
 `;
   const VOR = `#include <emissivemap_fragment>
+	#define GLANZ_DA
 	float glanzS = 1., glanzH = 1.;
 	#ifdef GLANZ_AO
 	/* Achseln, Kinn, Kragen, unter Rock und Guertel kommt wenig Licht hin */

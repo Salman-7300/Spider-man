@@ -28,14 +28,18 @@ vm.createContext(kasten);
 const helfer = quelle.match(/const rasterO = [\s\S]*?\n\}\n(?=\/\* Liegt ein Punkt)/);
 assert.ok(helfer, 'Rasterhelfer nicht in game.js gefunden');
 vm.runInContext(helfer[0], kasten);
+const ampel = quelle.match(/function ampelFuer\(axis\) \{[\s\S]*?\n\}/);
+assert.ok(ampel, 'ampelFuer nicht in game.js gefunden');
+kasten.AMPEL = { phase: 0, t: 1, gruenDauer: 12 };
+vm.runInContext(ampel[0], kasten);
 vm.runInContext(t[0], kasten);
 const warten = kasten.querverkehrWarten;
 
 /* Die gemessene Lage: ein Wagen auf der Brueckenspur faehrt nach Westen
    auf die Kreuzung x = 175 zu, ein zweiter auf der Uferstrasse nach
    Norden auf z = -25. Beide sind knapp neun Meter entfernt. */
-const brueckenWagen = { axis: 'x', lane: -28, s: 183.8, dir: -1, aus: false };
-const uferWagen     = { axis: 'z', lane: 178, s: -33.9, dir: 1, aus: false };
+const brueckenWagen = { axis: 'x', lane: -28, s: 183.8, dir: -1, aus: false, tempoJetzt: 8 };
+const uferWagen     = { axis: 'z', lane: 178, s: -33.9, dir: 1, aus: false, tempoJetzt: 8 };
 const dBruecke = 183.8 - 175;       // 8,8
 const dUfer = -25 - (-33.9);        // 8,9
 const beide = [brueckenWagen, uferWagen];
@@ -51,8 +55,8 @@ test('An der Kreuzung wartet hoechstens einer von zweien', () => {
 test('Wer naeher an der Kreuzung ist, faehrt zuerst', () => {
   /* Deutlicher Abstand, kein Gleichstand: der Uferwagen ist fuenf Meter
      naeher dran. */
-  const nah = { axis: 'z', lane: 178, s: -29, dir: 1, aus: false };
-  const fern = { axis: 'x', lane: -28, s: 195, dir: -1, aus: false };
+  const nah = { axis: 'z', lane: 178, s: -29, dir: 1, aus: false, tempoJetzt: 8 };
+  const fern = { axis: 'x', lane: -28, s: 195, dir: -1, aus: false, tempoJetzt: 8 };
   const liste = [nah, fern];
   assert.strictEqual(warten(nah, -25 - (-29), liste), false, 'der Nahe wartet');
   assert.strictEqual(warten(fern, 195 - 175, liste), true, 'der Ferne faehrt durch');
@@ -71,20 +75,25 @@ test('Ein Fluchtauto hat immer Vorrang', () => {
   /* Weiter weg als der eigene Abstand (15 gegen 8,8 m) - ohne die
      Fluchtregel wuerde hier NICHT gewartet. Mehr als 24 m zaehlen gar
      nicht mehr, auch nicht bei einer Flucht. */
-  const flucht = { axis: 'z', lane: 178, s: -40, dir: 1, aus: false, flucht: true };
-  const ohne = { axis: 'z', lane: 178, s: -40, dir: 1, aus: false };
+  const flucht = { axis: 'z', lane: 178, s: -40, dir: 1, aus: false, tempoJetzt: 8, flucht: true };
+  const ohne = { axis: 'z', lane: 178, s: -40, dir: 1, aus: false, tempoJetzt: 8 };
   assert.strictEqual(warten(brueckenWagen, dBruecke, [brueckenWagen, ohne]), false,
     'ohne Flucht wird bei 15 m Abstand nicht gewartet');
   assert.strictEqual(warten(brueckenWagen, dBruecke, [brueckenWagen, flucht]), true);
 });
 
 test('Wer die Kreuzung schon hinter sich hat, haelt niemanden auf', () => {
-  const weg = { axis: 'z', lane: 178, s: -10, dir: 1, aus: false };   // schon drueber
+  const weg = { axis: 'z', lane: 178, s: -10, dir: 1, aus: false, tempoJetzt: 8 };   // schon drueber
   assert.strictEqual(warten(brueckenWagen, dBruecke, [brueckenWagen, weg]), false);
 });
 
+test('Wer selbst an Rot steht, haelt niemanden auf', () => {
+  const steht = { axis: 'z', lane: 178, s: -29, dir: 1, aus: false, tempoJetzt: 0 };
+  assert.strictEqual(warten(brueckenWagen, dBruecke, [brueckenWagen, steht]), false);
+});
+
 test('Eine andere Kreuzung zaehlt nicht', () => {
-  const anderswo = { axis: 'z', lane: 128, s: -33.9, dir: 1, aus: false };
+  const anderswo = { axis: 'z', lane: 128, s: -33.9, dir: 1, aus: false, tempoJetzt: 8 };
   assert.strictEqual(warten(brueckenWagen, dBruecke, [brueckenWagen, anderswo]), false);
 });
 

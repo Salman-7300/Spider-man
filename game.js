@@ -1872,6 +1872,13 @@ function figurSehfeld() {
 }
 function figurenAusblenden() {
   _figAus.length = 0;
+  /* Im Film laeuft niemand durchs Bild: Wer der Kamera im Weg steht oder
+     zwischen ihr und dem Helden, ist fuer dieses Bild nicht da. */
+  if (actorsReady && FILM && FILM.an) {
+    const k = camera.position, hx = player.pos.x - k.x, hz = player.pos.z - k.z, l2 = Math.max(.01, hx * hx + hz * hz);
+    for (const c of civilians) { const r = c.visual && c.visual.root; if (!r || !r.visible || Math.abs(r.position.y - k.y) > 5) continue; const x = r.position.x - k.x, z = r.position.z - k.z, d2 = x * x + z * z, u = (x * hx + z * hz) / l2;
+      if (d2 < 9 || u > 0 && u < 1.15 && l2 < 260 && Math.hypot(x - hx * u, z - hz * u) < .75 || Math.hypot(x - hx, z - hz) < 1.5) { r.visible = false; _figAus.push(r); } }
+  }
   if (!figurSpar || !actorsReady) return _figAus;
   figurSehfeld();
   const pruefe = (v) => { const r = v && v.root; if (r && r.visible && !figurImBild(r.position)) { r.visible = false; _figAus.push(r); } };
@@ -4096,7 +4103,10 @@ let beetModellDa = false;
 /* Schaltzustand. Steht HIER oben und nicht bei baueAmpeln(), weil
    die Stadt frueher gebaut wird als jene Zeile steht - und schon
    beim Bauen muss feststehen, welche Linse brennt. */
-const AMPEL = { phase: 0, t: 0, gruenDauer: 9, gelbDauer: 2 };
+const AMPEL = { phase: 0, t: 0, gruenDauer: 12, gelbDauer: 2 };
+/* Die Zebrastreifen liegen 6,3 bis 10,6 m vor der Kreuzungsmitte. Gehalten wird
+   davor - bisher standen die Wagen bei Rot mitten auf dem Ueberweg. */
+const HALTELINIE = 11.3;
 let ampelLichtStand = '';
 /* Die beiden Leuchtkugel-Felder. Sie standen frueher weiter unten
    bei baueAmpeln(), angelegt mit var. Weil buildCity() FRUEHER laeuft
@@ -19286,7 +19296,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.31.0 · KOBALT ruft BOLLWERK: Rüstung fliegt aus der Base, eigener schwerer Kampfstil';
+const BAU_STAND = '1.32.0 · Mehr Verkehr, Gehwege, Selfie und Autogramm, Nachtlicht, Kamera';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -21195,7 +21205,25 @@ function updateCamera(dt) {
                    : wand ? (player.state==='kante' ? 4.43 : 4.32 + .32*weit)
                    : (player.state === 'swing' ? 5.35 + schwungWeit * .6
                                               : lerp(5.05, 5.85, clamp(speed / 25, 0, 1)) + spannen * 0.85 * bewegt + 1.17*weite + (rahmen ? rahmen.dist : 0));
-  camDist = lerp(camDist, targetDist, 1 - Math.exp(-dt * 3));
+  /* ---- Hochschauen am Boden ----
+     Wer nach oben schaut, schiebt die Kamera nach unten - bis in den Asphalt.
+     Dort kuerzte die Kollisionspruefung den Abstand, das galt als "eng", und
+     die Kamera wich um 24 Grad zur Seite aus und rueckte ueber die Schulter:
+     das Bild sprang. Jetzt bleibt sie knapp ueber dem Boden stehen, rueckt
+     ruhig etwas heran, und nur der Blick geht weiter hinauf. */
+  const hochFrei = !wand && !MISSION_INTERIOR.active && !kamZwang && !(typeof imAuto === 'function' && imAuto()) && player.state !== 'swing' && player.state !== 'zip' && !player.flug;
+  let bodenKam = -1e9;
+  if (hochFrei && camPitch < .1) {
+    const hs = Math.sin(camYaw), hc = Math.cos(camYaw);
+    for (const q of [1.6, 3.2, 5]) bodenKam = Math.max(bodenKam, groundY(player.pos.x + hs * q, player.pos.z + hc * q, player.pos.y + .6) + .35);
+    if (player.onGround) bodenKam = Math.max(bodenKam, player.pos.y + .39);
+    /* Ein hoeherer Absatz weit hinten (Podest, Dachkante) zaehlt nicht als Boden. */
+    bodenKam = Math.min(bodenKam, player.pos.y + .72);
+  }
+  KAM_POSE.unten = bodenKam < -1e8 ? undefined : KAM_POSE.unten === undefined || bodenKam > KAM_POSE.unten ? bodenKam : lerp(KAM_POSE.unten, bodenKam, 1 - Math.exp(-dt * 4));
+  const nahAmBoden = KAM_POSE.unten === undefined ? 0 : clamp(1.4 - (player.pos.y + .39 - KAM_POSE.unten) / 4, 0, 1);
+  const hochQ = KAM_POSE.unten === undefined ? 0 : clamp((-.20 - camPitch) / .55, 0, 1) * nahAmBoden;
+  camDist = lerp(camDist, targetDist * (1 - .36 * hochQ * hochQ * (3 - 2 * hochQ)), 1 - Math.exp(-dt * (hochQ > 0 ? 7 : 3)));
   const tauchen = player.sturzflug ? clamp(-player.vel.y/30,0,1) : 0;
   const targetFov = (wand ? (51.9 + 7.6*weit) : 66 - 9*nahsicht + 3*weite) + bewegt *
     (lerp(0, player.state==='swing' ? 8.5 : 7, clamp(speed/31,0,1)) + schwungWeit*1.6 + tauchen*3.2 - spannen*4.4);
@@ -21225,10 +21253,18 @@ function updateCamera(dt) {
   kameraWandAnker(_kameraAnker, wand);
   kameraWandAnker(target, wand);
   begrenzeKamera(_kameraAnker, target);
+  const neigTief = KAM_POSE.unten === undefined ? -9 : -Math.asin(clamp((target.y - KAM_POSE.unten) / camDist, -.99, .99));
+  /* weich in die Grenze hinein, damit es keinen Knick gibt */
+  const kamNeig = neigTief < -1.5 ? camPitch : neigTief + .04 * Math.log(1 + Math.exp(clamp((camPitch - neigTief) / .04, -30, 30)));
+  /* So weit hinauf, dass Kopf und Schultern unten im Bild bleiben. Weiter
+     zieht auch die Maus nicht - sonst liefe sie danach ins Leere zurueck. */
+  const hochMax = kamNeig > camPitch ? clamp(Math.atan2(player.pos.y + 1.80 - (KAM_POSE.unten || 0), camDist * Math.cos(kamNeig)) + kamNeig + camera.fov * Math.PI / 360 - .23, .12, .62) : 0;
+  if (kamNeig - camPitch > hochMax && KAM_POSE.unten !== undefined) camPitch = kamNeig - hochMax;
+  const blickHoch = clamp(kamNeig - camPitch, 0, .62);
   const dir = _v2.set(
-    Math.sin(camYaw+kampfBlick) * Math.cos(camPitch),
-    Math.sin(camPitch),
-    Math.cos(camYaw+kampfBlick) * Math.cos(camPitch)
+    Math.sin(camYaw+kampfBlick) * Math.cos(kamNeig),
+    Math.sin(kamNeig),
+    Math.cos(camYaw+kampfBlick) * Math.cos(kamNeig)
   );
   kameraWandRichtung(target, dir, camDist, wand);
   /* ---- Im Innenraum zuerst AUSWEICHEN, dann erst heranziehen ---- */
@@ -21241,7 +21277,7 @@ function updateCamera(dt) {
   /* Gesucht wird, wenn die Kamera eingeengt ist ODER wenn sie zu dicht
      an einer Kiste steht - das zweite ist der Fall, in dem der
      Hauptstrahl frei ist und das Bild trotzdem zu ist. */
-  const luftJetzt = KAM_AUS_ALT ? KAM_LUFT_MAX : kameraLuft(desired);
+  const luftJetzt = KAM_AUS_ALT || blickHoch > .06 ? KAM_LUFT_MAX : kameraLuft(desired);
   KAM_BLOCK.luft = +luftJetzt.toFixed(3);
   /* Ist die Figur von der geklemmten Lage aus lesbar? (2I) */
   let lesbarJetzt = true;
@@ -21381,7 +21417,7 @@ function updateCamera(dt) {
      Hinterkopf das halbe Bild. Dann schaut sie ihm ueber die Schulter:
      hoeher und zur Seite, laengs der Wand ist dort Platz. */
   const eng = !wand && !topAktiv && !finale && !MISSION_INTERIOR.active && player.state !== 'swing' && player.state !== 'zip'
-    ? Math.max(clamp((3.1 - camera.position.distanceTo(target)) / 1.5, 0, 1), typeof heldKraft === 'function' && heldKraft() && heldKraft().zielt ? .8 : 0) : 0;
+    ? Math.max(clamp((3.1 - camera.position.distanceTo(target)) / 1.5, 0, 1) * (1 - clamp(blickHoch * 6, 0, 1)), typeof heldKraft === 'function' && heldKraft() && heldKraft().zielt ? .8 : 0) : 0;
   KAM_POSE.schulter = lerp(KAM_POSE.schulter || 0, eng, 1 - Math.exp(-dt * 6));
   if (KAM_POSE.schulter > .01) {
     const q = KAM_POSE.schulter, rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
@@ -21444,6 +21480,7 @@ function updateCamera(dt) {
   if (finale?.gewicht && !wand && !topAktiv) _kamBlick.lerp(finale.ziel,finale.gewicht);
   KAM_POSE.zielY = target.y; KAM_POSE.blickY = _kamBlick.y;
   camera.lookAt(_kamBlick);
+  if (blickHoch > .001) camera.rotateX(blickHoch);
 
   /* Kameraneigung: Beim Schwingen legt sich das Bild in die Kurve, beim
      schnellen Fallen kippt es leicht mit. Das ist der Unterschied zwischen
@@ -34311,7 +34348,7 @@ function baueAuto(axis, line, laneSign, lane, typ, sFest) {
    Parkautos und Passanten, wie sie sind. Ein Pruefstand setzt die Zahl
    ueber window.__WEBHERO_ZUSATZVERKEHR (0 = wie vorher). */
 const VERKEHR_ZUSATZ = (typeof window !== 'undefined' && window.__WEBHERO_ZUSATZVERKEHR >= 0)
-  ? (window.__WEBHERO_ZUSATZVERKEHR | 0) : 55;
+  ? (window.__WEBHERO_ZUSATZVERKEHR | 0) : 80;
 const VERKEHR_BEZIRK = { ZENTRUM: 1.0, GESCHAEFT: 1.0, MISCHUNG: 0.55, UFER: 0.5, PARK: 0.45, WOHN: 0.25 };
 const VERKEHR_ABSTAND = 15;
 const VERKEHR_RAND = 0.4;          // Stueck, das in die Randstrasse muendet (kreuzungsWahl)
@@ -34631,7 +34668,10 @@ function updateParkAutos(dt) {
    156,5 Aufrufe, 575 Wagen jetzt 93,5. Ein Verschmelzen zu festen Meshes
    haette 3,9 Millionen Ecken (rund 139 MB) gekostet, die Instanzen
    brauchen 0,5 Millionen. */
-const PARK_BELEGUNG = { WOHN: 0.72, MISCHUNG: 0.55, GESCHAEFT: 0.42, UFER: 0.35, ZENTRUM: 0.22, PARK: 0.12 };
+const PARK_BELEGUNG = { WOHN: 0.30, MISCHUNG: 0.17, GESCHAEFT: 0.10, UFER: 0.12, ZENTRUM: 0.04, PARK: 0.06 };
+/* Anteil der frueh gesetzten Wagen, der wieder wegfaehrt: auf der Strasse soll
+   mehr fahren als stehen. */
+const PARK_RAEUMEN = { WOHN: 0.40, MISCHUNG: 0.52, GESCHAEFT: 0.60, UFER: 0.55, ZENTRUM: 0.70, PARK: 0.55 };
 /* Welche Wagen am Rand stehen: fast nur Privatwagen; Taxis warten eher im
    Zentrum und im Geschaeftsviertel, ein Streifenwagen ist die Ausnahme.
    Bisher wurde gleichverteilt gewaehlt (an der Sammelstrasse aus Pkw und
@@ -34710,8 +34750,13 @@ function baueParkStreifen() {
         /* Der alte Wagen bleibt stehen; er bekommt nur die Bauart des
            Bezirks - nie eine groessere als vorher, Hindernis und Platz
            bleiben genau, wie sie waren. */
-        B.belegt++;
         const p = altNach.get(schl(pl));
+        if (Math.random() < (PARK_RAEUMEN[bezirk] || 0.5)) {
+          const k = collidersNear(p.x, p.z).find((c) => c.parkAuto && Math.abs((c.x0 + c.x1) / 2 - p.x) < 0.05 && Math.abs((c.z0 + c.z1) / 2 - p.z) < 0.05);
+          if (k) { k.h = -50; k.y0 = -60; }
+          scene.remove(p.mesh); p.leer = true; PARK_STREIFEN.geraeumt = (PARK_STREIFEN.geraeumt || 0) + 1; continue;
+        }
+        B.belegt++;
         const alt0 = FAHRZEUGE.find((t) => t.art === p.art);
         const typ = parkTypImBezirk(bezirk, Math.random(), maxBreite);
         if (typ.art !== p.art && typ.laenge <= alt0.laenge && typ.breite <= alt0.breite) {
@@ -34740,6 +34785,7 @@ function baueParkStreifen() {
       PARK_STREIFEN.neu++; B.belegt++;
     }
     PARK_STREIFEN.zeiten = { setzen: +(performance.now() - t0).toFixed(1) };
+    for (let i = PARK_AUTOS.length - 1; i >= 0; i--) if (PARK_AUTOS[i].leer) PARK_AUTOS.splice(i, 1);
     /* 3. Alle geparkten Wagen je Kachel und Material verschmelzen */
     const t1 = performance.now();
     parkAutosVerschmelzen();
@@ -35718,7 +35764,7 @@ baueZiehObjekte();
 function verkehrsAnteil() {
   const t = TAG.zeit;                       // 0 = Mitternacht, 0.5 = Mittag
   // Versetzte Verkehrsspitzen ohne sprunghaften Wechsel der Dichte.
-  return .41+.45*blendWert(.18,.31,t)*(1-blendWert(.77,.9,t))+
+  return .72+.14*blendWert(.18,.31,t)*(1-blendWert(.77,.9,t))+
     .14*(blendWert(.27,.31,t)*(1-blendWert(.35,.42,t))+
          blendWert(.62,.68,t)*(1-blendWert(.75,.79,t)));
 }
@@ -35948,6 +35994,9 @@ function querverkehrWarten(car, dKreuz, liste) {
     if (Math.abs(oQuer) > ROAD_HALF) continue;         // andere Kreuzung
     const od = ((o.axis === 'x' ? kx : kz) - o.s) * o.dir;
     if (od < 0 || od > 24) continue;                   // faehrt weg oder weit
+    /* Wer selbst an Rot steht, faehrt nicht los - auf den zu warten, hielt an
+       der Uferstrasse ganze Schlangen fest. */
+    if (!o.flucht && (o.tempoJetzt || 0) < 1.5 && ampelFuer(o.axis) !== 'gruen') continue;
     if (o.flucht || od < dKreuz - 1.5) return true;
     /* Gleichstand: die eineinhalb Meter Totband sollen verhindern, dass
        beide warten - sie fuehren aber dazu, dass beide FAHREN. Deshalb
@@ -35974,6 +36023,16 @@ function verkehrAnlegen() {
     gegenspur: (c) => { if (c.axis === 'x' && onBridge(c.s, c.lane)) return null; const l = spurMitten(querAchse(c.axis), linieVon(c), -c.dir); return l.length ? l.sort((a, b) => Math.abs(a - c.lane) - Math.abs(b - c.lane))[0] : null; } }));
 }
 
+/* Verkehr dort, wo der Held ist: siehe strom.js. */
+let STROM = null;
+function stromAnlegen() {
+  if (STROM || !window.CITY_STROM || typeof window !== 'undefined' && window.__WEBHERO_OHNE_STROM) return;
+  STROM = window.CITY_STROM(THREE, { cars, held: () => player.pos, kamera: () => camera, tag: () => TAG.zeit, linien: rasterLinien, spuren: spurMitten, gewicht: (a, l) => strasseInfo(a, l).gewicht,
+    grenzen: (a) => [rasterO(a), rasterE(a)], tempo: (a, l) => rand(...strasseTempo(a, l)), bezirk: (x, z) => VERKEHR_BEZIRK[stadtteilAn(x, z)] || .6, setzeGrenzen: setzeAutoGrenzen,
+    verdeckt: (x, y, z, r) => !!(VERDECKT && VERDECKT.kugel(x, y, z, r)), pause: () => MISSION_INTERIOR.active || unterTage(),
+    gesperrt: (x, z) => onBridge(x, z) || inWater(x, z) || Math.abs(groundY(x, z, 2)) > .08 || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < 9 && Math.abs(h.mesh.position.z - z) < 9)) });
+  if (window.__WEBHERO_TEST__) window.__STROM = STROM;
+}
 /* Wie oft rechnet dieser Wagen? Hinter der Kamera jedes dritte, weit weg
    jedes zweite Bild (dann mit entsprechend laengerem Schritt). Wer gerade
    wichtig ist, immer. In den Pruefstaenden rechnet jeder jedes Bild. */
@@ -36053,7 +36112,7 @@ function updateCars(dtBild) {
       /* Nach dem Umschalten eine Sekunde Alles-Rot: die Kreuzung raeumt. */
       const zustand = VK && AMPEL.t < 1.3 ? 'rot' : ampelFuer(car.axis);
       if (zustand !== 'gruen') {
-        const d = abstandZurKreuzung(car) - (ROAD_HALF + eigenLaenge / 2 + 0.6);
+        const d = abstandZurKreuzung(car) - (HALTELINIE + eigenLaenge / 2);
         const vJ = car.tempoJetzt, bremsweg = VK ? vJ * vJ / 6 + 3 : (vJ * vJ) / 16 + 2;
         if (RESP.trace && d > -1.5 && d < bremsweg)
           car.bremse = 'ampel ' + zustand + ' d=' + d.toFixed(1);
@@ -36094,10 +36153,10 @@ function updateCars(dtBild) {
          vor der Kreuzung auf die Querachse: ist dort einer naeher dran
          (oder kommt ein Fluchtauto), wird gewartet. */
       const dKreuz = abstandZurKreuzung(car);
-      if (dKreuz < 24) {
+      if (dKreuz < 28) {
         const warten = querverkehrWarten(car, dKreuz, cars);
         if (warten) {
-          const halt = dKreuz - (ROAD_HALF + eigenLaenge / 2 + 0.8);
+          const halt = dKreuz - (HALTELINIE + eigenLaenge / 2);
           if (RESP.trace) car.bremse = 'querverkehr halt=' + halt.toFixed(1);
           if (halt > -1.5) ziel = Math.min(ziel, Math.max(0, halt * 1.6));
         }
@@ -36316,6 +36375,7 @@ function updateCars(dtBild) {
     }
   }
   if (VERKEHR) VERKEHR.takt(dtBild, BLICK);
+  if (STROM) STROM.takt(dtBild); else if (actorsReady) stromAnlegen();
   if(metropole && metropole.verkehr)metropole.verkehr(cars,player.pos);
 }
 
@@ -37506,6 +37566,38 @@ function gehNeuesZiel(c, versuch) {
    Auto den Ueberweg erreicht und wann der Fussgaenger dort ist. Ein
    Wagen, der wegfaehrt, haelt niemanden auf; ein schneller aus dreissig
    Metern sehr wohl. */
+/* ======================= Der Gehweg gehoert den Leuten =======================
+   Auf die Fahrbahn kamen sie auf vielen Wegen: beim Ausweichen, im Gedraenge,
+   auf dem Weg zum Imbiss, im Halbkreis um den Musiker, und wer den Helden sah,
+   blieb zum Filmen mitten auf der Strasse stehen. Jetzt gilt eine Regel fuer
+   alles: Auf Asphalt geht nur, wer gerade den Zebrastreifen benutzt, flieht
+   oder einem Wagen ausweicht. Wer sonst dort steht, geht sofort zurueck. */
+function aufAsphalt(x, z) {
+  const a = ((x - RASTER_X0) % PITCH + PITCH) % PITCH, b = ((z - RASTER_Z0) % PITCH + PITCH) % PITCH;
+  if (Math.min(a, PITCH - a) >= ROAD_HALF && Math.min(b, PITCH - b) >= ROAD_HALF || !imRaster(x, z)) return false;
+  return Math.abs(groundY(x, z, 1)) < .07 && !onBridge(x, z);
+}
+/* Der naechste Punkt auf dem Gehweg, gut einen halben Meter hinter der Kante. */
+function gehwegBei(x, z, tief) {
+  if (!aufAsphalt(x, z)) return { x, z };
+  const r = ROAD_HALF + (tief || .7), lx = rasterLinieNah(x, 'x'), lz = rasterLinieNah(z, 'z'), dx = x - lx, dz = z - lz, inX = Math.abs(dx) < ROAD_HALF, inZ = Math.abs(dz) < ROAD_HALF;
+  const L = []; for (const s of [1, -1]) { if (inX && !inZ) L.push([lx + s * r, z]); else if (inZ && !inX) L.push([x, lz + s * r]); else for (const t of [1, -1]) L.push([lx + s * r, lz + t * r]); }
+  let b = null, bd = 1e9; for (const [px, pz] of L) { const d = Math.hypot(px - x, pz - z) + (aufAsphalt(px, pz) ? 60 : gehPlatzFrei(px, pz, .35) ? 0 : 3); if (d < bd) { bd = d; b = { x: px, z: pz }; } }
+  return b || { x, z };
+}
+const darfAufStrasse = (c) => c.state !== 'walk' || c.autoWeg > 0 || c.gehZustand === 'queren' || c.geisel || c.getragen || c.vorhaben && (c.vorhaben.art === 'meiden' || c.vorhaben.art === 'taxi' || c.vorhaben.art === 'helfer');
+
+/* ---- Fussgaengerampel ----
+   Gegangen wird, wenn die Strasse, die man quert, Rot hat - und nur, wenn die
+   Zeit noch reicht. So sammeln sich die Leute am Bordstein und gehen zusammen
+   los, statt jeder fuer sich in eine Luecke zu laufen. */
+function gehAmpelFrei(c, kante, laenge) {
+  if (!kante || !kante.achse || kante.linie === null || kante.linie === undefined) return true;
+  if (kante.achse === 'z' && kante.linie > RIVER_X0 - 20 || kante.achse === 'x' && Math.abs(kante.linie - BRIDGE_Z) < .5) return true;      // Uferstrasse und Brueckenkopf: keine Ampel
+  if (ampelFuer(kante.achse) !== 'rot') return false;
+  const rest = AMPEL.gruenDauer + AMPEL.gelbDauer - AMPEL.t, braucht = (laenge || 13) / (Math.max(1.5, c.speed) * 1.25);
+  return AMPEL.t > .5 && rest > braucht - 1.2;
+}
 function gehQuerungFrei(c, kante, von, nach) {
   if (!kante || kante.linie === null || kante.linie === undefined) return true;
   const achse = kante.achse;                 // Achse der STRASSE
@@ -37719,7 +37811,7 @@ function gehSchritt(c, dt) {
     c.pruefT -= dt;
     if (c.pruefT <= 0) {
       c.pruefT = 0.25;
-      c.frei = gehQuerungFrei(c, naechsteKante, von, ziel);
+      c.frei = gehAmpelFrei(c, naechsteKante, Math.hypot(ziel.x - von.x, ziel.z - von.z) - 3) && gehQuerungFrei(c, naechsteKante, von, ziel);
       /* Entscheidung kurz halten - kein Zittern zwischen los und stopp. */
     }
     if (c.frei) c.losT -= dt;
@@ -37736,7 +37828,7 @@ function gehSchritt(c, dt) {
     } else {
       /* Steht er sehr lange, sucht er sich einen anderen Weg statt
          blind loszulaufen. */
-      if (c.warteT > 22) {
+      if (c.warteT > 44) {
         c.warteT = 0;
         const r = gehNeuesZiel(c);
         if (r !== true && r !== 'spaeter') c.route = null;
@@ -41825,7 +41917,10 @@ function updateCivilians(dtBild) {
            Ein stehender Wagen zaehlt deshalb im Nahbereich mit; weiter
            weg bleibt es beim alten Verhalten, damit niemand um jedes
            geparkte Auto herumtanzt. */
-        const faehrt = (car.tempoJetzt || 0) >= 3;
+        const vC = car.tempoJetzt || 0, faehrt = vC >= 3;
+        /* Wer bei Gruen auf dem Zebrastreifen geht, verlaesst sich darauf, dass
+           der Wagen haelt. Nur wenn der nicht mehr bremsen kann, springt er. */
+        if (c.gehZustand === 'queren' && (!faehrt || vorne > 2.6 + vC * .42 || vorne > 2.2 + vC * vC / 14)) continue;
         if (faehrt) { if (vorne < 1) continue; }
         else if (vorne < 0.2 || vorne > 7) continue;
         /* Zur Seite, auf der man ohnehin schon steht - der kuerzere Weg. */
@@ -41901,7 +41996,7 @@ function updateCivilians(dtBild) {
     if (c.gaffEinsatzT > 0) c.gaffEinsatzT -= dt;
     const gaffEins = (c.gaffEinsatzT > 0 && c.gaffEinsatz) ? c.gaffEinsatz : null;
     if (!threat && c.state !== 'flee' && c.state !== 'hurt' && (sichtbar || gaffEins) &&
-        (c.neugier === undefined || c.neugier > 0.3) && !saSitzt(c) && !c.vorhaben && !(c.gaffMued > elapsed)) {
+        (c.neugier === undefined || c.neugier > 0.3) && !saSitzt(c) && !c.vorhaben && !(c.gaffMued > elapsed) && c.gehZustand !== 'queren' && !c.strasse) {
       if (c.staunT === undefined || c.staunT <= 0) {
         if (c.staunT !== undefined && c.gafft) c.gaffMued = elapsed + rand(9, 22);      // nach einmal Schauen geht es weiter, sonst steht bald die ganze Strasse still
         c.staunT = rand(1.6, 3.4) * (0.6 + (c.neugier || 0.5));
@@ -42033,6 +42128,11 @@ function updateCivilians(dtBild) {
     }
 
     if (LEUTE && c.state === 'walk' && !c.vorhaben && !c.saAnker) speed = LEUTE.tempo(c, speed, dt);
+    c.strasse = c.pos.y < .2 && c.pos.y > -.5 && aufAsphalt(c.pos.x, c.pos.z);
+    if (c.strasse && !darfAufStrasse(c) && !(c.vorhaben && c.vorhaben.art === 'mit')) {
+      if (!c.zurueck || (c.zurueckT = (c.zurueckT || 0) - dt) <= 0) { c.zurueck = gehwegBei(c.pos.x, c.pos.z); c.zurueckT = 1.2; }
+      const zx = c.zurueck.x - c.pos.x, zz = c.zurueck.z - c.pos.z, zl = Math.hypot(zx, zz) || 1; dirX = zx / zl; dirZ = zz / zl; speed = Math.max(speed, 2.7); c.gafft = false; c.filmt = false;
+    } else c.zurueck = null;
     /* Als Geisel festgehalten: kein Weglaufen, nur ängstliches Warten. */
     if (c.geisel) {
       speed = 0; dirX = 0; dirZ = 0;
@@ -42271,6 +42371,11 @@ function updateCivilians(dtBild) {
         }
       }
     }
+    /* Die Bordsteinkante haelt: Wer nicht queren darf, rutscht an ihr entlang,
+       egal welche der Regeln oben ihn geschoben hat. */
+    if (!c.strasse && c.pos.y > .12 && c.pos.y < 1 && !darfAufStrasse(c) && aufAsphalt(c.pos.x, c.pos.z)) {
+      if (!aufAsphalt(c.pos.x, vorZ)) c.pos.z = vorZ; else if (!aufAsphalt(vorX, c.pos.z)) c.pos.x = vorX; else { c.pos.x = vorX; c.pos.z = vorZ; }
+    }
     /* Die eigene Hoehe zaehlt mit: sonst zieht es die Wartenden auf dem
        Bahnsteig durch die Decke auf die Strasse. */
     /* ---- Die Geisel sitzt auf einer Kiste ----
@@ -42494,7 +42599,7 @@ function leuteAnlegen() {
     klang: (k) => { if (k === 'klatsch') SFX.klatsch(); else if (k === 'foto') SFX.fotoKlick(); else if (k === 'greifen') SFX.swoosh(); },
     tueren: () => BI_TUEREN, staende: () => staende || (staende = SD.liste.filter((e) => e.art === 'Imbiss' || e.art === 'Kiosk')),
     wegFrei: (ax, az, bx, bz, strasse) => gehKanteFrei({ x: ax, z: az }, { x: bx, z: bz }, strasse || groundY(ax, az, 2) < SLAB_H - .05), sicht: (ax, ay, az, bx, by, bz) => weltTreffer(_v3.set(ax, ay, az), _v2.set(bx, by, bz)),
-    neuerKnoten: (c) => { c.route = null; const n = gehNaechster(c.pos.x, c.pos.z, 30); if (n >= 0) c.knoten = n; c.gehZustand = 'gehen'; gehNeuesZiel(c); },
+    gehweg: (x, z) => gehwegBei(x, z), neuerKnoten: (c) => { c.route = null; const n = gehNaechster(c.pos.x, c.pos.z, 30); if (n >= 0) c.knoten = n; c.gehZustand = 'gehen'; gehNeuesZiel(c); },
     beschaeftigt: () => !!(typeof imAuto === 'function' && imAuto() || player.symAn || MISSION_INTERIOR.active || unterTage() || FINISHER && FINISHER.an || HELFER && HELFER.an || BASE && BASE.beschaeftigt() || STORY.aktiv),
     fest: () => !!(imAuto() || player.symAn || MISSION_INTERIOR.active || unterTage() || FINISHER && FINISHER.an || HELFER && HELFER.an || BASE && BASE.beschaeftigt() || enemies.some((e) => !e.dead && e.state === 'chase' && e.pos.distanceTo(player.pos) < 14)),
     gefallenAn: () => !MISSION.art && !STORY.aktiv && player.pos.y < 70,

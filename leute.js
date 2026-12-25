@@ -102,7 +102,8 @@
     /* ================= Wesen ================= */
     const WESEN = ['eilig', 'eilig', 'bummler', 'bummler', 'bummler', 'tourist', 'sportlich', 'hilfsbereit', 'hilfsbereit', 'scheu'];
     const wesen = (c) => { if (!c.wesen) { c.wesen = wahl(WESEN); c.willCd = 3 + zf() * 26; if (c.wesen === 'sportlich' && (!c.visual.passant || c.visual.passant.rock < 0) && zf() < .5) c.jogger = true; } return c.wesen; };
-    const frei = (c) => c.state === 'walk' && !c.vorhaben && !c.geisel && !c.getragen && !c.saAnker && !c.metro && !c.dachRettung && !c.imWagen && !c.megaHeim && !c.eventId && !c.mitfahrt && !c.sturz && !c.auf && !c.sozialPartner && c.bahnsteig === undefined && !(c.eingestiegen > 0) && !(c.autoWeg > 0) && c.visual && c.visual.knochen && !c.visual.procedural && c.pos.y > -1 && c.pos.y < 3;
+    /* Mitten auf der Strasse oder auf dem Zebrastreifen faengt niemand etwas an. */
+    const frei = (c) => c.state === 'walk' && !c.vorhaben && !c.strasse && c.gehZustand !== 'queren' && !c.geisel && !c.getragen && !c.saAnker && !c.metro && !c.dachRettung && !c.imWagen && !c.megaHeim && !c.eventId && !c.mitfahrt && !c.sturz && !c.auf && !c.sozialPartner && c.bahnsteig === undefined && !(c.eingestiegen > 0) && !(c.autoWeg > 0) && c.visual && c.visual.knochen && !c.visual.procedural && c.pos.y > -1 && c.pos.y < 3;
     function beginne(c, art, q) { c.vorhaben = Object.assign({ art, t: 0, phase: 0, g: 0 }, q || {}); L.zaehler[art] !== undefined && L.zaehler[art]++; return c.vorhaben; }
     function ende(c, cd) { const w = c.vorhaben; c.vorhaben = null; c.willCd = cd === undefined ? 18 + zf() * 40 : cd; c.rest = w ? { pose: w.pose, g: w.g, blick: c.facing } : null; if (c.zeichen) c.zeichen.visible = false; if (c.ausser) { c.ausser = false; c.visual.root.visible = true; } if (c.route) o.neuerKnoten(c); }
     L.brichAb = (c) => { if (c.vorhaben) { if (c.vorhaben.art === 'gefallen' && L.gefallen && L.gefallen.c === c) return; ende(c, 6); } };
@@ -122,12 +123,19 @@
       c.willCd = 6 + zf() * 14; return null;
     }
     function naheTuer(c, weit, rein) { let b = null, bd = weit; for (const t of o.tueren()) { if (Math.abs(t.x - c.pos.x) > weit || Math.abs(t.z - c.pos.z) > weit || rein && (belegt.get(t) || 0) > o.zeit()) continue; const vx = t.x + t.nx * .85, vz = t.z + t.nz * .85, d = Math.hypot(vx - c.pos.x, vz - c.pos.z); if (d < bd && (vx - c.pos.x) * -t.nx + (vz - c.pos.z) * -t.nz > -.4 && o.wegFrei(c.pos.x, c.pos.z, vx, vz)) { bd = d; b = t; } } return b; }
-    function naherStand(c, weit) { let b = null, bd = weit; for (const t of o.staende()) { if (Math.abs(t.x - c.pos.x) > weit || Math.abs(t.z - c.pos.z) > weit) continue; let n = 0; for (const q of o.leute) if (q !== c && q.vorhaben && q.vorhaben.zu === t) n++; if (n > 2) continue; const d = nah(t, c.pos); if (d < bd && o.wegFrei(c.pos.x, c.pos.z, t.x + Math.sin(t.dreh) * 1.5, t.z + Math.cos(t.dreh) * 1.5)) { bd = d; b = t; } } return b; }
+    /* Verkauft wird zum Gehweg hin. Manche Wagen stehen mit der Theke zur
+       Strasse, dort stand die Schlange auf der Fahrbahn. */
+    function vorn(t) {
+      if (t.kunden !== undefined) return t.kunden; t.kunden = t.dreh; if (!o.gehweg) return t.dreh;
+      for (const k of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { const a = t.dreh + k, s = Math.sin(a), c = Math.cos(a); let gut = true; for (const q of [1.28, 2.2, 3.2]) { const x = t.x + s * q, z = t.z + c * q, g = o.gehweg(x, z); if (g.x !== x || g.z !== z || !o.platz(x, z, .3)) gut = false; } if (gut) { t.kunden = a; break; } }
+      return t.kunden;
+    }
+    function naherStand(c, weit) { let b = null, bd = weit; for (const t of o.staende()) { if (Math.abs(t.x - c.pos.x) > weit || Math.abs(t.z - c.pos.z) > weit) continue; let n = 0; for (const q of o.leute) if (q !== c && q.vorhaben && q.vorhaben.zu === t) n++; if (n > 2) continue; const d = nah(t, c.pos); if (d < bd && o.wegFrei(c.pos.x, c.pos.z, t.x + Math.sin(vorn(t)) * 1.5, t.z + Math.cos(vorn(t)) * 1.5)) { bd = d; b = t; } } return b; }
 
     /* ================= Bewegung waehrend des Vorhabens =================
        Schreibt die Richtung nach c.wG. false = das Vorhaben ist vorbei. */
     const G = (c, x, z, v) => { c.wG = c.wG || {}; c.wG.dirX = x; c.wG.dirZ = z; c.wG.speed = v; return true; };
-    function gehZu(c, x, z, v, halt) { const dx = x - c.pos.x, dz = z - c.pos.z, d = Math.hypot(dx, dz); c.zielNah = d < 2.6; if (d < (halt || .35)) { G(c, 0, 0, 0); return true; } G(c, dx / d, dz / d, Math.min(v, .5 + d * 2.2)); const w = c.vorhaben; w.weg = (w.weg || 0) + 1; return false; }
+    function gehZu(c, x, z, v, halt) { if (o.gehweg && (c.vorhaben.art !== 'helfer')) { const q = o.gehweg(x, z); x = q.x; z = q.z; } const dx = x - c.pos.x, dz = z - c.pos.z, d = Math.hypot(dx, dz); c.zielNah = d < 2.6; if (d < (halt || .35)) { G(c, 0, 0, 0); return true; } G(c, dx / d, dz / d, Math.min(v, .5 + d * 2.2)); const w = c.vorhaben; w.weg = (w.weg || 0) + 1; return false; }
     const dreh = (c, z, dt, k) => { c.facing += Math.atan2(Math.sin(z - c.facing), Math.cos(z - c.facing)) * (1 - Math.exp(-dt * (k || 8))); };
     L.fuehrt = function (c, dt) {
       const w = c.vorhaben; if (!w) return false; w.t += dt; w.pT = (w.pT || 0) + dt; const weiter = (p) => { w.phase = p; w.pT = 0; }; w.pose = null; w.an = false; const zeig = (p) => { w.pose = p; w.an = true; };
@@ -145,7 +153,7 @@
         case 'imbiss': {
           const t = w.zu; if (w.platz === undefined) { w.platz = 0; for (const q of o.leute) if (q !== c && q.vorhaben && q.vorhaben.zu === t) w.platz = Math.max(w.platz, q.vorhaben.platz + 1); }
           if (w.platz > 0) { let vorn = false; for (const q of o.leute) if (q !== c && q.vorhaben && q.vorhaben.zu === t && q.vorhaben.platz === w.platz - 1) vorn = true; if (!vorn) w.platz--; }
-          const s = Math.sin(t.dreh), co = Math.cos(t.dreh), a = 1.28 + w.platz * .95, x = t.x + s * a, z = t.z + co * a; if (w.phase === 0) { if (gehZu(c, x, z, c.speed || 1.5, .25)) weiter(1); return true; }
+          const s = Math.sin(vorn(t)), co = Math.cos(vorn(t)), a = 1.28 + w.platz * .95, x = t.x + s * a, z = t.z + co * a; if (w.phase === 0) { if (gehZu(c, x, z, c.speed || 1.5, .25)) weiter(1); return true; }
           if (nah(c.pos, { x, z }) > .45) { gehZu(c, x, z, 1, .25); w.pT = 0; return true; } G(c, 0, 0, 0); dreh(c, Math.atan2(-s, -co), dt); if (w.platz > 0) { w.pT = 0; return true; }
           if (w.pT > .5) zeig(w.pT < 1.6 ? 'geben' : 'kaufen'); if (w.pT > 2.3 && !c.ding) gibHand(c, w.ware, 'R'); if (w.pT > 2.8) { c.isst = 22 + zf() * 18; ende(c, 40 + zf() * 50); return false; } return true;
         }
@@ -243,7 +251,7 @@
         else if (s === 1 && d < 7) { c.heldCd = o.zeit() + 16; if (w === 'scheu' || zf() < .45) beginne(c, 'meiden', { schreck: .2, tempo: 2.9, dauer: 1.8 }); else { beginne(c, 'buh'); if (zf() < .7) o.popup(wahl(['„Schäm dich!“', '„Buh!“', '„So einen brauchen wir nicht!“', '„Verschwinde!“']), c.pos, '#ffc6a8'); } }
       }
       /* Fans kommen von selbst, einer nach dem anderen */
-      if (s >= 3 && P.onGround && v < 2 && (fanCd -= .35) <= 0) { fanCd = 7; const l = o.leute.filter((c) => frei(c) && !c.fanWar && wesen(c) !== 'scheu' && nah(c.pos, P.pos) < 12 && nah(c.pos, P.pos) > 2 && Math.abs(c.pos.y - P.pos.y) < 1.5 && o.wegFrei(c.pos.x, c.pos.z, P.pos.x, P.pos.z, true)); if (l.length && zf() < (s === 4 ? .8 : .5)) { const c = wahl(l); c.fanWar = true; beginne(c, 'fan', { wunsch: wahl(['selfie', 'selfie', 'autogramm', 'abklatschen', 'abklatschen']) }); o.popup(wahl(['„Hey! Hast du kurz Zeit?“', '„Das glaubt mir keiner!“', '„Du bist mein Held!“']), c.pos, '#c9f5d9'); } }
+      if (s >= 2 && P.onGround && v < 2 && (fanCd -= .35) <= 0) { fanCd = s === 2 ? 9 : 6; const l = o.leute.filter((c) => frei(c) && !c.fanWar && wesen(c) !== 'scheu' && nah(c.pos, P.pos) < 12 && nah(c.pos, P.pos) > 2 && Math.abs(c.pos.y - P.pos.y) < 1.5 && o.wegFrei(c.pos.x, c.pos.z, P.pos.x, P.pos.z, true)); if (l.length && zf() < (s === 4 ? .85 : s === 3 ? .7 : .55)) { const c = wahl(l); c.fanWar = true; beginne(c, 'fan', { wunsch: wahl(['selfie', 'selfie', 'autogramm', 'abklatschen', 'abklatschen']) }); o.popup(wahl(['„Hey! Hast du kurz Zeit?“', '„Das glaubt mir keiner!“', '„Du bist mein Held!“']), c.pos, '#c9f5d9'); } }
     }
 
     /* ================= Kleine Gefallen ================= */
@@ -288,8 +296,9 @@
       if (s < 2) return c.entschuldigt ? null : { text: 'Sich entschuldigen', tun: () => szene(c, 'entschuldigen') };
       if (c.erschrocken > o.zeit()) return { text: 'Beruhigen', tun: () => szene(c, 'beruhigen') };
       if ((c.grussBis || 0) > o.zeit()) return null;
-      if (c.wunsch === undefined || c.wunschBis < o.zeit()) { c.wunsch = zf() < .34 ? 'hinweis' : zf() < .5 ? 'abklatschen' : 'gruss'; c.wunschBis = o.zeit() + 30; }
-      return { text: { hinweis: 'Nach Hinweisen fragen', abklatschen: 'Abklatschen', gruss: 'Grüßen' }[c.wunsch], tun: () => szene(c, c.wunsch) };
+      if (c.wunsch === undefined || c.wunschBis < o.zeit()) { /* Selfie und Autogramm gab es nur bei Fans mit hohem Ruf - wer "bekannt" war, bekam nie eins zu sehen. */
+        const w = wesen(c), r = zf(), hin = zf() < .20 && o.tipp(c.pos); c.wunsch = hin ? 'hinweis' : w === 'scheu' ? (r < .7 ? 'gruss' : 'autogramm') : w === 'tourist' ? (r < .62 ? 'selfie' : r < .85 ? 'autogramm' : 'abklatschen') : r < .30 ? 'selfie' : r < .54 ? 'autogramm' : r < .80 ? 'abklatschen' : 'gruss'; c.wunschBis = o.zeit() + 30; }
+      return { text: { hinweis: 'Nach Hinweisen fragen', abklatschen: 'Abklatschen', gruss: 'Grüßen', selfie: 'Selfie machen', autogramm: 'Autogramm geben' }[c.wunsch], tun: () => szene(c, c.wunsch) };
     };
     /* ---- Eine kurze gemeinsame Szene ---- */
     const DAUER = { fragen: 1.7, selfie: 3.6, autogramm: 3.7, abklatschen: 1.45, gruss: 1.6, hinweis: 2.0, beruhigen: 1.9, entschuldigen: 1.9, zurueck: 1.9, helfen: 1.5 };

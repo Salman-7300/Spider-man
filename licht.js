@@ -12,7 +12,7 @@
   const T = window.THREE;
   if (!T || !T.ShaderLib || typeof document === 'undefined' || /[?&]licht=alt/.test(window.location ? window.location.search : '')) return;
   const X0 = -420, Z0 = -310, B = 880, H = 640, W = 1024, HP = 762;
-  const bild = document.createElement('canvas'); bild.width = W; bild.height = HP;
+  const bild = document.createElement('canvas'); bild.width = W * 2; bild.height = HP;
   const g = bild.getContext('2d'); if (!g) return;
   const karte = new T.CanvasTexture(bild); karte.generateMipmaps = false; karte.minFilter = karte.magFilter = T.LinearFilter; karte.flipY = false; karte.clone = () => karte;
   const staerke = new T.Vector2(0, 0); staerke.clone = () => staerke;      // eine Zahl fuer alle Materialien
@@ -22,15 +22,38 @@
   for (const n of ['lambert', 'phong', 'standard', 'physical', 'toon']) {
     const S = T.ShaderLib[n]; if (!S || !S.fragmentShader.includes('#include <emissivemap_fragment>') || !S.vertexShader.includes('#include <fog_vertex>')) continue;
     S.uniforms.lampenKarte = { value: karte }; S.uniforms.lampen = { value: staerke };
-    S.vertexShader = 'varying vec3 vLampe;\n' + S.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvLampe = ( mvPosition.xyz - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );');
-    S.fragmentShader = 'uniform sampler2D lampenKarte; uniform vec2 lampen; varying vec3 vLampe;\n' + S.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    S.vertexShader = 'varying vec3 vLampe; varying vec3 vLampeN;\n' + S.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvLampe = ( mvPosition.xyz - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix );\n\tvLampeN = transformedNormal * mat3( viewMatrix );');
+    /* Links in der Karte steht die Farbe, rechts, woher das Licht kommt. Erst
+       damit bekommen Gesichter und Kleider nachts eine helle und eine dunkle
+       Seite. Vorher war jeder unter der Laterne rundum gleich hell und brannte
+       zu einer flachen Flaeche aus. */
+    S.fragmentShader = 'uniform sampler2D lampenKarte; uniform vec2 lampen; varying vec3 vLampe; varying vec3 vLampeN;\n' + S.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 	if ( lampen.x > .002 && vLampe.y > -.9 && vLampe.y < 9.5 ) {
-		vec3 lampe = texture2D( lampenKarte, ( vLampe.xz - vec2( ${zahl(X0)}, ${zahl(Z0)} ) ) * vec2( ${zahl(1 / B)}, ${zahl(1 / H)} ) ).rgb;
-		float lampeH = smoothstep( -.9, -.2, vLampe.y ) * ( 1. - smoothstep( 2.6, 9.4, vLampe.y ) );
-		#if __VERSION__ >= 300
-			vec3 lampeN = normalize( cross( dFdx( vLampe ), dFdy( vLampe ) ) + vec3( 1e-7 ) ); lampeH *= mix( .52, 1., abs( lampeN.y ) );
+		vec2 lampeO = clamp( ( vLampe.xz - vec2( ${zahl(X0)}, ${zahl(Z0)} ) ) * vec2( ${zahl(1 / B)}, ${zahl(1 / H)} ), .0015, .9985 ) * vec2( .5, 1. );
+		vec3 lampe = texture2D( lampenKarte, lampeO ).rgb, lampeV = texture2D( lampenKarte, lampeO + vec2( .5, 0. ) ).rgb * 2. - 1.;
+		float lampeH = smoothstep( -.9, -.2, vLampe.y ) * ( 1. - smoothstep( 2.6, 9.4, vLampe.y ) ), lampeK = length( vLampeN );
+		vec3 lampeN = lampeK > .01 ? vLampeN / lampeK : vec3( 0., 1., 0. );
+		#ifdef DOUBLE_SIDED
+			lampeN *= gl_FrontFacing ? 1. : -1.;
 		#endif
-		totalEmissiveRadiance += diffuseColor.rgb * lampe * ( lampeH * lampen.x );
+		float lampeS = dot( lampeN, normalize( vec3( lampeV.x, .62, lampeV.y ) ) );
+		lampeS = .20 + .86 * pow( clamp( ( lampeS + .42 ) / 1.42, 0., 1. ), 1.35 );
+		vec3 lampeC = diffuseColor.rgb * lampe * ( lampeH * lampen.x * lampeS );
+		float lampeM = max( lampeC.r, max( lampeC.g, lampeC.b ) ), lampeX = clamp( dot( lampe, vec3( .4, .5, .1 ) ) * lampen.x * lampeH, 0., 1. );
+		/* Das Auge stellt sich auf die Laterne ein: wo sie hell scheint, zaehlt
+		   das blaue Nachtlicht weniger. Bei Figuren deutlich, sonst brennen
+		   helle Kleider und Gesichter aus. */
+		#if defined( FIGUR_NAH ) || defined( GLANZ_FIGUR )
+			#ifdef GLANZ_DA
+			glanzH *= 1. - .66 * lampeX;
+			#endif
+			totalEmissiveRadiance += lampeC * .86 / ( 1. + .95 * lampeM );
+		#else
+			#ifdef GLANZ_DA
+			glanzH *= 1. - .30 * lampeX;
+			#endif
+			totalEmissiveRadiance += lampeC / ( 1. + .70 * lampeM );
+		#endif
 	}`);
   }
 
@@ -52,7 +75,18 @@
       for (let i = 0; i < n; i++) { const u = ((i + .5) / n - .5) * l.ww * .8; fleck(l.x + l.nx * 1.4 + l.nz * u, l.z + l.nz * 1.4 - l.nx * u, 8.5, 3.6, f, .62 / Math.sqrt(n)); }
     }
     for (const l of S.tafeln || []) fleck(l.x, l.z, l.r, l.r * .55, l.farbe, l.k);
-    karte.needsUpdate = true;
+    richtung(); karte.needsUpdate = true;
+  }
+  /* Woher kommt das Licht? Die Helligkeit steigt zur Lampe hin an; aus dem
+     Anstieg folgt die Richtung. Steht in der rechten Haelfte der Karte. */
+  function richtung() {
+    const q = document.createElement('canvas'), w = q.width = W >> 1, h = q.height = HP >> 1, c = q.getContext('2d', { willReadFrequently: true }); c.imageSmoothingEnabled = true; c.drawImage(bild, 0, 0, W, HP, 0, 0, w, h);
+    const e = c.getImageData(0, 0, w, h), d = e.data, L = new Float32Array(w * h); for (let i = 0, n = 0; i < L.length; i++, n += 4) L[i] = d[n] * .3 + d[n + 1] * .5 + d[n + 2] * .2;
+    const m = B / w; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, x0 = Math.max(0, x - 2), x1 = Math.min(w - 1, x + 2), y0 = Math.max(0, y - 2) * w, y1 = Math.min(h - 1, y + 2) * w, k = 1 / ((L[i] + 5) * 4 * m);
+      let a = (L[y * w + x1] - L[y * w + x0]) * k * 9, b = (L[y1 + x] - L[y0 + x]) * k * 9; const l = Math.hypot(a, b), f = l > 1 ? 1 / l : 1; d[i * 4] = 127.5 + a * f * 127.5; d[i * 4 + 1] = 127.5 + b * f * 127.5; d[i * 4 + 2] = 128; d[i * 4 + 3] = 255;
+    }
+    c.putImageData(e, 0, 0); g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = true; g.drawImage(q, 0, 0, w, h, W, 0, W, HP);
   }
 
   /* ---- Leuchten an den Ampelmasten ----

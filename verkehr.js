@@ -69,7 +69,7 @@
     /* Ist noch jemand quer oder im Bogen auf der Kreuzung vor uns? Dann erst
        raeumen lassen, auch bei Gruen. */
     function belegt(car) {
-      const d = o.abstand(car), halt = d - (6 + laenge(car) / 2 + .6); if (halt < -.4 || halt > 9) return -1;
+      const d = o.abstand(car), halt = d - (11.3 + laenge(car) / 2); if (halt < -.4 || halt > 9) return -1;
       const k = car.s + car.dir * d, q = o.mitte(car), kx = car.axis === 'x' ? k : q, kz = car.axis === 'x' ? q : k;
       for (const c of o.cars) { if (c === car || c.aus || c.held || c.axis === car.axis && !c.bogen) continue; const m = c.mesh.position; const w = 5 + laenge(c) / 2; if (Math.abs(m.x - kx) < w && Math.abs(m.z - kz) < w) return halt; }
       return -1;
