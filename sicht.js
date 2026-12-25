@@ -22,7 +22,7 @@
     const F = new T.Frustum(), S = new T.Frustum(), M = new T.Matrix4(), K = new T.Sphere(), V = new T.Vector3(), W = new T.Vector3(), G = new T.Vector2();
     const licht = new T.OrthographicCamera(-90, 90, 90, -90, 10, 400);
     const letzt = { cam: null, p: new T.Vector3(1e9, 0, 0), q: new T.Quaternion(), fov: 0, hoch: 0, s: new T.Vector3(1e9, 0, 0), z: new T.Vector3() };
-    const aus = { laeufe: 0, ms: 0, kopien: 0, gezeichnet: 0, schatten: 0, paare, kacheln, an: true, pixel: 2, kleinPx: 2.2, kachel: 120 };
+    const aus = { laeufe: 0, ms: 0, kopien: 0, gezeichnet: 0, schatten: 0, paare, kacheln, an: true, pixel: 2, kleinPx: 2.2, kachel: 84 };
 
     /* ---- Kopien ---- */
     function lage(P) {                       // Mitte und Halbmesser jeder Kopie
@@ -147,7 +147,7 @@
       }
       if (neu) for (let i = 0; i < kacheln.length; i++) {              // Kleinteile ferner Kacheln weglassen
         const v = kacheln[i], u = v.userData, b = u.kiste; if (!u.marken) continue; W.copy(letzt.p); if (v.parent.matrixWorld.elements[12] || v.parent.matrixWorld.elements[14]) W.sub(V.setFromMatrixPosition(v.parent.matrixWorld));
-        const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), grenze = d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < 4; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
+        const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), grenze = d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
         v.geometry.drawRange.count = scene.fog && scene.fog.far > 50 && Math.sqrt(dx * dx + dz * dz) > scene.fog.far ? 0 : e < 0 ? Infinity : e;      // hinter der Nebelgrenze gar nicht
       }
       let k = 0, g = 0, s = 0;
@@ -181,7 +181,10 @@
       for (const b of box.values()) { const d = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].sort((x, y) => y - x); b.g = Math.min(d[1] + d[2] * .5, d[0]) + d[0] * .06; }
       for (let t = 0; t < n; t++) G[t] = box.get(find(I ? I[t * 3] : t * 3)).g; return G;
     }
-    const STUFEN_G = [2.2, 1.1, .55, .28];
+    const STUFEN_G = [3.2, 2.2, 1.55, 1.1, .78, .55, .39, .28], ZS = STUFEN_G.length;
+    const stufe = (g) => { let k = 0; while (k < ZS && g < STUFEN_G[k]) k++; return k; };
+    /* Dreiecke nach Inselgroesse ordnen: Reihenfolge und je Stufe das Ende des Abschnitts */
+    function ordne(A, I, n, ecken) { const G = inseln(A, I, n, ecken), folge = new Uint32Array(n), ab = new Uint32Array(ZS + 2); for (let t = 0; t < n; t++) ab[stufe(G[t]) + 1]++; for (let k = 1; k < ZS + 2; k++) ab[k] += ab[k - 1]; const ende = Array.from(ab.slice(1, ZS + 1)); for (let t = 0; t < n; t++) folge[ab[stufe(G[t])]++] = t; return { G, folge, ende }; }
     function zerlege(m, kante) {
       const g = m.geometry, p = g.attributes.position, idx = g.index, n = (idx ? idx.count : p.count) / 3 | 0, I = idx ? idx.array : null, A = p.array;
       if (p.isInterleavedBufferAttribute || g.groups.length || m.children.length) return false;
@@ -191,9 +194,9 @@
         let f = fach.get(k); if (f === undefined) { f = zahl.length; fach.set(k, f); zahl.push(0); } nr[t] = f; zahl[f]++;
       }
       if (zahl.length < 3) return false;
-      const G1 = inseln(A, I, n, p.count), stufe = (g) => { let k = 0; while (k < 4 && g < STUFEN_G[k]) k++; return k; }, folge = new Uint32Array(n), ab = [0, 0, 0, 0, 0, 0]; for (let t = 0; t < n; t++) ab[stufe(G1[t]) + 1]++; for (let k = 1; k < 6; k++) ab[k] += ab[k - 1]; for (let t = 0; t < n; t++) folge[ab[stufe(G1[t])]++] = t;
-      const teile = zahl.map((z) => ({ marken: [0, 0, 0, 0], i: new (p.count > 65535 ? Uint32Array : Uint16Array)(z * 3), n: 0, x0: 1e9, y0: 1e9, z0: 1e9, x1: -1e9, y1: -1e9, z1: -1e9 }));
-      for (let o1 = 0; o1 < n; o1++) { const t = folge[o1], f = teile[nr[t]], st = stufe(G1[t]); for (let k = st; k < 4; k++) f.marken[k] = f.n + 3;
+      const { G: G1, folge } = ordne(A, I, n, p.count);
+      const teile = zahl.map((z) => ({ marken: new Array(ZS).fill(0), i: new (p.count > 65535 ? Uint32Array : Uint16Array)(z * 3), n: 0, x0: 1e9, y0: 1e9, z0: 1e9, x1: -1e9, y1: -1e9, z1: -1e9 }));
+      for (let o1 = 0; o1 < n; o1++) { const t = folge[o1], f = teile[nr[t]], st = stufe(G1[t]); for (let k = st; k < ZS; k++) f.marken[k] = f.n + 3;
         for (let j = 0; j < 3; j++) { const a = I ? I[t * 3 + j] : t * 3 + j; f.i[f.n++] = a; const x = A[a * 3], y = A[a * 3 + 1], z = A[a * 3 + 2];
           if (x < f.x0) f.x0 = x; if (x > f.x1) f.x1 = x; if (y < f.y0) f.y0 = y; if (y > f.y1) f.y1 = y; if (z < f.z0) f.z0 = z; if (z > f.z1) f.z1 = z; } }
       for (const f of teile) {

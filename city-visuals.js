@@ -58,6 +58,16 @@
      dieselbe Steingroesse, und an keiner Kante entsteht eine Naht. */
   const TEXTUR_METER = 2.4;
 
+  /* Kasten ohne Rueckseite (-z) und ohne Enden; nur Ecken, keine Geometrie,
+     damit kein Zufallswert der Stadt verbraucht wird. */
+  const leistenFormen = {};
+  function leistenForm(senkrecht) {
+    const k = senkrecht ? 1 : 0; if (leistenFormen[k]) return leistenFormen[k];
+    const p = box.attributes.position, n = box.attributes.normal, P = [], N = [];
+    for (let i = 0; i < p.count; i++) { const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i); if (nz < -.5 || Math.abs(senkrecht ? ny : nx) > .5) continue; P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(nx, ny, nz); }
+    return leistenFormen[k] = { attributes: { position: new THREE.BufferAttribute(new Float32Array(P), 3), normal: new THREE.BufferAttribute(new Float32Array(N), 3) } };
+  }
+
   // One draw call per surface group, never one per window or brick.
   class Batch {
     constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.oy = 0; }
@@ -90,6 +100,12 @@
       const q = new THREE.Quaternion().setFromAxisAngle(up, ry);
       if (this.fase && typeof window !== 'undefined' && window.CITY_FASENBOX) { const e = window.CITY_FASENBOX(THREE, w, h, d, this.fase), g = e.toNonIndexed(); this.geometry(g, color, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1))); return; }
       this.geometry(box, color, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(w, h, d)));
+    }
+    /* Leiste vor einer Wand: ohne Rueckseite und ohne die Enden, die in den
+       Nachbarleisten stecken. Halb so viele Dreiecke, von aussen dasselbe Bild. */
+    leiste(w, h, d, x, y, z, color, ry, senkrecht) {
+      const q = new THREE.Quaternion().setFromAxisAngle(up, ry || 0);
+      this.geometry(leistenForm(senkrecht), color, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(w, h, d)));
     }
     softBox(w, h, d, x, y, z, color) {
       if (this.fase && typeof window !== 'undefined' && window.CITY_FASENBOX) { this.box(w, h, d, x, y, z, color); return; }
@@ -687,7 +703,7 @@ vec3 irScheibe( inout float alpha ) {
       const width = face % 2 ? d : w, depth = face % 2 ? w : d, ry = face * Math.PI / 2;
       const local = (x, z) => [Math.cos(ry) * x + Math.sin(ry) * z, -Math.sin(ry) * x + Math.cos(ry) * z];
       const bar = (bw, bh, bd, x, y, inset, color) => {
-        const [px, pz] = local(x, depth / 2 - inset); solid.box(bw, bh, bd, px, y, pz, color, ry);
+        const [px, pz] = local(x, depth / 2 - inset); solid.leiste(bw, bh, bd, px, y, pz, color, ry, bh > bw);
       };
       const scheibe = (bw, bh, x, y, raum) => {
         const [px, pz] = local(x, depth / 2 - 0.015); fensterInStapel(glazing, bw, bh, px, y, pz, ry, raum);

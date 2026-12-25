@@ -1702,6 +1702,7 @@ const STAPEL = SICHT && window.CITY_STAPEL && !/[?&]stapel=alt/.test(window.loca
 const FIGUREN = SICHT && window.CITY_FIGUREN && !/[?&]figuren=alt/.test(window.location ? window.location.search : '')
   ? window.CITY_FIGUREN({ THREE, scene, renderer, lauf: (r, z) => TEMPO && TEMPO.lauf ? TEMPO.lauf(r, z) : r.updateMatrixWorld(z) }) : null;
 let figurTakt = 0; const knochenAus = new WeakSet();
+let FIGUR_NAEHE = 1;
 function figurStufen() {
   if (!actorsReady) return; const k = camera.position; if (!figurTakt++) for (const s in glbModels) if (glbModels[s] && glbModels[s].scene && !/^hero|^held/.test(s)) FIGUREN.bilderVon(glbModels[s].scene);
   FIGUREN.stapeln(!!FIGUREN.viel); FIGUREN.budget = FIGUREN.viel || (figurTakt % 3 ? 0 : 1); FIGUREN.beginn();
@@ -1717,7 +1718,7 @@ function figurStufen() {
   stadtOptik(() => {
     const L = rechenLast;
     const weg = (g) => { const p = g.position; if (!VERDECKT || !VERDECKT.kugel(p.x, p.y + .95, p.z, 1.25)) return false; FIGUREN.weg(g); return true; };
-    for (const c of civilians) if (!(c.zu = weg(c.visual.root))) eine(c.visual, 15 - 2.5 * L, 32 - 10 * L, 4.4 - .7 * L);
+    for (const c of civilians) if (!(c.zu = weg(c.visual.root))) eine(c.visual, (15 - 2.5 * L) * FIGUR_NAEHE, 32 - 10 * L, 4.4 - .7 * L);
     for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L, e.visual.eigenerKoerper ? 19 - 5 * L : 7 - 1.4 * L);      /* eigener Koerper: schon ein Netz, die Zwischenstufe spart nichts */
     for (const g of AUTO_FAHRER) eine(g.visual, 9, 0, 3.4);
     for (const g of BUS_GAST) eine(g.visual, 9, 0, 4);
@@ -19192,7 +19193,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.26.1 · Scharfes Bild auch auf Laptops';
+const BAU_STAND = '1.26.2 · Scharfes Bild auch auf Laptops';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -55958,6 +55959,9 @@ function wendeGrafikAn() {
   scene.fog.far = Math.min(scene.fog.far, FOG_FERN_MAX);
   /* Weit entfernte Figuren werden bei niedriger Stufe früher ausgeblendet. */
   LOD_WEITE = stufeG === 'niedrig' ? 70 : (stufeG === 'mittel' ? 100 : 130);
+  /* Ab wie vielen Bildpunkten ein Kleinteil noch gezeichnet wird, und wie frueh Figuren einfacher werden. */
+  if (SICHT) SICHT.kleinPx = { niedrig: 5, mittel: 3.4, hoch: 2.2, ultra: 1.6 }[stufeG] || 2.2;
+  FIGUR_NAEHE = stufeG === 'niedrig' ? .6 : stufeG === 'mittel' ? .74 : 1;
   if (regenPunkte) regenPunkte.visible = REGEN.erlaubt && REGEN.staerke > 0.02;
 }
 function wendeTonAn() {

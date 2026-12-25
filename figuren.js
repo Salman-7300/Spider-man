@@ -326,7 +326,7 @@
       }
       if (stapel.geht && !stapel.tex) return false;
       /* Ganz weit weg: noch einmal gut halbiert. Fehlt das Netz noch, tut es solange das mittlere. */
-      if (S.an && S.zwang === undefined && stapel.tex) { const w0 = kleine.get(v); if (d > Math.max(ab + 4, w0 && w0.an ? 25 : 27)) { const w = hol(kleine, v, false, true); if (w && !w.nie) { const f = figs.get(v), n = mitte.get(v); if (f) f.an = true; if (n) n.an = false; w.an = true; w.zieh(); w.x.castShadow = d < schatten; zeigeHand(v, d, schatten); zeige(w.x, v.root); return true; } } else if (w0) w0.an = false; }
+      if (S.an && S.zwang === undefined && stapel.tex) { const w0 = kleine.get(v); if (d > Math.max(ab + 4, (w0 && w0.an ? 25 : 27) * Math.min(1, ab / 14))) { const w = hol(kleine, v, false, true); if (w && !w.nie) { const f = figs.get(v), n = mitte.get(v); if (f) f.an = true; if (n) n.an = false; w.an = true; w.zieh(); w.x.castShadow = d < schatten; zeigeHand(v, d, schatten); zeige(w.x, v.root); return true; } } else if (w0) w0.an = false; }
       let e = figs.get(v); const weit = S.zwang !== undefined ? S.zwang : S.an && d > (e && e.an ? ab - 1.6 : ab);
       if (weit) { e = hol(figs, v, false); if (!e) return false; if (e.nie) return false; }
       if (!e || e.nie) return false;
