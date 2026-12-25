@@ -9609,7 +9609,7 @@ function loadGlbAssets(done) {
         ladeStadtmoebel(loader);
         ladeHaeuser(loader);
         done();
-        baseLaden(loader);
+        baseLaden(loader); heliLaden(loader);
         // Das optionale Modellpaket darf den Spielstart bei Netzproblemen
         // nicht blockieren. In diesem Fall stehen die Ersatzfassaden bereit.
         setTimeout(ladeFertigMelden, 4500);
@@ -19296,7 +19296,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.32.0 · Mehr Verkehr, Gehwege, Selfie und Autogramm, Nachtlicht, Kamera';
+const BAU_STAND = '1.33.0 · Neue Hubschrauber: Polizei, Nachrichten, Rettung mit Dachlandeplatz';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -22956,7 +22956,7 @@ function findHeliAnchor() {
   for (const heli of helis) {
     if (!heli.mesh || !heli.mesh.visible) continue;
     heli.mesh.updateMatrixWorld(true);
-    const local = new THREE.Vector3(0, -0.86, 0.2); // undercarriage, below the rotor
+    const local = heli.neu ? HELI.kufe(heli, player.pos) : new THREE.Vector3(0, -0.86, 0.2); // undercarriage, below the rotor
     const point = heli.mesh.localToWorld(local.clone());
     const direction = point.clone().sub(from), distance = direction.length();
     if (point.y < from.y + 4 || distance < 7 || distance > 80) continue;
@@ -28059,8 +28059,10 @@ function updatePlayer(dt) {
 
   // Plattform (Autodach) mitbewegen
   if (player.platform && player.onGround) {
-    player.pos.x += player.platform.vx * dt;
-    player.pos.z += player.platform.vz * dt;
+    /* Ein Hubschrauber dreht sich auch: sein Schritt ist genau gerechnet. */
+    const pl = player.platform;
+    player.pos.x += pl.neu ? pl.dx : pl.vx * dt;
+    player.pos.z += pl.neu ? pl.dz : pl.vz * dt;
   }
 
   const prevY = player.pos.y;
@@ -32431,7 +32433,20 @@ function heliAABB(h) {
   return { x0: p.x - 2.9, x1: p.x + 2.9, z0: p.z - 4.2, z1: p.z + 4.2, top: p.y + 1.9 };
 }
 
+/* Eigene Maschinen aus Blender mit echtem Flug, siehe helikopter.js. Bis sie
+   geladen sind (oder ohne Netz) fliegen die einfachen von oben. */
+let HELI = null;
+function heliLaden(loader) {
+  if (HELI || !window.CITY_HELI || !helis.length) return;
+  HELI = window.CITY_HELI(THREE, { szene: scene, helis, optik: stadtOptik, kollider: colliders, addCollider, spieler: player, kamera: camera, SFX, nacht: () => SAUM_NACHT.value,
+    linien: { x: Array.from({ length: 11 }, (_, i) => RASTER_X1 - 500 + i * PITCH), z: Array.from({ length: BLOCKS_Z + 1 }, (_, i) => RASTER_Z0 + i * PITCH) },
+    boden: (x, z, y) => y === undefined ? groundY(x, z) : groundY(x, z, y), neuer: () => makeHeliMesh(), melde: () => popupScreen('📹 SKYLINE LIVE berichtet über dich'),
+    kampf: () => { if (bossAktiv) return true; let n = 0; for (const e of enemies) if (!e.dead && e.state !== 'patrol' && e.state !== 'idle' && Math.abs(e.pos.x - player.pos.x) < 26 && Math.abs(e.pos.z - player.pos.z) < 26 && ++n > 1) return true; return false; } });
+  if (window.__WEBHERO_TEST__) window.__HELI = HELI;
+  HELI.lade(loader);
+}
 function updateHelis(dt) {
+  if (HELI && HELI.da) { HELI.takt(dt); return; }
   for (const h of helis) {
     const vorherX = h.mesh.position.x, vorherZ = h.mesh.position.z;
     h.winkel += h.tempo * dt;
@@ -32485,6 +32500,15 @@ function updateHelis(dt) {
 function collidePlayerHelis(prevY) {
   const p = player.pos, r = player.radius;
   for (const h of helis) {
+    if (h.neu) {
+      const stand = h.traegt; h.traegt = false; if (Math.abs(p.x - h.mesh.position.x) > 8 || Math.abs(p.z - h.mesh.position.z) > 8) continue;
+      const q = HELI.deck(h, p.x, p.z, r * .5); if (!q || player.vel.y > .01) continue;
+      /* Wer schon steht, bleibt auch beim Sinken und in der Kurve auf dem Dach. */
+      if (p.y < q.top + (stand ? .45 : 0) && (stand ? p.y > q.top - .9 : prevY >= q.top - .5)) {
+        p.y = q.top; player.vel.y = 0; player.onGround = true; player.platform = h; h.traegt = true; if (q.schub) { p.x += q.schub.x * .045; p.z += q.schub.z * .045; }
+      }
+      continue;
+    }
     const b = heliAABB(h);
     if (p.x > b.x0 - r && p.x < b.x1 + r && p.z > b.z0 - r && p.z < b.z1 + r &&
         p.y < b.top && prevY >= b.top - 0.4 && player.vel.y <= 0.01) {

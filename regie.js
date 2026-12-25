@@ -250,6 +250,7 @@ window.CITY_REGIE = function (T, o) {
         if (m.name === 'Himmel' || /^Skyline /.test(m.name)) m.layers.enable(EBENE);
         if (!m.isMesh) return;
         for (const q of Array.isArray(m.material) ? m.material : [m.material]) {
+          if (q && q.isMeshPhongMaterial && q.userData.spiegel && !gesehen.has(q)) { spiegeln(q, q.userData.spiegel); continue; }
           if (!q || !q.isMeshPhongMaterial || gesehen.has(q) || q.map && !q.transparent) continue;
           const glanz = q.shininess || 0;
           if (q.transparent && glanz >= 45) spiegeln(q, WERTE.bild.spiegelGlas);
