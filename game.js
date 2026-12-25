@@ -1730,7 +1730,7 @@ function figurStufen() {
       if (VERDECKT && !c.held && VERDECKT.kugel(p.x, p.y + 1, p.z, (c.typ && c.typ.laenge || 4.6) / 2 + .7)) { FIGUREN.weg(m); continue; }
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
-      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L) || FIGUREN.raeder(m); }
+      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || c.taxiHalt || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L) || FIGUREN.raeder(m); }
     if (FAHREN) for (const h of FAHREN.wagen) { const m = h.mesh; if (m && m.visible && !FIGUREN.auto(m, Math.hypot(m.position.x - k.x, m.position.y - k.y, m.position.z - k.z), h === FAHREN.auto || h.dellen || h.kaputt ? 1e9 : 24 - 5 * L)) FIGUREN.raeder(m); }
     FIGUREN.raederFertig();
   });
@@ -16325,6 +16325,13 @@ function makeGlbVisual(m) {
       gliedZiel(arm,el,hand,A.clone().addScaledVector(WELT_HOCH,-.965*lang).addScaledVector(L,s*.085*lang).addScaledVector(F,.02+zug),A.clone().addScaledVector(L,s*.14).addScaledVector(F,-.35).addScaledVector(WELT_HOCH,-.25),w);
       setzeHand(seite,V3(0,-1,0).addScaledVector(F,.10),L.clone().multiplyScalar(-s),w); faust(seite,.86*w);
     },
+    /* Aufrecht stehen: Die Warte-Bewegung kommt von einer Kampffigur und
+       steht mit gebeugten Knien da. Passanten druecken die Beine durch. */
+    stehRuhe(k) {
+      const B = knochen; if (!B.hips || !B.leftupleg) return;
+      drehZuRuhe(B.hips, 0, 0, 0, k * .85); drehZuRuhe(B.spine, 0, 0, 0, k * .55); drehZuRuhe(B.spine1, 0, 0, 0, k * .45);
+      for (const s of ['left', 'right']) { drehZuRuhe(B[s + 'upleg'], 0, 0, 0, k); drehZuRuhe(B[s + 'leg'], 0, 0, 0, k); drehZuRuhe(B[s + 'foot'], 0, 0, 0, k); }
+    },
     poseAlltag(t,id,gewicht,handy,film) {
       const B=knochen;
       if(!B.hips)return;
@@ -19296,7 +19303,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.33.0 · Neue Hubschrauber: Polizei, Nachrichten, Rettung mit Dachlandeplatz';
+const BAU_STAND = '1.34.0 · Lebendige Zivis: Haltung, Blicke, Paare, Runden auf Plätzen, Taxi rufen';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -36048,6 +36055,39 @@ function verkehrAnlegen() {
 }
 
 /* Verkehr dort, wo der Held ist: siehe strom.js. */
+/* Haltung, Blick und Haende der Passanten, Paare, Andrang: siehe gangart.js */
+let GANG = null, ersteHaltung = null;
+/* Wer noch nie im Bild war, steckt noch in der Bindehaltung mit ausgestreckten Armen. */
+function ziviErsteHaltung(c, art) {
+  if (GANG) GANG.zurueck(c.visual); if (!c.visual.play || c.visual.procedural) return; const v = art === 'idle' ? 0 : c.speed || 1.5;
+  /* Mehrmals: weit weg rechnet play() nur jedes dritte Mal, und die Ueberblendung braucht Zeit. */
+  for (let i = 0; i < 6; i++) c.visual.play(art || 'walk', { phase: c.phase || 0, speed01: v / 5.2, speed: v, t: elapsed + (c.phase || 0) }, .12);
+}
+function gangartAnlegen() {
+  if (GANG || !window.CITY_GANGART || !STROM || !LEUTE || /[?&]gang=alt(?:&|$)/.test(window.location ? window.location.search : '')) return;
+  GANG = window.CITY_GANGART(THREE, { spieler: player, leute: civilians, zeit: () => elapsed, tag: () => TAG.zeit, regen: () => REGEN.staerke, innen: () => MISSION_INTERIOR.active || unterTage(), nachbarn: ziviNachbarn,
+    platz: (x, z, r) => gehPlatzFrei(x, z, r), asphalt: aufAsphalt, knoten: () => GEH.knoten, insel: () => GEH.knoten[GEH.hauptInsel || 0].insel, sichtbar: (x, z, w) => STROM.sichtbar(x, z, w),
+    dichte: (x, z) => 40 + 48 * (VERKEHR_BEZIRK[stadtteilAn(x, z)] || .6),
+    kamera: () => camera, verdeckt: (x, y, z, r) => !!(VERDECKT && VERDECKT.kugel(x, y, z, r)), leben: LEUTE, bezirk: (x, z) => VERKEHR_BEZIRK[stadtteilAn(x, z)] || .6,
+    offen: (x, z, r) => { const y = groundY(x, z, 2); if (y < .1 || y > .9 || inWater(x, z)) return false; for (let i = 0; i < 6; i++) { const a = i * 1.047, u = x + Math.sin(a) * r, w = z + Math.cos(a) * r; if (aufAsphalt(u, w) || Math.abs(groundY(u, w, 2) - y) > .1) return false; } return gehPlatzFrei(x, z, r); },
+    stelle: (c, x, z, blick) => { c.pos.set(x, groundY(x, z, 2), z); c.vel.set(0, 0, 0); c.facing = blick; c.route = null; c.routeI = 0; c.knoten = -1; c.gehZustand = 'gehen'; c.festT = 0; c.festStufeN = 0; c.letzteDist = null; c.waypoint = null; c.gleitX = c.gleitZ = 0; c.loop = [{ x, z }]; c.wp = 0; if (c.heimat && SL.heime && SL.heime[stadtteilAn(x, z)]) c.heimat = stadtteilAn(x, z); c.visual.root.position.copy(c.pos); c.visual.root.rotation.y = blick; ziviErsteHaltung(c, 'idle'); },
+    neben: (c, b, x, z) => { c.pos.set(x, b.pos.y, z); c.vel.set(0, 0, 0); c.facing = b.facing; c.route = b.route; c.routeI = b.routeI; c.knoten = b.knoten; c.gehZustand = b.gehZustand; c.heimat = b.heimat; c.speed = b.speed; c.festT = 0; c.festStufeN = 0; c.letzteDist = null; c.gleitX = c.gleitZ = 0; c.visual.root.position.copy(c.pos); ziviErsteHaltung(c); },
+    setze: (c, i, ziel) => {
+      const n = GEH.knoten[i]; c.pos.set(n.x, groundY(n.x, n.z, 2), n.z); c.vel.set(0, 0, 0); c.knoten = i; c.route = null; c.routeI = 0; c.gehZustand = 'gehen'; c.festT = 0; c.festStufeN = 0; c.letzteDist = null; c.waypoint = null; c.gleitX = c.gleitZ = 0;
+      if (c.heimat && SL.heime) { const t = n.park !== undefined ? 'PARK' : stadtteilAn(n.x, n.z); if (SL.heime[t]) c.heimat = t; }
+      c.loop = [{ x: n.x, z: n.z }]; c.wp = 0; const weg = ziel >= 0 ? gehRoute(i, ziel) : null; if (weg) { c.route = weg; c.routeI = 0; } else gehNeuesZiel(c); c.visual.root.position.copy(c.pos); ziviErsteHaltung(c);
+    } });
+  ersteHaltung = civilians.slice(); LEUTE.gang = GANG;
+  LEUTE.o.neuerWeg = (c) => { c.knoten = gehNaechster(c.pos.x, c.pos.z, 45); c.route = null; if (c.knoten >= 0) gehNeuesZiel(c); };
+  if (LEUTE && !LEUTE.taxi && window.CITY_TAXI) LEUTE.taxi = window.CITY_TAXI(THREE, { leben: LEUTE, cars, leute: civilians, held: () => player.pos, linien: rasterLinien, spuren: spurMitten, platz: (x, z, r) => gehPlatzFrei(x, z, r), boden: (x, z) => groundY(x, z, 2),
+    parkt: (x, z, r) => PARK_AUTOS.some((p) => !p.weg && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r + 2 && Math.abs(h.mesh.position.z - z) < r + 2)),
+    wegFrei: LEUTE.o.wegFrei, sichtbar: (x, z, w) => STROM.sichtbar(x, z, w), pause: () => MISSION_INTERIOR.active || unterTage() || !!bossAktiv,
+    ueberFahrbahn: (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.4); for (let i = 0; i <= n; i++) if (aufAsphalt(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return true; return false; },
+    klang: (p) => { if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 26) SFX.autotuer(.05); }, vergiss: (m) => { if (typeof FIGUREN !== 'undefined' && FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); },
+    setze: (c, x, z) => { c.pos.set(x, groundY(x, z, 2), z); c.vel.set(0, 0, 0); c.route = null; c.knoten = -1; c.festT = 0; c.visual.root.position.copy(c.pos); ziviErsteHaltung(c); },
+    ende: (c) => { LEUTE.ende(c, 50); c.knoten = gehNaechster(c.pos.x, c.pos.z, 30); c.route = null; if (c.knoten >= 0) gehNeuesZiel(c); }, woanders: (c) => GANG.woanders(c), bringe: (passt, p) => STROM.bringe ? STROM.bringe(passt, p.achse, p.linie, p.dir, p.lane, p.s) : null });
+  if (window.__WEBHERO_TEST__) window.__GANG = GANG;
+}
 let STROM = null;
 function stromAnlegen() {
   if (STROM || !window.CITY_STROM || typeof window !== 'undefined' && window.__WEBHERO_OHNE_STROM) return;
@@ -36107,7 +36147,7 @@ function updateCars(dtBild) {
     setzeAutoGrenzen(car);
     if (RESP.trace) car.bremse = null;
     let ziel = car.speed;
-    const VK = VERKEHR, bogen = VK ? (VK.plan(car), car.bogen) : null;
+    const VK = VERKEHR, bogen = VK ? (car.taxiHalt || VK.plan(car), car.bogen) : null;
     const eigenLaenge = (car.typ ? car.typ.laenge : 4.4);
     /* Ein Fluchtauto hält weder an Ampeln noch hinter Vordermännern –
        sonst steht es beim ersten Rot und die Verfolgung ist vorbei. */
@@ -36237,7 +36277,7 @@ function updateCars(dtBild) {
          zweiundzwanzig Leuten und achtzig Autos ueber tausend Vergleiche
          je Bild, ohne dass es besser wuerde. */
       for (const c of leuteVor(px, pz)) {
-        if (c.state === 'hurt') continue;
+        if (c.state === 'hurt' || c.vorhaben && (c.vorhaben.art === 'taxi' || c.vorhaben.art === 'aussteigen')) continue;
         if (Math.abs(c.pos.x - px) > 16 || Math.abs(c.pos.z - pz) > 16) continue;
         pruefe(c.pos.x, c.pos.z, c.pos.y);
       }
@@ -36279,6 +36319,8 @@ function updateCars(dtBild) {
        Haltepunkt, und es darf etwas zuegiger fahren. Alle Pruefungen auf
        Fussgaenger, Vordermann und Querverkehr bleiben in Kraft - deshalb
        faehrt es auch nicht blind bei Rot durch eine Kreuzung. */
+    /* Ein Taxi haelt am Bordstein, siehe taxi.js. */
+    if (car.taxiHalt) { const rest = (car.taxiHalt.s - car.s) * car.dir; ziel = rest < .12 ? 0 : Math.min(ziel, Math.sqrt(4.6 * rest) * .92 + .12); }
     if (car.notfall) {
       if (car.notfallHalt !== null && car.notfallHalt !== undefined) {
         const rest = (car.notfallHalt - car.s) * car.dir;
@@ -37609,7 +37651,7 @@ function gehwegBei(x, z, tief) {
   let b = null, bd = 1e9; for (const [px, pz] of L) { const d = Math.hypot(px - x, pz - z) + (aufAsphalt(px, pz) ? 60 : gehPlatzFrei(px, pz, .35) ? 0 : 3); if (d < bd) { bd = d; b = { x: px, z: pz }; } }
   return b || { x, z };
 }
-const darfAufStrasse = (c) => c.state !== 'walk' || c.autoWeg > 0 || c.gehZustand === 'queren' || c.geisel || c.getragen || c.vorhaben && (c.vorhaben.art === 'meiden' || c.vorhaben.art === 'taxi' || c.vorhaben.art === 'helfer');
+const darfAufStrasse = (c) => c.state !== 'walk' || c.autoWeg > 0 || c.gehZustand === 'queren' || c.geisel || c.getragen || c.vorhaben && (c.vorhaben.art === 'meiden' || c.vorhaben.art === 'taxi' || c.vorhaben.art === 'aussteigen' || c.vorhaben.art === 'helfer');
 
 /* ---- Fussgaengerampel ----
    Gegangen wird, wenn die Strasse, die man quert, Rot hat - und nur, wenn die
@@ -42132,8 +42174,9 @@ function updateCivilians(dtBild) {
       if (b && !b.geisel && b.state === 'walk' && speed > 0.2) {
         const bd = Math.hypot(b.pos.x - c.pos.x, b.pos.z - c.pos.z);
         if (bd > 4) speed *= 0.75;
-        else if (bd < 1.2) speed *= 1.1;
+        else if (bd < 1.2 && !GANG) speed *= 1.1;
       }
+      const paar = GANG && GANG.paar(c, dt); if (paar) { dirX = paar.x; dirZ = paar.z; speed = paar.v; }      // nebeneinander, siehe gangart.js
     } else {
       const wpT = c.loop[c.wp];
       const dx = wpT.x - c.pos.x, dz = wpT.z - c.pos.z;
@@ -42152,6 +42195,7 @@ function updateCivilians(dtBild) {
     }
 
     if (LEUTE && c.state === 'walk' && !c.vorhaben && !c.saAnker) speed = LEUTE.tempo(c, speed, dt);
+    c.gehV = speed;
     c.strasse = c.pos.y < .2 && c.pos.y > -.5 && aufAsphalt(c.pos.x, c.pos.z);
     if (c.strasse && !darfAufStrasse(c) && !(c.vorhaben && c.vorhaben.art === 'mit')) {
       if (!c.zurueck || (c.zurueckT = (c.zurueckT || 0) - dt) <= 0) { c.zurueck = gehwegBei(c.pos.x, c.pos.z); c.zurueckT = 1.2; }
@@ -42355,7 +42399,7 @@ function updateCivilians(dtBild) {
         /* Stufe 7B: vor einem Sitzenden (sein Standpunkt liegt bei den
            Fuessen) wird weiter ausgewichen - sonst streift man im
            Vorbeigehen seine Schuhspitzen. */
-        const ab = saSitzt(o) ? SA_BEIN_ABSTAND : abstand;
+        const ab = saSitzt(o) ? SA_BEIN_ABSTAND : GANG && o === c.begleiter ? .56 : abstand;
         if (ad > ab || ad < 0.001) continue;
         if (Math.abs(c.pos.y - o.pos.y) > 1.5) continue;
         const schub = (ab - ad) * Math.min(1, dt * 6) * 0.5;
@@ -42443,7 +42487,7 @@ function updateCivilians(dtBild) {
 
     // von Autos erwischt? → weggestoßen
     if (c.pos.y >= -.9) for (const car of autosNah(c.pos.x, c.pos.z)) {
-      if (car.aus || car.held || c.pos.y<-.9) continue;
+      if (car.aus || car.held || c.pos.y<-.9 || car.taxiHalt && c.vorhaben && c.vorhaben.auto === car) continue;
       if (Math.abs(car.mesh.position.x - c.pos.x) > 9 || Math.abs(car.mesh.position.z - c.pos.z) > 9) continue;
       const b = carAABB(car);
       if (c.pos.x > b.x0 && c.pos.x < b.x1 && c.pos.z > b.z0 && c.pos.z < b.z1) {
@@ -42481,6 +42525,7 @@ function updateCivilians(dtBild) {
     if(speed<=.1 && !saSitzt(c) &&
         (c.handy.visible || ['telefon','tippen','warten','reden','streiten','trinken','gelangweilt'].includes(zAnim)))zAnim='idle';
     if(c.visual.gepaeck)c.visual.gepaeck.visible=!saSitzt(c);
+    if (GANG) GANG.zurueck(c.visual);
     c.visual.play(zAnim,
       { phase: c.phase, speed01: clamp(speed / 5.2, 0, 1), speed,
         t: elapsed + c.phase }, dt);
@@ -42532,6 +42577,7 @@ function updateCivilians(dtBild) {
       } else if (c.visual.haltAufrecht) c.visual.haltAufrecht(c.schirm, 0.12);
     }
     if (LEUTE) LEUTE.haltung(c, dt, dRaum, speed);
+    if (GANG) GANG.nach(c, dt, dRaum, speed, saSitzt(c) || !!c.geisel);
     /* ---- Die Geisel sitzt auf der Kiste, gefesselt ----
        Zweiter Human-Playtest: "schwebt sichtbar und ist nicht gefesselt".
        Gemessen war beides richtig.
@@ -58222,6 +58268,8 @@ function simuliere(dt) {
   if (RUESTUNG) RUESTUNG.takt(dt);
   if (GEWISSEN) GEWISSEN.takt(bildZeit);
   if (LEUTE && welt) LEUTE.takt(dt);
+  if (ersteHaltung) { for (let i = 0; i < 4 && ersteHaltung.length; i++) { const c = ersteHaltung.pop(); if (c.visual && !figurImBild(c.pos)) ziviErsteHaltung(c); } if (!ersteHaltung.length) ersteHaltung = null; }
+  if (GANG && welt) GANG.takt(dt); else if (actorsReady && !GANG) gangartAnlegen();
   wegzeichenTakt();
   if (DROHNE) DROHNE.takt(dt);
   if (KOENNEN) KOENNEN.takt(dt);

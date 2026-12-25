@@ -46,6 +46,12 @@
       c.speed = o.tempo(q.quer, q.linie) * (c.typ && (c.typ.art === 'bus' || c.typ.art === 'lkw') ? .72 : 1); c.tempoJetzt = c.speed * .8; o.setzeGrenzen(c);
       c.mesh.position.set(q.achse === 'x' ? q.s : q.lane, 0, q.achse === 'x' ? q.lane : q.s); c.mesh.rotation.set(0, q.achse === 'x' ? (q.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (q.dir > 0 ? 0 : Math.PI), 0); if (o.neu) o.neu(c); S.umgesetzt++;
     }
+    /* Einen bestimmten Wagen (Taxi) ausser Sicht auf eine Spur holen, damit er gleich vorbeikommt */
+    S.bringe = function (passt, achse, linie, dir, lane, ziel) {
+      const p = o.held(), quer = achse === 'x' ? 'z' : 'x', G = o.grenzen(achse); let c = null, cd = 95; for (const a of o.cars) { if (a.aus || !passt(a) || !frei(a)) continue; const m = a.mesh.position, d = Math.hypot(m.x - p.x, m.z - p.z); if (d > cd && !sichtbar(m.x, m.z, 300)) { cd = d; c = a; } } if (!c) return null;
+      for (let w = 46; w < 150; w += 7) { const s = ziel - dir * w; if (s < G[0] + 14 || s > G[1] - 14) break; if (o.linien(achse).some((l) => Math.abs(l - s) < 15)) continue; const x = achse === 'x' ? s : lane, z = achse === 'x' ? lane : s; if (o.gesperrt && o.gesperrt(x, z) || sichtbar(x, z, 150) || o.cars.some((a) => !a.aus && a !== c && a.axis === achse && Math.abs(a.lane - lane) < 1.2 && Math.abs(a.s - s) < 11)) continue; setze(c, { achse, quer, linie, s, lane, dir, x, z }); return c; }
+      return null;
+    };
     S.takt = function (dt) {
       if ((uhr -= dt) > 0) return; uhr = .2; const p = o.held(); if (p.y < -3 || o.pause && o.pause()) return; const fern = []; let nah = 0;
       for (const c of o.cars) { if (c.aus) continue; const m = c.mesh.position, d = Math.hypot(m.x - p.x, m.z - p.z); if (d < RING) nah++; else if (d > WEG && frei(c) && !sichtbar(m.x, m.z, 420)) fern.push([d, c]); }

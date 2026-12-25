@@ -147,7 +147,7 @@
         else if (/hair/i.test(n)) o.material = stoff(o, m, haar, haar, 0);
         else if (/body$/i.test(n)) o.material = getoent(m, haut);
       });
-      const F = v.passant = { oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid || v.modell === 'civilian6' ? oben : -1, hut: -1 };
+      const F = v.passant = { oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid || v.modell === 'civilian6' ? oben : -1, hut: -1, alt };
       /* Statur: der Koerper bringt Groesse und Bau mit, hier nur noch kleine Unterschiede. */
       const h = .965 + .07 * u(10), b = .955 + .11 * Math.pow(u(11), 1.6); if (!sitzt) v.root.scale.set(b, h, b);
       const hut = v.root.getObjectByName ? ['cap', 'knit', 'audio'].some((k) => v.root.getObjectByName('Street_' + k)) : false;

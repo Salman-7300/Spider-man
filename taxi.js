@@ -1,0 +1,99 @@
+/* ======================= Taxi rufen, einsteigen, aussteigen =======================
+   Ein Passant geht an den Bordstein, hebt den Arm, das naechste freie Taxi
+   haelt, die Tuer geht auf, er duckt sich hinein, die Tuer faellt zu, das Taxi
+   faehrt weiter. Oder andersherum: Ein Taxi haelt und jemand steigt aus.
+   Das Taxi faehrt mit den normalen Verkehrsregeln und haelt nur an einer
+   Stelle; wer dahinter kommt, wartet.
+
+   window.CITY_TAXI(THREE, o) -> { fuehrt, takt }, haengt an leute.js */
+(function () {
+  'use strict';
+  window.CITY_TAXI = function (T, o) {
+    const S = { zaehler: { gerufen: 0, ein: 0, aus: 0, abbruch: 0 }, aktiv: [] }, L = o.leben, WG = window.CITY_WAGEN; if (!L || !WG || !WG.tuer) return null;
+    let keim = 0x71c39b, cd = 5; const zf = () => { keim ^= keim << 13; keim ^= keim >>> 17; keim ^= keim << 5; return (keim >>> 0) / 4294967296; };
+    const klemm = (x, a, b) => x < a ? a : x > b ? b : x, gl = (a, b, x) => { x = klemm((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+    const stand = (q) => Object.assign({ b: 0, h: [0, 0, .93, .03, 0, 0], s: [.04, 0, 0], k: [0, 0], kopf: [.05, 0], hl: [.06, .27, .84], hr: [.06, -.27, .84], fl: [.03, .11, .10, 0], fr: [-.03, -.11, .10, 0] }, q);
+    L.HALT.rufen = stand({ h: [.02, 0, .93, .04, 0, 0], kopf: [-.06, 0], hr: [.26, -.26, 1.80], hand: { r: ['flach', [.12, -.08, 1], [1, 0, 0]], l: ['locker'] } });
+    L.HALT.griff = stand({ h: [.03, 0, .92, .08, 0, 0], kopf: [.16, 0], hr: [.46, -.10, 1.02], hand: { r: ['halten', [1, .1, .05], [0, .5, -1]], l: ['locker'] } });
+    L.HALT.ducken = stand({ h: [.08, 0, .68, .55, 0, 0], s: [.30, 0, 0], kopf: [.30, 0], hl: [.40, .20, .96], hr: [.40, -.16, .92], fl: [.22, .12, .14, 0], fr: [-.16, -.12, .10, .3] });
+
+    /* Ort am Wagen: seit nach rechts (Bordstein), vor nach vorn */
+    const am = (m, seit, vor) => { const r = m.rotation.y, s = Math.sin(r), c = Math.cos(r); return { x: m.position.x - c * seit + s * vor, z: m.position.z + s * seit + c * vor }; };
+    const zumWagen = (m) => m.rotation.y + Math.PI / 2;               // Blick vom Bordstein auf den Wagen
+    const taugt = (c) => c.typ && c.typ.art === 'taxi' && !c.aus && !c.held && !c.leer && !c.kaputt && !c.flucht && !c.notfall && !c.jagdZiel && !c.eventId && !c.bogen && !c.um && !c.taxiHalt && !c.fest && c.mesh && c.mesh.visible;
+
+    /* ---- Haltestelle ---- an einer breiten Strasse, mitten im Block, ohne geparkten Wagen davor */
+    function stelle(achse, linie, dir, s) {
+      const quer = achse === 'x' ? 'z' : 'x', M = o.spuren(quer, linie, dir); if (!M.length) return null; const lane = M.reduce((a, b) => Math.abs(b - linie) > Math.abs(a - linie) ? b : a), v = lane - linie; if (Math.abs(v) < 3.9) return null;
+      for (const l of o.linien(achse)) if (Math.abs(l - s) < 15.5) return null; const k = linie + Math.sign(v) * 6.62, w = (a, b) => achse === 'x' ? { x: a, z: b } : { x: b, z: a }, K = w(s, k), H = w(s, linie + Math.sign(v) * 7.5);
+      if (!o.platz(K.x, K.z, .34) || !o.platz(H.x, H.z, .34) || o.parkt(K.x, K.z, 5.2)) return null; return { achse, linie, dir, lane, s, K, H, ruf: achse === 'x' ? Math.atan2(-dir, 0) : dir > 0 ? Math.PI : 0 };
+    }
+    /* Kommt gerade eins? Rechte Spur, noch weit genug weg zum ruhigen Bremsen. */
+    function kommt(p, weit) {
+      let b = null, bd = weit || 75; for (const c of o.cars) { if (!taugt(c) || c.axis !== p.achse || c.dir !== p.dir || Math.abs(c.lane - p.lane) > .4) continue; const d = (p.s - c.s) * c.dir; if (d < 15 + (c.tempoJetzt || 0) * 1.1 || d > bd) continue; let dazw = false; for (const l of o.linien(p.achse)) if ((l - c.s) * c.dir > -2 && (p.s - l) * c.dir > 0 && c.will) dazw = true; if (dazw) continue; bd = d; b = c; } return b;
+    }
+    function halte(c, p) { const t = WG.tuer(T, c.mesh, 'pkw', -1); if (!t || t.weg || t.s !== -1) return false; o.vergiss(c.mesh); const vor = t.griff[2] - .30; c.taxiHalt = { s: p.s - c.dir * vor, vor }; return true; }
+    const steht = (c) => (c.tempoJetzt || 0) < .12 && Math.abs((c.taxiHalt.s - c.s) * c.dir) < .7;
+    function fertig(e) { const i = S.aktiv.indexOf(e); if (i >= 0) S.aktiv.splice(i, 1); const c = e.auto; if (c) { if (c.taxiHalt) c.taxiHalt = null; WG.oeffnen(c.mesh, false, 9); c.vergissT = 2; S.nachher = S.nachher || []; S.nachher.push(c); } }
+
+    /* ---- Aussuchen ---- */
+    function suche() {
+      const P = o.held(); for (let v = 0; v < 26; v++) {
+        const achse = zf() < .5 ? 'x' : 'z', quer = achse === 'x' ? 'z' : 'x', Q = o.linien(quer), linie = Q[Math.floor(zf() * Q.length)], pq = achse === 'x' ? P.z : P.x, ps = achse === 'x' ? P.x : P.z; if (Math.abs(linie - pq) > 34) continue;
+        const p = stelle(achse, linie, zf() < .5 ? 1 : -1, ps + (zf() - .5) * 84); if (!p) continue; const d = Math.hypot(p.K.x - P.x, p.K.z - P.z); if (d < 7 || d > 46) continue; if (S.aktiv.some((e) => Math.hypot(e.p.K.x - p.K.x, e.p.K.z - p.K.z) < 14)) continue; return p;
+      } return null;
+    }
+    function neu() {
+      const p = suche(); if (!p) return false;
+      if (zf() < .60) {
+        let b = null, bd = 24; for (const c of o.leute) { if (!L.frei(c) || c.begleiter && c.begleiter.begleiter === c || c.hund || c.fanWar && zf() < .5 || Math.abs(c.pos.y - o.boden(p.K.x, p.K.z)) > .6) continue; const d = Math.hypot(c.pos.x - p.K.x, c.pos.z - p.K.z); if (d < bd && o.wegFrei(c.pos.x, c.pos.z, p.H.x, p.H.z, true) && !o.ueberFahrbahn(c.pos.x, c.pos.z, p.H.x, p.H.z)) { bd = d; b = c; } }
+        if (!b) return false; const w = L.beginne(b, 'taxi', { p, sucht: 0 }), e = { c: b, w, p, auto: null, t: 0 }; w.e = e; S.aktiv.push(e); S.zaehler.gerufen++; return true;
+      }
+      const car = kommt(p, 95) || o.bringe(taugt, p); if (!car) return false; const P = o.held(); let b = null, bd = 118; for (const c of o.leute) { if (!L.frei(c) || c.begleiter && c.begleiter.begleiter === c || c.hund || c.bahnsteig !== undefined) continue; const d = Math.hypot(c.pos.x - P.x, c.pos.z - P.z); if (d > bd && !o.sichtbar(c.pos.x, c.pos.z, 230)) { bd = d; b = c; } }
+      if (!b || !halte(car, p)) return false; o.setze(b, p.H.x, p.H.z); b.ausser = true; b.visual.root.visible = false; const w = L.beginne(b, 'aussteigen', { p, auto: car }), e = { c: b, w, p, auto: car, t: 0 }; w.e = e; S.aktiv.push(e); return true;
+    }
+
+    /* ---- Der Passant ---- */
+    const G = (c, x, z, v) => { c.wG = c.wG || {}; c.wG.dirX = x; c.wG.dirZ = z; c.wG.speed = v; return true; }, dreh = (c, z, dt, k) => { c.facing += Math.atan2(Math.sin(z - c.facing), Math.cos(z - c.facing)) * (1 - Math.exp(-dt * (k || 8))); };
+    const geh = (c, q, v, halt) => { const dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz); if (d < (halt || .25)) { G(c, 0, 0, 0); return true; } G(c, dx / d, dz / d, Math.min(v, .5 + d * 2.4)); return false; };
+    S.fuehrt = function (c, w, dt, zeig, weiter) {
+      if (w.art !== 'taxi' && w.art !== 'aussteigen') return undefined; const p = w.p, car = w.auto, aus = () => { fertig(w.e); S.zaehler.abbruch++; if (c.ausser) { c.ausser = false; c.visual.root.visible = true; c.pos.x = p.H.x; c.pos.z = p.H.z; } o.ende(c); return false; };
+      if (car && (car.aus || car.held || car.flucht || car.kaputt || !car.taxiHalt && w.phase < 5)) return aus();
+      if (w.art === 'taxi') {
+        if (w.phase === 0) { if (w.t > 15) return aus(); if (geh(c, p.K, c.speed || 1.5, .30)) weiter(1); return true; }
+        /* Weggeschoben? Dann zurueck an den Bordstein. */
+        const zurueck = () => { if (Math.hypot(p.K.x - c.pos.x, p.K.z - c.pos.z) > .7) geh(c, p.K, 1.3, .3); return true; };
+        if (w.phase === 1) {                                          // Arm hoch, Ausschau halten
+          G(c, 0, 0, 0); dreh(c, p.ruf + .35 * Math.sin(w.pT * .6), dt, 5); if ((w.sucht -= dt) <= 0) { w.sucht = .3; const t = kommt(p) || w.pT > 5 && !w.geholt && (w.geholt = o.bringe(taugt, p)); if (t && halte(t, p)) { w.auto = w.e.auto = t; weiter(2); return true; } } if (w.pT > .5) zeig('rufen'); if (w.pT > 26) return aus(); return zurueck();
+        }
+        const m = car.mesh, D = am(m, 1.52, car.taxiHalt ? car.taxiHalt.vor : .4);
+        if (w.phase === 2) { G(c, 0, 0, 0); dreh(c, Math.atan2(m.position.x - c.pos.x, m.position.z - c.pos.z), dt, 6); if (w.pT % 7 < 2.2) zeig('rufen'); if (steht(car)) weiter(3); else if (w.pT > 42) return aus(); return zurueck(); }
+        if (w.phase === 3) { if (geh(c, D, 1.5, .16) || w.pT > 6) { if (w.pT > 6 && Math.hypot(D.x - c.pos.x, D.z - c.pos.z) > .8) return aus(); weiter(4); } return true; }
+        if (w.phase === 4) {
+          G(c, 0, 0, 0); const t = w.pT; dreh(c, zumWagen(m) - .15, dt, 11); if (t > .22 && !w.auf) { w.auf = true; WG.oeffnen(m, true, 7); o.klang(m.position); }
+          if (t < .62) zeig('griff'); else { zeig('ducken'); const e = gl(.66, 1.22, t), I = am(m, 1.52 - .92 * e, car.taxiHalt.vor - .12 * e); c.pos.x = I.x; c.pos.z = I.z; }
+          if (t > 1.20) { c.ausser = true; c.visual.root.visible = false; c.pos.x = p.H.x; c.pos.z = p.H.z; S.zaehler.ein++; weiter(5); } return true;
+        }
+        G(c, 0, 0, 0); if (w.pT > .15 && !w.zu) { w.zu = true; WG.oeffnen(m, false, 10); } if (w.pT > .34 && !w.zuTon) { w.zuTon = true; o.klang(m.position); } if (w.pT > 1.1 && !w.los) { w.los = true; car.taxiHalt = null; fertig(w.e); }
+        if (w.pT > 22 && o.woanders(c)) { c.ausser = false; c.visual.root.visible = true; o.ende(c); return false; } return true;
+      }
+      /* aussteigen */
+      const m = car.mesh; G(c, 0, 0, 0);
+      if (w.phase === 0) { if (steht(car)) { weiter(1); WG.oeffnen(m, true, 6); o.klang(m.position); } else if (w.t > 45) return aus(); return true; }
+      if (w.phase === 1) {
+        const t = w.pT, e = gl(.52, 1.12, t), I = am(m, .60 + .95 * e, car.taxiHalt.vor - .12 * (1 - e)); if (t > .48 && c.ausser) { c.ausser = false; c.visual.root.visible = true; c.facing = m.rotation.y - Math.PI / 2; w.g = 1; } if (!c.ausser) { c.pos.x = I.x; c.pos.z = I.z; c.pos.y = o.boden(I.x, I.z); if (t < 1.02) zeig('ducken'); }
+        if (t > 1.35) { S.zaehler.aus++; weiter(2); } return true;
+      }
+      if (w.phase === 2) { if (w.pT > .25 && !w.zu) { w.zu = true; WG.oeffnen(m, false, 8); } if (w.pT > .5 && !w.zuTon) { w.zuTon = true; o.klang(m.position); } if (geh(c, p.H, 1.4, .35) || w.pT > 4) { weiter(5); car.taxiHalt = null; fertig(w.e); o.ende(c); return false; } return true; }
+      return aus();
+    };
+
+    /* ---- Je Bild ---- */
+    S.takt = function (dt) {
+      for (const e of S.aktiv.slice()) if (e.c.vorhaben !== e.w || e.c.state !== 'walk') { fertig(e); if (e.c.ausser && !e.c.vorhaben) { e.c.ausser = false; e.c.visual.root.visible = true; } }
+      if (S.nachher) for (let i = S.nachher.length - 1; i >= 0; i--) { const c = S.nachher[i]; if ((c.vergissT -= dt) <= 0) { o.vergiss(c.mesh); S.nachher.splice(i, 1); } }
+      if ((cd -= dt) > 0) return; cd = 1.2; const P = o.held(); if (P.y < -3 || P.y > 40 || o.pause() || S.aktiv.length >= 2) return; if (neu()) cd = 9 + 11 * zf();
+    };
+    return S;
+  };
+})();

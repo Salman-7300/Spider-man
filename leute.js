@@ -140,7 +140,7 @@
     L.fuehrt = function (c, dt) {
       const w = c.vorhaben; if (!w) return false; w.t += dt; w.pT = (w.pT || 0) + dt; const weiter = (p) => { w.phase = p; w.pT = 0; }; w.pose = null; w.an = false; const zeig = (p) => { w.pose = p; w.an = true; };
       /* Kommt er nicht hin, laesst er es. */
-      if (w.phase === 0 && w.t > 16 && w.art !== 'gefallen') { ende(c); return false; }
+      if (w.phase === 0 && w.t > 16 && !w.mit && w.art !== 'gefallen' && w.art !== 'aussteigen') { ende(c); return false; }
       switch (w.art) {
         case 'laden': {
           const t = w.zu, x = t.x + t.nx * .62, z = t.z + t.nz * .62;
@@ -184,6 +184,8 @@
         }
         case 'gefallen': { G(c, 0, 0, 0); dreh(c, Math.atan2(P.pos.x - c.pos.x, P.pos.z - c.pos.z), dt, 4); zeig(Math.floor(w.t / 3.2) % 2 ? 'zeigen' : 'bitte'); if (w.pose === 'zeigen' && L.gefallen && L.gefallen.p) c.facing = Math.atan2(L.gefallen.p.x - c.pos.x, L.gefallen.p.z - c.pos.z); return true; }
       }
+      if (L.gang) { const r = L.gang.fuehrt(c, w, dt, zeig); if (r !== undefined) return r; }
+      if (L.taxi) { const r = L.taxi.fuehrt(c, w, dt, zeig, weiter); if (r !== undefined) return r; }
       if (L.strasse) { const r = L.strasse.fuehrt(c, w, dt, zeig, weiter); if (r !== undefined) return r; }
       ende(c); return false;
     };
@@ -357,12 +359,12 @@
 
     /* ================= Je Bild ================= */
     L.takt = function (dt) {
-      if (HD) HD.fege(dt); if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt); if (L.strasse) L.strasse.takt(dt);
+      if (HD) HD.fege(dt); if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt); if (L.strasse) L.strasse.takt(dt); if (L.taxi) L.taxi.takt(dt);
       if ((wahlCd -= dt) > 0) return; wahlCd = .4; let n = 0; const l = [];
-      for (const c of o.leute) { if (c.vorhaben) { n++; continue; } if (!frei(c)) continue; wesen(c); if (c.state === 'flee') continue; c.willCd -= .4; if (c.willCd > 0) continue; const d = nah(c.pos, P.pos); if (d < 60 && d > 4) l.push(c); else c.willCd = 4 + zf() * 8; }
+      for (const c of o.leute) { if (c.vorhaben) { if (!c.vorhaben.mit) n++; continue; } if (!frei(c)) continue; wesen(c); if (c.state === 'flee') continue; c.willCd -= .4; if (c.willCd > 0) continue; const d = nah(c.pos, P.pos); if (d < 60 && d > 4) l.push(c); else c.willCd = 4 + zf() * 8; }
       if (n < 14 && l.length) nimmVor(wahl(l)); if (belegt.size > 60) for (const [k, t] of belegt) if (t < o.zeit()) belegt.delete(k);
     };
-    L.o = o; L.lege = lege; L.frei = frei; L.HALT = HALT; L.beginne = beginne; L.ding = ding;
+    L.o = o; L.lege = lege; L.frei = frei; L.HALT = HALT; L.beginne = beginne; L.ende = ende; L.kaffee = (c) => { if (c.ding) return; gibHand(c, 'becher', 'R'); c.isst = 40 + zf() * 30; }; L.weiter = (c) => { ende(c, 20 + zf() * 30); if (o.neuerWeg) o.neuerWeg(c); }; L.ding = ding;
     if (window.CITY_STRASSE) L.strasse = window.CITY_STRASSE(T, o, { HALT, STAND, beginne, ende, frei, wesen, gehZu, dreh, nimmHand, szene: () => L.szene, starteSzene: (S) => { L.szene = S; } });
     return L;
   };
