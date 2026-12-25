@@ -19286,7 +19286,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.30.0 · Haende die sich beruehren';
+const BAU_STAND = '1.31.0 · KOBALT ruft BOLLWERK: Rüstung fliegt aus der Base, eigener schwerer Kampfstil';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19486,6 +19486,7 @@ document.addEventListener('keydown', (e) => {
     /* Module aus dem Baum (koennen.js), K oeffnet ihn */
     case 'Digit4': case 'Digit5': case 'Digit6': if (KOENNEN) KOENNEN.taste(+e.code.slice(-1)); break;
     case 'KeyK': if (KOENNEN) KOENNEN.zeige(true); break;
+    case 'KeyB': ruestungRuf(); break;      // KOBALT: BOLLWERK anziehen oder ausziehen
     case 'Enter': if (player.dead) respawn(); break;
   }
   if (e.code === 'Space') e.preventDefault();
@@ -19744,6 +19745,8 @@ function baueTouch() {
              'Der Balken fuellt sich beim Kaempfen; erst wenn er voll ist, geht es.',
       zeig: () => player.symEnergie > 0.001 || player.symAn || !!heldKraft(),
       tun: () => symbiontStart() },
+
+    { id: 'tRuestung', sym: '⬢', bez: 'Bollwerk', reihe: 2, art: 'tipp', hilfe: 'KOBALT: die schwere Rüstung fliegt aus der Base zu dir. Noch einmal: ausziehen.', zeig: () => !!RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt', tun: () => ruestungRuf() },
 
     { id: 'tFokusHeil', sym: '✚1', bez: 'Heilen', reihe: 4, art: 'tipp', hilfe: 'Ein Fokus-Feld gegen 40 Leben tauschen',
       zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= .999 && player.hp < CFG.playerHP - 5, tun: () => fokusTaste(0) },
@@ -25820,6 +25823,8 @@ function damagePlayer(dmg, srcPos) {
   if (player.iFrames > 0 || player.dead) return;
   if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) dmg *= .3;
   if (typeof KOENNEN !== 'undefined' && KOENNEN) dmg *= KOENNEN.nimmt();
+  /* BOLLWERK steckt es weg: halber Schaden, kein Taumeln, der Schlag geht weiter. */
+  { const k = typeof heldKraft === 'function' && heldKraft(), rest = k && k.panzert ? k.panzert(dmg, srcPos) : null; if (rest !== null && rest !== undefined && player.hp > rest) { player.hp -= rest; player.regenCd = 5; player.hurtCd = Math.max(player.hurtCd, .12); if (typeof KOENNEN !== 'undefined' && KOENNEN) KOENNEN.getroffen(); vignette(.25); updateHUD(); return; } }
   player.hp -= dmg;
   if (typeof KOENNEN !== 'undefined' && KOENNEN) { KOENNEN.getroffen(); const kk = heldKraft(); if (kk && kk.gekontert) kk.gekontert(srcPos); }
   if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.getroffen();
@@ -57059,18 +57064,28 @@ function schattenreichEinrichten() {
     klang: (k) => { if (k === 'sinkt') { SFX.noise(.45, .13, 0, { tp: 700 }); SFX.tone(150, .4, 'sine', .10, .35); } else if (k === 'steigt') { SFX.noise(.5, .12, 0, { tp: 900 }); SFX.tone(60, .5, 'sine', .14, 2.2); } else if (k === 'kriecht') SFX.noise(.35, .05, 0, { tp: 520 }); else if (k === 'stoss') { SFX.noise(.12, .18, 1500); SFX.tone(95, .2, 'square', .08, .5); } else if (k === 'hieb') { SFX.noise(.10, .14, 2800); SFX.tone(900, .12, 'triangle', .04, .5); } else if (k === 'wurf') { SFX.noise(.16, .16, 2400); SFX.tone(1100, .2, 'triangle', .05, .6); } else if (k === 'puff') SFX.noise(.35, .14, 0, { tp: 1200 }); else if (k === 'erwischt') { SFX.tone(1320, .3, 'triangle', .10, .5); SFX.noise(.2, .2, 1800); if (SFX.perfekt) SFX.perfekt(); } else if (k === 'schrei') { SFX.tone(420, .5, 'sawtooth', .05, .5); SFX.noise(.5, .10, 1400); } else if (k === 'finster') { SFX.tone(46, 2.4, 'sine', .28, .8); SFX.noise(2, .08, 0, { tp: 400 }); } else if (k === 'wucht') { SFX.tone(44, .7, 'sine', .32, .5); SFX.noise(.5, .24, 0, { tp: 700 }); } } }));
   if (window.__WEBHERO_TEST__) window.__SR = SCHATTENREICH;
 }
+/* ---- BOLLWERK fliegt aus der Base zu KOBALT (ruestung.js) ---- */
+let RUESTUNG = null;
+function ruestungRuf() { if (RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt') RUESTUNG.ruf(); }
+function ruestungEinrichten() {
+  if (!window.CITY_RUESTUNG || !HELDEN || !FILM || !KRAFT.kobalt) return; const r = HELDEN.held('kobalt').ruestungen.find((q) => q.id === 'bollwerk');
+  RUESTUNG = window.CITY_RUESTUNG(THREE, { player, szene: scene, optik: stadtOptik, SFX, trick: TRICK, film: () => FILM, held: () => heroVisual, kraft: () => KRAFT.kobalt, haeute: () => HELDEN.naehe(r.id, r.datei), schwer: () => !!KRAFT.kobalt.schwer, trage: (id) => HELDEN.waehle('kobalt', id),
+    zeit: () => elapsed, kamera: () => camera, linse: () => (REGIE ? REGIE.bild.film : null), boden: groundY, popup: popupScreen, ruck: (k) => { camShake = Math.max(camShake, k); }, wackeln: () => camShake, bruch: (q, k) => bruchStart(q, k), staub: (q, k) => staubWolke(q, k),
+    basis: () => (BASE && BASE.da ? { x: BASE.X, y: BASE.Y, z: BASE.Z } : null), sicht: (ax, ay, az, bx, by, bz) => weltTreffer(_v3.set(ax, ay, az), _v2.set(bx, by, bz)), gefahr: () => bossAktiv || enemies.some((e) => !e.dead && e.state === 'chase' && e.pos.distanceTo(player.pos) < 28), fertig: (art) => { heldKnoepfe(); updateHUD(); if (art === 'an' && !RUESTUNG.gezeigt) { RUESTUNG.gezeigt = true; heldHilfe(HELDEN.held('kobalt')); } },
+    darf: () => HELDEN.jetzt !== 'kobalt' ? 'Nur KOBALT hat eine zweite Rüstung' : player.dead || FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || DROHNE && DROHNE.steuert() ? 'Gerade nicht' : MISSION_INTERIOR.active || unterTage() || inGebaeude(player.pos.x, player.pos.z) && player.pos.y < 6 || player.kabine ? 'Hier drin kommt die Rüstung nicht durch' : typeof imAuto === 'function' && imAuto() || metroBesetzt() ? 'Erst aussteigen' : BASE && (BASE.beschaeftigt() || BASE.innen) ? 'In der Base wechselst du am Podest' : HELFER && HELFER.beschaeftigt() || player.haeltGegner || LEUTE && LEUTE.szene || KRAFT.kobalt.brenn || KRAFT.kobalt.kern ? 'Gerade nicht' : KRAFT.kobalt.flug || !player.onGround || player.state !== 'ground' || inWater(player.pos.x, player.pos.z) ? 'Erst landen, dann kommt die Rüstung' : null });
+}
 function heldGewechselt(h, vorher) {
   if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
   if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
   if (vorher !== h.id) { stopSwing(false); player.zip = null; player.attack = null; if (player.state !== 'ground') player.state = 'air'; }
-  heldKnoepfe(); if (KRAFT[h.id]) heldHilfe(h); const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
+  heldKnoepfe(); if (h.id === 'kobalt' && RUESTUNG && !RUESTUNG.an()) setTimeout(() => { if (HELDEN.jetzt === 'kobalt') RUESTUNG.bereite().catch(() => {}); }, 2500); if (KRAFT[h.id] && !(RUESTUNG && RUESTUNG.an())) heldHilfe(h); const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
   if (MISSION.art && MISSION.text && MISSION.art !== 'story') showObjective(MISSION.text);
 }
 /* ---- Die Kraefte des gespielten Helden ----
    Der Hauptheld hat keine eigene Kraft hier: fuer ihn laeuft alles wie
    immer. Jeder andere faengt die Tasten ab, die bei ihm etwas anderes tun. */
 /* BOLLWERK laeuft schwerer als alle anderen. */
-function heldTempo() { const k = heldKraft(); return k && k.schwer ? .86 : 1; }
+function heldTempo() { const k = heldKraft(); return k && k.schwer ? .70 : 1; }
 function heldKraft() { return HELDEN && HELDEN.jetzt !== 'haupt' ? KRAFT[HELDEN.jetzt] || null : null; }
 function heldStil() { const k = heldKraft(); return k && k.stil || null; }
 function heldAktion(n, a) { const k = heldKraft(); return !!(k && k.aktion(n, a)); }
@@ -57136,7 +57151,7 @@ function kraefteEinrichten() {
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
     ist: () => HELDEN.jetzt === 'kobalt', darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
-  filmEinrichten();
+  filmEinrichten(); ruestungEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
     figur: (id) => HELDEN.figur(id).then((v) => { if (v) scene.add(v.root); return v; }), zeit: () => elapsed, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, heldSchlag: heldBewegung, klang: (k) => { if (k === 'schlag') SFX.wucht ? SFX.wucht(1) : SFX.kick(); else SFX.kick(); } });
@@ -58052,6 +58067,7 @@ function simuliere(dt) {
   }
   if(welt){updateAufzuege(dt); metroVorher.copy(player.pos); metroBand(dt); umstiegBand(dt);}
   if (MANOEVER) MANOEVER.vor();
+  if (KRAFT.kobalt && KRAFT.kobalt.vorher) KRAFT.kobalt.vorher();
   if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
   if (FAHREN && welt) FAHREN.schritt(dt);
   updatePlayer(dt);
@@ -58074,6 +58090,7 @@ function simuliere(dt) {
   if (HELFER) HELFER.takt(dt);
   if (LAGER) LAGER.takt(dt);
   if (FILM) FILM.takt(dt, civilians, cars);
+  if (RUESTUNG) RUESTUNG.takt(dt);
   if (GEWISSEN) GEWISSEN.takt(bildZeit);
   if (LEUTE && welt) LEUTE.takt(dt);
   wegzeichenTakt();

@@ -140,7 +140,7 @@
     }
     S.uhr = 0; S.takt = function (dt) {
       S.uhr += dt; klingenTakt(dt); haendeTakt(dt); if (S.an && (S.an.dead || G.indexOf(S.an) < 0)) S.ende(); if (S.an && p.dead) S.ziel = 0; S.finster += (S.ziel - S.finster) * (1 - Math.exp(-dt * (S.ziel > S.finster ? 2.6 : 3.4))); if (S.finster < .004 && !S.ziel) S.finster = 0;
-      const film = o.film && o.film(); if (film && film.an) { for (const f of flecken) if (!f.film) f.q.visible = false; for (const h of haende) { h.t = 9; } for (const k of klingen) if (k.t <= 3) { k.t = 9; k.q.visible = false; } S.ziel = 0; if (S.klone && S.klone.length) klonAlle(false); const e = S.an; if (e && e.reich && e.reich.z !== 'steht') { e.unsichtbar = false; neu(e, 'steht'); e.reich.fenster = 0; } }
+      const film = o.film && o.film(); if (film && film.an && film.an.fremd) return; if (film && film.an) { for (const f of flecken) if (!f.film) f.q.visible = false; for (const h of haende) { h.t = 9; } for (const k of klingen) if (k.t <= 3) { k.t = 9; k.q.visible = false; } S.ziel = 0; if (S.klone && S.klone.length) klonAlle(false); const e = S.an; if (e && e.reich && e.reich.z !== 'steht') { e.unsichtbar = false; neu(e, 'steht'); e.reich.fenster = 0; } }
     };
     return S;
   };

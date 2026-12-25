@@ -13,7 +13,7 @@
       text: 'Schwingen, klettern, einwickeln, verwandeln' },
     { id: 'kobalt', name: 'KOBALT', rolle: 'Flug und Technik', farbe: 0xffa63d, wer: 'kobalt', datei: 'assets/held-kobalt.glb',
       text: 'Fliegen, Energiestrahl, Raketen, Schild',
-      ruestungen: [{ id: 'falke', name: 'FALKE', art: 'leicht und schnell' }, { id: 'bollwerk', name: 'BOLLWERK', art: 'schwer gepanzert', datei: 'assets/held-bollwerk.glb', stand: 'idle' }] },
+      ruestungen: [{ id: 'falke', name: 'FALKE', art: 'leicht und schnell' }, { id: 'bollwerk', name: 'BOLLWERK', art: 'langsam, aber viel stärker · Taste B', datei: 'assets/held-bollwerk.glb', stand: 'idle' }] },
     { id: 'orkan', name: 'ORKAN', rolle: 'Blitz und Wucht', farbe: 0x9d8bff, wer: 'orkan', datei: 'assets/held-orkan.glb',
       text: 'Blitzspeer werfen und zurückrufen, Gewitter', schloss: 'Kapitel 1', fehlt: 'Kommt mit Kapitel 1' },
     { id: 'sehne', name: 'SEHNE', rolle: 'Abstand und Tricks', farbe: 0x9be25a, wer: 'sehne', datei: 'assets/held-sehne.glb',
@@ -87,12 +87,11 @@
       H.getragen = eigen ? schluessel : null;
     }
     /* schluessel: 'nachtfaden' oder die Kennung eines Helden; null = Original */
-    H.kleide = function (schluessel, datei, warte) {
-      const dann = () => (warte ? warte() : Promise.resolve()).then(() => { zeige(schluessel); return true; });
-      if (!schluessel || garderobe[schluessel]) return dann();
-      H.laedt = true;
+    /* Nur naehen, noch nicht zeigen: gibt die Hautteile zurueck. */
+    H.naehe = function (schluessel, datei) {
+      if (garderobe[schluessel]) return Promise.resolve(garderobe[schluessel]);
       return lade(datei).then((g) => {
-        const v = o.visual(), a = originale(); H.laedt = false; if (!a.length) return false;
+        if (garderobe[schluessel]) return garderobe[schluessel]; const v = o.visual(), a = originale(); if (!a.length) return null;
         o.optik(() => {
           const teile = haut(g, v.root, a[0]), tuch = new T.Group();
           for (const m of teile) tuch.add(m);
@@ -100,8 +99,14 @@
           for (const m of teile) { m.visible = false; a[0].parent.add(m); }
           garderobe[schluessel] = teile;
         });
-        return dann();
-      }).catch((e) => { H.laedt = false; console.warn('Held:', e && e.message || e); return false; });
+        return garderobe[schluessel];
+      });
+    };
+    H.kleide = function (schluessel, datei, warte) {
+      const dann = () => (warte ? warte() : Promise.resolve()).then(() => { zeige(schluessel); return true; });
+      if (!schluessel || garderobe[schluessel]) return dann();
+      H.laedt = true;
+      return H.naehe(schluessel, datei).then((t) => { H.laedt = false; return t ? dann() : false; }).catch((e) => { H.laedt = false; console.warn('Held:', e && e.message || e); return false; });
     };
     function kleidFuer(id, anzug) {
       if (id === 'haupt') { const a = ANZUEGE.find((q) => q.id === anzug); return a && a.datei ? [a.id, a.datei] : [null]; }
