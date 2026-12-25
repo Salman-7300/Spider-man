@@ -31,3 +31,8 @@ Fundort: opengameart.org, über die Sammlung `nyuuzyou/OpenGameArt-CC0` auf Hugg
 - opengameart.org: „37 hits/punches“ und „5 break, crunch impacts“ (Independent.nu), „40 wet towel …“ (qubodup), „75 CC0 breaking / falling / hit sfx“, „100 CC0 SFX“ 1 und 2, „100 CC0 metal and wood SFX“ (rubberduck), „Car_door_SFX“ (looneybits), „Glass Break“ (Till Behrend).
 
 Gebaut mit `tools/ton/bau_effekte.py`, `bau_strasse.py` und `bau_musik.py`.
+
+## Stimmen (stimmen.bin)
+- Gesprochen vom Computer mit **Chatterbox Multilingual** (Resemble AI, MIT-Lizenz), Zeile für Zeile aus `tools/ton/texte.py`.
+- Die Vorlagen sind keine echten Personen: Sie entstehen aus den CC0-Stimmen **Thorsten** (Thorsten Müller) und **Kerstin** aus dem Projekt Piper, in Tonhöhe und Klangkörper so verändert, dass für jede Figur eine eigene, erfundene Stimme herauskommt.
+- Gebaut mit `tools/ton/sprich.py` (sprechen, mithören, Versprecher wiederholen) und `tools/ton/bau_stimmen.py` (Klang je Figur, packen).

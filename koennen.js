@@ -160,7 +160,7 @@
     C.taste = function (n) {
       const h = o.jetzt(), t = C.module(h).find((q) => q.taste === n); if (!t) return false; if (!C.hat(t.id, h)) { const w = C.darf(h, t.id), q = C.pruefung(h, t); o.popup(t.name + ': ' + (!w ? 'freischalten mit K' : w === 'Prüfung läuft' ? q.text + ' ' + q.ist + '/' + q.n : w)); return true; }
       if (cd[t.id] > 0) { o.popup(t.name + ' lädt noch ' + Math.ceil(cd[t.id]) + ' s'); return true; } if (p.dead || o.gesperrt(t.id)) return true;
-      const ok = EIGEN[t.id] ? EIGEN[t.id]() : o.kraft(h) && o.kraft(h).modul ? o.kraft(h).modul(t.id) : t.id === 'drohne'; if (ok) cd[t.id] = DAUER[t.id] || 10; return true;
+      const ok = EIGEN[t.id] ? EIGEN[t.id]() : o.kraft(h) && o.kraft(h).modul ? o.kraft(h).modul(t.id) : t.id === 'drohne'; if (ok) { cd[t.id] = DAUER[t.id] || 10; if (o.sag) o.sag(t.id); } return true;
     };
     /* Kleine Levelanzeige links unten: 0..1 bis zum naechsten Level */
     C.stufe = () => { const h = o.jetzt(); if (!BAUM[h]) return null; const L = C.level(h); return { n: L.n, v: L.von ? L.rest / L.von : 1, frei: C.punkte(h) }; };

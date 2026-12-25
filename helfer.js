@@ -14,11 +14,13 @@
 
     /* ---- Sprechzeile unten: Name, Text, der Reihe nach ---- */
     let zeile = null, zeileT = 0; const reihe = [];
-    S.sage = function (name, farbe, text, dauer) { reihe.push({ name, farbe, text, dauer: dauer || 1.6 + text.length * .055 }); };
+    S.sage = function (name, farbe, text, dauer, stumm) { reihe.push({ name, farbe, text, stumm, dauer: dauer || 1.6 + text.length * .055 }); };
+    /* Spruch des gespielten Helden: nur, wenn gerade niemand sonst redet */
+    S.zeige = function (name, farbe, text, dauer) { if (reihe.length || zeileT > 0) return false; S.sage(name, farbe, '„' + text + '“', dauer, true); zeileT = -1; return true; };
     function redeTakt(dt) {
       if (typeof document === 'undefined') return; if (zeileT > 0) { zeileT -= dt; if (zeileT <= 0 && zeile) zeile.style.opacity = 0; return; } if (zeileT > -.25) { zeileT -= dt; return; }
       const r = reihe.shift(); if (!r) return; if (!zeile) { zeile = document.createElement('div'); zeile.id = 'heldRede'; zeile.innerHTML = '<b></b><span></span>'; (document.getElementById('hud') || document.body).appendChild(zeile); }
-      zeile.children[0].textContent = r.name; zeile.children[0].style.color = r.farbe; zeile.style.borderColor = r.farbe; zeile.children[1].textContent = r.text; zeile.style.opacity = 1; zeileT = r.dauer;
+      zeile.children[0].textContent = r.name; zeile.children[0].style.color = r.farbe; zeile.style.borderColor = r.farbe; zeile.children[1].textContent = r.text; zeile.style.opacity = 1; zeileT = r.dauer; if (!r.stumm && o.sprich) zeileT = Math.max(zeileT, o.sprich(r.name, r.text) + .5);
     }
     const TEXT = { orkan: { name: 'ORKAN', farbe: '#c9b5ff', kommt: ['„Der Große gehört nicht dir allein.“', '„Orkan. Reden können wir später.“'], halb: ['„Er wankt. Nicht nachlassen!“'], jetzt: ['„Jetzt. Zusammen!“'], sieg: ['„Nicht schlecht für jemanden, der an Fäden hängt.“', '„Dein Turm hat Platz für zwei. Ich komme vorbei.“'] },
       sehne: { name: 'SEHNE', farbe: '#b6ff5a', kommt: ['„Er blinzelt immer, bevor er verschwindet.“', '„Sehne. Ich halte dir den Rücken frei.“'], halb: ['„Noch zwei, drei gute Treffer!“'], jetzt: ['„Halt ihn still. Jetzt!“'], sieg: ['„Du bist laut. Aber du triffst.“', '„Ich nehme das Zimmer mit der besten Sicht.“'] } };

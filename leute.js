@@ -305,6 +305,7 @@
     /* ---- Eine kurze gemeinsame Szene ---- */
     const DAUER = { fragen: 1.7, selfie: 3.6, autogramm: 3.7, abklatschen: 1.45, gruss: 1.6, hinweis: 2.0, beruhigen: 1.9, entschuldigen: 1.9, zurueck: 1.9, helfen: 1.5 };
     function szene(c, art) {
+      if (o.sag) o.sag(art, { bei: art === 'abklatschen' ? .1 : .35 });
       if (c.vorhaben) ende(c, 0); beginne(c, 'mit'); const S = L.szene = { c, art, t: 0, d: DAUER[art], pose: null }, dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1; S.nx = dx / d; S.nz = dz / d; P.vel.set(0, 0, 0); S.blickP = Math.atan2(dx, dz); S.blickC = Math.atan2(-dx, -dz); S.von = P.pos.clone();
       if (c.ding && c.ding.art === 'block') nimmHand(c); S.t1 = .62; if (art === 'abklatschen' && zf() < .4) { S.faust = true; S.t2 = 1.22; S.d = 1.95; }
       const soll = art === 'abklatschen' ? (HD ? HD.abstand(c) : .84) : art === 'selfie' ? .56 : art === 'autogramm' ? .92 : 1.15; S.zu = V(c.pos.x - S.nx * soll, P.pos.y, c.pos.z - S.nz * soll); if (!o.wegFrei(P.pos.x, P.pos.z, S.zu.x, S.zu.z, true)) S.zu.copy(P.pos);
