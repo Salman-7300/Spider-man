@@ -1,6 +1,6 @@
 # Klang und Musik: Quellen
 
-Alles hier steht unter **CC0 1.0** (gemeinfrei): freie Nutzung, auch bearbeitet, ohne Pflicht zur Nennung. Die Namen stehen trotzdem hier, als Dank.
+Musik und Geräusche stehen unter **CC0 1.0** (gemeinfrei): freie Nutzung, auch bearbeitet, ohne Pflicht zur Nennung. Die Namen stehen trotzdem hier, als Dank. Zu den Stimmen siehe unten.
 
 ## Musik
 | Datei | Stück | Von |
@@ -33,6 +33,7 @@ Fundort: opengameart.org, über die Sammlung `nyuuzyou/OpenGameArt-CC0` auf Hugg
 Gebaut mit `tools/ton/bau_effekte.py`, `bau_strasse.py` und `bau_musik.py`.
 
 ## Stimmen (stimmen.bin)
-- Gesprochen vom Computer mit **Chatterbox Multilingual** (Resemble AI, MIT-Lizenz), Zeile für Zeile aus `tools/ton/texte.py`.
-- Die Vorlagen sind keine echten Personen: Sie entstehen aus den CC0-Stimmen **Thorsten** (Thorsten Müller) und **Kerstin** aus dem Projekt Piper, in Tonhöhe und Klangkörper so verändert, dass für jede Figur eine eigene, erfundene Stimme herauskommt.
-- Gebaut mit `tools/ton/sprich.py` (sprechen, mithören, Versprecher wiederholen) und `tools/ton/bau_stimmen.py` (Klang je Figur, packen).
+- Gesprochen vom Computer mit **Qwen3-TTS 12Hz 1.7B** (Alibaba, Apache-2.0-Lizenz), Zeile für Zeile aus `tools/ton/texte.py`.
+- Alle 24 Stimmen sind **erfunden**: Jede entstand aus einer Beschreibung in Worten (`tools/ton/casting.py`), nicht aus der Aufnahme eines Menschen.
+- `tools/ton/besetzung.py` hört das Vorsprechen ab und wählt je Figur die verständlichste und passendste Stimme.
+- `tools/ton/sprich.py` spricht jede Zeile, hört sie mit und wiederholt Versprecher, `tools/ton/bau_stimmen.py` macht sie gleich laut und packt sie. `tools/ton/qw.py` ist der eigene Rechenweg dafür, er braucht nur onnxruntime.

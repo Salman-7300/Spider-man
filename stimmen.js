@@ -11,7 +11,7 @@
    window.CITY_STIMMEN(o) -> { lade, blase, film, held, sag, takt, spricht } */
 (function () {
   'use strict';
-  const ORT = 'assets/ton/', STAND = '2', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
+  const ORT = 'assets/ton/', STAND = '3', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
   const glatt = (t) => { const r = String(t).toLowerCase().replace(/[^a-zäöüß? ]/g, ' ').replace(/\s+/g, ' ').trim(); return r.replace(/\?/g, '').replace(/\s+/g, ' ').trim() + (/\?$/.test(r) ? '?' : ''); };
   /* Sprechblasen, die anders geschrieben sind als gesprochen */
   const ANDERS = { danke: ['Danke! Das war knapp.', 'Danke! Danke! Danke!'], rueckzug: ['Rückzug!'], buh: ['Schäm dich!', 'Verschwinde!'], 'da ist er': ['Da oben! Siehst du das?'] };
@@ -70,8 +70,8 @@
       const jung = [1, 2, 4, 5, 6][nr * 3 % 5]; s = w.gegner ? 'g' + (1 + nr % 4) : (w.frau ? 'zf' : 'zm') + (w.alt ? 3 : jung); stimmen.set(w.c, s); } return s; }
     /* Kennt diese Stimme den Satz nicht, spricht ihn die naechste gleichen Geschlechts */
     const wer = (s, text) => { if (zeile(s, text)) return s; const g = s.slice(0, -1), n = g === 'g' ? 4 : 6, ab = +s.slice(-1); for (let i = 0; i < n; i++) { const k = g + (1 + (ab + i) % n); if (zeile(k, text)) return k; } return null; };
-    let ruhe = 0; const gesagt = new Map();
-    function person(w, text, pos, x) { const s = wer(stimmeVon(w), text); if (!s) return 0; if (uhr - (gesagt.get(s + text) || -99) < 7 || laufend.filter((l) => l.art === 'passant' || l.art === 'gegner').length > 2) return 0; if (w && laufend.some((l) => l.wer === w.c)) return 0; gesagt.set(s + text, uhr); return sprich(s, text, Object.assign({ art: w && w.gegner ? 'gegner' : 'passant', pos, v: .85, wer: w && w.c, vis: w && w.c.visual, rate: .985 + zf() * .03 }, x)); }
+    let ruhe = 0; const gesagt = new Map(), sprach = new WeakSet();
+    function person(w, text, pos, x) { const s = wer(stimmeVon(w), text); if (!s) return 0; if (w && !sprach.has(w.c)) { sprach.add(w.c); stimmen.set(w.c, s); } /* der erste Satz legt die Stimme fest */ if (uhr - (gesagt.get(s + text) || -99) < 7 || laufend.filter((l) => l.art === 'passant' || l.art === 'gegner').length > 2) return 0; if (w && laufend.some((l) => l.wer === w.c)) return 0; gesagt.set(s + text, uhr); return sprich(s, text, Object.assign({ art: w && w.gegner ? 'gegner' : 'passant', pos, v: .85, wer: w && w.c, vis: w && w.c.visual, rate: .985 + zf() * .03 }, x)); }
     function ruf(v, pan) { if (!K.da || !an('passant')) return false; if (uhr < ruhe) return true; ruhe = uhr + 2.2; const s = (zf() < .5 ? 'zm' : 'zf') + (1 + Math.floor(zf() * 6)); return sprich(s, zf() < .75 ? 'hilfe' : 'weg hier', { art: 'passant', pan, v: klemm((v || .05) * 6, .03, .7) }) > 0; }
 
     /* Eine Sprechblase in der Welt: gibt es die Zeile, wird sie gesprochen */
@@ -122,7 +122,7 @@
     const ZAEHLT = [['raketen', 'raketen'], ['wurf', 'speer'], ['sprung', 'teleport'], ['hagel', 'hagel'], ['rauch', 'rauch']];
 
     /* ---- Was Passanten nebenbei sagen ---- */
-    const TELEFON = ['Ja, ich bin gleich da.', 'Nein, ich stehe noch an der Ampel.', 'Endlich Feierabend.', 'Wo bleibt denn der Bus?'], STAUNEN = ['Wahnsinn!', 'Da oben! Siehst du das?', 'Das gibt es doch nicht!', 'Das glaubt mir keiner!'], ANGST = ['Weg hier!', 'Hilfe!', 'Vorsicht!', 'Oh mein Gott!', 'Ruft die Polizei!'];
+    const TELEFON = ['Ja, ich bin gleich da.', 'Nein, ich stehe noch an der Ampel.', 'Endlich Feierabend.', 'Wo bleibt denn der Bus?', 'Hast du das Wetter gesehen? Schirm vergessen.', 'Nein, Mama, ich esse genug.', 'Ich schwöre dir, der ist gerade über mich drüber geflogen.', 'Zehn Minuten Verspätung. Wie immer.', 'Warte kurz, ich verstehe dich ganz schlecht.', 'Kannst du Milch mitbringen?'], STAUNEN = ['Wahnsinn!', 'Da oben! Siehst du das?', 'Das gibt es doch nicht!', 'Das glaubt mir keiner!', 'Ist der echt?', 'Das ist ja mal ein Anzug.', 'Schau mal, da oben auf dem Dach!'], ANGST = ['Weg hier!', 'Hilfe!', 'Vorsicht!', 'Oh mein Gott!', 'Ruft die Polizei!'];
     function umfeld(i) {
       telT -= .4; staunT -= .4; flucht -= .4; if (i.film || i.drin) return; if (telT > 0 && staunT > 0 && flucht > 0) return; const p = o.ohr(); let tel = null, st = null, fl = null, dt_ = 1e9, ds = 1e9, df = 1e9;
       for (const c of o.leute()) { const dx = c.pos.x - p.x, dz = c.pos.z - p.z, dy = c.pos.y - p.y, d = dx * dx + dz * dz + dy * dy; if (d > 520) continue; if (c.state === 'flee') { if (d < df) { df = d; fl = c; } } else if (c.state === 'walk') { if (d < 100 && d < dt_ && o.telefoniert(c)) { dt_ = d; tel = c; } if (d < ds) { ds = d; st = c; } } }

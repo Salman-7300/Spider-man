@@ -19,7 +19,7 @@ TIEF=json.load(open('neu/tief.json')) if os.path.exists('neu/tief.json') else {}
 def figur(v,x):
     """Nur ein Hauch: Helm, Halle, Fluestern. Die Stimme selbst soll menschlich bleiben."""
     if v in TIEF: x=tief(x,*TIEF[v])
-    if v=='kobalt': y=hp(tp(x,7200),150); return .82*x+.18*spaet(y,6.5,.5)
+    if v=='kobalt': y=spaet(hp(tp(x,7200),150),6.5,.5); return .82*np.pad(x,(0,len(y)-len(x)))+.18*y
     if v=='orkan': return hall(x+.22*tp(x,190),.30,.09)
     if v in ('enforcer','abriss'): return hall(x+.25*tp(x,170),.24,.08,2600)
     if v=='basalt': return x+.25*tp(x,170)
@@ -36,7 +36,7 @@ for k,e in stand.items():
     x,_=sf.read(e[0]); x=x.astype(np.float64); f=int(R*.012); x[:f]*=np.linspace(0,1,f); g=int(R*.03); x[-g:]*=np.linspace(1,0,g); x=x/max(1e-6,lautheit(x))*.1
     y=figur(v,x); y=y/lautheit(y)*.118; m=abs(y).max(); y=np.where(abs(y)>.6,np.sign(y)*(.6+.32*np.tanh((abs(y)-.6)/.32)),y) if m>.6 else y
     film=t in {**HELDEN,**BOSSE}.get(v,{}).get('film',[]); eile=min(1.12,max(1,len(y)/R/2.6)) if film else 1   # im Film muss die Zeile ins Bild passen, sonst bleibt das Tempo der Aufnahme
-    p=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(R),'-ac','1','-i','-',*(['-af','atempo=%.3f'%eile] if eile>1 else []),'-c:a','libopus','-b:a','34k','-application','audio','-f','ogg','-map_metadata','-1','-fflags','+bitexact','-'],input=y.astype(np.float32).tobytes(),capture_output=True,check=True).stdout
+    p=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(R),'-ac','1','-i','-',*(['-af','atempo=%.3f'%eile] if eile>1 else []),'-c:a','libopus','-b:a','30k','-application','audio','-f','ogg','-map_metadata','-1','-fflags','+bitexact','-'],input=y.astype(np.float32).tobytes(),capture_output=True,check=True).stdout
     J['stimmen'].setdefault(v,{})[glatt(t)]=[len(bin_),len(p),round(len(y)/R/eile,2)]; bin_+=p
 da=lambda v,t: glatt(t) in J['stimmen'].get(v,{})
 for q,n in ((HELDEN,'held'),(BOSSE,'boss')):
