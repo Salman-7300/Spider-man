@@ -1757,7 +1757,7 @@ function figurStufen() {
       if (VERDECKT && !c.held && VERDECKT.kugel(p.x, p.y + 1, p.z, (c.typ && c.typ.laenge || 4.6) / 2 + .7)) { FIGUREN.weg(m); continue; }
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
-      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || c.taxiHalt || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L) || FIGUREN.raeder(m); }
+      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || c.taxiHalt || c.wrack || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L) || FIGUREN.raeder(m); }
     if (FAHREN) for (const h of FAHREN.wagen) { const m = h.mesh; if (m && m.visible && !FIGUREN.auto(m, Math.hypot(m.position.x - k.x, m.position.y - k.y, m.position.z - k.z), h === FAHREN.auto || h.dellen || h.kaputt ? 1e9 : 24 - 5 * L)) FIGUREN.raeder(m); }
     FIGUREN.raederFertig();
   });
@@ -19332,7 +19332,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.39.0 · Retten wie ein Held';
+const BAU_STAND = '1.40.0 · Unfälle und Feuerwehr';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -36069,7 +36069,7 @@ function querverkehrWarten(car, dKreuz, liste) {
 /* ---- Verkehr: Fahrt und Bild ----
    Abbiegen im Bogen, Blinker, Federung, Umfahren: siehe verkehr.js.
    ?verkehr=alt schaltet zurueck auf das alte Umsetzen. */
-let VERKEHR = null, ABSTAND = null;
+let VERKEHR = null, ABSTAND = null, UNFALL = null;
 function verkehrAnlegen() {
   if (VERKEHR || typeof window === 'undefined' || !window.CITY_VERKEHR || /[?&]verkehr=alt(?:&|$)/.test(window.location ? window.location.search : '')) return;
   const linieVon = (c) => rasterLinieNah(c.lane, querAchse(c.axis));
@@ -36110,7 +36110,7 @@ function gangartAnlegen() {
   ersteHaltung = civilians.slice(); LEUTE.gang = GANG;
   LEUTE.o.neuerWeg = (c) => { c.knoten = gehNaechster(c.pos.x, c.pos.z, 45); c.route = null; if (c.knoten >= 0) gehNeuesZiel(c); };
   if (LEUTE && !LEUTE.taxi && window.CITY_TAXI) LEUTE.taxi = window.CITY_TAXI(THREE, { leben: LEUTE, cars, leute: civilians, held: () => player.pos, linien: rasterLinien, spuren: spurMitten, platz: (x, z, r) => gehPlatzFrei(x, z, r), boden: (x, z) => groundY(x, z, 2),
-    parkt: (x, z, r) => PARK_AUTOS.some((p) => !p.weg && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r + 2 && Math.abs(h.mesh.position.z - z) < r + 2)),
+    parkt: (x, z, r) => PARK_AUTOS.some((p) => !p.weg && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || unfallHier(x, z, r + 3) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r + 2 && Math.abs(h.mesh.position.z - z) < r + 2)),
     wegFrei: LEUTE.o.wegFrei, sichtbar: (x, z, w) => STROM.sichtbar(x, z, w), pause: () => MISSION_INTERIOR.active || unterTage() || !!bossAktiv,
     ueberFahrbahn: (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.4); for (let i = 0; i <= n; i++) if (aufAsphalt(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return true; return false; },
     klang: (p) => { if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 26) SFX.autotuer(.05); }, vergiss: (m) => { if (typeof FIGUREN !== 'undefined' && FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); },
@@ -36124,12 +36124,12 @@ let PARKEN = null;
 function radUndBus() {
   if (!LEUTE) return;
   const gemein = { leben: LEUTE, szene: scene, cars, leute: civilians, held: () => player.pos, linien: rasterLinien, spuren: spurMitten, grenzen: (a) => [rasterO(a), rasterE(a)], ampel: (a) => (AMPEL.t < 1.3 ? 'rot' : ampelFuer(a)), asphalt: aufAsphalt, boden: (x, z) => groundY(x, z, 2), regen: () => REGEN.staerke, tag: () => TAG.zeit,
-    parkt: (x, z, r) => PARK_AUTOS.some((p) => !p.weg && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r + .6 && Math.abs(h.mesh.position.z - z) < r + .6)),
+    parkt: (x, z, r) => PARK_AUTOS.some((p) => !p.weg && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || unfallHier(x, z, r + 3) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r + .6 && Math.abs(h.mesh.position.z - z) < r + .6)),
     sichtbar: (x, z, w) => (STROM ? STROM.sichtbar(x, z, w) : true), gesperrt: (x, z) => onBridge(x, z) || inWater(x, z) || Math.abs(groundY(x, z, 2)) > .08, pause: () => MISSION_INTERIOR.active || unterTage() || !!bossAktiv, platz: (x, z, r) => gehPlatzFrei(x, z, r), wegFrei: LEUTE.o.wegFrei,
     ueberFahrbahn: (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.4); for (let i = 0; i <= n; i++) if (aufAsphalt(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return true; return false; },
     setze: (c, x, z) => { c.pos.set(x, groundY(x, z, 2), z); c.vel.set(0, 0, 0); c.route = null; c.knoten = -1; c.festT = 0; c.visual.root.position.copy(c.pos); ziviErsteHaltung(c); }, woanders: (c) => GANG.woanders(c), leuteNah: (x, z) => leuteVor(x, z), bringe: (passt, p) => (STROM && STROM.bringe ? STROM.bringe(passt, p.achse, p.linie, p.dir, p.lane, p.s) : null),
     vergiss: (m) => { if (typeof FIGUREN !== 'undefined' && FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); }, lage: (x, z, w) => klangLage(x, z, w), SFX };
-  if (window.CITY_RAD && !LEUTE.rad) LEUTE.rad = stadtOptik(() => window.CITY_RAD(THREE, Object.assign({}, gemein, { klang: (p) => { const l = klangLage(p.x, p.z, 40); if (l.v > .03 && SFX.ton) SFX.ton('blech', { v: .3 * l.v, pan: l.pan, aussen: true, rate: 1.3 }); }, klingel: (p) => { const l = klangLage(p.x, p.z, 45); if (l.v > .02) { SFX.tone(2350, .5, 'sine', .07 * l.v, 1, { pan: l.pan, aussen: true }); SFX.tone(2820, .45, 'sine', .05 * l.v, 1, { pan: l.pan, aussen: true, bei: .11 }); } } })));
+  if (window.CITY_RAD && !LEUTE.rad) LEUTE.rad = stadtOptik(() => window.CITY_RAD(THREE, Object.assign({}, gemein, { unfallNah: (x, z) => unfallHier(x, z, 8.5), klang: (p) => { const l = klangLage(p.x, p.z, 40); if (l.v > .03 && SFX.ton) SFX.ton('blech', { v: .3 * l.v, pan: l.pan, aussen: true, rate: 1.3 }); }, klingel: (p) => { const l = klangLage(p.x, p.z, 45); if (l.v > .02) { SFX.tone(2350, .5, 'sine', .07 * l.v, 1, { pan: l.pan, aussen: true }); SFX.tone(2820, .45, 'sine', .05 * l.v, 1, { pan: l.pan, aussen: true, bei: .11 }); } } })));
   if (window.CITY_BUS && !LEUTE.bus) LEUTE.bus = stadtOptik(() => window.CITY_BUS(THREE, Object.assign({ kollider: (c) => { addCollider(c); gitterZahl.clear(); } }, gemein)));
   if (window.CITY_PARKEN && !PARKEN) PARKEN = parkenAnlegen(gemein);
   if (window.__WEBHERO_TEST__) window.__PARKEN = PARKEN;
@@ -36140,13 +36140,14 @@ function stromAnlegen() {
   STROM = window.CITY_STROM(THREE, { cars, held: () => player.pos, kamera: () => camera, tag: () => TAG.zeit, linien: rasterLinien, spuren: spurMitten, gewicht: (a, l) => strasseInfo(a, l).gewicht,
     grenzen: (a) => [rasterO(a), rasterE(a)], tempo: (a, l) => rand(...strasseTempo(a, l)), bezirk: (x, z) => VERKEHR_BEZIRK[stadtteilAn(x, z)] || .6, setzeGrenzen: setzeAutoGrenzen,
     verdeckt: (x, y, z, r) => !!(VERDECKT && VERDECKT.kugel(x, y, z, r)), pause: () => MISSION_INTERIOR.active || unterTage(),
-    gesperrt: (x, z) => onBridge(x, z) || inWater(x, z) || Math.abs(groundY(x, z, 2)) > .08 || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < 9 && Math.abs(h.mesh.position.z - z) < 9)) });
+    gesperrt: (x, z) => onBridge(x, z) || inWater(x, z) || Math.abs(groundY(x, z, 2)) > .08 || unfallHier(x, z, 14) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < 9 && Math.abs(h.mesh.position.z - z) < 9)) });
   if (window.__WEBHERO_TEST__) window.__STROM = STROM;
 }
 /* Wie oft rechnet dieser Wagen? Hinter der Kamera jedes dritte, weit weg
    jedes zweite Bild (dann mit entsprechend laengerem Schritt). Wer gerade
    wichtig ist, immer. In den Pruefstaenden rechnet jeder jedes Bild. */
 let wagenBild = 0;
+function unfallHier(x, z, r) { return !!UNFALL && UNFALL.liste.some((u) => Math.hypot(u.mitte.x - x, u.mitte.z - z) < r); }
 function wagenTakt(car) {
   if (typeof figurSpar === 'undefined' || !figurSpar || car.flucht || car.notfall || car.jagdZiel || car.held || player.platform === car) return 1;
   const p = car.mesh.position, dx = p.x - BLICK.x, dz = p.z - BLICK.z, d2 = dx * dx + dz * dz;
@@ -36161,7 +36162,7 @@ const spurListe = new Map(), leuteZelle = new Map(), sirenen = [], _leuteVor = [
 function wagenListen() {
   for (const l of spurListe.values()) l.length = 0; for (const l of leuteZelle.values()) l.length = 0; sirenen.length = 0;
   for (const o of cars) { if (o.notfall) sirenen.push(o); const k = Math.round(o.lane) * 2 + (o.axis === 'x' ? 1 : 0); let l = spurListe.get(k); if (!l) spurListe.set(k, l = []); l.push(o); }
-  for (const c of civilians) { if (c.state === 'hurt' || c.pos.y > 2.2 || c.pos.y < -1.5) continue; const k = Math.floor(c.pos.x / 16) * 8192 + Math.floor(c.pos.z / 16); let l = leuteZelle.get(k); if (!l) leuteZelle.set(k, l = []); l.push(c); }
+  for (const c of civilians) { if (c.state === 'hurt' && c.eventRolle !== 'eingeklemmt' || c.imWagen || c.pos.y > 2.2 || c.pos.y < -1.5) continue; const k = Math.floor(c.pos.x / 16) * 8192 + Math.floor(c.pos.z / 16); let l = leuteZelle.get(k); if (!l) leuteZelle.set(k, l = []); l.push(c); }
 }
 function leuteVor(x, z) { _leuteVor.length = 0; const i = Math.floor(x / 16), j = Math.floor(z / 16); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = leuteZelle.get(a * 8192 + b); if (l) for (let q = 0; q < l.length; q++) _leuteVor.push(l[q]); } return _leuteVor; }
 function updateCars(dtBild) {
@@ -36176,12 +36177,13 @@ function updateCars(dtBild) {
     /* Jedes Auto hat eine feste Nummer; nur die ersten n sind unterwegs.
        So bleibt dasselbe Auto den ganzen Tag über sichtbar. */
     if (car.nr === undefined) car.nr = cars.indexOf(car);
-    let fahren = car.nr < aktiv || car.flucht || !!car.notfall || !!car.held;
-    if (fahren && !car.mesh.visible && ABSTAND && !car.held && !car.notfall && !car.manoever && !ABSTAND.passt(car)) fahren = false;      // erst auftauchen, wenn der Platz leer ist
+    let fahren = car.nr < aktiv || car.flucht || !!car.notfall || !!car.held || !!car.wrack;
+    if (fahren && !car.mesh.visible && ABSTAND && !car.held && !car.notfall && !car.manoever && !car.wrack && !ABSTAND.passt(car)) fahren = false;      // erst auftauchen, wenn der Platz leer ist
     if (car.mesh.visible !== fahren) car.mesh.visible = fahren;
     car.aus = !fahren;
     if (!fahren) { car.tempoJetzt = 0; continue; }
     if (car.held) continue;                     // gehoert dem Helden, siehe auto.js
+    if (car.wrack) { car.tempoJetzt = 0; continue; }      // steht als Unfallwagen, siehe unfall.js
     if (car.manoever) { if (PARKEN) PARKEN.fahre(car, dtBild); continue; }      // parkt gerade ein oder aus
     /* Gesammelt wird, was ausgelassen wurde - so geht keine Zeit verloren. */
     car.offen = (car.offen || 0) + dtBild;
@@ -36195,7 +36197,7 @@ function updateCars(dtBild) {
     setzeAutoGrenzen(car);
     if (RESP.trace) car.bremse = null;
     let ziel = car.speed;
-    const VK = VERKEHR, bogen = VK ? (car.taxiHalt || VK.plan(car), car.bogen) : null;
+    const VK = VERKEHR, bogen = VK ? (car.taxiHalt || car.schub || VK.plan(car), car.bogen) : null;
     const eigenLaenge = (car.typ ? car.typ.laenge : 4.4);
     /* Ein Fluchtauto hält weder an Ampeln noch hinter Vordermännern –
        sonst steht es beim ersten Rot und die Verfolgung ist vorbei. */
@@ -36203,7 +36205,7 @@ function updateCars(dtBild) {
       /* Vordermann: Abstand hängt jetzt von der Fahrzeuglänge ab. */
       for (let sp = -1; sp < 2; sp++) for (const o of spurListe.get((Math.round(car.lane) + sp) * 2 + (car.axis === 'x' ? 1 : 0)) || GITTER_LEER) {
         if (o === car || o.aus || o.axis !== car.axis || Math.abs(o.lane - car.lane) > 0.5) continue;
-        if (o.manoever && ABSTAND) continue;            // steht noch am Bordstein oder schert gerade aus: das sieht abstand.js genauer
+        if ((o.manoever || o.wrack) && ABSTAND) continue;            // steht noch am Bordstein oder schert gerade aus: das sieht abstand.js genauer
         const gap = (o.s - car.s) * car.dir - (eigenLaenge + (o.typ ? o.typ.laenge : 4.4)) / 2;
         if (RESP.trace && gap > -3 && gap < 9) {
           car.bremse = 'vordermann gap=' + gap.toFixed(1) +
@@ -36330,11 +36332,17 @@ function updateCars(dtBild) {
         const hq = h.mesh.position, k = VK ? Math.max(1, Math.abs(Math.sin(h.mesh.rotation.y) * hx + Math.cos(h.mesh.rotation.y) * hz) * h.typ.laenge / 2) : 2.6;
         pruefe(hq.x - hx * k, hq.z - hz * k, hq.y, h.typ.laenge / 2 + k);
       }
+      /* Unfallwagen: anhalten, kurz warten, aussen herum. */
+      if (UNFALL) for (const h of UNFALL.wracks()) {
+        const hq = h.mesh.position; if (Math.abs(hq.x - px) > 24 || Math.abs(hq.z - pz) > 24) continue;
+        const k = VK ? Math.max(1, Math.abs(Math.sin(h.mesh.rotation.y) * hx + Math.cos(h.mesh.rotation.y) * hz) * h.typ.laenge / 2) : 2.6;
+        pruefe(hq.x - hx * k, hq.z - hz * k, hq.y, UNFALL.lang(h) + k);
+      }
       /* Nur die Passanten in der Naehe pruefen - alle waeren bei
          zweiundzwanzig Leuten und achtzig Autos ueber tausend Vergleiche
          je Bild, ohne dass es besser wuerde. */
       for (const c of leuteVor(px, pz)) {
-        if (c.state === 'hurt' || c.vorhaben && (c.vorhaben.art === 'taxi' || c.vorhaben.art === 'aussteigen' || c.vorhaben.art === 'bus' || c.vorhaben.art === 'busaus')) continue;
+        if (c.state === 'hurt' && !(UNFALL && c.eventRolle === 'eingeklemmt') || c.vorhaben && (c.vorhaben.art === 'taxi' || c.vorhaben.art === 'aussteigen' || c.vorhaben.art === 'bus' || c.vorhaben.art === 'busaus')) continue;
         /* Radfahrer: wer wirklich davor faehrt, bestimmt das Tempo. Daneben ist Platz. */
         if (c.vorhaben && c.vorhaben.art === 'rad') { const dx = c.pos.x - px, dz = c.pos.z - pz, v_ = dx * hx + dz * hz, s_ = Math.abs(dx * hz - dz * hx); if (v_ > 0 && v_ < 15 && s_ < 1.42) ziel = Math.min(ziel, Math.max(0, (c.vorhaben.R ? c.vorhaben.R.v : 4) + (v_ - eigenLaenge / 2 - 2.6) * .9)); continue; }
         if (Math.abs(c.pos.x - px) > 16 || Math.abs(c.pos.z - pz) > 16) continue;
@@ -36352,7 +36360,7 @@ function updateCars(dtBild) {
       if (RESP.trace) car.bremse = 'hindernis ' + hindernis.toFixed(1);
       ziel = Math.min(ziel, VK ? Math.sqrt(Math.max(0, hindernis - eigenLaenge / 2 - 1.5) * 9) : Math.max(0, (hindernis - 4) * 1.2));
       /* Steht da ein verlassener Wagen, geht es nach kurzem Warten aussen herum. */
-      if (VK && steher && car.tempoJetzt < 0.6 && !car.notfall) { car.umT = (car.umT || 0) + dt; if (car.umT > 1.4) { car.umT = 0.6; VK.umfahren(car, hindernis, steher); } }
+      if (VK && steher && car.tempoJetzt < 0.6 && (!car.notfall || !(car.notfallHalt !== null && car.notfallHalt !== undefined && (car.notfallHalt - car.s) * car.dir < hindernis + 3))) { car.umT = (car.umT || 0) + dt; if (car.umT > 1.4) { car.umT = 0.6; VK.umfahren(car, hindernis, steher); } }
       car.hupCd -= dt;
       if (car.hupCd <= 0) { klangHupe(px, pz); car.hupCd = rand(1.4, 3); }
     } else if (car.hupCd > 0) car.hupCd -= dt;
@@ -36391,7 +36399,7 @@ function updateCars(dtBild) {
     }
     /* Weich beschleunigen und bremsen statt sprunghaft. */
     if (VK) ziel = VK.tempo(car, ziel, dt);
-    if (ABSTAND && !car.flucht) ziel = ABSTAND.tempo(car, ziel, dt);      // hat das letzte Wort, siehe abstand.js
+    if (ABSTAND) ziel = car.flucht ? fluchtTempo(car, ziel, dt) : ABSTAND.tempo(car, ziel, dt);      // hat das letzte Wort, siehe abstand.js
     const schwer = car.typ && (car.typ.art === 'bus' || car.typ.art === 'lkw');
     const rampe = ziel < car.tempoJetzt ? 14 : VK && !car.flucht && !car.notfall ? (schwer ? 1.5 : 2.9) : 4.5;
     car.tempoJetzt = car.tempoJetzt + clamp(ziel - car.tempoJetzt, -rampe * dt, rampe * dt);
@@ -36536,7 +36544,7 @@ function autoAusParken(p) {
 function parkenAnlegen(gemein) {
   const pkw = FAHRZEUGE.find((t) => t.art === 'pkw') || FAHRZEUGE[0];
   return window.CITY_PARKEN(Object.assign({}, gemein, { park: PARK_AUTOS, typPkw: pkw, typ: (p) => FAHRZEUGE.find((t) => t.art === p.art) || pkw, grenzenSetzen: setzeAutoGrenzen, tempo: (a, l) => rand(...strasseTempo(a, l)),
-    steht: (x, z, r) => !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r && Math.abs(h.mesh.position.z - z) < r)),
+    steht: (x, z, r) => unfallHier(x, z, r + 3) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r && Math.abs(h.mesh.position.z - z) < r)),
     /* Steht dort noch das eigene Modell, faehrt genau dieses los; sonst eins in derselben Farbe */
     loesen: (p) => { if (p.eigenesModell) { const m = p.mesh; parkWagenZeigen(p, false); m.visible = true; p.eigenesModell = false; if (!m.parent) scene.add(m); return m; } const c = autoAusParken(p); if (!c.mesh.parent) scene.add(c.mesh); return c.mesh; },
     parke: (p, c) => { const m = c.mesh; if (typeof FIGUREN !== 'undefined' && FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); p.mesh = m; p.stuecke = null; p.eigenesModell = true; p.belegt = false; const u = m.userData; p.cockpit = u.cockpit; p.variante = u.variant === undefined ? p.variante : u.variant; if (u.lack !== undefined) p.lack = u.lack; m.position.set(p.x, 0, p.z); m.rotation.set(0, p.ry, 0); parkWagenZeigen(p, true); },
@@ -46870,7 +46878,7 @@ const EV_GEGNER_MAX = 26;
 const EV_ARTEN = [
   { art: 'ueberfall', gewicht: 34, schwere: 1 },
   { art: 'gang',      gewicht: 22, schwere: 2 },
-  { art: 'unfall',    gewicht: 16, schwere: 1 },
+  { art: 'unfall',    gewicht: 12, schwere: 1 },
   { art: 'enforcer',  gewicht: 3,  schwere: 4 },
   /* Mega-Update 1.0, M1: drei neue Ablaeufe (siehe megaEreignisBild).
      Laden und Autodieb zaehlen als gross - die Taktbremse und das
@@ -47464,7 +47472,7 @@ function evBaueUnfall(e) {
      einer, der gerade nicht im Blick liegt. */
   let auto = null, best = -1;
   for (const c of cars) {
-    if (c.aus || c.flucht || c.eventId || c.held) continue;
+    if (c.aus || c.flucht || c.eventId || c.held || !unfallTaugt(c)) continue;
     const p = c.mesh.position;
     const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
     if (d < EV_NAH || d > EV_FERN) continue;
@@ -47485,11 +47493,7 @@ function evBaueUnfall(e) {
     if (w > best) { best = w; auto = c; }
   }
   if (!auto) return false;
-  auto.eventId = e.id;
-  auto.altTempo = auto.speed;
-  auto.speed = 0;
-  auto.unfall = true;
-  e.auto = auto;
+  unfallBeginne(e, auto, UNFALL ? unfallZweiter(auto) : null, null);
   e.ort.x = auto.mesh.position.x; e.ort.z = auto.mesh.position.z;
   /* Jemand in der Naehe ist verletzt - ueber die vorhandene Mechanik. */
   const opfer = evSucheOpfer(e.ort.x, e.ort.z, 1);
@@ -47506,6 +47510,79 @@ function evBaueUnfall(e) {
   megaUnfallErweitern(e);
   return true;
 }
+/* ---- Zwei Wagen, Feuer, Feuerwehr (unfall.js) ---- */
+const UNFALL_WEIT = 14;
+function unfallTaugt(c) {
+  if (!UNFALL) return true;
+  if (!c.typ || !/^(pkw|taxi)$/.test(c.typ.art) || c.notfall || c.notfallWeg || c.notfallEinsatz || c.bogen || c.um || c.schub || c.taxiHalt || c.manoever || c.wrack || c.jagdZiel || c.leer || c.kurve > 0 || !c.mesh) return false;
+  return abstandZurKreuzung(c) > UNFALL_WEIT && Math.abs((c.s - rasterO(c.axis)) - Math.round((c.s - rasterO(c.axis)) / PITCH) * PITCH) > UNFALL_WEIT;
+}
+/* Der zweite Wagen: am liebsten einer, der gerade gar nicht unterwegs ist, sonst einer weit weg. */
+function unfallZweiter(auto) {
+  let b = null, bw = -1; for (const c of cars) {
+    if (c === auto || !c.typ || !/^(pkw|taxi)$/.test(c.typ.art) || c.eventId || c.held || c.flucht || c.notfall || c.notfallWeg || c.notfallEinsatz || c.bogen || c.um || c.schub || c.taxiHalt || c.manoever || c.wrack || c.jagdZiel || c.leer || c.auftrag) continue;
+    const p = c.mesh.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z); if (!c.aus && (d < 130 || evImBlick(p.x, p.z))) continue;
+    const w = (c.aus ? 500 : 0) + Math.min(d, 300) + (c.typ.art === auto.typ.art ? 0 : 40); if (w > bw) { bw = w; b = c; }
+  }
+  return b;
+}
+function unfallBeginne(e, auto, zweiter, stoss) {
+  auto.eventId = e.id; auto.altTempo = auto.speed; auto.unfall = true; e.auto = auto;
+  if (!UNFALL) { auto.speed = 0; return; }
+  if (zweiter) zweiter.altTempo = zweiter.speed;
+  UNFALL.szene(e, zweiter, stoss); for (const c of [auto, zweiter]) if (c) c.speed = c.altTempo;
+  e.feuer = true;
+}
+/* ---- Fahrerflucht: ein Fluchtwagen rammt jemanden ----
+   Er haelt vor niemandem. Trifft er einen anderen Wagen, wird der zur
+   Seite gestossen - und ab und zu bleibt der stehen, mit Leuten drin. */
+let fluchtUnfallCd = 0;
+/* Wer gerade ein- oder ausparkt, haelt, abbiegt oder im Unfall steckt, taugt nicht zum Fluchtwagen. */
+function fluchtTaugt(c) { return !c.manoever && !c.taxiHalt && !c.wrack && !c.schub && !c.eventId && !c.kaputt && !c.parkt && !c.fest && !c.rueck; }
+/* Ein Fluchtwagen haelt nicht an: Er weicht aus, wo Platz ist, und schiebt sonst weg, wer vor ihm steht.
+   Durch einen anderen hindurch faehrt auch er nicht. */
+function fluchtTempo(car, ziel, dt) {
+  const z = ABSTAND.tempo(car, ziel, dt), q = car.klemmVon; car.klemmT = 0; if (car.wendeCd > 0) car.wendeCd -= dt;
+  /* Kreuzt gleich jemand meinen Weg? Dann vom Gas, statt mit Tempo in die Seite zu fahren. */
+  const v0 = Math.max(4, car.tempoJetzt || 0); for (const c of cars) {
+    if (c === car || c.aus || c.axis === car.axis || c.bogen || (c.tempoJetzt || 0) < 1.5) continue; const dm = (c.lane - car.s) * car.dir, dq = (car.lane - c.s) * c.dir, lm = car.typ.laenge / 2 + 1.3, lq = c.typ.laenge / 2 + 1.4; if (dm < 1 || dm > 34 || dq < -lq || dq > 26) continue;
+    const vq = c.tempoJetzt, t0 = (dq - lq) / vq, t1 = (dq + lq) / vq; if ((dm - lm) / v0 < t1 && (dm + lm) / v0 > t0) ziel = Math.min(ziel, Math.max(2.5, (dm - lm - 1) / Math.max(.2, t1)));
+  }
+  if (z < 0) return z * 2.2;                                    // setzt gerade zurueck, um Schwung zu holen
+  if (z >= ziel || !q) { if ((car.tempoJetzt || 0) > 5) car.fluchtFest = 0; return ziel; }
+  const p = q.mesh.position, m = car.mesh.position, ab = Math.hypot(p.x - m.x, p.z - m.z) - (car.typ.laenge + q.typ.laenge) / 2, schwer = q.wrack || q.held || /^(bus|lkw|feuerwehr|rtw)$/.test(q.typ.art);
+  if (ab > 3 && !car.um) VERKEHR.umfahren(car, Math.max(2, ab), q.wrack && UNFALL ? UNFALL.lang(q) : q.typ.laenge / 2);
+  if ((car.tempoJetzt || 0) < 1.5) car.fluchtFest = (car.fluchtFest || 0) + dt;
+  /* Beruehrt: einmal kraeftig rammen, dann zurueck und vorbei - oder umdrehen. */
+  if (!schwer && ABSTAND.trifft(car, .3) === q) { if (!(car.stossCd > elapsed)) { car.stossCd = elapsed + 5; fluchtStoss(car, q); } }
+  if (car.fluchtFest > .5 && !car.bogen) {
+    if (car.fluchtFest > 1.6 && Math.abs(car.quer || 0) < .4 && !(car.wendeCd > 0) && fluchtWende(car)) { car.fluchtFest = 0; car.wendeCd = 6; return z; }
+    if (ab < 3.4 && !(car.zurueckCd > elapsed)) { car.zurueckCd = elapsed + 4; car.rueck = { weg: 4.4, t: 3, halt: 0 }; }
+  }
+  return Math.min(ziel, schwer || q.schub || car.stossCd > elapsed ? z : Math.max(z, 6));
+}
+/* Kehrtwende auf die Gegenspur, wenn dort gerade niemand ist. */
+function fluchtWende(car) {
+  if (car.plan && (car.plan.sA - car.s) * car.dir < 9 || abstandZurKreuzung(car) < 9 || car.axis === 'x' && autoAufBruecke(car)) return false; const kl = rasterLinieNah(car.lane, querAchse(car.axis)), lane = 2 * kl - car.lane;
+  for (const q of cars) if (q !== car && !q.aus && q.axis === car.axis && Math.abs(q.lane - kl) < Math.abs(car.lane - kl) + 1.4 && (q.lane - kl) * (car.lane - kl) < 0 && Math.abs(q.s - car.s) < 10) return false;
+  const alteLane = car.lane, alteDir = car.dir; car.dir = -car.dir; car.lane = lane; car.kreuzung = null; car.kurve = 0; car.quer = 0; car.um = null; VERKEHR.wenden(car, alteLane, alteDir); if (SFX.ton) { const l = klangLage(car.mesh.position.x, car.mesh.position.z, 90); if (l.v > .02) SFX.ton('quietsch', { v: .5 * l.v, pan: l.pan, aussen: true }); } return true;
+}
+function fluchtStoss(f, q) {
+  if (q.schub || q.wrack || q.held || q.notfallEinsatz || q.manoever && q.manoever.art !== 'wartet') return; const neu = q !== f.stiess; f.stiess = q;
+  const r = f.mesh.rotation.y, d = V3(Math.sin(r), 0, Math.cos(r)), p = q.mesh.position, wucht = clamp((f.tempoJetzt || 0) / 14, .25, 1);
+  /* Zur Strassenmitte hin, dort ist Platz; wer quer steht, wird nach vorn geschoben. */
+  const mitte = rasterLinieNah(q.lane, querAchse(q.axis)), neben = q.axis === 'x' ? p.z - f.mesh.position.z : p.x - f.mesh.position.x, zurMitte = f.axis === q.axis && Math.abs(neben) > .4 ? Math.sign(neben) : Math.sign(mitte - q.lane) || 1, seite = q.axis === 'x' ? V3(0, 0, zurMitte) : V3(zurMitte, 0, 0), laengs = Math.abs(d.x * seite.x + d.z * seite.z) < .5, l = klangLage(p.x, p.z, 160);
+  if (l.v > .02) { SFX.crash(.16 * l.v * (.4 + .6 * wucht), l.pan); if (SFX.blech) SFX.blech(.1 * l.v); } treffEffekt(V3(p.x - d.x * 1.8, .8, p.z - d.z * 1.8), .7 + .7 * wucht, 0xffd9a0);
+  const nah = Math.hypot(p.x - player.pos.x, p.z - player.pos.z), tief = .06 + .16 * wucht;
+  if (neu && UNFALL && fluchtUnfallCd <= 0 && wucht > .4 && !UNFALL.liste.length && nah < 170 && MISSION.art !== 'story' && !q.notfall && !q.eventId && EV.liste.length < 6 && unfallTaugt(q) && Math.random() < .6) { fluchtUnfallCd = 150; f.tempoJetzt *= .5; unfallDurchFlucht(q, d.clone().addScaledVector(seite, 2.6).normalize()); return; }
+  f.tempoJetzt *= .72; if (q.eventId) return; VERKEHR.loesen(q); const v = laengs ? 5 : 8, w = laengs ? 3 : 0; q.schub = { x: d.x * v + seite.x * w, z: d.z * v + seite.z * w, d: (Math.random() < .5 ? 1 : -1) * .5, t: 1.6 };
+  if (window.CITY_WAGEN && nah < 90 && !q.notfall) { q.mesh.updateMatrixWorld(true); const h = q.typ.laenge / 2, k = q.mesh.worldToLocal(V3(p.x - d.x * (laengs ? h : 1), .75, p.z - d.z * (laengs ? h : 1))); if (FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(q.mesh); window.CITY_WAGEN.beule(THREE, q.mesh, k, d.clone().applyQuaternion(q.mesh.quaternion.clone().conjugate()), tief); }
+}
+function unfallDurchFlucht(q, stoss) {
+  const p = q.mesh.position, e = evNeu('unfall', 1, { x: p.x, y: 0, z: p.z }); unfallBeginne(e, q, null, stoss); e.ort.x = q.mesh.position.x; e.ort.z = q.mesh.position.z; e.durchFlucht = true;
+  e.ziel = 'Unfall: Leute aus dem Wagen holen'; megaUnfallErweitern(e); e.entdeckt = true; if (e.zustand === 'WARTEN') e.zustand = 'AKTIV'; EV.statistik.entdeckt++; UNFALL.zaehler.flucht++;
+  popupScreen('💥 Das Fluchtauto hat jemanden gerammt – im Wagen sitzt noch jemand!'); return e;
+}
 
 /* ---- Entdeckung ----
    Der Spieler soll ein Ereignis nicht magisch aus 500 m kennen. Es gilt
@@ -47514,7 +47591,7 @@ function evBaueUnfall(e) {
 /* Macht das Ereignis Laerm? Ein Ueberfall mit Opfer und ein Kampf schon,
    ein stehendes Auto nicht. */
 function evLaut(e) {
-  if (e.art === 'unfall') return !!((e.rettung && e.rettung.hilfeBar) || (e.fahrer && e.fahrer.imWagen));
+  if (e.art === 'unfall') return !!((e.rettung && e.rettung.hilfeBar) || (e.fahrer && e.fahrer.imWagen) || UNFALL && UNFALL.brennt(e));
   /* Alarmglocke, Alarmanlage, Hilferufe: von Anfang an zu hoeren. */
   if (e.art === 'laden' || e.art === 'autodieb' || e.art === 'dachrettung') return e.lebenszeit > 1;
   if (e.lebenszeit < 3) return false;
@@ -47561,7 +47638,7 @@ function evBrennpunkt(e) {
   if (e.art === 'laden' && e.beute && e.beute.zustand === 'liegt') return e.beute;
   if (e.art === 'laden' && e.beute && e.beute.zustand === 'held' && e.laden)
     return e.besitzer && !e.besitzer.dead ? e.besitzer.pos : { x: e.laden.kx, y: e.ort.y, z: e.laden.kz };
-  if (e.art === 'unfall' && e.fahrer && e.fahrer.imWagen && e.auto) return e.auto.mesh.position;
+  if (e.art === 'unfall') { const k = megaKlemmt(e); if (k) return k.car.mesh.position; }
   if (e.fluechtige.length) {
     const f = e.fluechtige.find((g) => !g.dead && g.webStufe < 3);
     if (f) return f.pos;
@@ -47801,9 +47878,9 @@ function evAufraeumen(e) {
     const gk = gangs.indexOf(e.gang);
     if (gk >= 0) gangs.splice(gk, 1);
   }
-  if (e.auto) {
-    e.auto.eventId = null; e.auto.unfall = false;
-    if (e.auto.altTempo !== undefined) e.auto.speed = e.auto.altTempo;
+  for (const a of [e.auto, e.auto2]) if (a) {
+    a.eventId = null; a.unfall = false;
+    if (a.altTempo !== undefined) a.speed = a.altTempo;
   }
   if (e.gang) e.gang.ausEvent = null;
   for (const g of e.fluechtige) if (g && !g.wegGrund) g.wegGrund = 'ereignisAufgeraeumt';
@@ -47867,6 +47944,7 @@ function evWaehleArt(nurOhneGegner) {
 const EV_TICK = 0.25;
 function updateWeltEreignisse(dt) {
   EV.gesamtZeit += dt;
+  if (fluchtUnfallCd > 0) fluchtUnfallCd -= dt; if (UNFALL) UNFALL.takt(dt); for (let i = fluegeP.length - 1; i >= 0; i--) if (!fluegeP[i](dt)) fluegeP.splice(i, 1);
   megaEreignisBild(dt);
   /* Ereignisse altern immer, auch zwischen den Entscheidungen. */
   let aktiveGross = 0, erlebt = 0;
@@ -48221,6 +48299,7 @@ function megaRauch() {
 /* Rauch an einem Wagen: ein paar Wolken steigen auf und verblassen. Nur
    ein Ereignis zur Zeit besitzt den Rauch. */
 function megaRauchBild(dt) {
+  if (UNFALL) return;          // Rauch und Feuer macht unfall.js
   const R = MEGA.rauch;
   if (!R) return;
   const e = MEGA.rauchBesitzer;
@@ -48527,7 +48606,7 @@ function evBaueAutodieb(e) {
   let auto = null, best = -1e9;
   const mitte = (EV_NAH + EV_FERN) / 2;
   for (const c of cars) {
-    if (c.aus || c.flucht || c.eventId || c.notfall || c.notfallWeg || c.notfallEinsatz || c.held) continue;
+    if (c.aus || c.flucht || c.eventId || c.notfall || c.notfallWeg || c.notfallEinsatz || c.held || !fluchtTaugt(c)) continue;
     if (c.typ && (c.typ.art === 'polizei' || c.typ.art === 'bus')) continue;
     if (!c.mesh || !c.mesh.userData) continue;
     const p = c.mesh.position;
@@ -48975,7 +49054,7 @@ function megaZiviBild(c, dt) {
   if (c.imWagen) {
     const p = c.imWagen.mesh.position;
     c.pos.set(p.x, p.y, p.z);
-    c.visual.root.visible = false;
+    if (!UNFALL) c.visual.root.visible = false;      // sonst sieht man ihn sitzen, siehe megaKlemmtBild
     return true;
   }
   if (c.megaHeim) {
@@ -49129,55 +49208,96 @@ function megaSeilBild() {
 function megaUnfallErweitern(e) {
   const auto = e.auto;
   if (!auto) return;
-  const f = megaZiviHolen(auto.mesh.position.x, auto.mesh.position.z, 90);
   e.phase = 'verborgen'; e.phaseT = 0; e.phasen = [['verborgen', 0]];
-  e.maxLeben = 130;
-  if (f) {
-    f.imWagen = auto;
+  e.maxLeben = UNFALL ? 210 : 130;
+  e.klemmt = [];
+  for (const car of [auto, e.auto2]) {
+    if (!car) continue;
+    const f = megaZiviHolen(auto.mesh.position.x, auto.mesh.position.z, 90);
+    if (!f) continue;
+    f.imWagen = car;
     f.visual.root.visible = false;
-    f.eventId = e.id; f.eventRolle = 'eingeklemmt';
+    f.eventId = e.id; f.eventRolle = 'eingeklemmt'; f.sitzAuf = null;
     e.zivilisten.push(f);
+    e.klemmt.push({ f, car });
+    car.leer = true;
+    if (e.fahrer) continue;
     e.fahrer = f;
     e.fahrerBis = 0;
-    auto.leer = true;
     MEGA.statistik.unfall.mitFahrer++;
-    e.ziel = 'Unfall: Verletzte versorgen, Fahrer befreien';
+    e.ziel = 'Unfall: Leute aus den Wagen holen';
   }
   e.rauchStufe = 0;
+}
+/* Wer sitzt noch fest? Der dem Helden am naechsten ist. */
+function megaKlemmt(e, weit) {
+  let b = null, bd = weit || 1e9;
+  for (const k of e.klemmt || []) { if (k.f.imWagen !== k.car) continue; const p = k.car.mesh.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z); if (d < bd) { bd = d; b = k; } }
+  return b;
+}
+/* Man sieht, wer drin sitzt: benommen nach vorn gesunken, ab und zu ein Winken an der Scheibe. */
+function megaKlemmtBild(e, dt) {
+  (e.klemmt || []).forEach((k, i) => {
+    if (k.f.imWagen !== k.car) return; const v = k.f.visual, r = v.root, m = k.car.mesh, sitz = m.userData.fahrerSitz, cockpit = m.userData.cockpit, dx = m.position.x - BLICK.x, dz = m.position.z - BLICK.z;
+    k.f.pos.copy(m.position);
+    if (!sitz || dx * dx + dz * dz > 46 * 46 || !figurImBild(m.position, 4)) { r.visible = false; return; }
+    const ry = m.rotation.y, co = Math.cos(ry), si = Math.sin(ry); if (k.skala === undefined) k.skala = r.scale.x;
+    _afP.set(m.position.x + sitz.x * co + sitz.z * si, m.position.y, m.position.z - sitz.x * si + sitz.z * co);
+    r.visible = true; r.position.copy(_afP); r.rotation.y = ry; r.scale.setScalar(k.skala * (sitz.scale || 1)); if (v.gepaeck) v.gepaeck.visible = false;
+    v.play(v.hatClip && v.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
+    if (cockpit && v.sitzKontakt) { const hip = _afP.clone(); hip.y += sitz.y; v.sitzKontakt(hip, m.position.y + .412 + (v.sohlenHoehe && v.sohlenHoehe() || .115), elapsed, i, cockpit); }
+    else if (v.poseSitzen) { v.poseSitzen(1, undefined, true); const M = v.sitzMasse ? v.sitzMasse() : null; if (M) r.position.y += m.position.y + sitz.y - M.huefte; }
+    const K = v.knochen; if (K && K.head) { const n = Math.sin(elapsed * 1.3 + i * 2); K.head.rotateX(.34 + .10 * n); if (K.neck) K.neck.rotateX(.12); }
+  });
 }
 /* C am Unfallwagen: erst zieht der Held die Tuer aus den Angeln - von nah
    mit den Haenden, von weiter weg am Netz -, dann kommt der Fahrer frei. */
 function megaTuerAuf(e) {
-  const W = window.CITY_WAGEN, car = e.auto;
-  if (!W || !car || !car.mesh || e.tuerT > 0) return megaFahrerBefreien(e, true);
+  const W = window.CITY_WAGEN, wer = megaKlemmt(e), car = wer && wer.car;
+  if (!W || !car || !car.mesh || e.tuerT > 0) return e.tuerT > 0 ? true : megaFahrerBefreien(e, true, wer);
   if (typeof FAHREN !== 'undefined' && !FAHREN && window.CITY_FAHREN) W.richte(THREE, { szene: scene, boden: groundY });
+  if (FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(car.mesh);
   /* Die Tuer auf der Seite, auf der er steht. */
-  const lp = car.mesh.worldToLocal(player.pos.clone()); e.tuerSeite = Math.sign(lp.x) || 1;
-  const t = W.tuer(THREE, car.mesh, car.typ.art, e.tuerSeite); if (t.weg) return megaFahrerBefreien(e, true);
-  const g = car.mesh.localToWorld(new THREE.Vector3(...t.griff)), dx = g.x - player.pos.x, dz = g.z - player.pos.z, weit = Math.hypot(dx, dz) > 1.9;
+  car.mesh.updateMatrixWorld(true);
+  const lp = car.mesh.worldToLocal(player.pos.clone()); wer.seite = Math.sign(lp.x) || 1;
+  const t = W.tuer(THREE, car.mesh, car.typ.art, wer.seite); if (!t || t.weg) return megaFahrerBefreien(e, true, wer);
+  const g = car.mesh.localToWorld(new THREE.Vector3(...t.griff)), dx = g.x - player.pos.x, dz = g.z - player.pos.z, dh = Math.hypot(dx, dz), K = heldKraft(), fern = K ? K.tuer && K.tuerArt : 'netz', weit = dh > 1.9 && !!fern;
   player.facing = Math.atan2(dx, dz); player.vel.set(0, 0, 0); e.tuerT = 0.52;
+  /* Ohne Netz, Strahl oder Blitz: herantreten und mit den Haenden. */
+  if (dh > 1.5 && !weit) e.heran = { t: 0, x0: player.pos.x, z0: player.pos.z, x: g.x - dx / dh * 1.05, z: g.z - dz / dh * 1.05 };
   player.attack = { type: 'web', t: 0, dauer: 0.74, hitDone: true }; player.attackCd = 0.7;
   if (heroVisual.attackOneShot) heroVisual.attackOneShot(0, heroVisual.hatClip && heroVisual.hatClip('ziehen') ? 'ziehen' : 'wurf', 0.72);
-  if (weit) { SFX.web(); const h = heroHandPos(new THREE.Vector3(), 'R'); flashWebShot(h, g, 'R', false); }
+  if (weit && !K) { SFX.web(); const h = heroHandPos(new THREE.Vector3(), 'R'); flashWebShot(h, g, 'R', false); }
+  if (weit && K) e.tuerKraft = { t: 0, ort: g.clone(), K };
   megaSpaeter.push({ t: 0.46, f: () => {
-    const v = new THREE.Vector3(player.pos.x - g.x, 0, player.pos.z - g.z); if (v.lengthSq() < 0.01) v.set(1, 0, 0); v.normalize().multiplyScalar(weit ? 8 : 5); v.x += Math.cos(car.mesh.rotation.y) * t.s * 3; v.z -= Math.sin(car.mesh.rotation.y) * t.s * 3; v.y = 5.4;
+    const v = new THREE.Vector3(player.pos.x - g.x, 0, player.pos.z - g.z); if (v.lengthSq() < 0.01) v.set(1, 0, 0); v.normalize().multiplyScalar(weit ? 8 : 5); v.x += Math.cos(car.mesh.rotation.y) * t.s * 3; v.z -= Math.sin(car.mesh.rotation.y) * t.s * 3; v.y = 2.4;
     if (W.reissen(THREE, car.mesh, v)) { const l = W.flug[W.flug.length - 1]; if (l) l.klang = (n) => SFX.blech(0.1 / n); }
     SFX.crash(0.13, 0); SFX.blech(0.12); treffEffekt(g, 1.3, 0xffd9a0); camShake = Math.max(camShake, 0.14); hitstop(0.05);
-  } }, { t: 0.72, f: () => { e.tuerT = 0; megaFahrerBefreien(e, true); } });
+  } }, { t: 0.72, f: () => { e.tuerT = 0; e.tuerKraft = null; megaFahrerBefreien(e, true, wer); } });
   return true;
+}
+function megaTuerBild(e, dt) {
+  const k = e.tuerKraft, h = e.heran; if (k) { k.t += dt; k.K.tuer(k.ort, k.t, dt); }
+  if (h) { h.t = Math.min(1, h.t + dt / .26); const u = h.t * h.t * (3 - 2 * h.t); player.pos.x = lerp(h.x0, h.x, u); player.pos.z = lerp(h.z0, h.z, u); if (h.t >= 1) e.heran = null; }
 }
 const megaSpaeter = [];
 function megaSpaeterTakt(dt) { for (let i = megaSpaeter.length - 1; i >= 0; i--) if ((megaSpaeter[i].t -= dt) <= 0) { const f = megaSpaeter.splice(i, 1)[0].f; f(); } if (window.CITY_WAGEN && !(FAHREN && FAHREN.schritt)) window.CITY_WAGEN.takt(THREE, dt); }
-function megaFahrerBefreien(e, vomSpieler) {
-  const f = e.fahrer;
+function megaFahrerBefreien(e, vomSpieler, wer) {
+  wer = wer || megaKlemmt(e);
+  const f = wer && wer.f;
   if (!f || !f.imWagen) return false;
-  const car = e.auto, p = car.mesh.position;
+  const car = wer.car, p = car.mesh.position;
   const q = querAchse(car.axis);
   const seite = Math.sign(car.lane - rasterLinieNah(car.lane, q)) || 1;
   let sx = car.axis === 'x' ? 0 : seite, sz = car.axis === 'x' ? seite : 0;
-  if (vomSpieler && e.tuerSeite) { sx = Math.cos(car.mesh.rotation.y) * e.tuerSeite; sz = -Math.sin(car.mesh.rotation.y) * e.tuerSeite; }
-  let x = p.x + sx * 1.9, z = p.z + sz * 1.9;
-  if (inGebaeude(x, z)) { x = p.x - sx * 1.9; z = p.z - sz * 1.9; }
+  if (vomSpieler && wer.seite) { sx = Math.cos(car.mesh.rotation.y) * wer.seite; sz = -Math.sin(car.mesh.rotation.y) * wer.seite; }
+  if (wer.skala !== undefined) { f.visual.root.scale.setScalar(wer.skala); wer.skala = undefined; } if (f.visual.gepaeck) f.visual.gepaeck.visible = true; if (f.visual.bodenRuhig) f.visual.bodenRuhig(1);
+  const weg = UNFALL ? 2.35 : 1.9;
+  /* neben dem Wagen, ein Stueck nach hinten: in der Tuer steht der Held */
+  const hin = UNFALL ? 1.35 : 0, hx = -Math.sin(car.mesh.rotation.y) * hin, hz = -Math.cos(car.mesh.rotation.y) * hin;
+  let x = p.x + sx * weg + hx, z = p.z + sz * weg + hz;
+  if (inGebaeude(x, z)) { x = p.x - sx * weg; z = p.z - sz * weg; }
+  if (UNFALL) f.facing = car.mesh.rotation.y + Math.PI;      // liegt neben dem Wagen, nicht halb darunter
   f.imWagen = null;
   f.pos.set(x, groundY(x, z, 2), z);
   f.route = null; f.waypoint = null; f.knoten = -1;
@@ -49194,18 +49314,22 @@ function megaFahrerBefreien(e, vomSpieler) {
     addScore(100, 'Fahrer befreit!', f.pos);
     treffEffekt(_v1.set(p.x, p.y + 1.0, p.z), 1.2, 0xbfe8ff);
     camShake = Math.max(camShake, 0.12);
-    SFX.web();
-    popupScreen('🚪 Tür aufgerissen – Fahrer versorgen (C)');
+    if (!heldKraft()) SFX.web();
+    popupScreen(megaKlemmt(e) ? '🚪 Einer ist draußen – im anderen Wagen sitzt noch jemand!' : '🚪 Alle draußen – Verletzte versorgen (C)');
   } else {
     MEGA.statistik.unfall.befreitAuto++;
-    popupScreen('🚑 Der Rettungsdienst hat den Fahrer befreit');
+    popupScreen(RESP.liste.some((q) => q.evId === e.id && q.art === 'feuer' && q.leute.length) ? '🚒 Die Feuerwehr hat jemanden aus dem Wagen geholt' : '🚑 Der Rettungsdienst hat den Fahrer befreit');
   }
   return true;
 }
 function evAblaufUnfall(e) {
-  const f = e.fahrer;
+  const f = e.fahrer, fest = megaKlemmt(e);
   const d = megaAbstand(e, e.ort);
   const offen = (c) => c && c.state === 'hurt' && c.hilfeBar;
+  const alle = [e.rettung].concat((e.klemmt || []).map((k) => k.f)).filter((c, i, l) => c && l.indexOf(c) === i);
+  const brennt = !!UNFALL && UNFALL.brennt(e), feuerwehr = RESP.liste.find((q) => q.evId === e.id && q.art === 'feuer');
+  /* Die Feuerwehr faehrt los, sobald jemand den Unfall bemerkt hat. */
+  if (UNFALL && !e.feuerGerufen && e.phase !== 'verborgen' && e.phase !== 'abschluss') { e.feuerGerufen = true; e.feuerZug = respStarte(e, 'feuer', []); }
   switch (e.phase) {
     case 'verborgen':
       if (e.entdeckt) {
@@ -49220,42 +49344,45 @@ function evAblaufUnfall(e) {
     case 'annaeherung':
       if (d < 14) {
         evPhase(e, 'intervention');
-        if (f && f.imWagen) popupScreen('🚗 Fahrer eingeklemmt – am Wagen C: Tür aufreißen');
-      }
+        if (fest) popupScreen('🚗 Leute eingeklemmt – am Wagen C: Tür aufreißen');
+      } else if (UNFALL && e.phaseT > 45) evPhase(e, 'intervention');
       break;
     case 'intervention':
-      if (f && f.imWagen && (e.phaseT > 12 || e.lebenszeit > 60)) {
+      if (fest && (e.phaseT > (UNFALL ? 7 : 12) || e.lebenszeit > 60)) {
         evPhase(e, 'eskalation');
         e.rauchStufe = 2;
-        e.fahrerBis = e.lebenszeit + 30;
-        popupScreen('🔥 Der Motor qualmt stärker!');
-      } else if (!f || !f.imWagen) {
+        e.fahrerBis = e.lebenszeit + (UNFALL ? 40 : 30);
+        if (UNFALL) UNFALL.entzuende(e);
+        popupScreen(UNFALL ? '🔥 Der Motor brennt – hol die Leute raus!' : '🔥 Der Motor qualmt stärker!');
+      } else if (!fest) {
         evPhase(e, 'hauptziel');
+        if (UNFALL && !UNFALL.brennt(e) && d < 40) { UNFALL.entzuende(e); popupScreen('🔥 Der Motor fängt Feuer!'); }
       }
       break;
     case 'eskalation':
-      if (f && f.imWagen) {
-        const rest = Math.max(0, e.fahrerBis - e.lebenszeit);
-        e.ziel = `Fahrer befreien (C am Wagen)  ${Math.ceil(rest)} s`;
-        if (rest <= 0) megaFahrerBefreien(e, false);
+      if (fest) {
+        const rest = Math.max(0, e.fahrerBis - e.lebenszeit), n = e.klemmt.filter((k) => k.f.imWagen === k.car).length;
+        e.ziel = `${n > 1 ? n + ' Leute' : 'Jemanden'} befreien (C am Wagen)  ${Math.ceil(rest)} s`;
+        /* Laeuft die Zeit ab, holt sie jemand anders heraus - niemand verbrennt. */
+        if (rest <= 0 || feuerwehr && feuerwehr.zustand === 'ARBEIT' && feuerwehr.t > 5) megaFahrerBefreien(e, false);
       } else evPhase(e, 'hauptziel');
       break;
     case 'hauptziel': {
-      const n = (offen(e.rettung) ? 1 : 0) + (offen(f) ? 1 : 0);
-      e.ziel = n ? `Verletzte versorgen (${n} offen)` : 'Verletzte versorgt';
-      if (!n) evPhase(e, 'abschluss');
+      const n = alle.filter(offen).length;
+      e.ziel = n && brennt ? `Verletzte versorgen (${n} offen), Feuer löschen (C)` : n ? `Verletzte versorgen (${n} offen)` : brennt ? (feuerwehr && feuerwehr.zustand === 'ARBEIT' ? 'Die Feuerwehr löscht' : 'Feuer löschen (C am Wagen)') : 'Alle in Sicherheit';
+      if (!n && !brennt && !(UNFALL && UNFALL.gerade(e))) evPhase(e, 'abschluss');
       break;
     }
     case 'abschluss':
       EV.statistik.gerettet++;
-      evEnde(e, true, '🚑 Unfall versorgt');
+      evEnde(e, true, UNFALL ? '🚒 Unfall überstanden – alle in Sicherheit' : '🚑 Unfall versorgt');
       return;
   }
   /* Ohne Spieler: der Rettungsdienst holt den Fahrer spaetestens kurz vor
      dem Ende heraus, damit niemand im Wagen zurueckbleibt. */
-  if (f && f.imWagen && e.lebenszeit > e.maxLeben - 20) megaFahrerBefreien(e, false);
+  if (fest && e.lebenszeit > e.maxLeben - 20) megaFahrerBefreien(e, false);
   /* Nie entdeckt und alle versorgt: still zu Ende. */
-  if (!e.entdeckt && e.rettung && !e.rettung.hilfeBar && (!f || (!f.imWagen && !f.hilfeBar))) {
+  if (!e.entdeckt && e.rettung && !e.rettung.hilfeBar && !fest && !alle.some(offen)) {
     evEnde(e, true, null);
   }
 }
@@ -49274,6 +49401,7 @@ function megaEreignisBild(dt) {
   for (const e of EV.liste) {
     if (e.art === 'laden') { megaLadenBild(e, dt); ladenDa = ladenDa || (e.zustand !== 'FERTIG'); }
     else if (e.art === 'autodieb') megaAutodiebBild(e, dt);
+    else if (e.art === 'unfall' && e.zustand !== 'FERTIG') { megaKlemmtBild(e, dt); megaTuerBild(e, dt); }
     /* Nachphase der neuen Ablaeufe: Phase sichtbar machen. */
     if (e.phase && e.phase !== 'nachphase' &&
         (e.zustand === 'GELOEST' || e.zustand === 'GESCHEITERT')) evPhase(e, 'nachphase');
@@ -49326,13 +49454,13 @@ function megaAufraeumen(e) {
     }
     if (MEGA.beuteMesh) MEGA.beuteMesh.visible = false;
   }
-  if (e.art === 'unfall' && e.fahrer && e.fahrer.imWagen) {
+  if (e.art === 'unfall') for (const k of e.klemmt || []) if (k.f.imWagen) {
     /* Im Wagen darf niemand zurueckbleiben. */
-    megaFahrerBefreien(e, false);
-    e.fahrer.hp = 20; e.fahrer.state = 'walk'; e.fahrer.hilfeBar = false;
-    if (e.fahrer.kreuz) e.fahrer.kreuz.visible = false;
+    megaFahrerBefreien(e, false, k);
+    k.f.hp = 20; k.f.state = 'walk'; k.f.hilfeBar = false;
+    if (k.f.kreuz) k.f.kreuz.visible = false;
   }
-  if (e.art === 'unfall' && e.auto) e.auto.leer = false;
+  if (e.art === 'unfall') for (const a of [e.auto, e.auto2]) if (a) a.leer = false;
   if (MEGA.rauchBesitzer === e) MEGA.rauchBesitzer = null;
   if (e.art === 'dachrettung' && e.person) {
     const c = e.person, r = c.dachRettung;
@@ -49381,12 +49509,9 @@ function megaInteraktionKandidat() {
         }
       }
     }
-    if (e.art === 'unfall' && e.fahrer && e.fahrer.imWagen && e.auto) {
-      const p = e.auto.mesh.position;
-      if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 3.4 &&
-          Math.abs(p.y - player.pos.y) < 2.4) {
-        return { text: 'Tür aufreißen', tun: () => megaTuerAuf(e) };
-      }
+    if (e.art === 'unfall' && (e.zustand === 'AKTIV' || e.zustand === 'ESKALIERT' || e.zustand === 'WARTEN')) {
+      const k = megaKlemmt(e, 3.4);
+      if (k && Math.abs(k.car.mesh.position.y - player.pos.y) < 2.4) return { text: 'Tür aufreißen', tun: () => megaTuerAuf(e) };
     }
     if (e.art === 'laden' && e.beute && e.beute.zustand === 'held') {
       const L = e.laden, k = e.besitzer && !e.besitzer.dead ? e.besitzer.pos : { x: L.kx, z: L.kz };
@@ -49395,6 +49520,8 @@ function megaInteraktionKandidat() {
       }
     }
   }
+  /* Es brennt: jeder Held loescht auf seine Art. Wer daneben liegt, geht vor. */
+  if (UNFALL && !civilians.some((c) => c.state === 'hurt' && c.hilfeBar && Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) < 3.2)) { const k = UNFALL.kandidat(player.pos); if (k) return k; }
   /* Selbst fahren - nach allem anderen: ein Verletzter geht vor. */
   if (civilians.some((c) => c.state === 'hurt' && c.hilfeBar && Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) < 3.2)) return null;
   if (LEUTE) { const k = LEUTE.kandidat(true); if (k) return k; }                // jemand will etwas von dir
@@ -49480,7 +49607,7 @@ function megaHartePruefung() {
   if (new Set(enemies).size !== enemies.length) notiz('doppelt', 'Gegner doppelt in enemies');
   if (new Set(civilians).size !== civilians.length) notiz('doppelt', 'Passant doppelt in civilians');
   for (const g of enemies) if (g.imAuto) notiz('doppelt', 'Dieb im Wagen steht zugleich in enemies');
-  for (const c of civilians) if (c.imWagen && c.visual.root.visible) notiz('doppelt', 'Fahrer im Wagen sichtbar');
+  if (!UNFALL) for (const c of civilians) if (c.imWagen && c.visual.root.visible) notiz('doppelt', 'Fahrer im Wagen sichtbar');
   /* 3. blockiertes Fahrzeug */
   for (const c of cars) {
     if (c.eventId && !aktiv.has(c.eventId)) notiz('fahrzeugBlockiert', 'Wagen mit erledigtem Ereignis');
@@ -50468,7 +50595,7 @@ const RESP = {
   liste: [],
   naechsteId: 1,
   tickCd: 0,
-  statistik: { angefordert: 0, polizei: 0, ems: 0, ausgerueckt: 0,
+  statistik: { angefordert: 0, polizei: 0, ems: 0, feuer: 0, ausgerueckt: 0,
                angekommen: 0, erledigt: 0, abgebrochen: 0,
                gesichert: 0, versorgt: 0, ohneHaltepunkt: 0,
                fernAbschluss: 0, aufraeumFehler: 0,
@@ -50494,6 +50621,8 @@ const RESP_NAH = 150, RESP_FERN_AUS = 260;
 /* Hoechstens so viele Einsaetze gleichzeitig - eine Stadt hat nicht
    beliebig viele Streifenwagen. */
 const RESP_MAX = 2;
+/* Der Loeschzug zaehlt extra: er faehrt nur zu brennenden Wagen, und neben ihm braucht es Rettungswagen und Streife. */
+function respVoll() { let n = 0; for (const q of RESP.liste) if (q.art !== 'feuer') n++; return n >= RESP_MAX; }
 /* Suchbereich fuer den Halteplatz: so weit vom Ereignis entfernt. */
 /* Halteplatz: nah genug, um dazuzugehoeren, weit genug, um nicht im
    Geschehen zu stehen. Der Rettungswagen stellt sich etwas enger. */
@@ -50555,9 +50684,10 @@ const RESP_SICHERN = 5.0, RESP_BEHANDELN = 6.0;
 const RESP_FARBEN = {
   polizei: { Topmat: 0x26386b, Bottommat: 0x1c2543, Shoesmat: 0x17171d, Innenmat: 0xa9bcd8 },
   ems:     { Topmat: 0xf4f4f8, Bottommat: 0xc22a28, Shoesmat: 0x17171d, Innenmat: 0xf4f4f8 },
+  feuer:   { Topmat: 0x1f2632, Bottommat: 0x1c222c, Shoesmat: 0x101216, Innenmat: 0x2a313d },
 };
 /* Nicht jeder Koerper passt zur Uniform: Streife im Kleid oder Karohemd gibt es nicht. */
-const RESP_KOERPER = { polizei: ['civilian5', 'civilian2'], ems: ['civilian4', 'civilian'] };
+const RESP_KOERPER = { polizei: ['civilian5', 'civilian2'], ems: ['civilian4', 'civilian'], feuer: ['civilian5', 'civilian2'] };
 
 /* ---- Uniform statt Zufallskleidung ----
    faerbeKleidung() wuerfelt fuer Passanten. Hier stehen die Farben fest,
@@ -50596,7 +50726,7 @@ function respHaltepunkt(ort, belegt, art) {
   const grund = art === 'ems' ? RESP_HALT_FERN_EMS : RESP_HALT_FERN;
   for (let i = 0; i < RESP_HALT_STUFEN.length; i++) {
     const h = respHaltepunktStufe(ort, belegt, grund + RESP_HALT_STUFEN[i],
-                                  RESP_HALT_KREUZ[i]);
+                                  RESP_HALT_KREUZ[i], art === 'feuer' ? 13.5 : unfallHier(ort.x, ort.z, 12) ? 11.5 : 0);
     if (h) { h.stufe = RESP_HALT_STUFEN[i]; return h; }
   }
   return null;
@@ -50604,7 +50734,7 @@ function respHaltepunkt(ort, belegt, art) {
 
 /* Eine einzelne Suchstufe. fern ist die Obergrenze fuer diesen Versuch,
    kreuz der Mindestabstand zur naechsten Kreuzung. */
-function respHaltepunktStufe(ort, belegt, fern, kreuz) {
+function respHaltepunktStufe(ort, belegt, fern, kreuz, weg) {
   const kand = [];
   for (const achse of ['x', 'z']) {
     const quer = achse === 'x' ? ort.z : ort.x;
@@ -50625,7 +50755,7 @@ function respHaltepunktStufe(ort, belegt, fern, kreuz) {
       if (dQuer > fern) continue;
       /* So weit muss es laengs noch sein, damit der Abstand stimmt. */
       const rest = Math.sqrt(Math.max(0,
-        RESP_HALT_NAH * RESP_HALT_NAH + 16 - dQuer * dQuer));
+        (weg ? weg * weg : RESP_HALT_NAH * RESP_HALT_NAH + 16) - dQuer * dQuer));
       for (const vor of [1, -1]) {
         const s = laengs + vor * Math.max(rest, 4);
         /* Nicht auf einer Kreuzung halten. */
@@ -50647,7 +50777,7 @@ function respHaltepunktStufe(ort, belegt, fern, kreuz) {
         if (px > AUTO_X_MAX) continue;
         if (inWater(px, pz) || onBridge(px, pz) || inGebaeude(px, pz)) continue;
         const d = Math.hypot(px - ort.x, pz - ort.z);
-        if (d < RESP_HALT_NAH - 1 || d > fern) continue;
+        if (d < (weg ? weg - .5 : RESP_HALT_NAH - 1) || d > fern) continue;
         /* Nicht auf einen schon vergebenen Platz. */
         let frei = true;
         for (const b of (belegt || [])) {
@@ -50783,10 +50913,10 @@ function respStartAufSpur(halt, spur, zLinie) {
 
 /* ---- Das Einsatzfahrzeug ---- */
 function respBaueWagen(ein, start) {
-  const typ = ein.art === 'ems'
+  const typ = ein.art === 'feuer' ? { art: 'feuerwehr', laenge: 8.4, breite: 2.3, hoehe: 2.0 } : ein.art === 'ems'
     ? { art: 'rtw', laenge: 5.4, breite: 2.1, hoehe: 1.9 }
     : FAHRZEUGE.find((f) => f.art === 'polizei');
-  const mesh = ein.art === 'ems' ? respBaueRtwMesh() : makeFahrzeugMesh(typ, 0xf0f0f2);
+  const mesh = ein.art === 'feuer' ? UNFALL.wagenBauen() : ein.art === 'ems' ? respBaueRtwMesh() : makeFahrzeugMesh(typ, 0xf0f0f2);
   const car = {
     axis: start.achse, lane: start.lane, s: start.s, dir: start.dir,
     sMin: rasterO(start.achse) - 3, sMax: rasterE(start.achse) + 3,
@@ -50861,8 +50991,8 @@ function respBaueRtwMesh() {
    Ein Zivilistenmodell in Uniform. Ein eigenes Polizeimodell gibt es
    nicht, und ein erfundenes waere schlechter als ein umgefaerbtes. */
 function respBauePerson(ein, x, z, rolle) {
-  const K = RESP_KOERPER[ein.art], v = makeCharacterVisual('civilian', K ? { zivi: { modell: K[Math.abs(Math.floor(x * 7 + z * 3)) % K.length] } } : {});
-  respUniform(v, ein.art);
+  const K = RESP_KOERPER[ein.art], v = makeCharacterVisual('civilian', K ? { zivi: { modell: K[(ein.art === 'feuer' ? ein.leute.length : Math.abs(Math.floor(x * 7 + z * 3))) % K.length] } } : {});
+  respUniform(v, ein.art); if (ein.art === 'feuer' && UNFALL) { UNFALL.anziehen(v, ein.leute.length % 2 ? 1 : 1.24); if (v.abzeichen) v.abzeichen.visible = false; }
   const p = {
     einsatz: ein, rolle,
     visual: v,
@@ -50880,7 +51010,7 @@ function respBauePerson(ein, x, z, rolle) {
    Die vorhandene Schwere entscheidet, kein zweites Bewertungssystem. */
 function respAnfordern(e) {
   if (!e || !e.brauchtNachschub) return;
-  if (RESP.liste.length >= RESP_MAX) return;
+  if (respVoll()) return;
   /* Ein Taeter, der entkommen ist, hinterlaesst keine Einsatzstelle -
      dann faehrt auch niemand zu einer leeren Kreuzung. */
   const taeter = e.gegner.filter((g) => respIstGesichert(g));
@@ -50898,11 +51028,11 @@ function respAnfordern(e) {
        sichert mit. Verletzte haben Vorrang vor dem zweiten Wagen - der
        eine freie Platz gehoert dann dem Rettungsdienst. */
     if (e.schwere >= RESP_ZWEITWAGEN_AB && !brauchtEms &&
-        taeter.length > 2 && RESP.liste.length < RESP_MAX) {
+        taeter.length > 2 && !respVoll()) {
       respStarte(e, 'polizei', taeter.slice(2));
     }
   }
-  if (brauchtEms && RESP.liste.length < RESP_MAX) {
+  if (brauchtEms && !respVoll()) {
     respStarte(e, 'ems', patient ? [patient] : [stabil]);
   }
 }
@@ -50922,6 +51052,7 @@ function respAnfordern(e) {
    unveraendert. */
 function respHalteStelle(ein) {
   if (ein.erledigt) return;
+  if (ein.art === 'feuer') { const e = EV.liste.find((q) => q.id === ein.evId); if (e && e.nachphase !== undefined && (e.zustand === 'GELOEST' || e.zustand === 'GESCHEITERT')) e.nachphase = Math.max(e.nachphase, 1); return; }
   if (ein.art === 'polizei') {
     for (const g of ein.ziele) {
       if (!g || g.dead || !g.pos) continue;
@@ -51086,7 +51217,7 @@ function respAutojagd(dt) {
     }
     return;
   }
-  if (RESP.liste.length >= RESP_MAX) return;
+  if (respVoll()) return;
   /* Nur, wenn eine Streife ueberhaupt in Frage kommt. */
   const h = respHaltepunkt({ x: flucht.mesh.position.x, z: flucht.mesh.position.z },
                            null, 'polizei');
@@ -51142,7 +51273,7 @@ function respPruefeVerletzte(dt) {
   RESP.rufCd -= dt;
   if (RESP.rufCd > 0) return;
   RESP.rufCd = 1.0;
-  if (RESP.liste.length >= RESP_MAX) return;
+  if (respVoll()) return;
   for (const e of EV.liste) {
     if (e.emsGerufen) continue;
     if (e.zustand === 'FERTIG' || e.zustand === 'AUFRAEUMEN') continue;
@@ -51182,7 +51313,7 @@ function respWartetAuf(c) {
    (siehe respVerfolgung). */
 const RESP_FLUCHT_KARENZ = 3;
 function respPruefeFlucht(dt) {
-  if (RESP.liste.length >= RESP_MAX) return;
+  if (respVoll()) return;
   for (const e of EV.liste) {
     if (e.zustand === 'FERTIG') continue;
     if (!e.fluechtige || !e.fluechtige.length) continue;
@@ -51212,7 +51343,7 @@ function respStarte(e, art, ziele) {
     evId: e.id, art,
     ort: { x: e.ort.x, z: e.ort.z },
     zustand: 'ANGEFORDERT',
-    t: 0, wartet: rand(RESP_RUF_ZEIT[0], RESP_RUF_ZEIT[1]),
+    t: 0, wartet: rand(RESP_RUF_ZEIT[0], RESP_RUF_ZEIT[1]) + (art === 'feuer' ? 8 : 0),      // der Held ist zuerst da
     halt, wagen: null, leute: [],
     ziele: ziele.slice(0, 3),
     schwere: e.schwere,
@@ -51220,13 +51351,13 @@ function respStarte(e, art, ziele) {
   };
   RESP.liste.push(ein);
   RESP.statistik.angefordert++;
-  RESP.statistik[art === 'ems' ? 'ems' : 'polizei']++;
+  RESP.statistik[art === 'ems' || art === 'feuer' ? art : 'polizei']++;
   vorfallMerke(e.ort.x, e.ort.z, e.schwere || 1);
   /* Kurze Rueckmeldung, aber nur wenn der Spieler ueberhaupt in der
      Naehe ist und tatsaechlich jemand ausrueckt. Kein Marker, keine
      Leiste - die Einsatzkraefte bleiben Weltsimulation. */
   if (Math.hypot(e.ort.x - player.pos.x, e.ort.z - player.pos.z) < 90) {
-    popupScreen(art === 'ems' ? '🚑 Rettungsdienst alarmiert'
+    popupScreen(art === 'feuer' ? '🚒 Feuerwehr alarmiert' : art === 'ems' ? '🚑 Rettungsdienst alarmiert'
                               : '🚓 Polizei unterwegs');
   }
   return ein;
@@ -51340,7 +51471,7 @@ function respSirene(ein, dt) {
   if (v < 0.004) return;
   ein.sirHoch = !ein.sirHoch;
   /* Polizei zweitoenig hoeher, Rettungswagen etwas tiefer und langsamer. */
-  const f = ein.art === 'ems' ? (ein.sirHoch ? 640 : 480)
+  const f = ein.art === 'feuer' ? (ein.sirHoch ? 560 : 420) : ein.art === 'ems' ? (ein.sirHoch ? 640 : 480)
                               : (ein.sirHoch ? 880 : 660);
   if (SFX.sirene) SFX.sirene(f, v, klangLage(car.mesh.position.x, car.mesh.position.z, 170).pan);
 }
@@ -51561,7 +51692,7 @@ function respAnkunft(ein, dt) {
      Nach der vorhandenen Schwere des Ereignisses, nicht nach der Zahl
      der Gegner: ein einzelner Taeter bei einer schweren Lage bindet
      trotzdem mehr Leute als bei einem kleinen Ueberfall. */
-  const anzahl = ein.art === 'ems' ? 2
+  const anzahl = ein.art === 'ems' || ein.art === 'feuer' ? 2
                : RESP_BESATZUNG[clamp(Math.round(ein.schwere), 1, 4) - 1];
   for (let i = 0; i < anzahl; i++) {
     /* Nicht alle auf denselben Punkt: abwechselnd links und rechts,
@@ -51588,6 +51719,10 @@ function respVorOrt(ein, dt) {
 
 /* Arbeit: sichern bzw. versorgen. */
 function respArbeit(ein, dt) {
+  if (ein.art === 'feuer') {      // geloescht wird, bis nichts mehr brennt
+    if (ein.t < 60 && (ein.t < 3 || UNFALL && (UNFALL.brennend(ein.evId) || UNFALL.nachloeschen(ein.evId)))) return;
+    respErledige(ein); ein.zustand = 'ABFAHRT'; ein.t = 0; for (const p of ein.leute) { p.zustand = 'ZURUECK'; p.route = null; } return;
+  }
   /* War der Spieler schneller, bleibt nur eine kurze Nachkontrolle. */
   const nurKontrolle = ein.art === 'ems' &&
     !ein.ziele.some((c) => c && c.hilfeBar);
@@ -51752,6 +51887,7 @@ function respPerson(ein, p, dt) {
     v.bodenAusgleich(Math.min(1, dt * 12));
     if (v.zehenAusgleich) v.zehenAusgleich(groundY(p.pos.x, p.pos.z, p.pos.y), 1);
   }
+  if (ein.art === 'feuer' && UNFALL) { if (p.zustand === 'ARBEIT') UNFALL.arbeit(ein, p, ein.leute.indexOf(p), dt); else if (p.gelegt) { p.gelegt = false; } }
 }
 
 /* Wohin genau geht diese Kraft? Nicht auf das Ziel drauf, sondern
@@ -51762,6 +51898,7 @@ function respPerson(ein, p, dt) {
    Ziel; bei mehreren Taetern teilen sich die Leute auf, damit nicht
    drei Beamte um denselben Eingesponnenen stehen. */
 function respPersonZiel(ein, p) {
+  if (ein.art === 'feuer' && UNFALL) { const q = UNFALL.platz(ein, ein.leute.indexOf(p)); if (q) return q; }
   const n = Math.max(1, ein.leute.length);
   const i = Math.max(0, ein.leute.indexOf(p));
   /* Bei mehreren Zielen wird reihum zugeteilt. */
@@ -51776,8 +51913,20 @@ function respPersonZiel(ein, p) {
 
 /* Gehen auf dem Gehwegnetz. Ist kein Weg zu finden, wird direkt
    gegangen - aber nur, wenn dazwischen kein Haus steht. */
+/* Steht ein Unfallwagen oder das Loeschfahrzeug im Weg, geht es an der naeheren Ecke vorbei. */
+function respUmDenWagen(p, ziel) {
+  const l = UNFALL ? UNFALL.wracks().slice() : []; if (p.einsatz.wagen) l.push(p.einsatz.wagen); let best = ziel, bd = 1e9;
+  for (const c of l) {
+    const m = c.mesh.position, r = c.mesh.rotation.y, si = Math.sin(r), co = Math.cos(r), hl = c.typ.laenge / 2 + .75, hb = (c.typ.breite || 1.9) / 2 + .75, zu = (x, z) => [(x - m.x) * si + (z - m.z) * co, (x - m.x) * co - (z - m.z) * si], A = zu(p.pos.x, p.pos.z), B = zu(ziel.x, ziel.z); if (Math.abs(B[0]) < hl - .6 && Math.abs(B[1]) < hb - .6) continue;      // da will er einsteigen
+    let t0 = 0, t1 = 1; for (const [a, b, h] of [[A[0], B[0], hl], [A[1], B[1], hb]]) { const d = b - a; if (Math.abs(d) < 1e-4) { if (Math.abs(a) > h) t1 = -1; continue; } const u = (-h - a) / d, v = (h - a) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+    if (t1 - t0 < .02) continue; const d0 = t0 * Math.hypot(B[0] - A[0], B[1] - A[1]); if (d0 >= bd) continue; bd = d0; let w = 1e9;
+    for (const [u, v] of [[hl + .15, hb + .15], [hl + .15, -hb - .15], [-hl - .15, hb + .15], [-hl - .15, -hb - .15]]) { const drin = A[0] * u > 0 && Math.abs(A[0]) >= hl || A[1] * v > 0 && Math.abs(A[1]) >= hb; const k = Math.hypot(u - A[0], v - A[1]) + Math.hypot(B[0] - u, B[1] - v) + (drin ? 0 : 60); if (Math.hypot(u - A[0], v - A[1]) > .35 && k < w) { w = k; best = { x: m.x + u * si + v * co, z: m.z + u * co - v * si }; } }
+  }
+  return best;
+}
 function respGehe(p, ziel, dt) {
-  if (!p.route || p.routeI >= p.route.length) {
+  if (p.einsatz.art === 'feuer') { p.route = []; ziel = respUmDenWagen(p, ziel); }      // er steht auf derselben Strasse: geradeaus, um die Wagen herum
+  else if (!p.route || p.routeI >= p.route.length) {
     const start = gehNaechster(p.pos.x, p.pos.z, 26);
     const ende = gehNaechster(ziel.x, ziel.z, 26);
     p.route = (start >= 0 && ende >= 0 && start !== ende)
@@ -52446,7 +52595,7 @@ function starteMission() {
        war folglich exakt 0 (gemessen im 30-Minuten-Lauf als
        autojagdMinAbstand 0). Ein fliehender Streifenwagen waere auch
        ohne diesen Fehler Unsinn. */
-    const kand = cars.filter((c) => !c.aus && !c.notfall && !c.notfallWeg && !c.held &&
+    const kand = cars.filter((c) => !c.aus && !c.notfall && !c.notfallWeg && !c.held && fluchtTaugt(c) &&
                                     !(c.typ && /^(polizei|bus|lkw)$/.test(c.typ.art)));
     if (!kand.length) { missionCd = 8; return; }
     const car = pick(kand);
@@ -53995,7 +54144,7 @@ const STORY_DEF = [
       { ziel: 'Den Wagen stoppen (0/4)',
         auf: (m) => {
           /* Dasselbe Fluchtauto-System wie im Zufallsauftrag. */
-          const kand = cars.filter((c) => !c.flucht && !c.notfallEinsatz && !c.held && c.mesh && !(c.typ && /^(polizei|bus)$/.test(c.typ.art)));
+          const kand = cars.filter((c) => !c.flucht && !c.notfallEinsatz && !c.held && fluchtTaugt(c) && c.mesh && !(c.typ && /^(polizei|bus)$/.test(c.typ.art)));
           if (kand.length) {
             m.car = kand[randi(0, kand.length - 1)];
             m.car.altSpeed = m.car.speed;
@@ -57418,7 +57567,7 @@ function kraefteEinrichten() {
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
     ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
-  filmEinrichten(); ruestungEinrichten(); rufradEinrichten(); rettungEinrichten();
+  filmEinrichten(); ruestungEinrichten(); rufradEinrichten(); rettungEinrichten(); unfallEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { SFX, szene: scene, optik: stadtOptik, netz: (e) => { if (!e.dead) applyWeb(e); }, faden: (a, b) => flashWebShot(a, b, null), wer: (id) => ({ name: HELDEN.held(id).name, farbe: '#' + new THREE.Color(HELDEN.held(id).farbe).lerp(new THREE.Color(0xffffff), .28).getHexString() }),
     drin: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), freiWeg: (id) => { if (RUFRAD) RUFRAD.gegangen(id); },
     kraftWerkzeug: { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen() {} }, sprich: (n, t) => (STIMMEN ? STIMMEN.helfer(n, t) : 0), film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
@@ -57427,6 +57576,31 @@ function kraefteEinrichten() {
 }
 /* ---- Dachrettung: jeder Held auf seine Art (rettung.js) ---- */
 let RETTUNG = null, rettFaden = null;
+/* Ein einzelner Pfeil auf ein festes Ziel (SEHNE loescht mit Schaum). */
+let flugPfeilM = null;
+function flugPfeil(von, nach, fn) {
+  const K = KRAFT.sehne; if (!flugPfeilM && K && K.pfeilBauen) flugPfeilM = stadtOptik(() => K.pfeilBauen()); const m = flugPfeilM && (flugPfeilM.isObject3D ? flugPfeilM : flugPfeilM.g || null); if (!m) { fn(); return; }
+  scene.add(m); m.visible = true; const l = von.distanceTo(nach), T = Math.max(.08, l / 38); let t = 0;
+  const schritt = (dt) => { t += dt; const u = Math.min(1, t / T); m.position.lerpVectors(von, nach, u); m.position.y += Math.sin(Math.PI * u) * l * .03; m.quaternion.setFromUnitVectors(V3(0, 1, 0), nach.clone().sub(von).normalize()); if (u < 1) return true; m.visible = false; scene.remove(m); fn(); return false; };
+  fluegeP.push(schritt);
+}
+const fluegeP = [];
+function unfallEinrichten() {
+  if (UNFALL || typeof window === 'undefined' || !window.CITY_UNFALL || !LEUTE || !ABSTAND || !VERKEHR || /[?&]unfall=alt(?:&|$)/.test(window.location ? window.location.search : '')) return;
+  const laut = (p, w, fn) => { const l = klangLage(p.x, p.z, w); if (l.v > .02) fn(l.v, l.pan); };
+  UNFALL = window.CITY_UNFALL(THREE, { szene: scene, optik: stadtOptik, WG: window.CITY_WAGEN, grenzen: setzeAutoGrenzen, loesen: (c) => VERKEHR.loesen(c), vergiss: (m) => { if (FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); },
+    ort: () => player.pos, held: () => HELDEN ? HELDEN.jetzt : 'haupt', hand: (out) => heroHandPos(out, 'R'), popup: popupScreen, hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), sichtbar: (x, z) => Math.hypot(x - player.pos.x, z - player.pos.z) < 26 || (STROM ? STROM.sichtbar(x, z, 160) : evImBlick(x, z)),
+    lebt: (e) => EV.liste.includes(e), lkw: () => { const t = FAHRZEUGE.find((f) => f.art === 'lkw'); return stadtOptik(() => makeFahrzeugMesh(t, 0xb3161b)); }, lege: (v, Q, ort, blick, g) => LEUTE.lege(v, Q, ort, blick, g),
+    gut: (p) => { addScore(120, 'Feuer gelöscht!', p); setzeRuf(2); }, geste: (p, wer) => { player.facing = Math.atan2(p.x - player.pos.x, p.z - player.pos.z); player.vel.set(0, 0, 0); if (wer === 'haupt' && heroVisual.attackOneShot) heroVisual.attackOneShot(0, 'wurf', .9); },
+    erneuern: (c) => { const alt = c.mesh, m = stadtOptik(() => { const k = alt.userData.variante; return c.typ.art === 'pkw' && k !== undefined && k >= 6 ? makeCarMesh(NEUE_LACKE[k][0], false, { variante: k }) : makeFahrzeugMesh(c.typ, pick(CAR_COLORS)); }); m.position.copy(alt.position); m.visible = false; if (FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(alt); scene.remove(alt); c.mesh = m; c.halb = null; c.kaputt = false; c.leer = false; c.dellen = 0; c.kreuzung = null; if (c.altTempo !== undefined) c.speed = c.altTempo; if (ABSTAND) { c.klemmT = 0; c.rueck = null; } },
+    netz: (z) => { const h = heroHandPos(V3(0, 0, 0), Math.random() < .5 ? 'R' : 'L'); flashWebShot(h, z, 'R', false); netzKlatscher(z); SFX.web(); },
+    pfeil: (ziel, fn) => { const K = KRAFT.sehne; if (!K || !K.schuetze || !K.schuetze.schuss || K.schuetze.auftrag) { fn(); return; } K.zielE = null; K.zielOrt = ziel.clone(); K.schuetze.schuss({ d: .10, eile: 2.0, halt: .30, fn: (ort) => { const h = ort && ort.clone ? ort.clone() : heroHandPos(V3(0, 0, 0), 'L'); if (SFX.ton) SFX.ton('wusch', { v: .5 }); flugPfeil(h, ziel, fn); } }); },
+    puff: (p) => { treffEffekt(p, 1.6, 0xf6f4ea); laut(p, 60, (v, pan) => SFX.noise(.4, .16 * v, 0, { tp: 1400, aussen: true, pan })); },
+    knistern: (p, k) => laut(p, 60, (v, pan) => { SFX.noise(.03 + Math.random() * .04, .10 * v * k, 1800 + Math.random() * 2600, { aussen: true, pan }); if (Math.random() < .5) SFX.noise(.32, .055 * v * k, 0, { tp: 380, aussen: true, pan }); }),
+    wumm: (p) => laut(p, 120, (v, pan) => { SFX.noise(.5, .30 * v, 0, { tp: 520, aussen: true, pan }); SFX.tone(62, .5, 'sine', .28 * v, .5, { aussen: true, pan }); }),
+    zisch: (p) => laut(p, 60, (v, pan) => { SFX.noise(.62, .085 * v, 2400, { aussen: true, pan }); SFX.noise(.62, .05 * v, 0, { tp: 900, aussen: true, pan }); }) });
+  if (window.__WEBHERO_TEST__) window.__UNFALL = UNFALL;
+}
 function rettungEinrichten() {
   if (RETTUNG || typeof window === 'undefined' || !window.CITY_RETTUNG || !HELDEN || !LEUTE) return;
   RETTUNG = window.CITY_RETTUNG(THREE, { player, szene: scene, optik: stadtOptik, SFX, held: () => HELDEN.jetzt, boden: groundY, hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1),
@@ -57559,7 +57733,7 @@ function initActors() {
   stadtOptik(()=>lichtsaum(heroVisual.root));
   heldenEinrichten();
   if (typeof symFaecher === 'function') symFaecher();
-  if (typeof verkehrAnlegen === 'function') verkehrAnlegen();
+  if (typeof verkehrAnlegen === 'function') verkehrAnlegen(); if (typeof unfallEinrichten === 'function') unfallEinrichten();
   /* CITY V2, Stufe 6A: Strassenbaeume und Strassenmoebel - nach dem
      Gehnetz, vor dem ersten Passanten, im eigenen Zufallsstrom. */
   baueStrassenDetails();
@@ -58400,6 +58574,7 @@ function simuliere(dt) {
   wegzeichenTakt();
   if (DROHNE) { DROHNE.takt(dt); DROHNE.heldPose(heroVisual, dt); }
   if (RETTUNG) RETTUNG.nach(heroVisual, dt, elapsed);
+  if (UNFALL && UNFALL.liste.length) UNFALL.nach(heroVisual, dt);
   if (KOENNEN) KOENNEN.takt(dt);
   heldAnzeige(dt); heldNeuFrei(dt);
   if (COMBAT_DEBUG) zeigeKampfTafel(dt);
@@ -60700,7 +60875,7 @@ if (window.__WEBHERO_TEST__ === true) {
     },
     sicht: SICHT, stapel: STAPEL, figuren: FIGUREN, verdeckt: () => VERDECKT,
     auftragModul() { return auftragHolen(); },
-    abstand() { return ABSTAND; }, rettung() { return RETTUNG; }, kandidat() { return megaInteraktionKandidat(); }, dachGreifen: (e) => megaDachGreifen(e),
+    abstand() { return ABSTAND; }, rettung() { return RETTUNG; }, unfall() { return UNFALL; }, unfallRamm(q, d) { return unfallDurchFlucht(q, d); }, kandidat() { return megaInteraktionKandidat(); }, dachGreifen: (e) => megaDachGreifen(e),
     auftrag(art) { if (MISSION.art) missionEnde(false, '-'); return starteAuftrag(art) && AUFTRAG; },
     renderInfo() { return { calls: renderer.info.render.calls,
       dreiecke: renderer.info.render.triangles,
