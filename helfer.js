@@ -23,7 +23,8 @@
       zeile.children[0].textContent = r.name; zeile.children[0].style.color = r.farbe; zeile.style.borderColor = r.farbe; zeile.children[1].textContent = r.text; zeile.style.opacity = 1; zeileT = r.dauer; if (!r.stumm && o.sprich) zeileT = Math.max(zeileT, o.sprich(r.name, r.text) + .5);
     }
     const TEXT = { orkan: { name: 'ORKAN', farbe: '#c9b5ff', kommt: ['„Der Große gehört nicht dir allein.“', '„Orkan. Reden können wir später.“'], halb: ['„Er wankt. Nicht nachlassen!“'], jetzt: ['„Jetzt. Zusammen!“'], sieg: ['„Nicht schlecht für jemanden, der an Fäden hängt.“', '„Dein Turm hat Platz für zwei. Ich komme vorbei.“'] },
-      sehne: { name: 'SEHNE', farbe: '#b6ff5a', kommt: ['„Er blinzelt immer, bevor er verschwindet.“', '„Sehne. Ich halte dir den Rücken frei.“'], halb: ['„Noch zwei, drei gute Treffer!“'], jetzt: ['„Halt ihn still. Jetzt!“'], sieg: ['„Du bist laut. Aber du triffst.“', '„Ich nehme das Zimmer mit der besten Sicht.“'] } };
+      sehne: { name: 'SEHNE', farbe: '#b6ff5a', kommt: ['„Er blinzelt immer, bevor er verschwindet.“', '„Sehne. Ich halte dir den Rücken frei.“'], halb: ['„Noch zwei, drei gute Treffer!“'], jetzt: ['„Halt ihn still. Jetzt!“'], sieg: ['„Du bist laut. Aber du triffst.“', '„Ich nehme das Zimmer mit der besten Sicht.“'] },
+      basalt: { name: 'BASALT', farbe: '#ffb07a', kommt: ['„Wer hat hier Streit bestellt?“', '„Geht zur Seite. Jetzt komme ich.“'], halb: ['„Er wackelt schon. Weiter!“'], jetzt: ['„Zusammen. Jetzt!“'], sieg: ['„So. Feierabend.“', '„Bei dir oben ist noch ein Zimmer frei? Mit starkem Boden?“'] } };
     /* Wie es aussieht, wenn der Helfer kommt, springt und zuschlaegt */
     const BILD = {
       orkan: {
@@ -94,6 +95,8 @@
     }
     function angriff(F) {
       if (F.id === 'sehne' && licht(F)) return;
+      /* BASALT und andere mit eigenem Angriffsbuch (gefaehrte.js) */
+      { const b = bild(F); if (b.angriff && F.id !== 'sehne' && F.id !== 'orkan') { const l = G.filter((e) => lebt(e) && !e.boss && !e.gehalten && e.pos.distanceTo(F.pos) < 14), e = l.length && Math.random() < .4 ? wahl(l) : F.boss; if (!lebt(e) || e.unsichtbar) return; S.zaehler.angriffe++; F.ry = Math.atan2(e.pos.x - F.pos.x, e.pos.z - F.pos.z); F.naechster = (b.angriff(F, e) || 1.2) + .9 + Math.random(); return; } }
       const nah = G.filter((e) => lebt(e) && !e.boss && !e.gehalten && e.pos.distanceTo(F.pos) < 15), e = nah.length && Math.random() < .45 ? wahl(nah) : F.boss; if (!lebt(e) || e.unsichtbar) return; S.zaehler.angriffe++; F.ry = Math.atan2(e.pos.x - F.pos.x, e.pos.z - F.pos.z); const a = Math.random();
       if (F.id === 'sehne') {                                          // schiesst, oft doppelt; wird es eng, springt sie weg
         const eng = G.some((q) => lebt(q) && q.pos.distanceTo(F.pos) < 2.6); if (eng || a < .16) { const w = Math.atan2(F.pos.x - e.pos.x, F.pos.z - e.pos.z) + (Math.random() - .5) * 1.6, x = e.pos.x + Math.sin(w) * 7.5, z = e.pos.z + Math.cos(w) * 7.5, y = o.boden(x, z, e.pos.y + 1); if (Math.abs(y - e.pos.y) < 1.2 && o.frei(e.pos.x, e.pos.y + 1, e.pos.z, x, y + 1, z)) { bild(F).sprung(F, V(F.pos.x, F.pos.y + 1, F.pos.z), V(x, y + 1, z)); F.pos.set(x, y, z); F.ry = Math.atan2(e.pos.x - x, e.pos.z - z); } }

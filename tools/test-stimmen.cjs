@@ -9,7 +9,8 @@ test('Jeder Eintrag zeigt auf eine ganze Ogg-Datei, nichts bleibt uebrig', () =>
 test('Film, Helfer und Ruestung: jede Zeile hat ihre Stimme', () => {
   const fehlt = [], da = (s, t) => { if (!(J.stimmen[s] || {})[glatt(t)]) fehlt.push(s + ': ' + t); }, texte = (q) => [...q.matchAll(/„([^“]+)“/g)].map((m) => m[1]);
   const f = lies('film.js'), a = f.indexOf('const SPRUECHE'), z = f.slice(a, f.indexOf('\n  }', a)); const teil = (n, bis) => z.slice(z.indexOf(n), bis ? z.indexOf(bis) : undefined);
-  for (const t of texte(teil('ENFORCER', 'SCHATTEN'))) da('enforcer', t); for (const t of texte(teil('SCHATTEN', 'orkan:'))) da('schatten', t); for (const t of texte(z.slice(z.indexOf('orkan:'), z.indexOf('sehne: { rolle')))) da('orkan', t); for (const t of texte(z.slice(z.indexOf('sehne: { rolle'), z.indexOf('held:')))) da('sehne', t); for (const h of ['haupt', 'kobalt', 'orkan', 'sehne']) da(h, 'Zusammen.');
+  /* BASALT und ABRISS sprechen ab dem Stand der Aufnahmen, in dem es ihre Stimmen gibt */
+  for (const [n, bis, st] of [['ENFORCER', 'SCHATTEN', 'enforcer'], ['SCHATTEN', 'ABRISS', 'schatten'], ['ABRISS', 'orkan:', 'abriss'], ['orkan: { rolle', 'sehne: { rolle', 'orkan'], ['sehne: { rolle', 'basalt: { rolle', 'sehne'], ['basalt: { rolle', 'held:', 'basalt']]) if (J.stimmen[st] || !/abriss|basalt/.test(st)) { const t = texte(teil(n, bis)); assert.ok(t.length, n); for (const q of t) da(st, q); } for (const h of ['haupt', 'kobalt', 'orkan', 'sehne']) da(h, 'Zusammen.');
   const h = lies('helfer.js').split('\n'), o = h.find((l) => /const TEXT = \{ orkan/.test(l)), s = h.find((l) => /^\s+sehne: \{ name/.test(l)); for (const t of texte(o)) da('orkan', t); for (const t of texte(s)) da('sehne', t); for (const m of lies('ruestung.js').matchAll(/'KOBALT', '#\w+', '„([^“]+)“'/g)) da('kobalt', m[1]); assert.deepEqual(fehlt, []);
 });
 test('Helden, Bosse und Gegner haben Sprueche fuer ihre Anlaesse', () => {

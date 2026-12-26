@@ -4,7 +4,7 @@ const lies = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), g = 
 const T = new Proxy({}, { get: () => function () { return {}; } }), w = {}; vm.runInNewContext(m, { window: w, Math, console });
 const E = w.CITY_HELDENAUFTRAG(T, { player: { pos: { x: 0, y: 0, z: 0 } }, zufall: Math.random });
 test('Eingebunden vor game.js', () => assert.ok(h.indexOf('heldenauftrag.js?v=') > 0 && h.indexOf('heldenauftrag.js?v=') < h.indexOf('game.js?v=')));
-test('Jeder freigeschaltete Held hat zwei eigene Auftraege', () => { for (const k of ['haupt', 'kobalt', 'orkan', 'sehne']) assert.ok(E.fuer(k).length >= 2, k); });
+test('Jeder freigeschaltete Held hat zwei eigene Auftraege', () => { for (const k of ['haupt', 'kobalt', 'orkan', 'sehne', 'basalt']) assert.ok(E.fuer(k).length >= 2, k); });
 test('Jeder Auftrag hat Titel, Beschreibung, Zeit und Ablauf', () => { for (const a of E.alle()) { assert.ok(a.titel && a.kurz.length > 30, a.id); } });
 test('Jede gesprochene Zeile steht in texte.py', () => {
   const l = [...m.matchAll(/sag\((?:\[)?'([^']{4,})'/g)].map((x) => x[1]).concat([...m.matchAll(/verloren: '([^']+)'/g)].map((x) => x[1])); assert.ok(l.length > 25); for (const t of l) assert.ok(texte.includes("'" + t + "'"), t);

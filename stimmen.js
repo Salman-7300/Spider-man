@@ -21,7 +21,7 @@
   /* Anlass: [Wahrscheinlichkeit, eigene Pause in s]. Lieber selten und passend als staendig. */
   const HELD = { kampf: [.75, 24], kombo: [.8, 22], netz: [.22, 20], fokus1: [.85, 9], fokus2: [.85, 9], zorn: [1, 30], knapp: [1, 45], sieg: [.8, 14], gruss: [.85, 5], selfie: [1, 5], autogramm: [1, 5], abklatschen: [.9, 5],
     rettung: [1, 12], unten: [.9, 12], unfall: [1, 14], feuer: [1, 14], hilfe: [.8, 14], alltag: [1, 60],
-    raketen: [.3, 26], kern: [1, 8], drohne: [.9, 14], speer: [.2, 24], teleport: [.22, 20], sturm: [1, 10], hagel: [.7, 16], rauch: [.7, 16], horch: [1, 10] };
+    raketen: [.3, 26], kern: [1, 8], drohne: [.9, 14], speer: [.2, 24], teleport: [.22, 20], sturm: [1, 10], hagel: [.7, 16], rauch: [.7, 16], horch: [1, 10], stampf: [.5, 20], wurf: [.5, 18], sprung: [.6, 30], haut: [1, 8] };
 
   window.CITY_STIMMEN = function (o) {
     const S = o.SFX, K = { da: false, zaehler: { gesagt: 0, passant: 0, held: 0, boss: 0, gegner: 0, film: 0, fehlt: 0 }, zuletzt: null }; let J = null, B = null, laedt = false, uhr = 0;
@@ -97,7 +97,7 @@
     K.sag = (anlass, x) => K.held(anlass, x);
 
     /* ---- Boss ---- */
-    let bossT = 6, bossWar = null, bossHalb = false; const bossStimme = (b) => b.schatten ? 'schatten' : 'enforcer';
+    let bossT = 6, bossWar = null, bossHalb = false; const bossStimme = (b) => b.bossName === 'ABRISS' ? 'abriss' : b.schatten || b.bossName === 'SCHATTEN' ? 'schatten' : 'enforcer';
     K.boss = function (anlass, b, x) { if (!K.da || !b || o.film()) return 0; const s = bossStimme(b), l = J.boss[s] && J.boss[s][anlass]; if (!l) return 0; const k = s + anlass, i = reihum[k] = ((reihum[k] === undefined ? Math.floor(zf() * l.length) : reihum[k] + 1)) % l.length; return sprich(s, glatt(l[i]), Object.assign({ art: 'boss', vorn: true, pos: b.pos, v: 1.9, vis: b.visual }, x)); };
 
     /* ---- Mithoeren: was passiert gerade? ---- */

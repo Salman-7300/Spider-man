@@ -72,6 +72,19 @@
       { id: 'seil', z: 2, r: 2, stufen: 2, name: 'Langes Seil', text: 'Der Seilpfeil reicht je Stufe 17 % weiter und zieht schneller.' },
       { id: 'leder', z: 2, r: 2, stufen: 3, name: 'Leichtes Leder', text: 'Je Stufe 5 % weniger Schaden.' },
       { id: 'nebelpfeil', z: 2, r: 4, lv: 20, kosten: 2, name: 'Rauchpfeil', taste: 6, braucht: 'nebel', text: 'Setzt eine Rauchwolke dorthin, wo du hinzielst.' }] },
+    basalt: { start: 1, zweige: ['Faust', 'Wurf', 'Fels'], teile: [
+      { id: 'faust', z: 0, r: 1, stufen: 4, name: 'Schwere Hand', text: 'Schulterstoß und Bodenschlag treffen je Stufe 10 % härter.' },
+      { id: 'reihe', z: 0, r: 1, stufen: 3, name: 'Lange Reihe', text: 'Der Bodenschlag stößt je Stufe zwei Säulen mehr hervor und ist schneller wieder da.' },
+      { id: 'beben', z: 0, r: 2, stufen: 3, name: 'Tiefes Beben', braucht: 'reihe', text: 'Das Erdbeben trifft je Stufe 12 % härter und ist drei Sekunden schneller bereit.' },
+      { id: 'horcht', z: 0, r: 3, lv: 8, kosten: 2, name: 'Ohr am Boden', taste: 4, text: 'Er spürt jeden Schritt: alle Gegner im Umkreis von 60 Metern werden markiert.' },
+      { id: 'berg', z: 0, r: 4, stufen: 2, name: 'Der ganze Berg', braucht: 'beben', text: 'Säulenfaust und Bergsturz treffen je Stufe 20 % härter.' },
+      { id: 'wurf', z: 1, r: 1, stufen: 4, name: 'Guter Wurfarm', text: 'Steine, Blöcke, Gegner und Autos treffen je Stufe 12 % härter, Autos dazu 8 % weiter.' },
+      { id: 'griffig', z: 1, r: 1, stufen: 3, name: 'Griffig', text: 'Der große Stein ist je Stufe 15 % schneller bereit, der Felsblock 25 %.' },
+      { id: 'aufprall', z: 1, r: 2, stufen: 3, name: 'Harter Aufprall', text: 'Landungen und der Einschlag von oben treffen je Stufe 15 % härter und weiter.' },
+      { id: 'beine', z: 2, r: 1, stufen: 3, name: 'Starke Beine', text: 'Der Riesensprung geht je Stufe 9 % weiter und lädt schneller.' },
+      { id: 'dicht', z: 2, r: 1, stufen: 4, name: 'Dichter Stein', text: 'Je Stufe 6 % weniger Schaden.' },
+      { id: 'haut', z: 2, r: 3, lv: 14, kosten: 3, name: 'Steinhaut', taste: 5, text: 'Acht Sekunden lang halber Schaden, und wer dich schlägt, tut sich selbst weh.' },
+      { id: 'erde', z: 2, r: 4, lv: 20, kosten: 2, name: 'Fester Stand', text: 'Wer still auf dem Boden steht, heilt langsam.' }] },
     haupt: { start: 1, zweige: ['Bewegung', 'Kampf', 'Held', 'Netzkunst'], teile: [
       { id: 'schwungweite', z: 0, r: 1, alt: true, stufen: 2, name: 'Weiter Schwung', text: 'Der Anker für den Schwung darf je Stufe 7 bis 8 % weiter weg liegen.' },
       { id: 'zipweite', z: 0, r: 1, alt: true, stufen: 2, name: 'Langer Netz-Zug', text: 'Der Netz-Zug findet je Stufe auf 10 % größerer Entfernung Halt.' },
@@ -142,7 +155,7 @@
     /* Werte an den Helden geben, Teile an die Figur bauen */
     C.anwenden = function (h) { h = h || o.jetzt(); const k = o.kraft(h); { const P = o.prog(), s = stand('haupt').s; P.skills = {}; for (const t of BAUM.haupt.teile) if (t.alt && s[t.id]) P.skills[t.id] = s[t.id]; } if (k && k.staerken) k.staerken((id) => C.hat(id, h)); if (o.umbau && h === o.jetzt()) o.umbau(h, (id) => C.hat(id, h)); };
     /* Schaden: hinein und hinaus */
-    C.nimmt = function () { const h = o.jetzt(), je = { kobalt: ['panzer', .06], orkan: ['haerte', .05], sehne: ['leder', .05], haupt: ['zaeh', .05] }[h]; let f = je ? 1 - je[1] * C.hat(je[0], h) : 1; const k = o.kraft(h); if (k && k.haut > 0) f *= .5; if (k && k.schwer) f *= .62; return f; };
+    C.nimmt = function () { const h = o.jetzt(), je = { kobalt: ['panzer', .06], orkan: ['haerte', .05], sehne: ['leder', .05], basalt: ['dicht', .06], haupt: ['zaeh', .05] }[h]; let f = je ? 1 - je[1] * C.hat(je[0], h) : 1; const k = o.kraft(h); if (k && k.haut > 0) f *= .5; if (k && k.schwer) f *= .62; return f; };
     C.gibt = function (e, art) {
       const h = o.jetzt(), nah = (art === 'punch' || art === 'kick') && p.attack; let f = 1; if (h === 'kobalt') { if (e.markiert > o.zeit() && C.hat('analyse', h)) f *= 1.2; if (nah) f *= 1 + .08 * C.hat('faust', h); }
       else if (h === 'haupt') { if (nah) f *= 1 + .05 * C.hat('schlag', h); if (art === 'web') f *= 1 + .15 * C.hat('netz', h); if (C.hat('letzter', h) && e.hp < (e.hpMax || 100) * .33) f *= 1.25; } return f;
@@ -240,7 +253,7 @@
     let sicher = 0;
     function male() {
       if (!feld) return; const B = BAUM[wer], L = C.level(wer), farbe = o.farbe(wer), frei = C.punkte(wer); feld.style.setProperty('--kf', farbe); let h = '<div class="kasten" role="dialog" aria-modal="true" aria-label="Fähigkeiten"><div class="wahl">';
-      for (const id of ['haupt', 'kobalt', 'orkan', 'sehne']) h += '<button data-h="' + id + '" class="' + (id === wer ? 'an' : '') + '"' + (o.offenHeld(id) ? '' : ' disabled') + '>' + esc(o.name(id)) + ' · ' + C.level(id).n + '</button>';
+      for (const id of ['haupt', 'kobalt', 'orkan', 'sehne', 'basalt']) h += '<button data-h="' + id + '" class="' + (id === wer ? 'an' : '') + '"' + (o.offenHeld(id) ? '' : ' disabled') + '>' + esc(o.name(id)) + ' · ' + C.level(id).n + '</button>';
       h += '</div><div class="kopf"><h2>' + esc(o.name(wer)) + '</h2><div class="lv">Level ' + L.n + ' von ' + HOECHST + (L.von ? ' · noch ' + (L.von - L.rest).toLocaleString('de-DE') + ' Erfahrung bis Level ' + (L.n + 1) : ' · höchstes Level') + '<div><i style="width:' + (L.von ? L.rest / L.von * 100 : 100).toFixed(1) + '%"></i></div></div><div class="pkt"><b>' + frei + '</b>' + (frei === 1 ? 'Punkt' : 'Punkte') + ' frei</div></div><div class="zw">';
       B.zweige.forEach((n, i) => {
         const drin = C.ausgegeben(wer, i); h += '<div><h3>' + esc(n) + '<span>' + drin + (drin === 1 ? ' Punkt' : ' Punkte') + '</span></h3>';

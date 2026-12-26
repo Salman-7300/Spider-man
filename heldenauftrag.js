@@ -4,6 +4,7 @@
      KOBALT  Abfangkurs (gestohlene Drohnen in der Luft stellen), Heisse Fracht (abstuerzende Kapsel fangen)
      ORKAN   Stromausfall (Umspannkaesten mit Blitzen wecken), Regenmacher (Dachbraende loeschen)
      SEHNE   Lautlos (Lager ohne Alarm ausschalten), Der lange Schuss (Zuender von den Fassaden schiessen)
+     BASALT  Starke Schultern (eine Decke hochstemmen, bis alle draussen sind), Grobe Muellabfuhr (Brocken in den Container werfen)
    Belegt den vorhandenen Auftragsplatz (MISSION.art = 'eigen').
    window.CITY_HELDENAUFTRAG(THREE, o) -> { fuer, start, schritt, ziel, kandidat, ende, jetzt, ziele, titel } */
 (function () {
@@ -192,6 +193,68 @@
       kandidat: () => null, ziel() { let b = null, bd = 1e9; for (const z of A.z) if (!z.aus) { const d = abst(z.p); if (d < bd) { bd = d; b = z.p; } } return b || A.mitte; }, schluss(gut) { if (!gut) for (const z of A.z) if (!z.aus) { o.knall(z.p, 'last'); o.funken(z.p.clone().addScaledVector(z.n, 1), 3, 0xffa040); o.staub(z.p, 3); } }, verloren: 'Zu spät. Verdammt.',
     };
 
+    /* ================= BASALT: Starke Schultern ================= */
+    /* Ein Stueck Gehweg vor einer glatten Hauswand, auf dem nichts steht.
+       halb = halbe Breite, punkte = weitere freie Stellen [laengs, vor der Wand] */
+    function hausfront(halb, tief, punkte) {
+      const g = S.suche = { orte: 0, wand: 0, tief: 0, voll: 0 };
+      for (let n = 0; n < 2600; n++) {
+        const bis = n < 900 ? 130 : n < 1700 ? 230 : 380, a = zf() < .5 ? 'x' : 'z', l = o.linien(a), u = l[Math.floor(zf() * l.length)], s = (a === 'x' ? P.pos.x : P.pos.z) + zw(-bis, bis), x = a === 'x' ? s : u, z = a === 'x' ? u : s, d = H(x - P.pos.x, z - P.pos.z); if (d < 18 || d > bis || !o.fahrbahn(x, z) || o.kreuzNah(x, z) < 13 + halb) continue; g.orte++;
+        const O = { a, x, z, l: u }, q = zf() < .5 ? 1 : -1, W = [0, -halb, halb, -halb * .7, -halb * .35, halb * .35, halb * .7].map((v) => wand(O, v, q, 2.6)); if (W.some((w) => !w || Math.abs(w.d - W[0].d) > .25)) { g.wand++; continue; } const w = W[0], breit = w.d - 6.1; if (breit < tief || breit > 9) { g.tief++; continue; }
+        const y = o.boden(w.p.x + w.n.x * 1.5, w.p.z + w.n.z * 1.5, 3), ort = (v, t) => V(laengs(O, v, 0)[a] * (a === 'x' ? 1 : 0) + (a === 'x' ? 0 : w.p.x + w.n.x * t), y, a === 'x' ? w.p.z + w.n.z * t : laengs(O, v, 0).z); let ok = true;
+        for (let v = -halb; v <= halb + .01 && ok; v += halb / 3) for (let t = .7; t < breit - .3 && ok; t += .7) { const k = ort(v, t); if (!o.platzFrei(k.x, k.z, .3) || Math.abs(o.boden(k.x, k.z, y + 1) - y) > .1) ok = false; } for (const [v, t] of punkte || []) for (const u of [1, .85, .7, .55, .4]) if (ok) { const k = ort(v * u, t); if (!o.platzFrei(k.x, k.z, .65) || Math.abs(o.boden(k.x, k.z, y + 1) - y) > .1) ok = false; }
+        if (!ok) { g.voll++; continue; } g.wo = Math.round(d); return { ort, y, breit, n: w.n.clone(), wand: w.p.clone().setY(y) };
+      }
+      return null;
+    }
+    D.schultern = {
+      held: 'basalt', titel: 'Starke Schultern', kurz: 'Ein Vordach ist eingestürzt. Darunter sitzen Leute fest. Heb es an und halt es, bis alle draußen sind.', zeit: 130, punkte: 320,
+      baue() {
+        const f = hausfront(3.0, 3.9) || hausfront(2.9, 3.3); if (!f) return false; A.vor = f.n; A.w = Math.atan2(f.n.x, f.n.z); const L = A.L = klemm(f.breit - .2, 3.3, 4.8); A.platz = f.ort(0, 2.8); const g = A.dach = gruppe('Vordach'), be = farbe(0x74756f), bd = farbe(0x565751), st = farbe(0x6d3f22), gl = farbe(0x2b3036); g.position.copy(A.platz); g.rotation.y = A.w;
+        /* Die Platte haengt hinten an der Mauer, vorn liegt sie auf */
+        const p = A.platte = new T.Group(); p.position.set(0, 1.62, -2.7); g.add(p); kiste(p, be, 5.6, .30, L, 0, 0, L / 2); kiste(p, bd, 5.7, .20, .4, 0, .20, L - .2); kiste(p, gl, 5.2, .06, L - .6, 0, .18, L / 2 - .1); for (let i = 0; i < 9; i++) rohr(p, st, .022, .55 + zf() * .5, -2.4 + i * .6, -.02, L + .12, Math.PI / 2 + zw(-.3, .3), zw(-.3, .3)); for (const x of [-1.7, 0, 1.7]) kiste(p, bd, .16, .18, L - .4, x, -.22, L / 2 - .1);
+        for (const x of [-2.3, 0, 2.3]) kiste(g, st, .30, .34, .16, x, 2.95, -2.76); for (const x of [-2.55, 2.55]) rohr(g, bd, .07, 2.4, x, .16, -.6 + x * .2, Math.PI / 2, x * .2); for (let i = 0; i < 16; i++) { const x = zw(-3.4, 3.4), z = zw(-2.5, L - 2.2), r = zw(.10, .26); if (Math.abs(x) < 2.7) continue; const q = teil(g, new T.DodecahedronGeometry(r, 0), i % 3 ? be : bd, x, r * .6, z, zf() * 3, zf() * 3, 0); q.scale.y = .7; }
+        A.leute = []; for (let i = 0; i < 3; i++) { const q = V(A.platz.x + A.vor.x * -1.95 + A.vor.z * (-1.5 + i * 1.5), 0, A.platz.z + A.vor.z * -1.95 - A.vor.x * (-1.5 + i * 1.5)), c = o.zivi(q.x, q.z); if (!c) continue; o.stelle(c, q.x, q.z); c.ruhePose = 'sitzen'; c.poseT = 400; c.pos.y = A.platz.y; c.facing = A.w; A.leute.push({ c, ort: q, z: 'fest' }); } if (!A.leute.length) return false;
+        A.rand = V(A.platz.x + A.vor.x * (L - 2.30), A.platz.y, A.platz.z + A.vor.z * (L - 2.30)); A.h = 0; A.v = 0; A.phase = 'hin'; A.k = []; for (const [x, z, b, t] of [[0, -2.8 + (L - 1.2) / 2, 5.6, L - 1.2]]) { const cx = A.platz.x + A.vor.x * z + A.vor.z * x, cz = A.platz.z + A.vor.z * z - A.vor.x * x, sx = Math.abs(A.vor.z) * b / 2 + Math.abs(A.vor.x) * t / 2, sz = Math.abs(A.vor.x) * b / 2 + Math.abs(A.vor.z) * t / 2; if (Math.abs(A.vor.x) > .2 && Math.abs(A.vor.z) > .2) continue; const koll = { x0: cx - sx, x1: cx + sx, z0: cz - sz, z1: cz + sz, h: A.platz.y + 1.2, y0: A.platz.y - .5, klein: true }; o.kollRein(koll); A.k.push({ koll, p: A.platz }); }
+        A.staub = 0; A.text = '🧱 Zum eingestürzten Vordach'; o.ruft(A.leute[0].c, 'Hilfe! Wir sind hier unten!'); sag('Eingestürzt? Ich schau mal rein.', .6); return true;
+      },
+      schritt(dt) {
+        A.t += dt; S.haelt = A.phase === 'haelt'; const p = A.platte, ruh = Math.asin(klemm(1.22 / A.L, 0, .5));
+        if (A.phase === 'hin') { A.text = '🧱 Zum eingestürzten Vordach · ' + Math.round(flach(A.rand)) + ' m'; if (flach(A.rand) < 3.4) A.text = '🧱 Vordach anheben (C)'; if ((A.ruf = (A.ruf || 5) - dt) < 0 && flach(A.platz) < 40) { A.ruf = 7; o.ruft(A.leute[0].c, zf() < .5 ? 'Hilfe! Wir sind hier unten!' : 'Bitte beeil dich!'); } }
+        else if (A.phase === 'haelt') {
+          /* Leertaste stemmt dagegen, die Last kommt in Wellen */
+          const druck = .52 + .20 * Math.sin(A.t * 1.7) + .10 * Math.sin(A.t * 4.3) + A.raus * .05, kraft = o.springt() ? 1.30 : 0; A.v += ((kraft - druck) * .95 - A.v) * dt * 3.2; A.h = klemm(A.h + A.v * dt, .22, 1); if (A.h <= .22 || A.h >= 1) A.v *= .3; P.pos.copy(A.rand); P.vel.set(0, 0, 0); P.facing = A.w + Math.PI; P.onGround = true; P.state = 'ground'; if (A.h < .3 || A.h > .985 && o.springt()) o.ruck(.03);
+          if (A.h > .52) { A.offen = (A.offen || 0) + dt; const q = A.leute.find((k) => k.z === 'fest'); if (q && A.offen > 1.5) { A.offen = 0; q.z = 'raus'; A.raus++; const c = q.c, s = A.raus % 2 ? 1 : -1, x = A.rand.x + A.vor.x * 1.2 + A.vor.z * 1.7 * s, z = A.rand.z + A.vor.z * 1.2 - A.vor.x * 1.7 * s; c.ruhePose = null; c.poseT = 0; q.t = 0; q.von = c.pos.clone(); q.nach = V(x, o.boden(x, z, 3), z); if (A.raus === 1) sag('Ich halte das. Geht! Schnell!'); } } else A.offen = Math.max(0, (A.offen || 0) - dt * 2);
+          for (const q of A.leute) if (q.z === 'raus') { q.t += dt / 1.25; const u = klemm(q.t, 0, 1); q.c.pos.lerpVectors(q.von, q.nach, u); q.c.vel.set((q.nach.x - q.von.x) / 1.25, 0, (q.nach.z - q.von.z) / 1.25); q.c.facing = Math.atan2(q.nach.x - q.von.x, q.nach.z - q.von.z); if (u >= 1) { q.z = 'frei'; const c = q.c; o.ziviFrei(c); c.state = 'flee'; c.fleeT = 3; c.facing = A.w; o.punkte(60, c.pos); o.ruft(c, A.raus > 1 ? 'Danke!' : 'Ich bin raus! Danke!'); } }
+          const n = A.leute.filter((q) => q.z === 'fest').length; A.text = '🧱 Leertaste: hochstemmen · ' + (A.h > .52 ? 'oben' : 'zu tief!') + ' · noch ' + A.leute.filter((q) => q.z !== 'frei').length; if (!n && A.leute.every((q) => q.z === 'frei')) { A.phase = 'los'; A.warte = 2.2; sag('Alle draußen? Dann lass ich jetzt los.'); }
+        } else if (A.phase === 'los') { P.vel.set(0, 0, 0); A.warte -= dt; if (A.warte > .9) { P.pos.copy(A.rand); A.h += (.8 - A.h) * dt * 4; S.haelt = true; } else if (!A.gefallen) { A.gefallen = true; P.pos.set(A.rand.x + A.vor.x * 1.3, A.rand.y, A.rand.z + A.vor.z * 1.3); } if (A.gefallen) { A.v -= 5.5 * dt; A.h += A.v * dt; if (A.h < -.05) { A.h = -.05; if (!A.knall) { A.knall = true; o.knall(A.rand, 'last'); o.ruck(.5); o.staub(A.rand, 3.4); o.staub(A.platz, 3.4); o.jubel(A.rand); } A.v = 0; } if (A.warte < -1) { sag('Puh. Das war schwerer als gedacht.'); return 'gut'; } } }
+        p.rotation.x = ruh - A.h * Math.asin(klemm(1.72 / A.L, 0, .6)); if (A.phase === 'haelt' && (A.staub -= dt) < 0) { A.staub = .35; o.staub(V(A.platz.x + zw(-2, 2), A.platz.y + .2, A.platz.z + zw(-2, 2)), .5); } return null;
+      },
+      kandidat() { return A.phase === 'hin' && flach(A.rand) < 3.4 && Math.abs(P.pos.y - A.rand.y) < 1.5 ? { text: 'Vordach anheben', tun() { A.phase = 'haelt'; A.raus = 0; A.h = .24; A.v = .6; S.haelt = true; o.ruck(.2); o.knall(A.rand, 'dumpf'); o.staub(A.rand, 1.6); return true; } } : null; },
+      ziel: () => A.rand,
+      nach(hv) { if (A.phase !== 'haelt' && !(A.phase === 'los' && !A.gefallen) || !hv.greif) return; const k = A.platte.localToWorld(V(0, -.18, A.L - .05)), q = V(A.vor.z, 0, -A.vor.x); for (const s of ['left', 'right']) { const i = s === 'left' ? -1 : 1; hv.greif(s, V(k.x + q.x * .42 * i, k.y, k.z + q.z * .42 * i), 1); } },
+      schluss(gut) { S.haelt = false; for (const q of A.leute) if (q.z !== 'frei') o.ziviFrei(q.c); A.bleibt = 16; }, verloren: 'Oh je. Das tut mir leid.',
+    };
+
+    /* ================= BASALT: Grobe Muellabfuhr ================= */
+    D.abfuhr = {
+      held: 'basalt', titel: 'Grobe Müllabfuhr', kurz: 'Vom Abriss liegen vier Brocken herum. Wirf sie in den Container, bevor sich jemand daran verletzt.', zeit: 140, punkte: 300,
+      baue() {
+        const PK = [[-10.5, 2.2], [-6.4, 2.6], [6.4, 2.2], [10.5, 2.6]], f = hausfront(2.9, 3.4, PK); if (!f) return false; A.platz = f.ort(0, klemm(f.breit - 1.35, 2.0, 4.4)); const orte = PK.map(([v, t]) => f.ort(v, t));const g = A.box = gruppe('Container'), w = Math.atan2(f.n.x, f.n.z), r = farbe(0xb5501c), rd = farbe(0x7c3512), in_ = farbe(0x25201c); g.position.copy(A.platz); g.rotation.y = w; for (const z of [-1.0, 1.0]) { kiste(g, r, 4.6, 1.45, .10, 0, .88, z); for (let i = 0; i < 6; i++) kiste(g, rd, .12, 1.36, .18, -2.0 + i * .8, .88, z); } for (const x of [-2.3, 2.3]) kiste(g, r, .10, 1.45, 2.0, x, .88, 0); kiste(g, in_, 4.5, .10, 1.9, 0, .20, 0); for (const z of [-1.0, 1.0]) kiste(g, rd, 4.8, .12, .20, 0, 1.63, z); for (const x of [-2.3, 2.3]) kiste(g, rd, .20, .12, 2.2, x, 1.63, 0);
+        A.quer = Math.abs(f.n.x) > .5; A.ring = marke(0xff9a4a, 2.9); A.ring.children.forEach((q) => { q.material.opacity = .5; }); A.ring.rotation.x = -Math.PI / 2; A.ring.position.copy(A.platz).setY(A.platz.y + .06); const lx = Math.abs(f.n.x) > .5 ? 1.1 : 2.4, lz = 3.5 - lx, koll = { x0: A.platz.x - lx, x1: A.platz.x + lx, z0: A.platz.z - lz, z1: A.platz.z + lz, h: A.platz.y + 1.5, y0: A.platz.y - .5, klein: true }; o.kollRein(koll); A.k = [{ koll, p: A.platz }];
+        const be = farbe(0x84857f), bd = farbe(0x63645f), st = farbe(0x7a4a2a); A.br = []; for (let i = 0; i < 4; i++) { const { x, z } = orte[i], q = gruppe('Brocken'); const k = teil(q, new T.DodecahedronGeometry(.56, 0), be, 0, 0, 0, zf(), zf(), 0); k.scale.set(1.15, .82, 1); kiste(q, bd, .74, .40, .56, .26, .10, .14, .6); for (let j = 0; j < 5; j++) rohr(q, st, .018, .6, zw(-.4, .4), zw(.1, .4), zw(-.4, .4), zw(-1, 1), zw(-1, 1)); q.position.set(x, o.boden(x, z, 3) + .42, z); A.br.push({ m: q, z: 'liegt' }); }
+        A.phase = 'wirft'; A.text = '🧱 Brocken packen (E) und in den Container werfen'; sag('Das schiebe ich schnell zur Seite.', .4); return true;
+      },
+      schritt(dt) { A.t += dt; const n = A.br.filter((q) => q.z !== 'drin').length, h = A.br.some((q) => q.z === 'hand'); A.text = h ? '🧱 Zum Container schauen und werfen (E) · ' + Math.round(flach(A.platz)) + ' m' : '🧱 Brocken packen (E) · noch ' + n; A.ring.scale.setScalar(1 + .05 * Math.sin(A.t * 4)); if (!n) { if (A.fertig === undefined) { A.fertig = 1.6; sag('Puh. Das war schwerer als gedacht.', .3); o.jubel(A.platz); } if ((A.fertig -= dt) < 0) return 'gut'; } return null; },
+      kandidat: () => null, ziel() { if (A.br.some((q) => q.z === 'hand')) return A.platz; let b = A.platz, bd = 1e9; for (const q of A.br) if (q.z === 'liegt') { const d = abst(q.m.position); if (d < bd) { bd = d; b = q.m.position; } } return b; },
+      schluss() { A.bleibt = 16; for (const q of A.br) if (q.z === 'hand') q.z = 'weg'; }, verloren: 'Oh je. Das tut mir leid.',
+    };
+    /* Fuer basalt.js: der naechste Brocken, den er packen kann, und wohin er damit will */
+    S.brocken = function (weit) {
+      if (!A || A.id !== 'abfuhr') return null; const B = A; let b = null, bd = weit; for (const q of B.br) if (q.z === 'liegt') { const d = flach(q.m.position); if (d < bd && Math.abs(q.m.position.y - P.pos.y) < 2) { bd = d; b = q; } } if (!b) return null; b.z = 'hand';
+      return { m: b.m, ziel: () => (B === A ? V(B.platz.x, B.platz.y + 1.1, B.platz.z) : null), landet(ort) { if (H(ort.x - B.platz.x, ort.z - B.platz.z) < 2.6) { b.z = 'drin'; const i = B.br.filter((q) => q.z === 'drin').length; const u = (i - 2.5) * 1.0; b.m.position.set(B.platz.x + (B.quer ? 0 : u), B.platz.y + .85 + .22 * (i % 2), B.platz.z + (B.quer ? u : 0)); if (B === A) { o.punkte(70, b.m.position); o.knall(B.platz, 'blech'); } } else { b.z = 'liegt'; b.m.position.set(ort.x, o.boden(ort.x, ort.z, ort.y + 1) + .42, ort.z); if (B === A && !B.daneben) { B.daneben = true; sag('Oh je. Das tut mir leid.', .3); } } } };
+    };
+
     /* ================= Rahmen ================= */
     const alt = [];
     function aufraeumen(B, sofort) { for (const g of B.g) weg(g); for (const m of B.seile) o.seilWeg(m); for (const k of B.k || []) if (k.koll) o.kollRaus(k.koll); if (B.lager && sofort !== 'lager') { const L = o.lager(); if (L && L.an === B.C) L.weg(); } }
@@ -201,7 +264,7 @@
     S.kandidat = () => A && D[A.id].kandidat ? D[A.id].kandidat() : null; S.ziel = () => A ? D[A.id].ziel() : null; S.jetzt = () => A; S.def = () => A && D[A.id];
     S.nach = (hv, dt) => { if (A && D[A.id].nach && hv && hv.knochen) D[A.id].nach(hv, dt); };
     /* gut: true/false. Was noch stehen darf (gesicherte Last, Kapsel), bleibt, bis niemand hinsieht. */
-    S.ende = function (gut) { if (!A) return; const B = A, d = D[B.id]; if (!gut) sag(d.verloren); if (d.schluss) d.schluss(gut); S.zaehler[gut ? 'gut' : 'schlecht']++; A = null; S.ziele.length = 0; if (B.civ) o.ziviFrei(B.civ); if (B.bleibt || B.lager) alt.push(B); else aufraeumen(B); };
+    S.ende = function (gut) { if (!A) return; const B = A, d = D[B.id]; if (!gut) sag(d.verloren); if (d.schluss) d.schluss(gut); S.zaehler[gut ? 'gut' : 'schlecht']++; S.haelt = false; A = null; S.ziele.length = 0; if (B.civ) o.ziviFrei(B.civ); if (B.bleibt || B.lager) alt.push(B); else aufraeumen(B); };
     S.nachher = function (dt) { if (bolzenPool.length) bolzenBild(dt); for (let i = alt.length - 1; i >= 0; i--) { const B = alt[i], q = B.mitte || B.platz || B.ort || (B.k && B.k[0].p); B.bleibt = (B.bleibt || 12) - dt; if (B.id === 'last' && B.haken) for (const h of B.haken) if (h.seil && h.fest) o.lege(h.seil, B.last.localToWorld(B.ecken[h.i].clone()), h.p, .10, 1.5); if (B.bleibt < 0 && (!q || H(P.pos.x - q.x, P.pos.z - q.z) > 90 || !o.sichtbar(q.x, q.z))) { aufraeumen(B); alt.splice(i, 1); } } };
     return S;
   };

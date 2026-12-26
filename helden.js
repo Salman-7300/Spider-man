@@ -34,7 +34,7 @@
     H.offen = (id) => { const h = held(id); return !h.schloss || o.frei(id); };
     H.fertig = (id) => { const h = held(id); return !h.datei || !!H.bereit[id]; };
     /* Welche Modelle es schon gibt. */
-    H.bereit = { haupt: true, nachtfaden: true, kobalt: true, orkan: true, sehne: true };
+    H.bereit = { haupt: true, nachtfaden: true, kobalt: true, orkan: true, sehne: true, basalt: true };
     H.ist = (id) => H.jetzt === id;
 
     /* ---- Modell holen (einmal) ---- */
@@ -42,7 +42,7 @@
     function lade(datei) {
       if (!holen[datei]) holen[datei] = new Promise((ja, nein) => {
         const l = new T.GLTFLoader();
-        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; const karte = /kobalt|bollwerk|orkan|sehne|boss-/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, undefined, nein);
+        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene; const karte = /kobalt|bollwerk|orkan|sehne|basalt|boss-/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, undefined, nein);
       }).catch((e) => { delete holen[datei]; throw e; });
       return holen[datei];
     }

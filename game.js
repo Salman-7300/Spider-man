@@ -19332,7 +19332,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.41.0 · Eigene Aufträge je Held';
+const BAU_STAND = '1.42.0 · BASALT';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -43657,6 +43657,7 @@ const BOSS_PHASEN = [
    Ausfuehrung eines Spezialangriffs, Takt, Netz, nach dem Angriff). Ohne
    Profil liest jede Stelle dieselben drei Tabellen wie vorher. */
 let SCHATTENREICH = null;   // schatten.js: der Boss, der durch den Boden geht
+let ABRISSBIRNE = null;     // abriss.js: der Boss mit der Kugel an der Kette
 const BOSS_PROFILE = { enforcer: { typ: BOSS_TYP, angriffe: BOSS_ANGRIFFE, phasen: BOSS_PHASEN } };
 function bossProfil(e) { return (e && e.bossProfil) || BOSS_PROFILE.enforcer; }
 function machBoss(e, name, profil) {
@@ -44140,6 +44141,7 @@ function damageEnemy(e, dmg, kind) {
   if (e.iFrames > 0 || e.unsichtbar) return;
   if (e.klon) { if (SCHATTENREICH) SCHATTENREICH.klonWeg(e); return; }
   if (e.reich && SCHATTENREICH && !e.schutzlos) { dmg *= SCHATTENREICH.faktor(e, dmg, kind); SCHATTENREICH.getroffen(e); }
+  if (e.kran && ABRISSBIRNE && !e.schutzlos) { dmg *= ABRISSBIRNE.faktor(e, dmg, kind); ABRISSBIRNE.getroffen(e); }
   if (e.wache && LAGER) dmg = LAGER.getroffen(e, dmg, kind);
   e.abfangZeit=undefined;
   e.antwort=e.abwehr=null;
@@ -45339,6 +45341,7 @@ function updateEnemies(dtBild) {
     }
     /* SCHATTEN und seine Trugbilder fuehrt schatten.js, solange er durch den Boden geht. */
     if (SCHATTENREICH && (e.reich || e.klon) && SCHATTENREICH.fuehrt(e, dtBild)) continue;
+    if (ABRISSBIRNE && e.kran && ABRISSBIRNE.fuehrt(e, dtBild)) continue;
     /* Teil eines Finishers: finisher.js fuehrt beide Figuren. */
     if (e.finish && !e.dead && FINISHER && FINISHER.an && FINISHER.an.e === e) {
       e.visual.root.scale.setScalar(e.visual.root.scale.x); e.visual.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dtBild); FINISHER.stelleFeind(); e.hpBar.g.visible = false; continue;
@@ -52579,7 +52582,7 @@ function eigenHolen() {
   const Q = AUFTRAG.o, laut = (p, w, fn) => { const l = klangLage(p.x, p.z, w); if (l.v > .02) fn(l.v, l.pan); }; let schein = null; const feuerListe = [];
   EIGEN = window.CITY_HELDENAUFTRAG(THREE, {
     player, szene: scene, optik: stadtOptik, zufall: MEGA_ZUFALL.zahl, boden: groundY, dach: (x, z, y) => megaOberkante(x, z, y), trifft: weltTreffer, sag: (h, t, d) => eigenSagt(h, t, d),
-    linien: rasterLinien, fahrbahn: (x, z) => !onBridge(x, z) && Q.fahrbahn(x, z), kreuzNah: Q.kreuzNah, gehweg: Q.gehweg, platzFrei: (x, z, rad) => gehPlatzFrei(x, z, rad), sichtbar: (x, z) => evImBlick(x, z),
+    linien: rasterLinien, nass: (x, z) => inWater(x, z) || onBridge(x, z) || !(x > RASTER_X0 + 6 && x < RASTER_X1 - 6 && z > RASTER_Z0 + 6 && z < RASTER_Z1 - 6), asphalt: (x, z) => aufAsphalt(x, z), fahrbahn: (x, z) => !onBridge(x, z) && Q.fahrbahn(x, z), kreuzNah: Q.kreuzNah, gehweg: Q.gehweg, platzFrei: (x, z, rad) => gehPlatzFrei(x, z, rad), sichtbar: (x, z) => evImBlick(x, z),
     zivi: (x, z) => megaZiviHolen(x, z, 420), stelle: (c, x, z) => { ziviVersetzen(c, x, z); c.eventId = 'eigen'; c.facing = Math.atan2(player.pos.x - x, player.pos.z - z); }, ziviFrei: (c) => { if (c.eventId === 'eigen') { c.eventId = null; if (c.state === 'walk') megaZiviZurueck(c); } }, ruft: (c, t) => { popupWorld(t, c.pos, '#9bffb1'); if (STIMMEN) STIMMEN.blase(t, c.pos); },
     ding: (a) => LEUTE.ding ? LEUTE.ding(a) : null, hand: (out, seite) => heroHandPos(out, seite), netz: (z) => { flashWebShot(heroHandPos(V3(0, 0, 0), 'R'), z, 'R', false); netzKlatscher(z); SFX.web(); },
     seil: () => { const m = stadtOptik(() => makeWebStrand()); scene.add(m); return m; }, seilWeg: (m) => scene.remove(m), lege: (m, a, b, durch, dick) => { m.visible = true; placeStrand(m, a, b, durch * .2, dick); },
@@ -54878,13 +54881,101 @@ const STORY_DEF = [
     ],
     erfolgText: 'SCHATTEN sitzt. Diesmal in einer Zelle ohne Rauchabzug.',
     belohnung: { punkte: 1400, ruf: 12 } },
+
+  /* ======================= Kapitel 3: BASALT =======================
+     Mitten im Wohnviertel stehen Steinsaeulen im Asphalt. Die Organisation
+     will die Haeuser weghaben, und jemand stellt sich ihr in den Weg. Am
+     Ende steht ABRISS mit seiner Birne da - und BASALT hilft. Danach ist
+     er spielbar. */
+  { id: 'k4', nr: 12, kapitel: 3, titel: 'Risse im Asphalt',
+    kurz: 'Im Wohnviertel wachsen Steine aus der Straße.',
+    system: 'Spuren · Kampf · Hilfe',
+    frei: () => STORY.fertig.indexOf('k3') >= 0,
+    start: 'Leitstelle: Im Wohnviertel hat der Boden gebebt. Die Leute melden Steinsäulen mitten auf der Straße.',
+    phasen: [
+      { ziel: 'Zum Wohnviertel', auf: (m) => { kapOrt(m, 'k4', 6); m.zielPos = { x: m.ort.x, y: 1, z: m.ort.z }; if (HELFER && HELDEN.jetzt !== 'basalt') HELFER.lade('basalt'); }, pruef: (m) => stNah(m.zielPos, 24) ? 'weiter' : null },
+      { ziel: 'Die Säulen untersuchen',
+        auf: (m) => { kapOrt(m, 'k4', 6); kapSaeulen(m); },
+        pruef: (m, dt) => {
+          let nah = null, nd = 1e9; for (const q of m.saeulen) { if (q.weg) continue; q.schein.material.uniforms.z.value += dt; const d = Math.hypot(q.x - player.pos.x, q.z - player.pos.z); if (d < nd) { nd = d; nah = q; } }
+          if (!nah) return 'weiter'; m.zielPos = { x: nah.x, y: 1, z: nah.z }; STORY.zielText = 'Säulen untersuchen · noch ' + m.saeulen.filter((q) => !q.weg).length;
+          if (nd < 2.8 && Math.abs(player.pos.y - nah.y) < 2.5) { nah.weg = true; nah.schein.visible = false; SFX.score(); const n = m.saeulen.filter((q) => q.weg).length; stFunk(['Basalt. Der wächst hier nicht. Der ist von unten gekommen.', 'Daneben ein Schuhabdruck. Größe achtundfünfzig, mindestens.', 'Und Kettenspuren. Da fährt jemand mit schwerem Gerät herum.'][n - 1]); }
+          return null;
+        } },
+      { ziel: 'Den Abrisstrupp stoppen',
+        auf: (m) => { kapOrt(m, 'k4', 6); m.aufgebaut = false; m.hilfeT = 6; },
+        pruef: (m, dt) => { if (!nebenBeiAnkunft(m, m.ort, () => { stGangRollen(m.ort.x, m.ort.z, ['brecher', 'schlaeger', 'stuermer', 'schlaeger', 'werfer', 'flink']); stFunk('Ein Abrisstrupp. Sechs Mann, und keiner hat eine Genehmigung.'); })) return null;
+          if (!m.half && (m.hilfeT -= dt) <= 0 && HELFER && HELDEN.jetzt !== 'basalt') { m.half = true; if (!HELFER.an) HELFER.rufeFrei('basalt'); stFunk('Da springt noch jemand mit. Und zwar vom Dach.'); }
+          stGeflohenAufraeumen(m, m.ort, 50); nebenKampfHalten(m, m.ort, dt); return stAlleGangsTot() ? 'weiter' : null; }, ende: (m) => kapSaeulenWeg(m, 14) },
+    ],
+    erfolgText: 'Auf jedem Helm steht derselbe Name: ABRISS. Morgen wollen sie den ganzen Block.',
+    belohnung: { punkte: 700, ruf: 8 } },
+
+  { id: 'k5', nr: 13, kapitel: 3, titel: 'Vier Ladungen',
+    kurz: 'Am Wohnblock hängt Sprengstoff. Die Uhr läuft.',
+    system: 'Zeitdruck · Entschärfen',
+    frei: () => STORY.fertig.indexOf('k4') >= 0,
+    start: 'Leitstelle: Vier Sprengladungen rund um den Block. Die Leute sind noch in ihren Wohnungen.',
+    phasen: [
+      { ziel: 'Zum Wohnblock', auf: (m) => { kapOrt(m, 'k5', 7); m.zielPos = { x: m.ort.x, y: 1, z: m.ort.z }; }, pruef: (m) => stNah(m.zielPos, 30) ? 'weiter' : null },
+      { ziel: 'Die Ladungen entschärfen',
+        auf: (m) => { kapOrt(m, 'k5', 7); kapLadungen(m); if (!m.uhr) { m.uhr = 110; stGangRollen(m.ort.x, m.ort.z, ['schlaeger', 'waechter', 'flink', 'schlaeger']); stFunk('Bleib dicht dran, bis die Lampe grün wird. Jemand muss sie ja ablenken können.'); } },
+        pruef: (m, dt) => {
+          m.uhr -= dt; let nah = null, nd = 1e9; const da = m.ladungen.filter((q) => !q.weg); for (const q of m.ladungen) kapLadungBild(q, m.uhr, dt); for (const q of da) { const d = Math.hypot(q.x - player.pos.x, q.z - player.pos.z); if (d < nd) { nd = d; nah = q; } } stGeflohenAufraeumen(m, m.ort, 60); nebenKampfHalten(m, m.ort, dt);
+          if (!nah) return 'weiter'; m.zielPos = { x: nah.x, y: 1, z: nah.z }; if (nd < 2.3 && Math.abs(player.pos.y - nah.y) < 2) { nah.t += dt; if (nah.t >= 1.7) { nah.weg = true; SFX.score(); addScore(80, 'Entschärft!', player.pos); } } else nah.t = Math.max(0, nah.t - dt * .7);
+          STORY.zielText = nah.t > .05 ? 'Entschärfen · ' + Math.round(nah.t / 1.7 * 100) + ' %' : 'Ladungen entschärfen · noch ' + da.length + ' · ' + Math.max(0, Math.ceil(m.uhr)) + ' s';
+          if (m.uhr <= 0) { for (const q of da) { q.weg = true; bruchStart(new THREE.Vector3(q.x, q.y, q.z), 1.2, true); staubWolke(new THREE.Vector3(q.x, q.y, q.z), 3, q.y); treffEffekt(new THREE.Vector3(q.x, q.y + .5, q.z), 2.6, 0xffb060); } camShake = Math.max(camShake, .6); if (SFX.ton) SFX.ton('knall', { v: .9, rate: .7 }); m.zuSpaet = true; return 'weich'; } return null;
+        }, ende: (m) => kapLadungenWeg(m) },
+      { ziel: 'Den Rest des Trupps vertreiben',
+        auf: (m) => { kapOrt(m, 'k5', 7); m.aufgebaut = false; },
+        pruef: (m, dt) => { if (!nebenBeiAnkunft(m, m.ort, () => { stGangRollen(m.ort.x + 2, m.ort.z - 2, ['brecher', 'stuermer', 'werfer']); stFunk('Jetzt schicken sie die Großen.'); })) return null; stGeflohenAufraeumen(m, m.ort, 50); nebenKampfHalten(m, m.ort, dt); return stAlleGangsTot() ? 'weiter' : null; } },
+    ],
+    erfolgText: 'Alle vier Lampen sind grün. Im Funk der Baustelle brüllt jemand: „Dann mache ich es selbst!“',
+    weichText: 'Die Fassade hat Schrammen, aber das Haus steht. Im Funk brüllt jemand: „Dann mache ich es selbst!“',
+    belohnung: { punkte: 900, ruf: 9 }, weichBelohnung: { punkte: 450, ruf: 4 } },
+
+  { id: 'k6', nr: 14, kapitel: 3, titel: 'ABRISS', nochmal: true, kapitelEnde: 3,
+    kurz: 'Eine Birne, zwei Tonnen, ein ganzer Wohnblock.',
+    system: 'Boss · Showdown',
+    frei: () => STORY.fertig.indexOf('k5') >= 0,
+    start: 'Leitstelle: Er kommt selbst. Zwei Tonnen Stahl an einer Kette, und er läuft genau auf die Häuser zu.',
+    phasen: [
+      { ziel: 'ABRISS aufhalten', auf: (m) => { kapOrt(m, 'k6', 11); m.zielPos = { x: m.ort.x, y: 1, z: m.ort.z }; if (HELFER) HELFER.lade('basalt'); if (BOSS) BOSS.hol('ABRISS'); }, pruef: (m) => stNah(m.zielPos, 28) ? 'weiter' : null },
+      { ziel: 'ABRISS besiegen',
+        auf: (m) => { kapOrt(m, 'k6', 11); m.aufgebaut = false; m.boss = null; if (HELFER) HELFER.lade('basalt'); if (BOSS) BOSS.hol('ABRISS'); },
+        pruef: (m, dt) => {
+          if (!nebenBeiAnkunft(m, m.ort, () => {
+            if (bossAktiv && !bossAktiv.storyGegner) bossNachEreignis(bossAktiv); const s = stGangRollen(m.ort.x, m.ort.z, ['brecher', 'schlaeger', 'stuermer']).enemies[0];
+            if (s) { MEGA_ZUFALL.klammer(() => machBoss(s, 'ABRISS', BOSS_PROFILE.abriss)); s.miniBoss = true; if (ABRISSBIRNE) ABRISSBIRNE.beginne(s); s.state = 'chase'; s.target = 'player'; m.boss = s; showdownAuf(m, 'basalt'); }
+            stFunk('Weg von der Kugel! Und wenn sie steckt: drauf!');
+          })) return null;
+          const b = m.boss; if (b && !b.dead && b.target !== 'player' && !player.dead) { b.state = 'chase'; b.target = 'player'; } showdownTakt(m, dt); return !b || b.dead || enemies.indexOf(b) < 0 ? 'weiter' : null;
+        } },
+    ],
+    erfolgText: 'Der Block steht. Und auf dem Glasturm fragt jemand nach einem Zimmer mit starkem Boden.',
+    belohnung: { punkte: 1700, ruf: 14 } },
 ];
 
 /* ---- Kapitel 2: Orte, Pfeile, Dach, Lager ----
    Jede Phase holt sich, was ihr fehlt: nach einem Wiedereinstieg am
    Kontrollpunkt ist MISSION.daten leer. */
 function stGangRollen(x, z, rollen) { const g = spawnGang(x, z, rollen.length, 'story', rollen), m = MISSION.daten; m.gangs.push(g); m.gang = g; for (const e of g.enemies) { e.storyGegner = true; m.wachen.push(e); } return g; }
-function kapOrt(m, id, frei) { if (!m.ort && id === 'k2') { const l = lagerPlaetze(); if (l.length) m.ort = l[Math.min(l.length - 1, 2)]; } if (!m.ort) m.ort = nebenOrtFest(id, id === 'k2' ? ['PARK', 'UFER', 'GESCHAEFT', 'WOHN'] : id === 'k3' ? ['ZENTRUM', 'PARK', 'UFER'] : ['GESCHAEFT', 'WOHN', 'ZENTRUM'], frei, id === 'k1' ? 110 : id === 'k2' ? 200 : 150); return m.ort; }
+const KAP_ORT = { k1: [['GESCHAEFT', 'WOHN', 'ZENTRUM'], 110], k2: [['PARK', 'UFER', 'GESCHAEFT', 'WOHN'], 200], k3: [['ZENTRUM', 'PARK', 'UFER'], 150], k4: [['WOHN', 'GESCHAEFT', 'ZENTRUM'], 130], k5: [['WOHN', 'GESCHAEFT', 'ZENTRUM'], 170], k6: [['WOHN', 'ZENTRUM', 'GESCHAEFT', 'PARK'], 150] };
+function kapOrt(m, id, frei) { if (!m.ort && id === 'k2') { const l = lagerPlaetze(); if (l.length) m.ort = l[Math.min(l.length - 1, 2)]; } if (!m.ort) { const q = KAP_ORT[id] || KAP_ORT.k1; m.ort = nebenOrtFest(id, q[0], frei, q[1]); } return m.ort; }
+/* ---- Kapitel 3: Steinsaeulen und Sprengladungen ---- */
+function kapPlaetze(m, zahl, r0, abstand, frei) { const l = []; for (let i = 0; i < 160 && l.length < zahl; i++) { const a = i * 2.4 + .7, r = r0 + i * .16, x = m.ort.x + Math.cos(a) * r, z = m.ort.z + Math.sin(a) * r; if (!gehPlatzFrei(x, z, frei) || inGebaeude(x, z) || inWater(x, z) || l.some((q) => Math.hypot(q.x - x, q.z - z) < abstand)) continue; const y = groundY(x, z, 2); if (Math.abs(y - groundY(m.ort.x, m.ort.z, 2)) > .8) continue; l.push({ x, y, z }); } return l; }
+function kapSaeulen(m) {
+  if (m.saeulen) return; const K = KRAFT.basalt; m.saeulen = kapPlaetze(m, 3, 4, 7, 1.1).map((q, i) => { const g = stadtOptik(() => { const g = new THREE.Group(); for (let k = 0; k < 6; k++) { const w = k * 1.047 + i, r = k ? .62 : 0, h = (k ? .7 : 1.9) + (k * 7 + i * 3) % 5 * .22, s = K && K.saeuleBauen ? K.saeuleBauen(.62, h) : new THREE.Mesh(new THREE.CylinderGeometry(.3, .33, h, 6), new THREE.MeshPhongMaterial({ color: 0x3c4048 })); s.position.set(Math.cos(w) * r, -.1, Math.sin(w) * r); s.rotation.set(Math.sin(w) * .16 * (k ? 1 : 0), w, -Math.cos(w) * .16 * (k ? 1 : 0)); g.add(s); } return g; }); g.position.set(q.x, q.y, q.z); scene.add(g);
+    const schein = stadtOptik(() => { const s = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 2.2, 28, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { z: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float z;varying vec2 u;void main(){gl_FragColor=vec4(vec3(1.,.48,.16)*pow(1.-u.y,2.4)*(.42+.12*sin(z*3.)),1.);}' })); s.position.y = 1.1; return s; }); g.add(schein);
+    const kasten = { x0: q.x - .75, x1: q.x + .75, z0: q.z - .75, z1: q.z + .75, h: q.y + 1.5, y0: q.y - .5, klein: true }; addCollider(kasten); gitterZahl.clear(); return { x: q.x, y: q.y, z: q.z, g, schein, kasten }; });
+}
+function kapSaeulenWeg(m, spaeter) { for (const q of m && m.saeulen || []) if (!q.fort) { q.fort = true; kollRaus(q.kasten); const g = q.g; let t = 0; const sink = () => { t += .05; g.position.y -= .06; if (t < 1.6) setTimeout(sink, 50); else scene.remove(g); }; setTimeout(sink, (spaeter || 0) * 1000); } }
+function kapLadungen(m) {
+  if (m.ladungen) return; m.ladungen = kapPlaetze(m, 4, 7, 8, .9).map((q) => { const g = stadtOptik(() => { const g = new THREE.Group(), M = (c, e) => { const m = new THREE.MeshPhongMaterial({ color: c, shininess: 30, specular: 0x222222, emissive: e || 0 }); m.defines = { GLANZ_ROH: '' }; return m; }, k = new THREE.Mesh(new THREE.BoxGeometry(.62, .36, .42), M(0xd9a012)); k.position.y = .18; g.add(k); for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .50, 10), M(0x9a2418)); s.rotation.z = Math.PI / 2; s.position.set(0, .42, -.13 + i * .09); g.add(s); } for (const x of [-.18, .18]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.05, .14, .44), M(0x16181c)); b.position.set(x, .43, 0); g.add(b); } g.traverse((n) => { if (n.isMesh) n.castShadow = true; }); return g; }); g.position.set(q.x, q.y, q.z); g.rotation.y = q.x * 1.7; scene.add(g);
+    const lampe = stadtOptik(() => new THREE.Mesh(new THREE.SphereGeometry(.075, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false }))); lampe.position.set(.2, .56, 0); g.add(lampe); const licht = stadtOptik(() => new THREE.Mesh(new THREE.CylinderGeometry(.9, .9, 3, 24, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { f: { value: new THREE.Color(1, .25, .1) }, a: { value: .5 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 f;uniform float a;varying vec2 u;void main(){gl_FragColor=vec4(f*pow(1.-u.y,2.2)*a,1.);}' }))); licht.position.y = 1.5; g.add(licht); return { x: q.x, y: q.y, z: q.z, g, lampe, licht, t: 0, piep: 0 }; });
+}
+function kapLadungBild(q, uhr, dt) { const u = q.licht.material.uniforms; if (q.weg) { q.lampe.material.color.setHex(0x3cff7a); u.f.value.setRGB(.2, 1, .4); u.a.value = Math.max(0, u.a.value - dt * .25); return; } q.piep -= dt; if (q.piep <= 0) { q.piep = clamp(uhr / 90, .16, 1); q.hell = 1; const l = klangLage(q.x, q.z, 26); if (l.v > .03) SFX.tone(1900, .06, 'square', .05 * l.v, 1, { aussen: true, pan: l.pan }); } q.hell = Math.max(0, (q.hell || 0) - dt * 4); const g = q.t / 1.7; q.lampe.material.color.setRGB(1 - g * .8, .1 + g * .9, .1 + .5 * q.hell); u.f.value.setRGB(1 - g * .7, .25 + g * .7, .1 + g * .2); u.a.value = .32 + .4 * q.hell + .3 * g; }
+function kapLadungenWeg(m) { for (const q of m && m.ladungen || []) if (!q.fort) { q.fort = true; const g = q.g; setTimeout(() => scene.remove(g), 9000); } }
 function kapSagt(t) { if (HELFER) HELFER.sage('SEHNE', '#b6ff5a', t); else popupScreen('SEHNE: ' + t); }
 function kapPfeile(m) {
   if (m.pfeile) return; m.pfeile = []; for (let i = 0; i < 60 && m.pfeile.length < 3; i++) { const a = i * 2.4, r = 3 + i * .22, x = m.ort.x + Math.cos(a) * r, z = m.ort.z + Math.sin(a) * r; if (!gehPlatzFrei(x, z, .6) || m.pfeile.some((q) => Math.hypot(q.x - x, q.z - z) < 5)) continue; const y = groundY(x, z, 2);
@@ -55038,7 +55129,7 @@ function storyAufraeumen() {
   const m = MISSION.daten;
   /* M5: was ein Nebenauftrag selbst aufgestellt hat (Spurenmarken, Koffer) */
   if (STORY.aktiv && STORY.aktiv.reihe) nebenAufraeumen();
-  if (STORY.aktiv && STORY.aktiv.kapitel) { kapAufraeumen(m); if (LAGER) LAGER.weg(); }
+  if (STORY.aktiv && STORY.aktiv.kapitel) { kapAufraeumen(m); kapSaeulenWeg(m, 0); kapLadungenWeg(m); if (LAGER) LAGER.weg(); }
   if (m) {
     if (m.gangs) {
       for (const g of m.gangs) {
@@ -56709,7 +56800,7 @@ function baueFortschrittAnsicht() {
   /* --- Faehigkeiten: Level je Held, der Baum selbst liegt auf K --- */
   if (KOENNEN) {
     h += '<h3>Fähigkeiten</h3>';
-    for (const id of ['haupt', 'kobalt', 'orkan', 'sehne']) {
+    for (const id of ['haupt', 'kobalt', 'orkan', 'sehne', 'basalt']) {
       if (!HELDEN.offen(id)) continue; const L = KOENNEN.level(id), p = KOENNEN.punkte(id);
       h += '<div class="zeile"><span><b>' + fsEntkomme(HELDEN.held(id).name) + '</b> · Level ' + L.n + '<br><span class="klein">' + (L.von ? 'noch ' + (L.von - L.rest).toLocaleString('de-DE') + ' Erfahrung bis Level ' + (L.n + 1) : 'höchstes Level') + (p ? ' · ' + p + (p > 1 ? ' Punkte' : ' Punkt') + ' frei' : '') + '</span></span><button class="kauf" data-baum="' + id + '">Baum öffnen</button></div>';
     }
@@ -57522,15 +57613,15 @@ function lichtsaum(root) {
 function heldenEinrichten() {
   if (!window.CITY_HELDEN || !glbModels.hero || !heroVisual || heroVisual.procedural) return;
   HELDEN = window.CITY_HELDEN({ T: THREE, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
-    /* Orkan kommt mit dem Sieg ueber den ENFORCER, Sehne mit dem ueber SCHATTEN. */
-    frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0 || (id === 'orkan' ? STORY.fertig.indexOf('m7') >= 0 : id === 'sehne' ? STORY.fertig.indexOf('k3') >= 0 : false),
+    /* Orkan kommt mit dem Sieg ueber den ENFORCER, Sehne mit dem ueber SCHATTEN, Basalt mit dem ueber ABRISS. */
+    frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0 || (id === 'orkan' ? STORY.fertig.indexOf('m7') >= 0 : id === 'sehne' ? STORY.fertig.indexOf('k3') >= 0 : id === 'basalt' ? STORY.fertig.indexOf('k6') >= 0 : false),
     neueFigur: () => makeCharacterVisual('hero', { hero: true }), modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
     gewechselt: (h, vorher) => heldGewechselt(h, vorher) }); heldNameSetzen();
   kraefteEinrichten();
   if (window.CITY_BOSS && HELDEN.figurAus) BOSS = window.CITY_BOSS(THREE, { trick: TRICK, szene: scene, lade: HELDEN.lade, figur: (g) => HELDEN.figurAus(g), kamera: () => camera, zeit: () => elapsed,
     vergiss: (v) => { if (FIGUREN) FIGUREN.vergiss(v); }, zisch: (p) => { const l = klangLage(p.x, p.z, 40); if (l.v > .02) SFX.zisch && SFX.zisch(l.v * .3); },
     angezogen: (e) => { if (KLAR) KLAR.figur(e.visual.root); if (GLANZ && GLANZ.figur) GLANZ.figur(e.visual.root); } });
-  schattenreichEinrichten();
+  schattenreichEinrichten(); abrissEinrichten();
   HELDEN.start();
   if (BASE) BASE.helden(HELDEN);
 }
@@ -57551,6 +57642,23 @@ function schattenreichEinrichten() {
     klonRein: (k, q) => { if (enemies.indexOf(k) < 0) enemies.push(k); k.pos.copy(q); k.vel.set(0, 0, 0); k.state = 'chase'; k.target = 'player'; k.staggerT = k.betaeubtT = k.webT = 0; k.film = false; k.iFrames = 0; }, klonRaus: (k) => { const i = enemies.indexOf(k); if (i >= 0) enemies.splice(i, 1); k.visual.root.visible = false; if (player.ziel === k) player.ziel = null; },
     klang: (k) => { if (k === 'sinkt') { SFX.noise(.45, .13, 0, { tp: 700 }); SFX.tone(150, .4, 'sine', .10, .35); } else if (k === 'steigt') { SFX.noise(.5, .12, 0, { tp: 900 }); SFX.tone(60, .5, 'sine', .14, 2.2); } else if (k === 'kriecht') SFX.noise(.35, .05, 0, { tp: 520 }); else if (k === 'stoss') { SFX.noise(.12, .18, 1500); SFX.tone(95, .2, 'square', .08, .5); } else if (k === 'hieb') { SFX.noise(.10, .14, 2800); SFX.tone(900, .12, 'triangle', .04, .5); } else if (k === 'wurf') { SFX.noise(.16, .16, 2400); SFX.tone(1100, .2, 'triangle', .05, .6); } else if (k === 'puff') SFX.noise(.35, .14, 0, { tp: 1200 }); else if (k === 'erwischt') { SFX.tone(1320, .3, 'triangle', .10, .5); SFX.noise(.2, .2, 1800); if (SFX.perfekt) SFX.perfekt(); } else if (k === 'schrei') { SFX.tone(420, .5, 'sawtooth', .05, .5); SFX.noise(.5, .10, 1400); } else if (k === 'finster') { SFX.tone(46, 2.4, 'sine', .28, .8); SFX.noise(2, .08, 0, { tp: 400 }); } else if (k === 'wucht') { SFX.tone(44, .7, 'sine', .32, .5); SFX.noise(.5, .24, 0, { tp: 700 }); } } }));
   if (window.__WEBHERO_TEST__) window.__SR = SCHATTENREICH;
+}
+/* ---- Der Boss aus Kapitel 3 (abriss.js) ---- */
+const ABRISS_TYP = Object.assign({}, BOSS_TYP, { hp: 1750, schaden: 13, tempo: 3.7, blockChance: .18, ausweichen: 0, standfest: .9, poise: 150, guard: 150, groesse: 1.42 });
+BOSS_PROFILE.abriss = { typ: ABRISS_TYP, angriffe: BOSS_ANGRIFFE.filter((a) => !a.geschoss && a.id !== 'satz'),
+  phasen: [{ ab: .68, aggression: .95, telegraph: 1.3, kombo: 2, tempo: 1, name: 'Die Birne' }, { ab: .36, aggression: 1.15, telegraph: 1.15, kombo: 2, tempo: 1.08, name: 'Auf Ketten' }, { ab: 0, aggression: 1.35, telegraph: 1, kombo: 3, tempo: 1.14, name: 'Alles fällt' }],
+  netz: (e) => !!(ABRISSBIRNE && ABRISSBIRNE.netz(e)) };
+function abrissEinrichten() {
+  if (!window.CITY_ABRISS || !BOSS) return;
+  const nah = (q, w) => { const l = klangLage(q.x, q.z, w); return l; };
+  ABRISSBIRNE = stadtOptik(() => window.CITY_ABRISS(THREE, { player, szene: scene, film: () => FILM, zeit: () => elapsed, boden: groundY, trifft: weltTreffer, brichAb: brichAngriffAb, leiste: updateBoss, lebt: (e) => enemies.indexOf(e) >= 0,
+    platz: (x, z, y) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && versteckFrei(x, z, y, .5), popup: popupScreen, popupWelt: popupWorld,
+    verletze: (d, von, stoss) => { if (player.rollT > 0 || player.dodgeT > 0) { player.konterT = 1.45; player.konterZiel = ABRISSBIRNE.an; popupWorld('Ausgewichen!', player.pos, '#9fe8ff'); return; } const war = player.hp; damagePlayer(d, von); if (stoss && player.hp < war && !player.dead) { const x = player.pos.x - von.x, z = player.pos.z - von.z, l = Math.hypot(x, z) || 1; player.vel.x += x / l * stoss; player.vel.z += z / l * stoss; } },
+    funken: treffEffekt, wolke: (q, art, gr) => { if (TRICK) MEGA_ZUFALL.klammer(() => TRICK.wolke(q.clone(), art, gr)); }, staub: (q, k) => staubWolke(q, k, q.y), ring: (q, r, f) => { if (MANOEVER && MANOEVER.ring) MANOEVER.ring(q, r, f); }, ruck: (k) => { camShake = Math.max(camShake, k); }, zeitlupe: (k) => { zeitlupe = Math.max(zeitlupe, k); }, einschlag: (q, k) => { if (!bruchStart(q.clone(), k, true)) staubWolke(q, 2.4, q.y); },
+    klang: (k) => { const p = ABRISSBIRNE && ABRISSBIRNE.birne.pos || player.pos, l = nah(p, 70), v = l.v, x = { aussen: true, pan: l.pan }; if (v < .02) return;
+      if (k === 'kette') { for (let i = 0; i < 7; i++) SFX.tone(1500 + (i * 397) % 900, .06, 'triangle', .035 * v, .8, Object.assign({ bei: i * .055 }, x)); SFX.noise(.45, .06 * v, 2600, x); } else if (k === 'sausen') { SFX.noise(.42, .16 * v, 380, x); SFX.tone(110, .4, 'sine', .10 * v, .6, x); } else if (k === 'wucht') { if (SFX.ton) SFX.ton('krach', Object.assign({ v: .9 * v, rate: .8 }, x)); SFX.tone(40, 1, 'sine', .40 * v, .5, x); SFX.noise(.6, .30 * v, 0, Object.assign({ tp: 560 }, x)); } else if (k === 'zerrt') { SFX.tone(130, .5, 'sawtooth', .05 * v, 1.25, x); SFX.noise(.3, .06 * v, 1800, x); } else if (k === 'reisst') { SFX.noise(.3, .24 * v, 0, Object.assign({ tp: 900 }, x)); SFX.tone(70, .4, 'sine', .2 * v, 1.6, x); }
+      else if (k === 'motor') { SFX.tone(48, 1.4, 'sawtooth', .13 * v, 2.1, x); SFX.tone(73, 1.4, 'square', .05 * v, 2.1, x); SFX.noise(1.2, .10 * v, 0, Object.assign({ tp: 700 }, x)); } else if (k === 'krach') { if (SFX.ton) { SFX.ton('krach', Object.assign({ v: .95 * v }, x)); SFX.ton('blech', Object.assign({ v: .7 * v, bei: .05 }, x)); } SFX.tone(44, .8, 'sine', .32 * v, .5, x); } else if (k === 'stahl') { for (const [f, d] of [[523, .5], [1310, .4], [2093, .3]]) SFX.tone(f, d, 'triangle', .06 * v, .985, x); SFX.noise(.08, .25 * v, 2400, x); } else if (k === 'aufsetzen') { SFX.tone(58, .3, 'sine', .18 * v, .5, x); SFX.noise(.12, .10 * v, 0, Object.assign({ tp: 600 }, x)); } } }));
+  if (window.__WEBHERO_TEST__) window.__AB = ABRISSBIRNE;
 }
 /* ---- BOLLWERK fliegt aus der Base zu KOBALT (ruestung.js) ---- */
 let RUESTUNG = null;
@@ -57609,6 +57717,22 @@ function weltTreffer(von, nach) {
   if (nach.y < SLAB_H && von.y > SLAB_H) f = Math.min(f, (von.y - SLAB_H) / (von.y - nach.y));
   return f;
 }
+/* ---- BASALT hebt geparkte Autos ----
+   Der Wagen wird aus dem Kachelstapel geloest (wie beim Einsteigen) und
+   steht spaeter, wenn niemand hinsieht, wieder an seinem Platz. */
+function wagenHeber() {
+  const zurueck = [];
+  return {
+    finde: (weit) => { let b = null, bw = weit; const fx = Math.sin(player.facing), fz = Math.cos(player.facing); if (player.pos.y > 1.2) return null; for (const p of PARK_AUTOS) { if (p.weg || p.belegt || p.art !== 'pkw' && p.art !== 'taxi') continue; const dx = p.x - player.pos.x, dz = p.z - player.pos.z, d = Math.hypot(dx, dz); if (d < bw && (dx * fx + dz * fz > -.3 * d)) { bw = d; b = p; } } return b; },
+    nimm: (p) => { let m; if (p.eigenesModell) { m = p.mesh; parkWagenZeigen(p, false); m.visible = true; p.eigenesModell = false; } else m = autoAusParken(p).mesh; if (!m.parent) scene.add(m); p.belegt = true; m.rotation.order = 'YXZ'; return m; },
+    zurueck: (p, m) => { scene.remove(m); p.belegt = false; p.eigenesModell = false; p.mesh = null; if (p.stuecke) parkWagenZeigen(p, true); else p.weg = true; },
+    weg: (p, m) => { scene.remove(m); if (typeof FIGUREN !== 'undefined' && FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); zurueck.push({ p, t: elapsed + 40 }); },
+    imBild: (x, z) => evImBlick(x, z), brocken: (weit) => (EIGEN && EIGEN.brocken ? EIGEN.brocken(weit) : null),
+    delle: (m) => { if (FAHREN && FAHREN.delleAn) FAHREN.delleAn(m); },
+    takt: () => { for (let i = zurueck.length - 1; i >= 0; i--) { const q = zurueck[i]; if (elapsed < q.t || evImBlick(q.p.x, q.p.z)) continue; zurueck.splice(i, 1); q.p.belegt = false; q.p.mesh = null; q.p.eigenesModell = false; if (q.p.stuecke) parkWagenZeigen(q.p, true); } } };
+}
+/* Es kracht: wer in der Naehe geht, laeuft weg. */
+function leuteSchreck(b, w) { for (const c of civilians) { if (c.state !== 'walk' || c.eventId) continue; const dx = c.pos.x - b.x, dz = c.pos.z - b.z, d = Math.hypot(dx, dz); if (d > w || Math.abs(c.pos.y - b.y) > 6) continue; c.state = 'flee'; c.fleeT = 2.2 + Math.random() * 2; c.facing = Math.atan2(dx, dz); } }
 function kraefteEinrichten() {
   if (!HELDEN || !window.CITY_KOBALT) return;
   const mit = (id) => ({
@@ -57631,11 +57755,13 @@ function kraefteEinrichten() {
   KRAFT.kobalt = stadtOptik(() => window.CITY_KOBALT(THREE, mit('kobalt')));
   if (window.CITY_ORKAN) KRAFT.orkan = stadtOptik(() => window.CITY_ORKAN(THREE, mit('orkan')));
   if (window.CITY_SEHNE) KRAFT.sehne = stadtOptik(() => window.CITY_SEHNE(THREE, mit('sehne')));
+  if (window.CITY_BASALT) KRAFT.basalt = stadtOptik(() => window.CITY_BASALT(THREE, Object.assign(mit('basalt'), { heber: wagenHeber(), haelt: () => !!(EIGEN && EIGEN.haelt), schreck: (b, w) => leuteSchreck(b, w), sag: (a) => { if (STIMMEN) STIMMEN.sag({ beben: 'fokus2', berg: 'fokus1' }[a] || a); },
+    leuchte: (k) => { if (HELDEN.getragen === 'basalt') heroVisual.root.traverse((m) => { if (m.isSkinnedMesh && m.name === 'Heldenhaut' && m.visible && m.material.emissiveIntensity !== undefined) m.material.emissiveIntensity = k; }); } })));
   lagerEinrichten();
   const taub = () => unterTage() && false || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()) || !!(LEUTE && LEUTE.szene);
   if (window.CITY_KOENNEN) KOENNEN = stadtOptik(() => window.CITY_KOENNEN(THREE, { sag: (a) => { if (STIMMEN) STIMMEN.sag(a); }, player, enemies, szene: scene, prog: () => PROG, jetzt: () => HELDEN.jetzt, name: (h) => HELDEN.held(h).name, farbe: (h) => '#' + HELDEN.held(h).farbe.toString(16).padStart(6, '0'), offenHeld: (h) => HELDEN.offen(h),
     kraft: (h) => KRAFT[h], zeit: () => elapsed, kamera: () => camera, boden: groundY, popup: popupScreen, merken: progMerken, sofort: progSofort, hpMax: () => CFG.playerHP, epFaktor: () => (GEWISSEN ? GEWISSEN.ep() : 1), netzen: applyWeb, rang: () => stufeFuer(PROG.bestPunkte),
-    umbau: (h, hat) => { const k = KRAFT.kobalt; if (k && k.umbau) stadtOptik(() => k.umbau(heroVisual, h === 'kobalt' && HELDEN.getragen === 'kobalt' ? hat : null)); }, laeuft: (id) => id === 'drohne' ? !!(DROHNE && DROHNE.laeuft()) : id === 'haut' ? !!(KRAFT.orkan && KRAFT.orkan.haut > 0) : id === 'kernstrahl' ? !!(KRAFT.kobalt && KRAFT.kobalt.kern) : false,
+    umbau: (h, hat) => { const k = KRAFT.kobalt; if (k && k.umbau) stadtOptik(() => k.umbau(heroVisual, h === 'kobalt' && HELDEN.getragen === 'kobalt' ? hat : null)); }, laeuft: (id) => id === 'drohne' ? !!(DROHNE && DROHNE.laeuft()) : id === 'haut' ? !!(heldKraft() && heldKraft().haut > 0) : id === 'kernstrahl' ? !!(KRAFT.kobalt && KRAFT.kobalt.kern) : false,
     gesperrt: (id) => { if (id === 'drohne') { if (!DROHNE) return true; if (taub()) { popupScreen('Hier kann die Drohne nicht starten'); return true; } DROHNE.start(); return true; } return typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()); },
     ruhig: () => !!(MISSION.art || STORY.aktiv || player.attack || LEUTE && LEUTE.szene), klang: (k) => { if (k === 'level') { SFX.score(); if (SFX.fokus) SFX.fokus(); } else if (k === 'kauf') SFX.score(); else if (k === 'netz') SFX.swoosh(); else if (k === 'puls') { SFX.tone(420, .5, 'sine', .10, 1.8); SFX.tone(640, .6, 'sine', .05, 1.6); } else if (k === 'nein') SFX.tone(150, .09, 'square', .04, .8); },
     pause: (an) => { clearMovementKeys(); if (an) { if (document.pointerLockElement) document.exitPointerLock(); } else if (!istTouch && window.__WEBHERO_TEST__ !== true) { try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} } } }));
@@ -57717,7 +57843,7 @@ function filmEinrichten() {
   const wrack = []; const wrackWeg = (w) => { scene.remove(w.m); kollRaus(w.c); wrack.splice(wrack.indexOf(w), 1); };
   const groesse = (e) => BOSS && e.koerper && BOSS.koerper[e.koerper] ? BOSS.koerper[e.koerper].groesse : (e.typ && e.typ.groesse) || 1;
   const wagenVorbild = (ort) => { let best = null, bw = 1e9; for (const c of cars) { if (!c.mesh || c.held || !c.typ || c.typ.art !== 'pkw' && c.typ.art !== 'taxi') continue; const w = c.mesh.position.distanceTo(ort) + (c.typ.art === 'taxi' ? 60 : 0); if (w < bw) { bw = w; best = c.mesh; } } return best; };
-  FILM = window.CITY_FILM(THREE, { sprich: (n, t) => (STIMMEN ? STIMMEN.film(n, t) : 0), reich: () => SCHATTENREICH, trick: TRICK, groesse, wagenVorbild, szene: scene, optik: stadtOptik, linse: REGIE ? REGIE.bild.film : null, sturm: (k) => { STURM.ziel = k; }, lichtAus: filmLichtAus, kugel: (id) => KRAFT[id] && KRAFT[id].A,
+  FILM = window.CITY_FILM(THREE, { sprich: (n, t) => (STIMMEN ? STIMMEN.film(n, t) : 0), reich: () => SCHATTENREICH, birne: (a, w) => { if (ABRISSBIRNE) ABRISSBIRNE.film(a, w); }, trick: TRICK, groesse, wagenVorbild, szene: scene, optik: stadtOptik, linse: REGIE ? REGIE.bild.film : null, sturm: (k) => { STURM.ziel = k; }, lichtAus: filmLichtAus, kugel: (id) => KRAFT[id] && KRAFT[id].A,
     /* Ein Wagen, der im Film zu Bruch ging, bleibt als Wrack liegen - mit
        Kollision, sonst liefe man hindurch. Hoechstens zwei, dann weg. */
     wrack: (m, ort, rx, rz) => { while (wrack.length > 1) wrackWeg(wrack[0]); const c = { x0: ort.x - rx, x1: ort.x + rx, z0: ort.z - rz, z1: ort.z + rz, h: ort.y + 1.25, klein: true, wrack: true }; addCollider(c); gitterZahl.clear(); wrack.push({ m, c }); },
@@ -57787,7 +57913,7 @@ function baseLaden(loader) {
     /* Im laufenden Auftrag darf man wechseln: jeder Auftrag geht mit jedem Helden. */
     gesperrt: () => player.symAn ? 'Erst zurückverwandeln (T)' : HELFER && HELFER.an && !HELFER.frei() ? 'Erst den Kampf beenden' : null,
     betreten: () => { if (PROG.einmalig.indexOf('innen:base') < 0) { PROG.einmalig.push('innen:base'); popupScreen('Willkommen in deiner Base'); progTakt(); } },
-    baum: (h) => { if (KOENNEN) KOENNEN.zeige(true, h); }, kapitel: baseKapitel, lage: () => [['Stufe', stufe + 1], ['Ruf', Math.round(PROG.ruf)], ['Kapitel 1', STORY_DEF.filter((d) => !d.kapitel && STORY.fertig.indexOf(d.id) >= 0).length + ' von 8'], ['Kapitel 2', STORY_DEF.filter((d) => d.kapitel === 2 && STORY.fertig.indexOf(d.id) >= 0).length + ' von 3'], ['Gerettet', PROG.statistik.gerettet]] });
+    baum: (h) => { if (KOENNEN) KOENNEN.zeige(true, h); }, kapitel: baseKapitel, lage: () => [['Stufe', stufe + 1], ['Ruf', Math.round(PROG.ruf)], ['Kapitel 1', STORY_DEF.filter((d) => !d.kapitel && STORY.fertig.indexOf(d.id) >= 0).length + ' von 8'], ['Kapitel 2', STORY_DEF.filter((d) => d.kapitel === 2 && STORY.fertig.indexOf(d.id) >= 0).length + ' von 3'], ['Kapitel 3', STORY_DEF.filter((d) => d.kapitel === 3 && STORY.fertig.indexOf(d.id) >= 0).length + ' von 3'], ['Gerettet', PROG.statistik.gerettet]] });
   stadtOptik(() => { scene.add(BASE.gruppe); BASE.kollider(); BASE.liftBauen(); BASE.lade(loader); });
   /* Wo die Base steht, lag vielleicht eine Sammelmarke: sie wandert auf ihr Dach. */
   for (const s of SAM.liste) if (!s.weg && Math.abs(s.x - BASE.X) < 13 && Math.abs(s.z - BASE.Z) < 15 && s.y > BASE.Y - 7.3) { s.x = BASE.X + 4.4; s.y = BASE.Y + 7.1; s.z = BASE.Z - 9.5; s.mesh.position.set(s.x, s.y, s.z); }
@@ -57795,8 +57921,8 @@ function baseLaden(loader) {
 /* Am Hologrammtisch: die naechste Mission oder Kapitel 1 noch einmal. */
 function baseKapitel() {
   if (MISSION.art || STORY.aktiv) return null; const d = storyOffen();
-  if (d) return { text: 'Kapitel ' + (d.kapitel || 1) + ' · Mission ' + (d.kapitel ? d.nr - 8 : d.nr) + ': ' + d.titel, tun: () => storyStarte(d.id) };
-  return { text: 'Kapitel 2 noch einmal: SCHATTEN', tun: () => storyStarte('k3') };
+  if (d) return { text: 'Kapitel ' + (d.kapitel || 1) + ' · Mission ' + (d.kapitel === 3 ? d.nr - 11 : d.kapitel ? d.nr - 8 : d.nr) + ': ' + d.titel, tun: () => storyStarte(d.id) };
+  return { text: 'Kapitel 3 noch einmal: ABRISS', tun: () => storyStarte('k6') };
 }
 /* Kurz schwarz, dazwischen fn - derselbe Weg wie in die Innenraeume. */
 function blendeMit(fn) {
@@ -58635,6 +58761,7 @@ function simuliere(dt) {
   updateEnemies(dt);
   if (BOSS) BOSS.takt(dt, bossAktiv);
   if (SCHATTENREICH) SCHATTENREICH.takt(dt);
+  if (ABRISSBIRNE) ABRISSBIRNE.takt(dt);
   if (TRICK) TRICK.takt(dt, TAG.licht);
   if (UEBUNG) UEBUNG.takt(dt);
   if (BASE && welt) BASE.takt(dt);
