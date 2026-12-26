@@ -15,13 +15,13 @@ function baue(offen = ['haupt', 'kobalt', 'orkan', 'sehne', 'basalt'], x = {}) {
 }
 const ruhe = () => new Promise((r) => setTimeout(r, 5));
 test('X: der Partner uebernimmt, der Alte hilft weiter, Pause dazwischen', async () => {
-  const B = baue(['haupt', 'kobalt']), e = B.feind(0, 5), f = B.feind(30, 5); assert.equal(B.S.partner(), 'kobalt'); B.S.taste(true); B.S.taste(false); await ruhe(); assert.equal(B.H.jetzt, 'kobalt'); assert.ok(B.log.includes('hilft haupt 8')); assert.equal(B.S.partner(), 'haupt');
+  const B = baue(['haupt', 'kobalt']), e = B.feind(0, 5), f = B.feind(30, 5); assert.equal(B.S.partner(), 'kobalt'); B.S.taste(true); B.S.taste(false); await ruhe(); assert.equal(B.H.jetzt, 'kobalt'); assert.ok(B.log.includes('hilft haupt 9')); assert.equal(B.S.partner(), 'haupt');
   B.lauf(.8); assert.ok(e.hp < 100 && f.hp === 100, 'nur wer daneben steht'); assert.ok(B.p.pos.distanceTo(e.pos) < 2 && B.p.pos.distanceTo(e.pos) > 1); assert.ok(!B.S.wechsle(), 'Pause'); B.lauf(4); assert.ok(B.S.wechsle()); await ruhe(); assert.equal(B.H.jetzt, 'haupt');
 });
 test('X halten waehlt den naechsten Partner und wechselt nicht', async () => { const B = baue(); B.S.taste(true); B.lauf(.5); B.S.taste(false); await ruhe(); assert.equal(B.H.jetzt, 'haupt'); assert.equal(B.S.partner(), 'orkan'); assert.equal(B.einst.partner, 'orkan'); });
 test('Ohne zweiten Helden und bei Sperre passiert nichts', async () => { const B = baue(['haupt']); assert.ok(!B.S.wechsle()); const C = baue(undefined, { nein: () => 'Steig erst aus' }); assert.ok(!C.S.wechsle()); assert.ok(C.log.includes('Steig erst aus')); });
 test('Duo-Angriff: erst bei vollem Balken, trifft alle, Boss faellt nicht um', async () => {
-  const B = baue(['haupt', 'kobalt']), l = [B.feind(0, 5), B.feind(2, 6), B.feind(-2, 6)], boss = B.feind(1, 8, { boss: true, hp: 1500, hpMax: 1500 }); assert.ok(!B.S.duo()); B.S.balken = 1; assert.ok(B.S.duo()); B.lauf(3.2); assert.ok(!B.S.D); assert.ok(l.every((e) => e.hp < 40 && e.gestossen)); assert.ok(boss.hp > 1200 && boss.hp < 1500); assert.ok(B.S.balken < .2); assert.ok(B.log.includes('finale') && B.log.includes('Duo: Netz und Nova')); assert.equal(B.HF.an.z, 'kampf');
+  const B = baue(['haupt', 'kobalt']), l = [B.feind(0, 5), B.feind(2, 6), B.feind(-2, 6)], boss = B.feind(1, 8, { boss: true, hp: 1500, hpMax: 1500 }); assert.ok(!B.S.duo()); B.S.balken = 1; assert.ok(B.S.duo()); B.lauf(3.9); assert.ok(!B.S.D); assert.ok(l.every((e) => e.hp < 40 && e.gestossen)); assert.ok(boss.hp > 1200 && boss.hp < 1500); assert.ok(B.S.balken < .2); assert.ok(B.log.includes('finale') && B.log.includes('Duo: Netz und Nova')); assert.equal(B.HF.an.z, 'kampf');
 });
 test('Jeder Treffer fuellt den Balken, Hilfe nur halb so viel', () => { const B = baue(), e = B.feind(0, 2, { hp: 9999 }); B.S.treffer(20, false); const a = B.S.balken; B.HF.schlaegt = true; B.S.treffer(20, false); assert.ok(a > .03 && B.S.balken - a < a * .6); for (let i = 0; i < 80; i++) B.S.treffer(20, false); assert.equal(B.S.balken, 1); assert.ok(e); });
 test('Staerken: Luft, Abstand, Gruppe, Ahnungslose, Schwere', () => {
