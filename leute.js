@@ -89,6 +89,7 @@
       });
       const k = teile[art].clone(); if (art === 'katze') k.userData = { schwanz: k.children[k.children.length - 1] }; return k;
     }
+    L.ding = ding;
     function gibHand(c, art, seite) { nimmHand(c); const m = ding(art); if (!c.visual.inDieHand) return; const lage = art === 'tuete' ? V(0, .05, .02) : art === 'zettel' ? V(0, .10, .04) : V(0, .085, .035); c.visual.inDieHand(seite || 'R', m, lage); c.ding = { m, art, seite: seite || 'R' }; }
     function nimmHand(c) { if (c.ding) { if (c.ding.stift && c.ding.stift.parent) c.ding.stift.parent.remove(c.ding.stift); if (c.ding.m.parent) c.ding.m.parent.remove(c.ding.m); c.ding = null; } }
     /* Zeichen ueber dem Kopf */

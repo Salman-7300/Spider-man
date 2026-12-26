@@ -11,7 +11,7 @@
    window.CITY_STIMMEN(o) -> { lade, blase, film, held, sag, takt, spricht } */
 (function () {
   'use strict';
-  const ORT = 'assets/ton/', STAND = '1', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
+  const ORT = 'assets/ton/', STAND = '2', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
   const glatt = (t) => { const r = String(t).toLowerCase().replace(/[^a-zäöüß? ]/g, ' ').replace(/\s+/g, ' ').trim(); return r.replace(/\?/g, '').replace(/\s+/g, ' ').trim() + (/\?$/.test(r) ? '?' : ''); };
   /* Sprechblasen, die anders geschrieben sind als gesprochen */
   const ANDERS = { danke: ['Danke! Das war knapp.', 'Danke! Danke! Danke!'], rueckzug: ['Rückzug!'], buh: ['Schäm dich!', 'Verschwinde!'], 'da ist er': ['Da oben! Siehst du das?'] };
@@ -19,7 +19,8 @@
   const NETZ = { 'Eingewickelt!': 1, 'Netzsalve!': 1, 'An die Wand genetzt!': 1, 'Festgesponnen!': 1 };
   const NAME = { KOBALT: 'kobalt', ORKAN: 'orkan', SEHNE: 'sehne', BASALT: 'basalt', ABRISS: 'abriss', ENFORCER: 'enforcer', SCHATTEN: 'schatten' }, GLEICH = { kernstrahl: 'kern', nebelpfeil: 'rauch' };
   /* Anlass: [Wahrscheinlichkeit, eigene Pause in s]. Lieber selten und passend als staendig. */
-  const HELD = { kampf: [.75, 24], kombo: [.8, 22], netz: [.22, 20], fokus1: [.85, 9], fokus2: [.85, 9], zorn: [1, 30], knapp: [1, 45], sieg: [.8, 14], gruss: [.85, 5], selfie: [1, 5], autogramm: [1, 5], abklatschen: [.8, 5],
+  const HELD = { kampf: [.75, 24], kombo: [.8, 22], netz: [.22, 20], fokus1: [.85, 9], fokus2: [.85, 9], zorn: [1, 30], knapp: [1, 45], sieg: [.8, 14], gruss: [.85, 5], selfie: [1, 5], autogramm: [1, 5], abklatschen: [.9, 5],
+    rettung: [1, 12], unten: [.9, 12], unfall: [1, 14], feuer: [1, 14], hilfe: [.8, 14], alltag: [1, 60],
     raketen: [.3, 26], kern: [1, 8], drohne: [.9, 14], speer: [.2, 24], teleport: [.22, 20], sturm: [1, 10], hagel: [.7, 16], rauch: [.7, 16], horch: [1, 10] };
 
   window.CITY_STIMMEN = function (o) {
@@ -64,12 +65,14 @@
 
     /* ---- Passanten: jeder behaelt seine Stimme ---- */
     const stimmen = new WeakMap(); let nr = 0;
-    function stimmeVon(w) { if (!w) return zf() < .5 ? 'zm1' : 'zf1'; let s = stimmen.get(w.c); if (!s) { nr++; s = w.gegner ? 'g' + (1 + nr % 2) : (w.frau ? 'zf' : 'zm') + (1 + (nr * 7 >> 1) % 3); stimmen.set(w.c, s); } return s; }
+    function stimmeVon(w) { if (!w) return (zf() < .5 ? 'zm' : 'zf') + (1 + Math.floor(zf() * 6)); let s = stimmen.get(w.c); if (!s) { nr++;
+      /* Sechs Maenner, sechs Frauen, vier Ganoven. Nummer 3 klingt alt und gehoert den Grauhaarigen. */
+      const jung = [1, 2, 4, 5, 6][nr * 3 % 5]; s = w.gegner ? 'g' + (1 + nr % 4) : (w.frau ? 'zf' : 'zm') + (w.alt ? 3 : jung); stimmen.set(w.c, s); } return s; }
     /* Kennt diese Stimme den Satz nicht, spricht ihn die naechste gleichen Geschlechts */
-    const wer = (s, text) => { if (zeile(s, text)) return s; const g = s.slice(0, -1), n = g === 'g' ? 2 : 3; for (let i = 1; i <= n; i++) if (zeile(g + i, text)) return g + i; return null; };
+    const wer = (s, text) => { if (zeile(s, text)) return s; const g = s.slice(0, -1), n = g === 'g' ? 4 : 6, ab = +s.slice(-1); for (let i = 0; i < n; i++) { const k = g + (1 + (ab + i) % n); if (zeile(k, text)) return k; } return null; };
     let ruhe = 0; const gesagt = new Map();
-    function person(w, text, pos, x) { const s = wer(stimmeVon(w), text); if (!s) return 0; if (uhr - (gesagt.get(s + text) || -99) < 7 || laufend.filter((l) => l.art === 'passant' || l.art === 'gegner').length > 2) return 0; if (w && laufend.some((l) => l.wer === w.c)) return 0; gesagt.set(s + text, uhr); return sprich(s, text, Object.assign({ art: w && w.gegner ? 'gegner' : 'passant', pos, v: .85, wer: w && w.c, vis: w && w.c.visual, rate: .97 + zf() * .06 }, x)); }
-    function ruf(v, pan) { if (!K.da || !an('passant')) return false; if (uhr < ruhe) return true; ruhe = uhr + 2.2; const s = ['zm1', 'zm2', 'zm3', 'zf1', 'zf2', 'zf3'][Math.floor(zf() * 6)]; return sprich(s, zf() < .75 ? 'hilfe' : 'weg hier', { art: 'passant', pan, v: klemm((v || .05) * 6, .03, .7) }) > 0; }
+    function person(w, text, pos, x) { const s = wer(stimmeVon(w), text); if (!s) return 0; if (uhr - (gesagt.get(s + text) || -99) < 7 || laufend.filter((l) => l.art === 'passant' || l.art === 'gegner').length > 2) return 0; if (w && laufend.some((l) => l.wer === w.c)) return 0; gesagt.set(s + text, uhr); return sprich(s, text, Object.assign({ art: w && w.gegner ? 'gegner' : 'passant', pos, v: .85, wer: w && w.c, vis: w && w.c.visual, rate: .985 + zf() * .03 }, x)); }
+    function ruf(v, pan) { if (!K.da || !an('passant')) return false; if (uhr < ruhe) return true; ruhe = uhr + 2.2; const s = (zf() < .5 ? 'zm' : 'zf') + (1 + Math.floor(zf() * 6)); return sprich(s, zf() < .75 ? 'hilfe' : 'weg hier', { art: 'passant', pan, v: klemm((v || .05) * 6, .03, .7) }) > 0; }
 
     /* Eine Sprechblase in der Welt: gibt es die Zeile, wird sie gesprochen */
     K.blase = function (text, pos) {
@@ -82,6 +85,8 @@
     /* Zeile eines Helfers im Kampf (helfer.js) */
     K.helfer = function (name, text) { const s = vonWem(name); return s && K.da ? sprich(s, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(s) }) : 0; };
 
+    /* Feste Zeile einer Figur, etwa in einem Heldenauftrag */
+    K.sprich = function (stimme, text) { if (!K.da || !an('held')) return 0; for (const L of laufend) if (L.vorn && L.art === 'held') stopp(L); const d = sprich(stimme, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(stimme) }); if (d) heldRuhe = uhr + d + 4.5; return d; };
     /* ---- Sprueche des gespielten Helden ---- */
     const pause = {}, reihum = {}; let heldRuhe = 0;
     K.held = function (anlass, x) {
@@ -97,19 +102,21 @@
 
     /* ---- Mithoeren: was passiert gerade? ---- */
     const war = {}; const stieg = (k, v) => { const a = war[k]; war[k] = v; return a !== undefined && v > a; };
-    let kampfT = 0, ruhigT = 9, kos = 0, umT = 0, telT = 6, staunT = 0, flucht = 0, gegT = 0;
+    let alltagT = 70, kampfT = 0, ruhigT = 9, kos = 0, umT = 0, telT = 6, staunT = 0, flucht = 0, gegT = 0;
     K.takt = function (dt, i) {
       if (!K.da) return; uhr += dt; for (let n = laufend.length - 1; n >= 0; n--) { const L = laufend[n]; if (uhr >= L.bis) { laufend.splice(n, 1); if (L.vorn) vorn--; continue; } if (L.pos && L.g) { const N = nahe(L.pos), t = S.kontext().currentTime; L.g.gain.setTargetAtTime(L.v * N.v * S.pegel('stimmen'), t, .08); if (L.p) L.p.pan.setTargetAtTime(N.pan, t, .08); } }
       if (i.ko !== war.ko) { if (war.ko !== undefined && i.ko > war.ko) kos += i.ko - war.ko; war.ko = i.ko; }
       /* Kampf beginnt: erst poebelt einer, dann antwortet der Held */
-      if (i.kampf >= .6) { if (ruhigT > 5 && !i.film) { let b = 0; const g = i.gegner; if (g && !g.boss && zf() < .7) { const s = stimmeVon({ c: g, gegner: true }), l = J.gegner[s]; b = person({ c: g, gegner: true }, glatt(l[Math.floor(zf() * l.length)]), g.pos, { v: 1.1 }); } K.held('kampf', { bei: b ? b + .25 : .2 }); kos = 0; gegT = 7 + zf() * 6; } ruhigT = 0; kampfT += dt;
-        if ((gegT -= dt) <= 0) { gegT = 9 + zf() * 9; const g = i.gegner; if (g && !g.boss && !g.dead && !vorn && zf() < .7) { const s = stimmeVon({ c: g, gegner: true }), l = J.gegner[s]; person({ c: g, gegner: true }, glatt(l[Math.floor(zf() * l.length)]), g.pos, { v: 1.1 }); } } }
+      if (i.kampf >= .6) { if (ruhigT > 5 && !i.film) { let b = 0; const g = i.gegner; if (g && !g.boss && zf() < .7) { const s = stimmeVon({ c: g, gegner: true }), l = J.gegner[s] || J.gegner.g1; b = person({ c: g, gegner: true }, glatt(l[Math.floor(zf() * l.length)]), g.pos, { v: 1.1 }); } K.held('kampf', { bei: b ? b + .25 : .2 }); kos = 0; gegT = 7 + zf() * 6; } ruhigT = 0; kampfT += dt;
+        if ((gegT -= dt) <= 0) { gegT = 9 + zf() * 9; const g = i.gegner; if (g && !g.boss && !g.dead && !vorn && zf() < .7) { const s = stimmeVon({ c: g, gegner: true }), l = J.gegner[s] || J.gegner.g1; person({ c: g, gegner: true }, glatt(l[Math.floor(zf() * l.length)]), g.pos, { v: 1.1 }); } } }
       else { ruhigT += dt; if (kampfT > 0 && ruhigT > 1.6) { if (kos >= 2 && !i.tot) K.held('sieg'); kampfT = 0; kos = 0; } }
       const st = i.kombo >= 25 ? 2 : i.kombo >= 12 ? 1 : 0; if (stieg('kombo', st)) K.held('kombo'); const zu = i.leben < .3 && i.leben > 0 ? 1 : 0; if (stieg('knapp', zu)) K.held('knapp', { bei: .35 }); if (stieg('zorn', i.zorn ? 1 : 0)) K.held('zorn', { bei: .5 });
       if (i.held !== war.held) { war.held = i.held; for (const k in war) if (k[0] === '_') delete war[k]; } const z = i.kraft; if (z) for (const [k, a] of ZAEHLT) if (z[k] !== undefined && stieg('_' + k, z[k])) K.held(a); const m = i.manoever; if (m) { if (stieg('m1', m.abschluss)) K.held('fokus1'); if (stieg('m2', m.welle)) K.held('fokus2'); }
       /* Der Boss droht, wird wuetend und geht nicht wortlos */
       const b = i.boss; if (b !== bossWar) { if (bossWar && bossWar.dead && !b) { K.boss('ende', bossWar, { bei: .5 }); } bossWar = b; bossT = 5 + zf() * 4; bossHalb = false; }
       if (b && !b.dead && !i.film) { const r = b.hpMax ? b.hp / b.hpMax : 1; if (!bossHalb && r < .5) { bossHalb = true; K.boss('getroffen', b); bossT = 9; } else if ((bossT -= dt) <= 0) { bossT = 12 + zf() * 8; if (!vorn) K.boss('kampf', b); } }
+      /* Allein unterwegs und lange nichts los: ein Gedanke, hoechstens alle zwei Minuten */
+      if (i.kampf < .3 && !i.film && !i.drin && !i.tot && !b && ruhigT > 30) { if ((alltagT -= dt) <= 0) { alltagT = 110 + zf() * 90; K.held('alltag'); } } else alltagT = Math.max(alltagT, 45);
       if ((umT -= dt) <= 0) { umT = .4; umfeld(i); if (o.redet) { plauderer = []; const p = o.ohr(); if (!i.film && !i.drin) for (const c of o.leute()) if (plauderer.length < 4 && Math.abs(c.pos.x - p.x) < 8 && Math.abs(c.pos.z - p.z) < 8 && Math.abs(c.pos.y - p.y) < 3 && o.redet(c)) plauderer.push(c); } }
     };
     const ZAEHLT = [['raketen', 'raketen'], ['wurf', 'speer'], ['sprung', 'teleport'], ['hagel', 'hagel'], ['rauch', 'rauch']];

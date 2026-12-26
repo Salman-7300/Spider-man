@@ -134,7 +134,7 @@
 
     function kleide(v, nr, sitzt) {
       if (!v || !v.root || v.procedural || v.root.userData.passant) return; v.root.userData.passant = nr + 1;
-      const A = ART[v.modell] || ART.civilian, u = (k) => hash(nr, k), frau = !!A.frau, alt = u(30) < (A.alt ? .3 : .1);
+      const A = ART[v.modell] || ART.civilian, u = (k) => hash(nr, k), frau = !!A.frau, alt = u(30) < (A.alt ? .3 : .1); v.root.userData.alt = alt && A.haar === JUNG || A.haar === GRAU;      // graue Haare: die Stimme passt dazu
       const oben = wahl(A.oben, u(1)), zwei = wahl(OBEN, (u(1) + .27 + u(2) * .5) % 1), muster = A.muster ? A.muster[Math.floor(u(4) * A.muster.length)] : 0, hose = A.gleich ? oben : wahl(A.hose || HOSE, u(5)), schuh = wahl(A.schuh, u(6)), innen = wahl(A.innen || HELL, u(31));
       const haar = alt && A.haar === JUNG ? wahl([0x86868a, 0xbcbcc0, 0xa29f99], u(7)) : A.dunkel && u(8) < A.dunkel ? wahl(DUNKEL, u(7)) : wahl(A.haar, u(7)), haut = wahl(A.haut, u(9));
       v.root.traverse((o) => {
