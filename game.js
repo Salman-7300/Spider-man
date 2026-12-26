@@ -16792,7 +16792,9 @@ function makeGlbVisual(m) {
           griff.addScaledVector(seite,i*(haken?.33:.1)*holt);
           griff.lerp(ziel,druck);
           if(a.klinge)griff.addScaledVector(vor,-.23*druck);
-        } else griff.addScaledVector(vor,-druck*(i>0?.56:.13)).addScaledVector(seite,i*.16*druck);
+        } else { griff.addScaledVector(vor,-druck*(i>0?.56:.13)).addScaledVector(seite,i*.16*druck); if(i>0){griff.y-=.44*druck*gross;griff.addScaledVector(vor,.10*druck).addScaledVector(seite,.10*Math.sin(Math.PI*druck));} }
+        /* Nie bis in die eigene Schulter greifen, sonst klappt der Ellbogen um */
+        { const nah=.27*gross-griff.distanceTo(arm.getWorldPosition(V3(0,0,0))); if(nah>0){griff.addScaledVector(vor,nah);griff.y-=nah*.8;} }
         gliedZiel(arm,ell,hand,griff,punkt(-.13,.53*i,haken?1.14:.8),w,null,0,true);
         drehZuRuhe(hand,0,0,0,w);faust(side,w);
       }
@@ -19407,7 +19409,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.55.0 · Fünf Helden';
+const BAU_STAND = '1.56.0 · Im Fluss';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -45386,13 +45388,15 @@ function starteSchlag(e) {
   const ansturm=!!plan?.ansturm;
   const blick=plan?.blick ?? e.facing;
   const flinker=e.typ.art==='flink';
-  const dauer=m.dauer*(flinker ? .87 : 1)*(plan?.folge ? .91 : 1);
+  let dauer=m.dauer*(flinker ? .87 : 1)*(plan?.folge ? .91 : 1);
   const clip=m.clip ? dauer : e.visual.attackOneShot?.(0,m.art,dauer) || dauer;
-  const treff=(m.clip ? m.treff : ANGRIFF_FENSTER[m.art]?.treff ?? m.treff)*clip;
+  let treff=(m.clip ? m.treff : ANGRIFF_FENSTER[m.art]?.treff ?? m.treff)*clip;
   const vorX=Math.sin(blick), vorZ=Math.cos(blick);
   const abstand=(player.pos.x-e.pos.x)*vorX+(player.pos.z-e.pos.z)*vorZ;
   const kontakt=m.kontakt || (m.art==='kick'?1.09:m.art==='knie'?.83:m.klinge?1.17:.90);
   const schritt=clamp(abstand-kontakt,0,m.weit || (ansturm?2.67:1.04));
+  // Weiter Ausfallschritt braucht Zeit: sonst schnellt er wie am Gummiband vor.
+  if (m.clip && FLUSS) { const zu=clamp(schritt/Math.max(.05,treff)/4.3,1,1.4); if(zu>1){dauer*=zu;treff*=zu;} }
   // Ein kurzer Clip behält eine Erholungspause. Der Treffpunkt folgt
   // dabei dem tatsächlichen Clip, auch beim kürzeren Ersatzmodell.
   e.attack={type:'thugSwing', art:m.art, t:0, hitDone:false, klinge:!!m.klinge,
@@ -45498,7 +45502,16 @@ function koerperBlende(e, a) {
   }
   for(const m of e.blendMats)m.opacity=a;
 }
+/* Uebergaenge ohne Spruenge, Masse und Drehschwung: fluss.js */
+const FLUSS = typeof window !== 'undefined' && window.CITY_FLUSS && !/[?&]fluss=aus/.test(window.location ? window.location.search : '') ? window.CITY_FLUSS(THREE) : null;
+function flussGegner(dt) {
+  for (const e of enemies) { const v = e.visual; if (!v || !v.knochen || v.procedural) continue;
+    if (e.dead || e.film || e.finish || e.sturz || e.reich || !v.root.visible || Math.abs(e.pos.x - player.pos.x) + Math.abs(e.pos.z - player.pos.z) > 34) { FLUSS.vergiss(v); continue; }
+    FLUSS.nachher(v, dt, e.kippT > 0 || e.ein && e.ein.t < .3 || e.staggerT > 0 ? .085 : e.attack ? .11 : e.warnT > 0 ? .15 : .20);
+    if (!e.boss && !e.nieder && !e.greift && !e.gepackt && !e.gehalten && !e.anWand) FLUSS.platz(e, v, dt, !!e.attack); }
+}
 function updateEnemies(dtBild) {
+  if (FLUSS) { FLUSS.bild++; for (const e of enemies) if (e && e.visual) FLUSS.vorher(e.visual); }
   verteileAngriffsrechte(dtBild);
   if (GANGKAMPF) GANGKAMPF.gruppe(dtBild);
   for (let i = enemies.length - 1; i >= 0; i--) {
@@ -46687,6 +46700,7 @@ function updateEnemies(dtBild) {
     if (e.vor && GANGKAMPF) { const q = GANGKAMPF.weg(e, dt); if (q) { moveX = q.x; moveZ = q.z; speed = q.v; anim = q.v > .3 ? 'walk' : 'idle'; if (q.blick !== undefined) e.facing = dampAngle(e.facing, q.blick, 1 - Math.exp(-dt * 10)); } }
     if (e.uebSteht) { speed = moveX = moveZ = 0; anim = 'idle'; }                     // Trainingspartner bleibt stehen
     e.vel.x = moveX * speed; e.vel.z = moveZ * speed;
+    if (FLUSS && !e.boss) FLUSS.masse(e, dt, e.state === 'chase' && e.target === 'player' ? player.pos : null, !!e.abwehr || !!e.antwort || !e.onGround);
     /* ---- Bei echter Flucht zeigt der Koerper dorthin, wo er WIRKLICH
        hinlaeuft ----
        Der Fluchtzweig weiter oben dreht das Gesicht in die GEWOLLTE
@@ -46790,7 +46804,8 @@ function updateEnemies(dtBild) {
 
     e.visual.root.position.copy(e.pos);
     e.visual.root.rotation.x = lerp(e.visual.root.rotation.x, 0, dt * 8);
-    e.visual.root.rotation.y = e.facing;
+    const gesicht = FLUSS && !e.boss ? FLUSS.blick(e, dt, e.attack || e.warnT > 0 || e.abwehr ? 26 : 15) : e.facing;
+    e.visual.root.rotation.y = gesicht;
     /* Deckung und Ausholen sind eigene Bewegungen, sobald die Dateien da
        sind – sonst bleibt es bei Stehen plus Symbol über dem Kopf. */
     /* ---- Trefferreaktion nach Richtung ----
@@ -46805,7 +46820,7 @@ function updateEnemies(dtBild) {
       else {
         const s2 = e.kippRichtung === 'rechts' ? 1 : -1;
         e.visual.root.rotation.z = k * s2;
-        e.visual.root.rotation.y = e.facing - k * 0.6 * s2;
+        e.visual.root.rotation.y = gesicht - k * 0.6 * s2;
       }
     } else if (e.visual.root.rotation.z) {
       e.visual.root.rotation.z = lerp(e.visual.root.rotation.z, 0, Math.min(1, dt * 8));
@@ -46833,8 +46848,11 @@ function updateEnemies(dtBild) {
     const ablauf=e.gehtRueck?-1:1;
     if(gk)e.gehtRueck=false;
     const ziel=frei && !(gk&&gk.fuss) ? gk ? clamp(Math.atan2(seit,punkt),-2.2,2.2) : clamp(Math.atan2(ablauf*seit,ablauf*punkt),-1.48,1.48) : 0;
+    if(FLUSS && !e.boss)e.gangDreh=FLUSS.feder(e.beinDreh||(e.beinDreh={y:0,v:0,bild:0}),ziel,dt,e.attack||e.warnT>0?24:frei?17:20);
+    else {
     e.gangDreh=lerp(e.gangDreh||0,ziel,1-Math.exp(-dt*(frei?14:28)));
     if(!frei && (e.attack || e.warnT>0 || e.kippT>0))e.gangDreh=0;
+    }
     e.visual.root.rotation.y+=e.gangDreh;
     e.visual.play(ganovAnim,
       { phase:e.phase,speed01:clamp(e.gangTempo/5,0,1),speed:e.gangTempo,
@@ -46911,6 +46929,7 @@ function updateEnemies(dtBild) {
     if (e.dead || e.anWand || e.gepackt) continue;
     collideBody(e);
   }
+  if (FLUSS) flussGegner(dtBild);
   if (typeof KLAR !== 'undefined' && KLAR) for (const e of enemies) if (!e.dead) KLAR.zeichen(e, camera);
   if (VALID._diag) {
     for (const e of enemies) {

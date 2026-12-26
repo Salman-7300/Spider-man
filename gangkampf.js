@@ -108,7 +108,7 @@
        Er klemmt dem Helden von hinten die Arme ein, die anderen duerfen
        zuschlagen. Schnell druecken reisst los, sonst laesst er nach gut
        zwei Sekunden von selbst los. */
-    function festhalten(e) { S.packt = null; e.vor = null; S.fest = { e, t: 0, druck: 0, blick: p.facing, ort: p.pos.clone(), n: 0 }; e.greift = true; e.attack = null; o.brichAb(e); S.zaehler.griff++; o.gepackt(); o.ruf(e, wahl(RUF.griff)); }
+    function festhalten(e) { S.packt = null; e.vor = null; S.fest = { e, t: 0, druck: 0, blick: p.facing, ort: p.pos.clone(), n: 0, von: e.pos.clone(), vonB: e.facing }; e.greift = true; e.attack = null; o.brichAb(e); S.zaehler.griff++; o.gepackt(); o.ruf(e, wahl(RUF.griff)); }
     S.zapp = function () { const F = S.fest; if (!F) return false; F.druck += .19; F.n++; F.ruck = .12; return true; };
     S.loesen = function (stark) {
       const F = S.fest; if (!F) return; S.fest = null; griffCd = 16 + zf() * 10; const e = F.e, vx = -Math.sin(F.blick), vz = -Math.cos(F.blick); if (e) { e.greift = false; if (!e.dead) { if (stark) { e.staggerT = 1.5; e.vel.set(vx * 6.5, 4.4, vz * 6.5); e.flugT = .1; } else { e.staggerT = .35; e.vel.set(vx * 2.5, 0, vz * 2.5); } } }
@@ -122,8 +122,8 @@
     const griffP = (F) => { const z = .35 + .65 * klemm(F.druck, 0, 1) + (F.ruck > 0 ? .35 : 0), a = Math.sin(F.t * 15), b = Math.sin(F.t * 11.3 + 1); return { z, a, b, w: weich(F.t / .18) }; };
     S.poseHeld = function (v) { const F = S.fest; if (!F || !v.marionette) return; const { z, a, b } = griffP(F), l = Math.max(0, a), r = Math.max(0, -a); v.marionette({ h: [-.05 + .03 * a, .04 * z * b, .885 - .02 * z, -.18 - .12 * z * a, .16 * z * b, .09 * z * a], s: [.16 * z * a, .20 * z * b, .06 * b], kopf: [-.10 + .22 * a * z, .34 * b * z], hl: [.13 + .05 * a, .30, 1.00 + .05 * b, 0], hr: [.13 - .05 * a, -.30, 1.00 - .05 * b, 0], fl: [.13 + .30 * z * l, .13, .10 + .30 * z * l, -.2 * l], fr: [.13 + .30 * z * r, -.13, .10 + .30 * z * r, -.2 * r], b: 0 }, F.ort, F.blick, 1); };
     S.fuehrtGriff = function (e, dt) {
-      const F = S.fest; if (!F || F.e !== e) { e.greift = false; return false; } const { z, a, b } = griffP(F), g = (e.typ && e.typ.groesse) || 1, ab = .40 + .08 * g; e.pos.set(F.ort.x - Math.sin(F.blick) * ab, F.ort.y, F.ort.z - Math.cos(F.blick) * ab); e.facing = F.blick; e.vel.set(0, 0, 0); e.staggerT = 0; e.warnT = 0; if (e.warn) e.warn.visible = false; e.hpBar.g.visible = e.hp < (e.hpMax || 1e9);
-      e.visual.play('idle', { t: F.t, speed: 0, speed01: 0, phase: 0 }, dt); e.visual.marionette({ h: [.02 * a, .04 * z * b, .87, .14, .10 * z * b, .06 * z * a], s: [.20, .06 * b * z, 0], kopf: [-.05, -.42], hl: [.46, .06, 1.22 + .02 * b, 0], hr: [.47, -.08, 1.12 + .02 * a, 0], fl: [.12, .24, .10, 0], fr: [-.36, -.22, .11, .3], b: 0 }, e.pos, F.blick, g); return true;
+      const F = S.fest; if (!F || F.e !== e) { e.greift = false; return false; } const { z, a, b } = griffP(F), g = (e.typ && e.typ.groesse) || 1, ab = .40 + .08 * g; e.pos.set(F.ort.x - Math.sin(F.blick) * ab, F.ort.y, F.ort.z - Math.cos(F.blick) * ab); e.facing = F.blick; if (F.von && F.t < .16) { const u = weich(F.t / .16); e.pos.set(F.von.x + (e.pos.x - F.von.x) * u, e.pos.y, F.von.z + (e.pos.z - F.von.z) * u); e.facing = F.vonB + Math.atan2(Math.sin(F.blick - F.vonB), Math.cos(F.blick - F.vonB)) * u; } e.vel.set(0, 0, 0); e.staggerT = 0; e.warnT = 0; if (e.warn) e.warn.visible = false; e.hpBar.g.visible = e.hp < (e.hpMax || 1e9);
+      e.visual.play('idle', { t: F.t, speed: 0, speed01: 0, phase: 0 }, dt); e.visual.marionette({ h: [.02 * a, .04 * z * b, .87, .14, .10 * z * b, .06 * z * a], s: [.20, .06 * b * z, 0], kopf: [-.05, -.42], hl: [.46, .06, 1.22 + .02 * b, 0], hr: [.47, -.08, 1.12 + .02 * a, 0], fl: [.12, .24, .10, 0], fr: [-.36, -.22, .11, .3], b: 0 }, e.pos, e.facing, g); return true;
     };
     /* Ausholen und Zuschlagen aus der Bewegungsdatei. Wahr, wenn sie gerade fuehrt. */
     S.schlagHaltung = function (e, dt) {
@@ -143,7 +143,7 @@
     S.schritt = function (e, vx, vz, dt) {
       const L = e.lauf || (e.lauf = { ph: Math.random(), w: 0, st: 0, bein: 0 }), F = e.fuss || (e.fuss = { aus: true }), a = 1 - Math.exp(-dt * 16);
       if (!(Math.hypot(vx, vz) < 14)) { vx = e.gkVx || 0; vz = e.gkVz || 0; } e.gkVx = (e.gkVx || 0) + (vx - (e.gkVx || 0)) * a; e.gkVz = (e.gkVz || 0) + (vz - (e.gkVz || 0)) * a;
-      const v = Math.hypot(e.gkVx, e.gkVz), frei = e.onGround && !e.gehalten && !e.gepackt && !(e.webT > 0) && !(e.staggerT > 0) && !e.attack && !(e.warnT > 0) && !e.schlagPlan && !(e.kippT > 0) && !e.ein && !e.antwort && !e.abwehr && !(e.betaeubtT > 0) && !!e.visual.fussArbeit && nah(e);
+      const v = Math.hypot(e.gkVx, e.gkVz), frei = e.onGround && !e.gehalten && !e.gepackt && !(e.webT > 0) && !(e.staggerT > 0) && !e.attack && (!(e.warnT > 0) && !e.schlagPlan || v > .6 && e.warnT > (e.warnMax || .5) * .5) && !(e.kippT > 0) && !e.ein && !e.antwort && !e.abwehr && !(e.betaeubtT > 0) && !!e.visual.fussArbeit && nah(e);
       const kampf = e.state === 'chase' && e.target === 'player' && !e.flieht && !e.dieb || !!e.training, vorn = v > .3 ? (e.gkVx * Math.sin(e.facing) + e.gkVz * Math.cos(e.facing)) / v : 1;
       const rennt = frei && v > (L.an ? 2.75 : 3.25) && !(kampf && vorn < -.3 && v < 5.2); L.an = rennt; F.an = frei && kampf && !rennt;
       L.w = klemm(L.w + (rennt ? 8 : -9) * dt, 0, 1); e.fussW = klemm((e.fussW || 0) + (F.an ? 7 : -12) * dt, 0, 1); if (e.fussW <= 0) F.aus = true;
@@ -157,7 +157,7 @@
     S.beine = function (e, dt) {
       const L = e.lauf, F = e.fuss, g = (e.typ && e.typ.groesse) || 1; if (!L || !F) return false; let da = false;
       if (L.w > .01 && e.onGround && !e.attack && !e.ein) { const v = Math.max(2.6, Math.hypot(e.gkVx, e.gkVz)); L.st = klemm((v - 7) / 3, 0, 1); e.visual.laufSchritt(L, e.pos, e.visual.root.rotation.y, v, L.st, L.w * L.w * (3 - 2 * L.w), dt, 0); da = true; }
-      if (e.fussW > .01) { const w = e.fussW * e.fussW * (3 - 2 * e.fussW), tritt = e.visual.fussArbeit(F, e.pos, e.facing, e.gkVx, e.gkVz, stil(e), w, dt, g); if (tritt && o.tritt) o.tritt(e, F[tritt], tritt); da = true; }
+      if (e.fussW > .01) { const w = e.fussW * e.fussW * (3 - 2 * e.fussW), tritt = e.visual.fussArbeit(F, e.pos, e.wende ? e.wende.y : e.facing, e.gkVx, e.gkVz, stil(e), w, dt, g); if (tritt && o.tritt) o.tritt(e, F[tritt], tritt); da = true; }
       return da;
     };
     return S;
