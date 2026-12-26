@@ -45,6 +45,7 @@
       else if (B.m === 'kreist') { const c = B.mitte || h, a = t1.set(c.x + Math.sin(B.w) * B.r, c.y + (B.hoehe || 0), c.z + Math.cos(B.w) * B.r); const u = klemm(B.t / .3, 0, 1); B.pos.lerpVectors(B.von, a, u >= 1 ? 1 : glatt(u)); }
       else if (B.m === 'hoch') { /* ueber den Kopf nach hinten ausholen */ const u = glatt(B.t / (B.d || .7)), f = t1.set(Math.sin(e.facing), 0, Math.cos(e.facing)), z = t2.set(h.x - f.x * .9 * gr, h.y + 1.75 * gr, h.z - f.z * .9 * gr); z.y += .06 * Math.sin(B.t * 22); B.pos.lerpVectors(B.von, z, u); B.pos.y += Math.sin(u * Math.PI) * .6; B.pos.x -= f.x * Math.sin(u * Math.PI) * .9; B.pos.z -= f.z * Math.sin(u * Math.PI) * .9; }
       else if (B.m === 'faellt') { const u = klemm(B.t / B.d, 0, 1), k = u * u; B.pos.lerpVectors(B.von, B.ziel, k); B.pos.y += Math.sin(Math.PI * u) * 1.1 * (1 - u); if (u >= 1) setz('steckt'); }
+      else if (B.m === 'folgt') { const q = B.fn && B.fn(); if (q) B.pos.lerpVectors(B.von, q, klemm(B.t / .10, 0, 1)); }
       else if (B.m === 'wurf') { const u = klemm(B.t / B.d, 0, 1); B.pos.lerpVectors(B.von, B.ziel, u); }
       else if (B.m === 'zurueck') { const u = klemm(B.t / B.d, 0, 1); t1.set(h.x - Math.sin(e.facing) * .6, h.y - .3, h.z - Math.cos(e.facing) * .6); B.pos.lerpVectors(B.von, t1, u * u); B.pos.y += Math.sin(u * Math.PI) * .7; if (u >= 1) { setz('schleift'); B.v.set(0, 0, 0); } }
       else if (B.m === 'steckt') { B.pos.copy(B.ziel); if (B.zittern > 0) { B.pos.x += zu() * .035 * B.zittern; B.pos.z += zu() * .035 * B.zittern; B.pos.y += Math.random() * .05 * B.zittern; } }
@@ -80,11 +81,17 @@
     const mix = (a, b, u) => { const P = {}; u = klemm(u, 0, 1); for (const n of ['h', 's', 'k', 'hl', 'hr', 'fl', 'fr']) P[n] = a[n].map((x, i) => x + (b[n][i] - x) * u); P.kopf = P.k; P.b = a.b + (b.b - a.b) * u; return P; };
 
     /* ======================= Anfang und Ende ======================= */
-    S.beginne = function (e) { e.kran = { z: 'steht', t: 0, letzte: '', phase: 0, dreh: Math.random() < .5 ? 1 : -1, uhr: 0, satt: 0, geholt: 0 }; S.an = e; S.hinweis = {}; B.neu = true; B.m = 'schleift'; };
+    S.beginne = function (e) { e.kran = { z: 'steht', t: 0, letzte: '', phase: 0, dreh: Math.random() < .5 ? 1 : -1, uhr: 0, satt: 0, geholt: 0 }; S.an = e; S.hinweis = {}; S.haus = 1; S.schrott = false; S.hilfe = null; S.wand = null; B.neu = true; B.m = 'schleift'; };
+    /* ---- Nach dem Film: eine Hauswand hat ihn getroffen, das Gestell ist offen ---- */
+    S.begrabe = function (e) { S.schrott = true; S.haus = 0; if (e && e.kran && e.kran.z !== 'steht') neu(e, 'steht'); };
+    /* ---- Das naechste Haus: sechzehn Strahlen in Fensterhoehe ---- */
+    function hauswand(e) { let best = null, bd = 1e9; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, dx_ = Math.sin(a), dz_ = Math.cos(a), q = o.trifft(t1.set(e.pos.x, e.pos.y + 2.6, e.pos.z), t2.set(e.pos.x + dx_ * 20, e.pos.y + 2.6, e.pos.z + dz_ * 20)); if (q >= .99) continue; const l = q * 20, hx = e.pos.x + dx_ * (l + .5), hz = e.pos.z + dz_ * (l + .5); if (!o.haus || !o.haus(hx, hz) || l < 1.6 || l >= bd) continue; const s = Math.max(0, l - 4.6), x = e.pos.x + dx_ * s, z = e.pos.z + dz_ * s; if (!frei(x, z, e.pos.y)) continue; bd = l; best = { x: e.pos.x + dx_ * l, z: e.pos.z + dz_ * l, y: e.pos.y + 2.7, sx: x, sz: z, a }; } return best; }
+    const amHaus = (R) => R.z === 'zumHaus' || R.z === 'hausHolt' || R.z === 'hausSchlag';
+    S.amHaus = () => !!(S.an && S.an.kran && amHaus(S.an.kran));
     S.ende = function () { ziel.visible = bahn.visible = false; S.an = null; };
     const offen = (R) => R.z === 'steckt' || R.z === 'schwindel' || R.z === 'abgewuergt';
     /* Schaden: im Betrieb wenig, offen mehr. Ein Fenster reicht nie fuer den ganzen Kampf. */
-    S.faktor = function (e, dmg) { const R = e.kran; if (!R) return 1; if (offen(R)) { R.satt += dmg * 1.3 / (e.hpMax || 1); return 1.3; } sage('huelle', 'Das Gestell schluckt fast alles. Warte, bis die Kugel feststeckt!'); return .52; };
+    S.faktor = function (e, dmg) { const R = e.kran; if (!R) return 1; if (offen(R)) { R.satt += dmg * 1.3 / (e.hpMax || 1); return 1.3; } if (S.schrott) return .95; if (amHaus(R)) { R.stoer = (R.stoer || 0) + 1; return .85; } sage('huelle', 'Das Gestell schluckt fast alles. Warte, bis die Kugel feststeckt!'); return .52; };
     S.getroffen = function (e) { const R = e.kran; if (R) { R.geholt = .2; if (offen(R)) S.zaehler.getroffen++; } };
     /* Netz, Pfeil, Stein: haelt die Kugel laenger fest */
     S.netz = function (e) { const R = e.kran; if (!R || R.z !== 'steckt' || R.fest) return false; R.fest = true; R.dauer += 1.3; o.popupWelt('Kugel klebt fest!', B.pos, '#ffe0a0'); return true; };
@@ -93,6 +100,7 @@
     function neu(e, z, w) { const R = e.kran; R.z = z; R.t = 0; R.gemacht = false; Object.assign(R, w || {}); if (offen(R)) { R.satt = 0; R.fest = false; } }
     const frei = (x, z, y) => o.platz(x, z, y);
     function waehle(e) {
+      if (S.haus > .4 && !S.schrott && e.kran.uhr > 9 && e.kran.uhr - (e.kran.hausT || 0) > 15) { const q = hauswand(e); e.kran.hausT = e.kran.uhr; if (q) { S.wand = q; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; neu(e, 'zumHaus', { stoer: 0, noch: 3 }); S.zaehler.haus = (S.zaehler.haus || 0) + 1; o.klang('motor'); sage('haus', 'Er geht auf das Haus los! Schlag auf ihn ein, bis er ablässt!'); return; } }
       const R = e.kran, d = e.pos.distanceTo(p.pos), L = [['birne', d < 11.5 ? 1.25 : 0], ['kreisel', d < 6.5 ? 1.0 : .1], ['wurf', d > 5.5 && d < 19 ? 1.1 : .1], ['fahrt', R.phase >= 1 && d > 4 ? 1.2 : 0]].map(([n, g_]) => [n, n === R.letzte ? g_ * .25 : g_]); let s = 0; for (const q of L) s += q[1]; if (s <= 0) return; let r = Math.random() * s, w = 'birne'; for (const q of L) { r -= q[1]; if (r <= 0) { w = q[0]; break; } } R.letzte = w; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; S.los(e, w);
     }
     S.los = function (e, w) {
@@ -107,8 +115,8 @@
     S.fuehrt = function (e, dt) {
       const R = e.kran; if (!R || e !== S.an) return false; if (e.dead) { ziel.visible = bahn.visible = false; return false; }
       R.uhr += dt; R.t += dt; if (R.geholt > 0) R.geholt -= dt; const ph = klemm(e.bossPhase || 0, 0, 2); if (ph !== R.phase) R.phase = ph; const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, zum = Math.atan2(dx, dz);
-      if (R.z === 'steht') { ziel.visible = bahn.visible = false; if (p.dead) return false; if (R.t > W.pause[R.phase] && !e.attack && !(e.warnT > 0) && !(e.staggerT > 0) && Math.abs(p.pos.y - e.pos.y) < 7 && d < 42) { waehle(e); if (R.z === 'steht') R.t = 0; } if (R.z === 'steht') return false; }
-      o.leiste(e, dt); if (e.iFrames > 0) e.iFrames -= dt; e.vel.set(0, 0, 0); e.staggerT = Math.max(0, (e.staggerT || 0) - dt); if (e.warn) e.warn.visible = false; const v = e.visual, gr = v.root.scale.x, dreh = (z, k) => { e.facing += kreis(z - e.facing) * (1 - Math.exp(-dt * k)); }; let P = H.steht, w = klemm(R.t / .16, 0, 1), fuss = 0;
+      if (R.z === 'steht') { ziel.visible = bahn.visible = false; if (R.hilf) R.hilf = false; if (p.dead) return false; if (R.t > W.pause[R.phase] && !e.attack && !(e.warnT > 0) && !(e.staggerT > 0) && Math.abs(p.pos.y - e.pos.y) < 7 && d < 42) { waehle(e); if (R.z === 'steht') R.t = 0; } if (R.z === 'steht') return false; }
+      o.leiste(e, dt); if (e.iFrames > 0) e.iFrames -= dt; e.vel.set(0, 0, 0); e.staggerT = Math.max(0, (e.staggerT || 0) - dt); if (e.warn) e.warn.visible = false; const v = e.visual, gr = v.root.scale.x, dreh = (z, k) => { e.facing += kreis(z - e.facing) * (1 - Math.exp(-dt * k)); }; let P = H.steht, w = klemm(R.t / .16, 0, 1), fuss = 0, gang = 0; hilfeTakt(e, dt);
       const vor = _d.set(Math.sin(e.facing), 0, Math.cos(e.facing));
       switch (R.z) {
         case 'holt': {
@@ -117,6 +125,10 @@
         case 'schlaegt': { P = mix(H.hoch, H.runter, glatt(R.t / .16)); if (!R.gemacht && B.m === 'steckt') { R.gemacht = true; ziel.visible = false; einschlag(e, R.ort); } if (R.t > .42) { if (R.noch > 0) { R.noch--; setz('zurueck', { d: .22 }); holt(e, .62); } else { neu(e, 'steckt', { dauer: W.steckt[R.phase] }); S.zaehler.steckt++; o.popupWelt('Die Kugel steckt!', B.pos, '#ffe0a0'); sage('steckt', 'Jetzt! Schlag zu, solange er zieht.'); } } break; }
         case 'steckt': { dreh(Math.atan2(B.pos.x - e.pos.x, B.pos.z - e.pos.z), 7); const z = R.t % 1.05 / 1.05, s = z < .55 ? glatt(z / .55) : 1 - glatt((z - .55) / .45); P = mix(H.zieht1, H.zieht2, s); B.zittern = s; const l = Math.hypot(B.pos.x - e.pos.x, B.pos.z - e.pos.z); if (l > 5.2 * gr * .72) { e.pos.x += vor.x * 3 * dt; e.pos.z += vor.z * 3 * dt; } if (z < .08 && R.zug !== Math.floor(R.t / 1.05)) { R.zug = Math.floor(R.t / 1.05); o.klang('zerrt'); } if (Math.random() < dt * 6) o.wolke(t1.set(e.pos.x - vor.x * .6, e.pos.y + 1.9 * gr, e.pos.z - vor.z * .6), 'dampf', .3); if (R.t > R.dauer || R.satt > .17) losreissen(e); break; }
         case 'reisst': { P = mix(H.zieht2, H.steht, glatt(R.t / .5)); if (R.t > .5) neu(e, 'steht'); break; }
+        /* ---- Er geht auf das Haus los: hingehen, ausholen, Wand treffen ---- */
+        case 'zumHaus': { const q = S.wand, ax = q.sx - e.pos.x, az = q.sz - e.pos.z, l = Math.hypot(ax, az); dreh(l > .5 ? Math.atan2(ax, az) : q.a, 8); if (l > .35 && R.t < 6) { const s = Math.min(l, 4.4 * dt); e.pos.x += ax / l * s; e.pos.z += az / l * s; e.pos.y = o.boden(e.pos.x, e.pos.z, e.pos.y + .8); gang = 4.4; } else { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } if (gestoert(e)) break; break; }
+        case 'hausHolt': { dreh(S.wand.a, 9); const u = R.t / 1.7; P = mix(H.steht, H.ausholt, glatt(u * 1.4)); if (gestoert(e)) break; if (u >= 1) { neu(e, 'hausSchlag', { stoer: R.stoer, noch: R.noch - 1, hat: false }); setz('wurf', { d: .24 }); B.ziel.set(S.wand.x, S.wand.y, S.wand.z); o.klang('sausen'); } break; }
+        case 'hausSchlag': { P = mix(H.ausholt, H.wirft, glatt(R.t / .16)); if (!R.hat && B.m === 'wurf' && B.t >= B.d) { R.hat = true; S.haus = Math.max(0, S.haus - .2); o.klang('krach'); o.klang('wucht'); o.ruck(.45); o.funken(B.pos, 2, 0xffd9a0); o.hausTreffer(B.pos.clone(), V(-Math.sin(S.wand.a), 0, -Math.cos(S.wand.a))); o.popupWelt('Haus ' + Math.round(S.haus * 100) + ' %', B.pos, S.haus > .5 ? '#ffd0a0' : '#ff8a7a'); setz('zurueck', { d: .7 }); } if (gestoert(e)) break; if (R.t > 1.15) { if (R.noch > 0 && S.haus > .4) { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } else neu(e, 'steht'); } break; }
         case 'dreht': { const u = R.t / .75; P = mix(H.steht, H.kreis0, glatt(u * 1.6)); dreh(zum, 5); if (u >= 1) { neu(e, 'kreisel', { runde: 0, hieb: 0 }); setz('kreist', { w: e.facing - 1.9, r: 2.2, mitte: V(), hoehe: 0 }); } break; }
         case 'kreisel': {
           const ges = W.runden[R.phase] * 6.283, u = klemm(R.runde / ges, 0, 1), s = W.drehung[R.phase] * klemm(R.t / .5, .35, 1) * (1 - .55 * klemm((u - .88) / .12, 0, 1)); B.w += s * dt; R.runde += s * dt; e.facing = B.w; const ruhe = 1.6 * dt; if (d > 2.4 && frei(e.pos.x + dx / d * ruhe, e.pos.z + dz / d * ruhe, e.pos.y)) { e.pos.x += dx / d * ruhe; e.pos.z += dz / d * ruhe; }
@@ -135,19 +147,32 @@
         case 'bremst': { P = mix(H.kniet, H.steht, glatt(R.t / .5)); w = 1; const s = 7 * (1 - R.t / .5); if (s > 0 && R.dir && frei(e.pos.x + R.dir.x * s * dt, e.pos.z + R.dir.z * s * dt, e.pos.y)) { e.pos.x += R.dir.x * s * dt; e.pos.z += R.dir.z * s * dt; o.staub(V(e.pos.x, e.pos.y, e.pos.z), .5); } if (R.t > .55) neu(e, 'steht'); break; }
         case 'abgewuergt': { P = mix(H.kniet, H.offen, glatt(R.t / .3)); P = Object.assign({}, P); P.h = P.h.slice(); P.h[2] += .012 * Math.sin(R.uhr * 4); w = 1; if (Math.random() < dt * 14) o.wolke(t1.set(e.pos.x + zu() * .3, e.pos.y + 1.5 * gr, e.pos.z + zu() * .3), 'dunkel', .42); if (R.t > R.dauer || R.satt > .19) { o.klang('motor'); neu(e, 'steht'); } break; }
       }
+      if (S.schrott && Math.random() < dt * 5) { o.wolke(t1.set(e.pos.x + zu() * .4, e.pos.y + 1.7 * gr, e.pos.z + zu() * .4), 'dunkel', .34); if (Math.random() < .4) o.funken(t1, .5, 0xffc070); }
+      if (gang) w = 0;
       if (R.geholt > 0 && offen(R)) { P = Object.assign({}, P); P.s = P.s.slice(); P.s[0] -= .22 * R.geholt / .2; }
-      v.play('idle', { t: o.zeit(), speed: 0, speed01: 0, phase: e.phase || 0 }, dt); v.root.position.copy(e.pos); v.root.rotation.set(0, e.facing, 0); v.root.visible = true; pose(e, P, w); void fuss; e.warnT = 0; if (e.hpBar && e.hpBar.g) e.hpBar.g.visible = false; if (e.eliteZeichen) e.eliteZeichen.visible = true; return true;
+      v.play(gang ? 'walk' : 'idle', { t: o.zeit(), speed: gang, speed01: gang / 7, phase: e.phase || 0 }, dt); v.root.position.copy(e.pos); v.root.rotation.set(0, e.facing, 0); v.root.visible = true; pose(e, P, w); void fuss; e.warnT = 0; if (e.hpBar && e.hpBar.g) e.hpBar.g.visible = false; if (e.eliteZeichen) e.eliteZeichen.visible = true; return true;
     };
     function bahnZeig(e, l, b, u) { bahn.visible = true; const f = Math.sin(e.facing), c = Math.cos(e.facing); bahn.position.set(e.pos.x + f * (l / 2 + .8), e.pos.y + .06, e.pos.z + c * (l / 2 + .8)); bahn.rotation.set(0, e.facing, 0); bahn.scale.set(b, 1, l / 2); bahn.material.uniforms.u.value = klemm(u, 0, 1); bahn.material.uniforms.a.value = .8; }
+    /* Vier Treffer, und er laesst vom Haus ab */
+    function gestoert(e) { const R = e.kran; if ((R.stoer || 0) < 4) return false; S.zaehler.gestoert = (S.zaehler.gestoert || 0) + 1; o.popupWelt('Vom Haus weg!', e.pos, '#9bffb1'); o.klang('stahl'); o.ruck(.25); setz('schleift'); B.v.set(zu() * 3, 1, zu() * 3); neu(e, 'schwindel', { dauer: 2.6 }); return true; }
+    /* ---- BASALT hilft: eine Saeule waechst der Kugel oder dem Fahrgestell in den Weg ---- */
+    function hilfeTakt(e, dt) {
+      const R = e.kran, h = o.helfer && o.helfer(); if (!h) { S.hilfe = null; return; } void dt;
+      if (R.z === 'kreisel' && !R.hilf && R.t > .75) { R.hilf = true; const w = B.w + 1.5, r = 3.6; S.hilfe = { w, x: e.pos.x + Math.sin(w) * r, z: e.pos.z + Math.cos(w) * r }; h.saeule(S.hilfe.x, S.hilfe.z, 2.5, 1.0); S.zaehler.hilfe = (S.zaehler.hilfe || 0) + 1; }
+      if (R.z === 'kreisel' && S.hilfe && R.hilf && B.w >= S.hilfe.w - .12) { const m = V(S.hilfe.x, e.pos.y + 1, S.hilfe.z); S.hilfe = null; B.pos.copy(m); o.funken(m, 2.4, 0xffc070); o.klang('stahl'); o.klang('krach'); o.ruck(.4); o.zeitlupe(.18); neu(e, 'schwindel', { dauer: 3.0 }); setz('schleift'); B.v.set(-Math.cos(B.w) * 3, 2, Math.sin(B.w) * 3); o.popupWelt('BASALT stoppt die Kugel!', m, '#ffb07a'); }
+      if (R.z === 'faehrt' && !R.hilf && R.t > .22 && R.t < 1.2 && R.dir) { R.hilf = true; const x = e.pos.x + R.dir.x * 4.6, z = e.pos.z + R.dir.z * 4.6; h.saeule(x, z, 2.2, 1.1); S.hilfe = { fahrt: true, x, z }; S.zaehler.hilfe = (S.zaehler.hilfe || 0) + 1; }
+      if (R.z === 'faehrt' && S.hilfe && S.hilfe.fahrt && Math.hypot(S.hilfe.x - e.pos.x, S.hilfe.z - e.pos.z) < 1.5) { const m = V(S.hilfe.x, e.pos.y, S.hilfe.z); S.hilfe = null; S.zaehler.abgewuergt++; o.einschlag(m, 1.1); o.funken(V(m.x, m.y + 1.1, m.z), 2.6, 0xffc070); o.klang('krach'); o.ruck(.5); o.zeitlupe(.2); neu(e, 'abgewuergt', { dauer: 3.3 }); o.popupWelt('Gegen den Stein gefahren!', m, '#ffb07a'); }
+      if (R.z !== 'kreisel' && R.z !== 'faehrt') S.hilfe = null;
+    }
     function einschlag(e, ort) {
       o.einschlag(ort, 1.5); o.ruck(.5); o.klang('wucht'); o.staub(ort, 2.6); o.ring(ort, 7, 0xffc070); o.funken(V(ort.x, ort.y + .3, ort.z), 1.6, 0xffc070); if (!trifftHeld(V(ort.x, ort.y + .9, ort.z), 2.4, W.birne, 9)) { const d = Math.hypot(p.pos.x - ort.x, p.pos.z - ort.z); if (d < 5 && p.onGround && Math.abs(p.pos.y - ort.y) < 1) o.verletze(W.welle, ort, 5); }
     }
     function losreissen(e) { neu(e, 'reisst'); B.zittern = 0; setz('zurueck', { d: .42 }); o.klang('reisst'); o.einschlag(B.ziel.clone(), .5); o.staub(B.ziel, 1.4); o.ruck(.2); }
 
     /* ---- Im Film: die Kugel macht, was das Drehbuch sagt ---- */
-    S.film = function (art, w) { const e = S.an; if (!e) return; w = w || {}; if (art === 'kreist') { setz('kreist', { w: B.w, r: w.r || 1.5, mitte: null, hoehe: w.hoch || .8 }); S.filmDreh = w.tempo || 7; } else if (art === 'hoch') setz('hoch', { d: w.d || .4 }); else if (art === 'faellt') { setz('faellt', { d: w.d || .2 }); B.ziel.copy(w.ort); B.ziel.y += R0 * .5; } else if (art === 'liegt') setz('zurueck', { d: .4 }); else setz(art); };
+    S.film = function (art, w) { const e = S.an; if (!e) return; w = w || {}; if (art === 'kreist') { setz('kreist', { w: B.w, r: w.r || 1.5, mitte: null, hoehe: w.hoch || .8 }); S.filmDreh = w.tempo || 7; } else if (art === 'hoch') setz('hoch', { d: w.d || .4 }); else if (art === 'faellt') { setz('faellt', { d: w.d || .2 }); B.ziel.copy(w.ort); B.ziel.y += R0 * .5; } else if (art === 'wurf') { setz('wurf', { d: w.d || .25 }); B.ziel.copy(w.ort); } else if (art === 'folgt') { setz('folgt'); B.fn = w.fn; } else if (art === 'liegt') setz('zurueck', { d: .4 }); else setz(art); };
     S.takt = function (dt) {
-      const e = S.an; g.visible = !!(e && e.visual && e.visual.root.visible && e.visual.eigenerKoerper === 'ABRISS' && !(e.dead && e.dieT > 2.5)); if (!e) return; if (o.lebt && !o.lebt(e) && !e.dead) { S.ende(); g.visible = false; return; }
+      const e = S.an; g.visible = !!(e && e.visual && e.visual.root.visible && e.visual.eigenerKoerper === 'ABRISS' && !(e.dead && e.dieT > 2.5)); if (!e) return; if (o.lebt && !o.lebt(e)) { S.ende(); g.visible = false; return; }
       { const f = o.film() && o.film().an, R = e.kran; if (!f && !e.dead && R && R.z === 'steht' && B.m !== 'schleift' && B.m !== 'zurueck') setz('zurueck', { d: .4 }); }
       if (!g.visible) return; if (B.m === 'kreist' && o.film() && o.film().an) B.w += (S.filmDreh || 7) * dt; if (e.dead && B.m !== 'schleift') setz('schleift'); if (e.dead) { ziel.visible = bahn.visible = false; } birneTakt(e, dt);
     };

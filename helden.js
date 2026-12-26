@@ -145,6 +145,8 @@
        o.neueFigur baut eine vollstaendige Spielfigur mit allen Bewegungen,
        sie bekommt nur eine andere Haut. */
     H.figur = (id) => { const d = id === 'haupt' ? (ANZUEGE.find((a) => a.id === H.anzug) || {}).datei : held(id).datei; return d ? lade(d).then((g) => H.figurAus(g)) : Promise.resolve(o.optik(() => o.neueFigur())); };
+    /* Zweite Haut auf eine Helferfigur, erst einmal unsichtbar (Bergform im Film) */
+    H.zweiteHaut = (v, datei) => lade(datei).then((g) => o.optik(() => { let vorbild = null; v.root.traverse((q) => { if (q.isSkinnedMesh && !vorbild) vorbild = q; }); if (!vorbild) return null; const teile = haut(g, v.root, vorbild); for (const m of teile) { m.material.name = 'Helferhaut'; m.visible = false; vorbild.parent.add(m); } return teile; }));
     H.figurAus = function (g) {
       return o.optik(() => {
         const v = o.neueFigur(); let vorbild = null; const weg = []; v.root.traverse((q) => { if (q.isSkinnedMesh) { vorbild = vorbild || q; weg.push(q); } }); if (!vorbild) return null;

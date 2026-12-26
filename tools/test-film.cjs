@@ -4,12 +4,12 @@
    Drehbuch faellt sonst erst auf, wenn jemand den Bosskampf erreicht. */
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 const W = path.join(__dirname, '..'), lies = (f) => fs.readFileSync(path.join(W, f), 'utf8');
-const THREE = require('three'), quelle = lies('film.js');
-function laden() { const w = { window: {} }; w.Math = Math; vm.runInNewContext(quelle, w); return w.window.CITY_FILM(THREE, { player: { pos: new THREE.Vector3() }, enemies: [], SFX: {} }); }
-const S = laden(), ereignisse = new Set([...quelle.slice(quelle.indexOf('const WIRKT = {')).matchAll(/(?:^|[ ,{])([a-zA-Z0-9]+)\((?:F(?:, \w+)?)?\) \{/g)].map((m) => m[1]));
+const THREE = require('three'), quelle = lies('film.js'), boss = lies('bossfilm.js');
+function laden() { const w = { window: {} }; w.Math = Math; vm.runInNewContext(boss, w); vm.runInNewContext(quelle, w); return w.window.CITY_FILM(THREE, { player: { pos: new THREE.Vector3() }, enemies: [], SFX: {} }); }
+const S = laden(), ereignisse = new Set([...(quelle.slice(quelle.indexOf('const WIRKT = {')) + boss.slice(boss.indexOf('return function (B) {'))).matchAll(/(?:^|[ ,{])([a-zA-Z0-9]+)\((?:F(?:, \w+)?)?\) \{/g)].map((m) => m[1]));
 const FAELLE = [];
 for (const art of Object.keys(S.BUCH)) for (const held of ['haupt', 'kobalt']) for (const waffe of [true, false]) FAELLE.push([art + ' · ' + held + ' · ' + (waffe ? 'Speer' : 'Bogen'), S.BUCH[art]({ heldId: held, stil: { waffe }, bg: 1.38 })]);
-test('Alle Szenen sind da', () => { for (const n of ['auftritt', 'auftrittSchatten', 'auftrittEng', 'ankunft', 'ankunftEng', 'finale']) assert.ok(S.BUCH[n], n); });
+test('Alle Szenen sind da', () => { for (const n of ['auftritt', 'auftrittSchatten', 'auftrittEng', 'ankunft', 'ankunftEng', 'ankunftOrkan', 'ankunftSehne', 'ankunftBasalt', 'finale', 'finaleSehne', 'finaleBasalt']) assert.ok(S.BUCH[n], n); });
 for (const [name, B] of FAELLE) test('Drehbuch ' + name, () => {
   for (const wer of ['held', 'boss', 'helfer']) {
     const L = B[wer]; if (!L) continue; let t = -1;

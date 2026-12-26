@@ -255,9 +255,13 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 		#endif
 		float fw = 1. - smoothstep( 9., 24., vViewPosition.z );
 		vec2 fd = vec2( dFdx( feinH ), dFdy( feinH ) ) * fa * fw; vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx ); float de = dot( sx, r1 );
-		normal = normalize( abs( de ) * normal - sign( de ) * ( fd.x * r1 + fd.y * r2 ) );
+		if ( abs( de ) > 1e-12 ) normal = normalize( abs( de ) * normal - sign( de ) * ( fd.x * r1 + fd.y * r2 ) ); /* sonst 0/0: schwarze Punkte mit weissem Hof */
 	}
 	#endif`;
+  /* Einzelne Ecken in den Modellen haben eine Normale der Laenge null. Daraus
+     wird beim Normieren 0/0: schwarze Punkte mit weissem Hof auf den Figuren. */
+  T.ShaderChunk.beginnormal_vertex = T.ShaderChunk.beginnormal_vertex.replace('vec3 objectNormal = vec3( normal );', 'vec3 objectNormal = dot( normal, normal ) > 1e-4 ? vec3( normal ) : vec3( 0., 1., 0. );');
+  T.ShaderChunk.normal_fragment_begin = T.ShaderChunk.normal_fragment_begin.replace('vec3 normal = normalize( vNormal );', 'vec3 normal = dot( vNormal, vNormal ) > 1e-8 ? normalize( vNormal ) : vec3( 0., 0., 1. );');
   T.ShaderChunk.map_fragment = '#ifndef FEIN_BIAS\n#define FEIN_BIAS 0.\n#endif\n' + T.ShaderChunk.map_fragment.replace('texture2D( map, vUv )', 'texture2D( map, vUv, FEIN_BIAS )');
   for (const n of ['lambert', 'phong', 'standard', 'physical', 'toon']) {
     const S = T.ShaderLib[n]; if (!S || !S.uniforms.lampenKarte || !S.fragmentShader.includes('#include <emissivemap_fragment>')) continue;

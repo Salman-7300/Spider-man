@@ -11,20 +11,21 @@
    window.CITY_BERGFORM(THREE, K, o, A) -> { ruf, takt, weg, an, glut } */
 (function () {
   'use strict';
+  /* ---- Der Fels waechst: Bruchkante laeuft am Koerper hoch und glueht ---- */
+  function stoff(m, uW, uG) {
+    const alt = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.onBeforeCompile = function (sh, r) {
+      if (alt) alt.call(this, sh, r); sh.uniforms.bergW = uW; sh.uniforms.bergG = uG;
+      sh.vertexShader = 'varying vec3 vBergP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBergP=position;');
+      sh.fragmentShader = 'uniform float bergW,bergG;varying vec3 vBergP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
+        vec3 bZ=floor(vBergP*vec3(15.,15.,9.)); float bR=fract(sin(dot(bZ,vec3(12.99,78.23,37.72)))*43758.55), bH=-vBergP.z/2.65+abs(vBergP.x)*.10+bR*.16, bK=bergW*1.40-bH; if(bK<0.) discard;`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n diffuseColor.rgb*=1.-.94*clamp(totalEmissiveRadiance.r*1.6,0.,1.); { vec3 q=vBergP*vec3(1.,1.,.8); float a=sin(q.x*47.+sin(q.z*31.)*2.1+sin(q.y*39.)*1.4)*sin(q.z*41.+sin(q.x*29.)*2.3), c=smoothstep(.62,.0,abs(a)); totalEmissiveRadiance*=bergG*(.10+1.05*c*c); totalEmissiveRadiance.g*=.55+.75*c; } if(bergW<.999) totalEmissiveRadiance+=vec3(1.,.34,.05)*(1.9*exp(-bK*22.)+.22*exp(-bK*5.));');
+    }; m.customProgramCacheKey = () => key + '|berg1'; m.needsUpdate = true;
+  }
   window.CITY_BERGFORM = function (T, K, o, A) {
     const p = o.player, V = A.V, klemm = A.klemm, zu = A.zu, FE = K.fels, S = o.SFX, PI = Math.PI, gl = (a, b, x) => { const t = klemm((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     const R = { an: false, glut: .4, rest: 0, dauer: 25, cd: 0, zuletzt: -999, zaehler: { an: 0, aus: 0, treffer: 0 } }, GROSS = 1.17, uW = { value: 0 }, uG = { value: 1 }; let haut = null, anzug = null, szene = null, wartet = false, faellt = -1, schrittWeg = 0, schrittAlt = null, seite = 1;
 
-    /* ---- Der Fels waechst: Bruchkante laeuft am Koerper hoch und glueht ---- */
-    function wachsStoff(m) {
-      const alt = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.onBeforeCompile = function (sh, r) {
-        if (alt) alt.call(this, sh, r); sh.uniforms.bergW = uW; sh.uniforms.bergG = uG;
-        sh.vertexShader = 'varying vec3 vBergP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBergP=position;');
-        sh.fragmentShader = 'uniform float bergW,bergG;varying vec3 vBergP;\n' + sh.fragmentShader.replace('void main() {', `void main() {
-          vec3 bZ=floor(vBergP*vec3(15.,15.,9.)); float bR=fract(sin(dot(bZ,vec3(12.99,78.23,37.72)))*43758.55), bH=-vBergP.z/2.65+abs(vBergP.x)*.10+bR*.16, bK=bergW*1.40-bH; if(bK<0.) discard;`)
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n diffuseColor.rgb*=1.-.94*clamp(totalEmissiveRadiance.r*1.6,0.,1.); { vec3 q=vBergP*vec3(1.,1.,.8); float a=sin(q.x*47.+sin(q.z*31.)*2.1+sin(q.y*39.)*1.4)*sin(q.z*41.+sin(q.x*29.)*2.3), c=smoothstep(.62,.0,abs(a)); totalEmissiveRadiance*=bergG*(.10+1.05*c*c); totalEmissiveRadiance.g*=.55+.75*c; } if(bergW<.999) totalEmissiveRadiance+=vec3(1.,.34,.05)*(1.9*exp(-bK*22.)+.22*exp(-bK*5.));');
-      }; m.customProgramCacheKey = () => key + '|berg1'; m.needsUpdate = true;
-    }
+    const wachsStoff = (m) => stoff(m, uW, uG);
     R.bereite = function () { if (haut) return Promise.resolve(true); return o.bergHaut().then((h) => { if (!h || !h.berg || !h.berg.length) return false; if (!haut) { haut = h.berg; anzug = h.anzug || []; for (const m of haut) wachsStoff(m.material); } return true; }); };
     const zeig = (b, a) => { if (haut) for (const m of haut) m.visible = b; if (anzug) for (const m of anzug) m.visible = a; };
     const groesse = (g) => { A.mass = g; const v = o.visual(); if (v && v.root) v.root.scale.setScalar(g); };
@@ -99,4 +100,6 @@
     };
     return R;
   };
+  /* Fuer Szenen mit dem Helfer: eine zweite Haut, die an ihm hochwaechst. setz(0..1) */
+  window.CITY_BERGFORM.figur = function (berg, anzug) { const uW = { value: 0 }, uG = { value: 1 }; for (const m of berg) stoff(m.material, uW, uG); let an = -1; return { setz(w) { uW.value = w; const z = w <= .01 ? 0 : w >= .999 ? 2 : 1; if (z === an) return; an = z; for (const m of berg) m.visible = z > 0; for (const m of anzug) m.visible = z < 2; } }; };
 })();
