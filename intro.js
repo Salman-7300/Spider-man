@@ -1,0 +1,114 @@
+/* ======================= Vorspann =======================
+   Eine Minute Film beim allerersten Start: SALTO und KOBALT. Jede Einstellung
+   zeigt ein Stueck aus einem Mitschnitt echter Spielszenen (assets/intro.bin,
+   aufgenommen mit tools/film/aufnahme.js) mit eigener Kamera, dazu gestellte
+   Haltungen, wo beide zusammen im Bild sind. Eingabesperre, Balken, Untertitel
+   und das Ueberspringen kommen von film.js (S.fremd).
+
+   window.CITY_INTRO(THREE, o) -> { laden(), bereit(), start(fertig), an, ... }
+   Das Drehbuch steht in introbuch.js. */
+(function () {
+  'use strict';
+  window.CITY_INTRO = function (T, o) {
+    const S = { an: null, zaehler: { gezeigt: 0, uebersprungen: 0 } }, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (x, a, b) => x < a ? a : x > b ? b : x, weich = (x) => { x = klemm(x, 0, 1); return x * x * (3 - 2 * x); }, zu = () => Math.random() * 2 - 1, X = o.SFX;
+
+    /* ---------- Mitschnitte ---------- */
+    let paket = null, laedt = null;
+    S.lese = function (buf) {
+      const n = new DataView(buf).getUint32(0, true), K = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), ab = 4 + n + (4 - (4 + n) % 4) % 4; for (const N of Object.values(K.nimm)) for (const f of Object.values(N.figs)) {
+        const b = ab + N.ab; f.O = new Float32Array(buf, b + f.ort, N.n * 3); f.D = new Int16Array(buf, b + f.dreh, N.n * 4); f.H = new Float32Array(buf, b + f.huefte, N.n * 3); f.Q = f.q.map(([name, p]) => [name, new Int16Array(buf, b + p, N.n * 4)]);
+      } return paket = K;
+    };
+    S.laden = () => laedt || (laedt = Promise.all([fetch(o.datei).then((r) => { if (!r.ok) throw new Error('intro ' + r.status); return r.arrayBuffer(); }).then(S.lese), Promise.resolve(o.figurenLaden())]).then(() => true).catch((e) => { console.warn('Vorspann nicht geladen', e && e.message); laedt = null; return false; }));
+    S.bereit = () => !!paket && o.figurenDa(); S.paket = () => paket;
+    const at = (a, i, k, n) => a[klemm(i, 0, n - 1) * k], qa = new T.Quaternion(), qb = new T.Quaternion();
+    /* Ort einer Figur im Mitschnitt, tief = nur der Punkt am Boden */
+    function ort(N, f, t, v) { const x = klemm(t * N.fps, 0, N.n - 1.001), i = Math.floor(x), u = x - i, O = f.O; return v.set(O[i * 3] + (O[i * 3 + 3] - O[i * 3]) * u, O[i * 3 + 1] + (O[i * 3 + 4] - O[i * 3 + 1]) * u, O[i * 3 + 2] + (O[i * 3 + 5] - O[i * 3 + 2]) * u); }
+    const ruhig = V(), w_ = V(); function ruhigerOrt(N, f, t, breit, v) { v.set(0, 0, 0); for (let i = -4; i <= 4; i++) v.add(ort(N, f, t + i / 4 * breit, w_)); return v.multiplyScalar(1 / 9); }
+    /* Haltung einer Figur zur Zeit t setzen */
+    function setze(v, N, f, t) {
+      const x = klemm(t * N.fps, 0, N.n - 1.001), i = Math.floor(x), u = x - i, r = v.root, m = v.introKn || (v.introKn = new Map()); if (!m.size) r.traverse((b) => { if (b.isBone && !m.has(b.name)) m.set(b.name, b); });
+      const lies = (D, q) => { const a = i * 4; qa.set(D[a], D[a + 1], D[a + 2], D[a + 3]).normalize(); qb.set(D[a + 4], D[a + 5], D[a + 6], D[a + 7]).normalize(); q.copy(qa).slerp(qb, u); };
+      ort(N, f, t, r.position); lies(f.D, r.quaternion); const h = v.knochen.hips, H = f.H, a = i * 3; h.position.set(H[a] + (H[a + 3] - H[a]) * u, H[a + 1] + (H[a + 4] - H[a + 1]) * u, H[a + 2] + (H[a + 5] - H[a + 2]) * u);
+      if (v.introFest !== f) { v.introFest = f; for (const [n, q] of Object.entries(f.fest)) { const b = m.get(n); if (b) b.quaternion.set(q[0], q[1], q[2], q[3]); } } for (const [n, D] of f.Q) { const b = m.get(n); if (b) lies(D, b.quaternion); }
+      r.visible = !f.da || f.da[Math.min(N.n - 1, Math.round(x))] === '1'; r.updateMatrixWorld(true);
+    }
+
+    /* ---------- Feuer, Licht und Faeden, die nur der Film braucht ---------- */
+    const g = new T.Group(); g.name = 'Vorspann'; let flammen = null, strahlen = [], faeden = [];
+    function feuerBauen() {
+      if (flammen) return; const geo = new T.ConeGeometry(1, 1, 10, 4, true); geo.translate(0, -.5, 0); geo.rotateX(Math.PI); const P = geo.attributes.position, C = new Float32Array(P.count * 3), c = new T.Color(); for (let i = 0; i < P.count; i++) { const u = klemm(P.getY(i), 0, 1); c.setRGB(1, .86 - .55 * u, .62 - .55 * u).multiplyScalar(Math.pow(1 - u, 1.3)); C.set([c.r, c.g, c.b], i * 3); } geo.setAttribute('color', new T.BufferAttribute(C, 3));
+      const mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false }); flammen = []; for (let i = 0; i < 6; i++) { const m = new T.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; g.add(m); flammen.push(m); }
+      const zyl = new T.CylinderGeometry(1, 1, 1, 7, 1, true); for (let i = 0; i < 6; i++) { const m = new T.Mesh(zyl, new T.MeshBasicMaterial({ color: 0xffb45c, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; g.add(m); strahlen.push({ m, t: 0 }); }
+      const fm = new T.MeshBasicMaterial({ color: 0xe9f2ff, transparent: true, opacity: .92 }); for (let i = 0; i < 4; i++) { const m = new T.Mesh(zyl, fm); m.frustumCulled = false; m.visible = false; g.add(m); faeden.push({ m, t: 0 }); }
+    }
+    const hoch = V(0, 1, 0), d_ = V(), e_ = V(), f_ = V(); function legStab(m, a, b, dick) { d_.subVectors(b, a); const l = d_.length() || .01; m.position.copy(a).addScaledVector(d_, .5); m.quaternion.setFromUnitVectors(hoch, d_.multiplyScalar(1 / l)); m.scale.set(dick, l, dick); }
+    const kn = (v, n) => v.knochen[n].getWorldPosition(V());
+    function brennt(v, s, zeit) {
+      const K = v.knochen, L = [['leftfoot', 'leftleg', .07, .8], ['rightfoot', 'rightleg', .07, .8], ['lefthand', 'leftforearm', .045, .42], ['righthand', 'rightforearm', .045, .42]]; for (let i = 0; i < 6; i++) { const m = flammen[i], l = L[i]; if (!l || s <= .02 || !K[l[0]] || !v.root.visible) { m.visible = false; continue; } K[l[0]].getWorldPosition(e_); K[l[1]].getWorldPosition(f_); d_.subVectors(e_, f_).normalize(); m.position.copy(e_).addScaledVector(d_, i < 2 ? .05 : .09); m.quaternion.setFromUnitVectors(hoch, d_); const len = l[3] * s * (.8 + .2 * Math.sin(zeit * 71 + i * 2.1)); m.scale.set(l[2] * (.7 + .3 * s), len, l[2] * (.7 + .3 * s)); m.visible = true; }
+    }
+    S.strahl = (a, b, dick) => { const q = strahlen.find((s) => s.t <= 0) || strahlen[0]; legStab(q.m, a, b, dick); q.d = dick; q.t = .15; q.m.visible = true; };
+
+    /* ---------- Ablauf ---------- */
+    const FIG = ['salto', 'kobalt', 'orkan', 'sehne', 'basalt'];
+    S.moeglich = () => S.bereit() && !S.an && o.film() && !o.film().an;
+    S.start = function (fertig) {
+      if (!S.moeglich()) return false; feuerBauen(); const B = window.CITY_INTROBUCH(T, { V, klemm, weich, zu, paket }), F_ = S.an = { I: S, B, t: 0, i: -1, figs: {}, extra: {}, war: o.merke(), fertig, takt: 0, evZeiger: new Map(), ei: 0, kp: V(), kz: V(), fov: 50, dunkel: 1 };
+      for (const n of FIG) { const v = o.figur(n); if (v) F_.figs[n] = v; } if (o.figurenSpaeter) o.figurenSpaeter(); for (const [n, art] of Object.entries(B.ganoven)) { const v = o.ganove(art); if (v) F_.figs[n] = v; } o.szene.add(g); o.zeit(B.uhr); o.buehne(true); S.zaehler.gezeigt++;
+      const ok = o.film().fremd({ dauer: B.dauer, weich: false, text: B.text, titel: B.titel || [], schritt, pose(v) { v.root.visible = false; }, takt, kamera, ende }); if (!ok) { raeum(); return false; } return true;
+    };
+    const jetzt = () => { const B = S.an.B; let i = Math.max(0, S.an.i); while (i < B.szenen.length - 1 && S.an.t >= B.szenen[i + 1].ab) i++; return i; };
+    function schritt(dt, F) { const A = S.an; if (!A) return; A.t = F.t; const i = jetzt(), Z = A.B.szenen[i]; if (i !== A.i) { A.i = i; A.Z = Z; A.schnitt = true; A.evZeiger.clear(); } const u = subjekt(A, Z); if (u) o.spielerNach(u); if (A.B.uhrTakt) o.zeit(A.B.uhrTakt(A.t)); }
+    /* Woran sich die Stadt orientiert (Nahbereich, Verkehr): der Held der Einstellung */
+    function subjekt(A, Z) { if (Z.stadt) return ruhig.set(Z.stadt[0], Z.stadt[1], Z.stadt[2]); for (const s of Z.spuren || []) { const N = paket.nimm[s.nimm], n = s.fig[0]; if (N && N.figs[n]) return ort(N, N.figs[n], nimmZeit(A, Z, s), ruhig); } return null; }
+    const nimmZeit = (A, Z, s) => { const t = A.t - Z.ab; let z = s.von + t * (s.rate || 1); if (s.tempo) { z = s.von; for (let i = 0; i < s.tempo.length; i++) { const [a, r] = s.tempo[i], b = i + 1 < s.tempo.length ? s.tempo[i + 1][0] : 1e9; if (t > a) z += (Math.min(t, b) - a) * r; } } return z; };
+    function takt(dt, F, leute, wagen) {
+      const A = S.an; if (!A || !A.Z) return; const Z = A.Z, zeigt = new Set(); A.takt += dt; for (const n of FIG) if (!A.figs[n]) { const v = o.figur(n); if (v) A.figs[n] = v; } for (const v of Object.values(A.figs)) v.brennt = 0;
+      for (const s of Z.spuren || []) {
+        const N = paket.nimm[s.nimm]; if (!N) continue; const t = nimmZeit(A, Z, s); for (const n of s.fig) { const v = A.figs[(s.als && s.als[n]) || n], f = N.figs[n]; if (!v || !f) continue; setze(v, N, f, t); if (s.versatz) { v.root.position.add(d_.set(...s.versatz)); v.root.updateMatrixWorld(true); } if (s.sohle && n === s.fig[0] && A.t - Z.ab < s.sohle) { let y = 1e9; for (const b of ['leftfoot', 'rightfoot']) y = Math.min(y, v.knochen[b].getWorldPosition(d_).y - .1); y -= v.root.position.y; if (y > .01) { v.root.position.y -= Math.min(y, 1); v.root.updateMatrixWorld(true); } } zeigt.add(v); }
+        /* Funken, Staub und Klang aus dem Mitschnitt */
+        const alt = A.evZeiger.has(s) ? A.evZeiger.get(s) : t - .001; A.evZeiger.set(s, t); if (!s.stumm) for (const e of N.ev) if (e[0] > alt && e[0] <= t) geschieht(e, s);
+        const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; A.netz = null; if (st && s.fig.includes('salto')) { const h = kn(A.figs.salto, st[0] === 'L' ? 'lefthand' : 'righthand'); A.netz = [h, h.clone().lerp(e_.set(st[1], st[2], st[3]), st[4])]; }
+      }
+      for (const [n, h] of Object.entries(Z.stellt || {})) { const v = A.figs[n]; if (!v) continue; h(v, A.t - Z.ab, A); zeigt.add(v); }
+      if (o.held) { o.held.speer(Z.speer && zeigt.has(A.figs.orkan) ? A.figs.orkan : null, A.t - Z.ab); o.held.bogen(dt, A.figs.sehne, Z.bogen && zeigt.has(A.figs.sehne) ? Z.bogen(A.t - Z.ab) : null); }
+      for (const v of Object.values(A.figs)) if (!zeigt.has(v)) v.root.visible = false;
+      const q0 = A.alt === undefined ? -1 : A.alt; A.alt = A.t; for (const e of A.B.ereignis) if (e[0] > q0 && e[0] <= A.t) e[1](S, A, o, X);
+      const fl = A.figs.kobalt, br = Z.brennt === undefined ? 0 : typeof Z.brennt === 'function' ? Z.brennt(A.t - Z.ab) : Z.brennt; if (fl) brennt(fl, zeigt.has(fl) ? br : 0, A.takt);
+      for (const q of strahlen) if (q.t > 0) { q.t -= dt; const u = Math.max(0, q.t / .15); q.m.material.opacity = u; q.m.scale.x = q.m.scale.z = q.d * (.4 + .6 * u); if (q.t <= 0) q.m.visible = false; }
+      faeden[0].m.visible = !!A.netz; if (A.netz) legStab(faeden[0].m, A.netz[0], A.netz[1], .017); for (let i = 1; i < 4; i++) { const q = faeden[i]; if (q.t > 0) { q.t -= dt; if (q.f) { const [a, b] = q.f(); legStab(q.m, a, b, .016); } if (q.t <= 0) q.m.visible = false; } }
+      if (Z.platz !== 0 && leute) { const c0 = Z.platz || A.B.platz, r = Z.radius || A.B.radius; for (const c of leute) if (c.visual && c.visual.root.visible && Math.hypot(c.pos.x - c0[0], c.pos.z - c0[2]) < r) { c.visual.root.visible = false; if (c.zeichen) c.zeichen.visible = false; } for (const c of wagen || []) if (c.mesh && c.mesh.visible && Math.hypot(c.mesh.position.x - c0[0], c.mesh.position.z - c0[2]) < r + 3) c.mesh.visible = false; }
+      if (A.B.blende) o.dunkel(A.B.blende(A.t)); if (o.logo) o.logo(A.t - A.B.logoAb, A.B.dauer - A.t);
+    }
+    /* Ein Faden zwischen zwei Punkten, der eine Weile haelt */
+    S.faden = (f, t) => { const q = faeden.slice(1).find((x) => x.t <= 0) || faeden[1]; q.f = f; q.t = t; q.m.visible = true; };
+    function geschieht(e, s) {
+      const [, was, a] = e, w = (x) => { if (x && x.v) { const v = V(x.v[0], x.v[1], x.v[2]); if (s.versatz) v.add(d_.set(...s.versatz)); return v; } return x === null ? undefined : x; };
+      if (was.startsWith('sfx.')) { const n = was.slice(4); if (typeof X[n] === 'function' && !/schritt|musik|init/i.test(n)) X[n](...a.map(w)); return; }
+      const f = o.wirkung[was]; if (f) f(...a.map(w));
+    }
+
+    /* ---------- Kamera ---------- */
+    const M = new T.Matrix4(), kp = V(), kz = V(), vor = V(), quer = V(), m1 = V(), m2 = V();
+    const misch = (a, b, u) => a.map((x, i) => x + ((b || a)[i] - x) * u);
+    function kamera(cam, begrenze, dt, F) {
+      const A = S.an; if (!A || !A.Z) return; const Z = A.Z, K = Z.kamera, bis = Z.bis, u0 = klemm((A.t - Z.ab) / (bis - Z.ab), 0, 1), u = K.linear ? u0 : u0 * (2 - u0) * .55 + u0 * .45;
+      if (K.art === 'fest') { kp.set(...misch(K.von, K.bis, u)); kz.set(...misch(K.auf, K.aufBis, u)); }
+      else if (K.art === 'folgt' || K.art === 'schaut') {
+        const s = Z.spuren[K.spur || 0], N = paket.nimm[s.nimm], f = N.figs[K.fig || s.fig[0]], t = nimmZeit(A, Z, s), br = K.breit || .28; ruhigerOrt(N, f, t, br, m1); if (s.versatz) m1.add(d_.set(...s.versatz));
+        if (K.richtung !== undefined) vor.set(Math.sin(K.richtung), 0, Math.cos(K.richtung)); else { ruhigerOrt(N, f, t + .5, .5, m2); vor.copy(m2); ruhigerOrt(N, f, t - .5, .5, m2); vor.sub(m2).setY(0); if (vor.lengthSq() < .01) vor.set(0, 0, 1); vor.normalize(); } quer.set(vor.z, 0, -vor.x);
+        const q = K.ab ? misch(K.ab, K.abBis, u) : null, z = misch(K.auf || [0, 0, 1.1], K.aufBis || K.auf, u); if (K.art === 'folgt') kp.copy(m1).addScaledVector(vor, q[0]).addScaledVector(quer, q[1]).setY(m1.y + q[2]); else kp.set(...misch(K.von, K.bis, u)); kz.copy(m1).addScaledVector(vor, z[0]).addScaledVector(quer, z[1]); kz.y = m1.y + z[2];
+      } else if (K.art === 'dreht') { const c = misch(K.um, K.umBis, u), w = K.w[0] + (K.w[1] - K.w[0]) * u, r = K.r[0] + (K.r[1] - K.r[0]) * u, h = K.h[0] + (K.h[1] - K.h[0]) * u; kp.set(c[0] + Math.sin(w) * r, c[1] + h, c[2] + Math.cos(w) * r); const z = misch(K.auf || [0, 0, 0], K.aufBis || K.auf, u); kz.set(c[0] + z[0], c[1] + z[1], c[2] + z[2]); }
+      if (K.eng) begrenze(kz.clone(), kp);
+      if (kp.y < 4 && o.boden) { const y = o.boden(kp.x, kp.z, 2) + .22; if (kp.y < y) kp.y = y; }
+      const ha = (K.hand === undefined ? .4 : K.hand) * .016, hz = kp.distanceTo(kz); A.uhr = (A.uhr || 0) + Math.min(dt, .1); const q = A.uhr; kz.x += (Math.sin(q * 2.3) + .6 * Math.sin(q * 5.1 + 1)) * ha * hz * .35; kz.y += (Math.sin(q * 2.9 + 2) + .6 * Math.sin(q * 6.3)) * ha * hz * .35; kz.z += (Math.sin(q * 2.1 + 4) + .6 * Math.sin(q * 4.7 + 2)) * ha * hz * .35;
+      const s = o.wackeln(); if (s > 0) { kp.x += zu() * s * .2; kp.y += zu() * s * .2; kp.z += zu() * s * .2; }
+      cam.position.copy(kp); M.lookAt(kp, kz, hoch); cam.quaternion.setFromRotationMatrix(M); A.fov = K.fov[0] + ((K.fov[1] === undefined ? K.fov[0] : K.fov[1]) - K.fov[0]) * u; cam.fov = A.fov; if (K.roll) cam.rotateZ(K.roll[0] + (K.roll[1] - K.roll[0]) * u); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      if (A.schnitt) { A.schnitt = false; A.neu = true; o.film().lichtWahl(F, Z.licht || null, kp.clone(), kz.clone()); }
+      const L = o.linse; if (L) { const b = K.bl === undefined ? 0 : K.bl; L.an = b > 0 ? 1 : 0; if (b > 0) { let d = hz; if (K.fokus) { const v = A.figs[K.fokus]; if (v) { f_.set(0, 0, -1).applyQuaternion(cam.quaternion); d = kn(v, 'head').sub(cam.position).dot(f_); } } d = Math.max(.4, d); L.fokus = A.neu ? d : L.fokus + (d - L.fokus) * .3; L.staerke = 1.3; L.rand = .10 + .10 * (1 - b); L.blende = .0055 + .0095 * b; } else L.staerke = 0; A.neu = false; }
+    }
+    function raeum() { const A = S.an; if (!A) return; for (const [n, v] of Object.entries(A.figs)) { v.introFest = null; if (FIG.includes(n)) { v.root.visible = false; o.figurFrei(n, v); } else o.ganoveWeg(v); } for (const m of flammen || []) m.visible = false; for (const q of strahlen) { q.t = 0; q.m.visible = false; } for (const q of faeden) { q.t = 0; q.m.visible = false; } if (g.parent) g.parent.remove(g); if (o.dunkel) o.dunkel(0); if (o.logo) o.logo(-1, 9); if (o.held) { o.held.speer(null); o.held.bogen(.016, A.figs.sehne, null); } o.buehne(false); S.an = null; }
+    function ende(frueh) { const A = S.an; if (!A) return; if (frueh) S.zaehler.uebersprungen++; const w = A.war, f = A.fertig; raeum(); if (f) f({ frueh, war: w }); }
+    return S;
+  };
+})();

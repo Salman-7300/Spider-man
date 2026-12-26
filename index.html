@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>City Swing 1.55.0</title>
+<link rel="preload" as="image" href="assets/city-dusk.webp">
+<!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
+     Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
+     in die Konsole. Ein Netzmuster, mit den Farben der Oberflaeche. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%230a0e1a'/%3E%3Cg%20fill='none'%20stroke='%23e8f0fb'%20stroke-width='1.4'%20stroke-linecap='round'%3E%3Cpath%20d='M16%203%20L16%2029%20M3%2016%20L29%2016%20M6.8%206.8%20L25.2%2025.2%20M25.2%206.8%20L6.8%2025.2'/%3E%3Cpath%20d='M16%208.5%20L22.3%2016%20L16%2023.5%20L9.7%2016%20Z'/%3E%3Cpath%20d='M16%204.5%20L26.2%2016%20L16%2027.5%20L5.8%2016%20Z'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0a0e1a;
+    font-family:'Segoe UI', Arial, sans-serif; color:#fff; }
+  canvas { display:block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:10; display:none; }
+
+  /* ---- Touch-Steuerung ---- */
+  #touch { position:fixed; inset:0; z-index:12; display:none; touch-action:none;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  #tstick { position:absolute; left:16px; bottom:22px; width:118px; height:118px;
+    border-radius:50%; background:rgba(255,255,255,.10); border:2px solid rgba(255,255,255,.28); }
+  #tstickKnopf { position:absolute; left:50%; top:50%; width:50px; height:50px; margin:-25px 0 0 -25px;
+    border-radius:50%; background:rgba(255,255,255,.42); box-shadow:0 2px 10px rgba(0,0,0,.4); }
+  /* Die Knoepfe baut game.js aus TOUCH_AKTIONEN, damit eine neue Faehigkeit
+     nur einen Eintrag braucht und sofort auch auf dem Handy liegt.
+     Die Reihen sind unterschiedlich gross: was man staendig braucht
+     (Reihe 3) ist am groessten, Selteneres (Reihe 2) am kleinsten. */
+  #tknoepfe { position:absolute; display:flex; flex-direction:column;
+    align-items:flex-end; gap:6px;
+    right:calc(8px + env(safe-area-inset-right, 0px));
+    bottom:calc(10px + env(safe-area-inset-bottom, 0px)); }
+  /* ---- Knopfreihen und Daumenknueppel ueberschneiden sich ----
+     Gemessen auf 360 px Breite liegen VIER Knoepfe im Griffbereich des
+     Knueppels (tSprint, tNetz, tZip, tTritt), auf 414 px zwei, auf dem
+     Tablet keiner. Ein Funktionsfehler ist das NICHT: der Beruehrungscode
+     laesst einen Druck auf einen Knopf gar nicht erst an den Knueppel
+     (t.target.closest('#tknoepfe, #toben') -> continue), und der Knueppel
+     greift ohnehin auf der ganzen linken Bildhaelfte, nicht nur im
+     gezeichneten Kreis.
+     Den Block rechts vom Knueppel abzuschneiden und die Reihen umbrechen
+     zu lassen habe ich gebaut und wieder herausgenommen: gemessen war der
+     Griffbereich danach frei, im BILD zerfielen die drei ordentlichen
+     Reihen zu einer Treppe quer ueber den halben Bildschirm. Das ist
+     schlechter als die Ueberschneidung. */
+  #tknoepfe .treihe { display:flex; gap:6px; align-items:flex-end; }
+  /* Menue und Hilfe liegen links neben der Minikarte, nicht darunter. */
+  #toben { position:absolute; display:flex; gap:6px;
+    top:calc(8px + env(safe-area-inset-top, 0px));
+    right:calc(122px + env(safe-area-inset-right, 0px)); }
+  body.touch #minimap { width:104px; height:104px; top:8px; right:8px; }
+  #touch button { font:inherit; color:#fff; background:rgba(16,20,30,.42);
+    border:2px solid rgba(255,255,255,.34); border-radius:50%;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:1px; line-height:1; padding:0; backdrop-filter:blur(3px);
+    text-shadow:0 1px 3px rgba(0,0,0,.8);
+    width:50px; height:50px; font-size:17px; font-weight:700; }
+  #touch button .tbez { font-size:8px; font-weight:700; opacity:.85; letter-spacing:.2px; }
+  #touch .r2 button { width:46px; height:46px; font-size:15px; }
+  #touch .r2 button .tbez { font-size:7.5px; }
+  #touch button.tgross { width:68px; height:68px; font-size:22px; }
+  #touch button.tgross .tbez { font-size:9.5px; }
+  /* 44 px, nicht 42: das ist das kleinste Mass, das Apple fuer eine
+     Beruehrflaeche nennt (Google nennt 48). Gemessen lagen Menue- und
+     Hilfeknopf als einzige der siebzehn darunter. */
+  #touch button.tklein { width:44px; height:44px; font-size:15px; }
+  #touch button:active, #touch button.tan { background:rgba(227,33,45,.8);
+    border-color:rgba(255,255,255,.8); }
+  /* Was gerade nicht geht (zu niedrige Stufe, falscher Zustand), bleibt
+     sichtbar, aber blass - so lernt man die Steuerung, statt sie zu suchen. */
+  #touch button.taus { opacity:.26; }
+  #touch button.tweg { display:none; }
+  #tstick { left:calc(14px + env(safe-area-inset-left, 0px)); }
+  body.touch #hint, body.touch #help { display:none; }
+
+  /* Kurze Steuerungsuebersicht fuer Touch (Knopf "?") */
+  #thilfe { position:fixed; inset:0; z-index:14; display:none; align-items:center;
+    justify-content:center; background:rgba(6,8,14,.82); padding:18px; }
+  #thilfe .box { max-width:460px; max-height:82vh; overflow:auto; background:#141824;
+    border:2px solid rgba(255,255,255,.22); border-radius:14px; padding:16px 18px; font-size:13px; }
+  #thilfe h2 { margin:0 0 10px; font-size:16px; }
+  #thilfe .z { display:flex; gap:10px; padding:5px 0; border-top:1px solid rgba(255,255,255,.09); }
+  #thilfe .z:first-of-type { border-top:0; }
+  #thilfe .s { flex:0 0 30px; font-size:17px; text-align:center; }
+  #thilfe .t b { display:block; }
+  #thilfe .t span { opacity:.72; }
+  #thilfe button { margin-top:12px; width:100%; padding:11px; border:0; border-radius:10px;
+    background:#e3212d; color:#fff; font:inherit; font-weight:700; }
+  @media (max-width:760px) {
+    #topleft { transform:scale(.85); transform-origin:top left; }
+  }
+
+  #topleft { position:absolute; top:18px; left:18px; }
+  #hpwrap { width:260px; height:16px; background:rgba(0,0,0,.55); border:2px solid rgba(255,255,255,.35);
+    border-radius:9px; overflow:hidden; }
+  #hpbar { height:100%; width:100%; background:linear-gradient(90deg,#e3212d,#ff6b4a);
+    transition:width .15s ease; }
+  #score { margin-top:8px; font-size:20px; font-weight:700; text-shadow:0 2px 6px #000; }
+  #best { font-size:13px; opacity:.75; text-shadow:0 1px 4px #000; }
+  #ruf { margin-top:6px; font-size:13px; opacity:.9; text-shadow:0 1px 4px #000; }
+
+  /* ---- Minikarte ---- */
+  #minimap { position:absolute; top:14px; right:14px; width:180px; height:180px;
+    border-radius:50%; overflow:hidden; background:rgba(10,14,22,.55);
+    border:2px solid rgba(255,255,255,.28); box-shadow:0 4px 18px rgba(0,0,0,.45); }
+  #minimap canvas { width:100%; height:100%; display:block; }
+  #minimapN { position:absolute; top:2px; left:50%; transform:translateX(-50%);
+    font-size:11px; font-weight:700; color:#ffd23c; text-shadow:0 1px 3px #000; }
+  @media (max-width:760px) { #minimap { width:118px; height:118px; top:10px; right:10px; } }
+  #ruf .rufbalken { display:inline-block; width:80px; height:6px; margin-left:6px;
+    border-radius:3px; background:rgba(255,255,255,.18); vertical-align:middle; overflow:hidden; }
+  #ruf .rufbalken i { display:block; height:100%; border-radius:3px; transition:width .3s; }
+  /* Symbiontenbalken: fuellt sich beim Kaempfen, blinkt wenn er voll ist. */
+  #heldLeiste { position:fixed; left:22px; bottom:calc(20px + env(safe-area-inset-bottom)); display:none; gap:10px; pointer-events:none; z-index:28; }
+  #heldLeiste > div { position:relative; width:74px; height:52px; border-radius:10px; overflow:hidden; background:rgba(8,13,20,.72); border:1px solid color-mix(in srgb, var(--held,#ffa63d) 55%, transparent); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; transition:opacity .2s; }
+  #heldLeiste i { position:absolute; left:0; right:0; bottom:0; background:color-mix(in srgb, var(--held,#ffa63d) 34%, transparent); transition:height .1s linear; }
+  #heldLeiste b { position:relative; font:800 17px/1 system-ui,sans-serif; color:#fff; } #heldLeiste span { position:relative; font:600 11px/1 system-ui,sans-serif; color:#eef3f8; white-space:nowrap; }
+  #heldLeiste .zu { opacity:.62; border-color:rgba(255,255,255,.18); } #heldLeiste .an { box-shadow:0 0 14px var(--held,#ffa63d); border-color:var(--held,#ffa63d); }
+  #heldHilfe { position:fixed; right:22px; top:58%; transform:translateY(-50%); min-width:290px; padding:14px 16px; border-radius:12px; background:rgba(8,13,20,.80); border:1px solid var(--held,#ffa63d); color:#eef4f8; opacity:0; transition:opacity .5s; pointer-events:none; z-index:29; font:500 13.5px/1.35 system-ui,sans-serif; }
+  #heldHilfe strong { display:block; font:800 19px/1 system-ui,sans-serif; color:var(--held,#ffb45c); letter-spacing:.06em; margin-bottom:9px; } #heldHilfe div { display:flex; justify-content:space-between; gap:18px; padding:2.5px 0; } #heldHilfe span { color:#b9c8d3; text-align:right; }
+  #heldRede { position:fixed; left:50%; bottom:62px; transform:translateX(-50%); max-width:min(720px,86vw); padding:8px 20px 9px; border-radius:12px; background:rgba(8,10,18,.82); border:1px solid #fff4; color:#f3f5fb; opacity:0; transition:opacity .25s; pointer-events:none; z-index:31; font:500 18px/1.35 system-ui,sans-serif; text-align:center; } #heldRede b { display:inline; margin-right:.7em; font:800 13px/1 system-ui,sans-serif; letter-spacing:.12em; margin-bottom:5px; }
+  .heldFrei { position:fixed; left:50%; top:19%; transform:translate(-50%,-14px); padding:18px 38px 20px; border-radius:14px; background:rgba(8,10,18,.88); border:1px solid var(--held); box-shadow:0 0 44px color-mix(in srgb, var(--held) 45%, transparent); color:#f4f6fb; text-align:center; opacity:0; transition:opacity .6s, transform .6s; pointer-events:none; z-index:40; font-family:system-ui,sans-serif; } .heldFrei.da { opacity:1; transform:translate(-50%,0); }
+  .heldFrei small { display:block; font-size:13px; color:#b8c3d2; } .heldFrei strong { display:block; font-size:44px; line-height:1.15; letter-spacing:.08em; color:var(--held); } .heldFrei span { display:block; font-size:15px; } .heldFrei em { display:block; font-style:normal; font-size:13px; color:#b8c3d2; margin-top:8px; }
+  /* Grosse Bildschirme: die Anzeigen wachsen mit (hudMass in game.js) */
+  #heldLevel { position:fixed; left:22px; bottom:calc(82px + env(safe-area-inset-bottom)); display:flex; align-items:center; gap:9px; pointer-events:none; z-index:28; color:#eef3f8; font:700 12.5px/1 system-ui,sans-serif; text-shadow:0 1px 3px #000c; } #heldLevel div { width:92px; height:5px; border-radius:3px; background:rgba(8,13,20,.72); overflow:hidden; } #heldLevel i { display:block; height:100%; background:var(--held,#35e6dc); transition:width .4s; } #heldLevel span { color:var(--held,#35e6dc); } body.touch #heldLevel, body.drohnenblick #heldLevel { display:none; }
+  /* Radio: kleiner Schalter ueber der Tastenleiste */
+  #radio { position:fixed; right:22px; bottom:calc(66px + env(safe-area-inset-bottom)); z-index:28; display:flex; align-items:center; gap:10px; padding:7px 9px 7px 12px; border:0; border-radius:9px; background:rgba(8,13,22,.74); color:#eef3f8; font:600 12.5px/1.2 system-ui,sans-serif; text-align:left; cursor:pointer; opacity:.62; transition:opacity .35s; }
+  #radio.da { opacity:1; } #radio.weg { opacity:0; pointer-events:none; } #radio div { overflow:hidden; } #radio b { display:block; font-weight:700; font-size:13px; white-space:nowrap; } #radio span { display:block; color:#a9b8ca; font-weight:500; font-size:11.5px; white-space:nowrap; }
+  #radio i { display:flex; align-items:flex-end; gap:2px; height:15px; } #radio u { width:3px; height:4px; border-radius:1px; background:#e7b45c; } #radio.laeuft u { animation:radio .9s ease-in-out infinite alternate; } #radio.laeuft u:nth-child(2) { animation-duration:.62s; } #radio.laeuft u:nth-child(3) { animation-duration:.78s; }
+  #radio kbd { min-width:20px; padding:0 4px; border:1px solid #ffffff40; border-radius:5px; background:#ffffff14; font:700 12px/19px system-ui,sans-serif; text-align:center; } @keyframes radio { from { height:3px; } to { height:15px; } }
+  body.drohnenblick #radio { visibility:hidden; } body.touch #radio { right:auto; left:12px; bottom:auto; top:calc(150px + env(safe-area-inset-top)); } body.touch #radio kbd { display:none; } @media (prefers-reduced-motion:reduce) { #radio.laeuft u { animation:none; height:9px; } }
+  body:not(.touch) :is(#topleft,#heldLevel,#radio,#objective,#hint,#heldLeiste,#heldHilfe,#heldRede,#combo,#fluss,#kampfHinweis,#megaPrompt,#viertel,#bosswrap,.heldFrei,#funk,#rennTafel,#rennHud,#rennKarte) { zoom:var(--hudm,1); }
+  @media (max-width:760px) { #heldLeiste { bottom:auto; top:64px; gap:6px; } #heldLeiste > div { width:58px; height:40px; } }
+  #symb { margin-top:4px; opacity:0; transition:opacity .3s; }
+  #symb .sbalken { display:inline-block; width:80px; height:6px; margin-left:6px;
+    background:rgba(255,255,255,.18); border-radius:3px; vertical-align:middle; overflow:hidden; }
+  #symb .sbalken i { display:block; height:100%; border-radius:3px; transition:width .2s; }
+  #symb.bereit b { animation: sympuls 1s ease-in-out infinite; }
+  @keyframes sympuls { 0%,100% { opacity:1 } 50% { opacity:.45 } }
+
+  /* M6: unter der Minikarte. Bei top:90px stand die Kombo mitten in der
+     Karte (Abnahmebild m6-1) - im Kampf, wo man die Karte gerade braucht. */
+  #combo { position:absolute; right:26px; top:204px; text-align:right;
+    font-size:34px; font-weight:800; color:#ffd23c; text-shadow:0 2px 8px #000;
+    opacity:0; transition:opacity .2s; transform:rotate(-4deg); }
+  #combo small { display:block; font-size:14px; color:#fff; letter-spacing:2px; }
+  /* Mega-Update M3: Bewegungsfluss - klein, rechts unter der Kombo,
+     nur waehrend einer Kette und kurz nach der Gutschrift sichtbar. */
+  /* Unter der Minikarte (14 + 180 + Rand), nicht darueber: die erste
+     Fassung bei top:158px lag in den Abnahmebildern auf der Karte. */
+  #fluss { position:absolute; right:22px; top:262px; text-align:right;
+    font-size:22px; font-weight:800; color:#9fe3ff; text-shadow:0 2px 6px #000;
+    opacity:0; transition:opacity .25s; pointer-events:none; }
+  #fluss small { display:block; font-size:11px; color:#fff; letter-spacing:1.5px; opacity:.85; }
+  @media (max-width:760px) { #fluss { top:186px; right:12px; font-size:18px; }
+                             #combo { top:136px; right:14px; font-size:26px; } }
+  body.touch #fluss { top:168px; right:10px; font-size:17px; }
+  body.touch #combo { top:120px; right:12px; font-size:24px; }
+
+  #objective { position:absolute; top:16px; left:50%; transform:translateX(-50%);
+    background:rgba(160,20,25,.8); border:1px solid rgba(255,255,255,.4);
+    padding:8px 22px; border-radius:20px; font-weight:700; font-size:16px;
+    text-shadow:0 1px 4px #000; display:none; }
+
+  /* Ring statt gefülltem Punkt: Der weiße Punkt sah im Bild aus wie eine
+     kleine Kugel, die in der Luft schwebt. */
+  /* Ladebalken im Startbild */
+  #ladewrap { margin-top:30px; width:340px; height:10px; border-radius:6px;
+    background:rgba(255,255,255,.14); overflow:hidden; }
+  #ladebar { height:100%; width:0%; border-radius:6px;
+    background:linear-gradient(90deg,#e3212d,#ffd23c); transition:width .18s ease; }
+  #ladetext { margin-top:8px; font-size:14px; opacity:.75; }
+
+  /* Einstellungen (Esc) */
+  /* Die Fortschrittsansicht benutzt bewusst dieselben Bausteine wie die
+     Einstellungen - kein zweites UI-System. */
+  #fortschritt { position:fixed; inset:0; z-index:22; display:none;
+    background:rgba(4,7,14,.86); backdrop-filter:blur(3px);
+    align-items:center; justify-content:center; }
+  #fortschritt .box { background:#10151f; border:1px solid #2a3446; border-radius:14px;
+    padding:22px 26px; width:min(680px,92vw); max-height:86vh; overflow-y:auto;
+    box-shadow:0 18px 60px rgba(0,0,0,.6); }
+  #fortschritt h2 { font-size:24px; margin-bottom:6px; color:#ffd23c; }
+  #fortschritt h3 { font-size:15px; margin:18px 0 8px; color:#8fd4ff;
+    letter-spacing:.04em; text-transform:uppercase; }
+  #fortschritt .hinweis { margin-top:20px; font-size:13px; opacity:.6; line-height:1.5; }
+  #fortschritt button { margin-top:16px; width:100%; padding:11px; border-radius:9px;
+    border:0; background:#e3212d; color:#fff; font-weight:600; cursor:pointer; }
+  #fortschritt .kopf { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  #fortschritt .kopf b { font-size:20px; color:#ffd23c; }
+  #fortschritt .balken { height:7px; border-radius:4px; background:#1a2130;
+    margin:8px 0 4px; overflow:hidden; }
+  #fortschritt .balken i { display:block; height:100%; background:#8fd4ff; }
+  #fortschritt .zeile { display:flex; align-items:center; justify-content:space-between;
+    gap:12px; padding:6px 0; border-bottom:1px solid #1a2130; font-size:14px; }
+  #fortschritt .zeile:last-child { border-bottom:0; }
+  #fortschritt .fertig { color:#8ef0a0; }
+  #fortschritt .offen { opacity:.62; }
+  #fortschritt .kauf { background:#1f6f6b; color:#fff; border:0; border-radius:7px;
+    padding:5px 11px; font-size:13px; cursor:pointer; width:auto; margin:0; }
+  #fortschritt .kauf[disabled] { background:#232b3a; color:#66708a; cursor:default; }
+  #fortschritt .klein { font-size:12.5px; opacity:.7; line-height:1.45; }
+  #fortschritt .gitter { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+    gap:8px; }
+  #fortschritt .kachel { background:#151b28; border:1px solid #232b3a; border-radius:9px;
+    padding:9px 11px; font-size:13px; }
+  #settings { position:fixed; inset:0; z-index:22; display:none;
+    align-items:center; justify-content:center; background:rgba(6,10,20,.82); }
+  #settings .box { background:#10151f; border:1px solid #2a3446; border-radius:14px;
+    padding:clamp(14px,4vw,26px); width:min(460px,94vw); max-height:90vh; overflow-y:auto; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  #settings h2 { font-size:24px; margin-bottom:6px; color:#ffd23c; }
+  #settings .zeile { display:flex; align-items:center; justify-content:space-between;
+    margin-top:16px; font-size:15px; gap:14px; }
+  #settings input[type=range] { flex:1; accent-color:#e3212d; }
+  #settings select { min-width:0; max-width:63%; background:#1a2130; color:#e8eef7; border:1px solid #2a3446;
+    border-radius:7px; padding:5px 9px; font:inherit; }
+  #settings .wert { width:46px; text-align:right; opacity:.8; font-variant-numeric:tabular-nums; }
+  #settings .hinweis { margin-top:20px; font-size:13px; opacity:.6; line-height:1.5; }
+  #settings button { margin-top:20px; width:100%; padding:11px; border-radius:9px;
+    border:0; background:#e3212d; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+
+  #crosshair { position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px;
+    border-radius:50%; border:1.5px solid rgba(255,255,255,.7);
+    box-shadow:0 0 4px rgba(0,0,0,.9), inset 0 0 4px rgba(0,0,0,.6); }
+  /* Spinnensinn: ein Bogen um die Bildmitte, der in Richtung der Gefahr
+     zeigt. Er dreht sich mit der Kamera mit, deshalb weiss man auch bei
+     Gefahr im Ruecken, wohin man sich drehen muss. */
+  #sinn { position:absolute; left:50%; top:50%; width:min(52vmin,420px); height:min(52vmin,420px);
+    margin:calc(min(52vmin,420px) / -2) 0 0 calc(min(52vmin,420px) / -2);
+    pointer-events:none; opacity:0; transition:opacity .1s linear;
+    --sinnfarbe:#7fd4ff; }
+  #sinn::before { content:''; position:absolute; inset:0; border-radius:50%;
+    background: conic-gradient(from -26deg,
+      var(--sinnfarbe) 0deg, rgba(0,0,0,0) 30deg, rgba(0,0,0,0) 360deg);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 70%, black 80%, transparent 88%);
+    mask-image: radial-gradient(circle at 50% 50%, transparent 70%, black 80%, transparent 88%); }
+  #crosshair::after { content:''; position:absolute; left:50%; top:50%; width:2px; height:2px;
+    margin:-1px; border-radius:50%; background:rgba(255,255,255,.9); }
+
+  #hint { position:absolute; bottom:14px; right:18px; font-size:13px; opacity:.7;
+    text-shadow:0 1px 4px #000; }
+
+  #help { position:absolute; bottom:44px; right:18px; background:rgba(5,8,18,.85);
+    border:1px solid rgba(255,255,255,.25); border-radius:12px; padding:14px 18px;
+    font-size:13.5px; line-height:1.75; display:none; }
+  #help b { color:#ffd23c; display:inline-block; min-width:150px; }
+
+  /* Blende fuer den Uebergang in den Missionsinnenraum. Liegt ueber
+     allem ausser dem Menue: waehrend des Wechsels darf kein Bild der
+     leeren Welt und kein Positionssprung zu sehen sein. */
+  #blende { position:fixed; inset:0; background:#000; opacity:0;
+            pointer-events:none; z-index:60; display:none; }
+  #vignette { position:absolute; inset:0; box-shadow:inset 0 0 140px rgba(227,33,45,0);
+    transition:box-shadow .25s; }
+
+  .popup { position:absolute; font-weight:800; font-size:20px; color:#ffd23c;
+    text-shadow:0 2px 6px #000; pointer-events:none; white-space:nowrap;
+    transform:translate(-50%,-50%); transition:opacity .9s ease, margin-top .9s ease; }
+
+  /* ---------- Start / Pause Overlay ---------- */
+  #msg { position:fixed; inset:0; z-index:15; display:none; flex-direction:column;
+    align-items:center; justify-content:center; background:rgba(60,0,5,.55); }
+  #msg h1 { font-size:56px; text-shadow:0 4px 14px #000; }
+  #msg p { margin-top:10px; font-size:20px; }
+
+  #loaderr { position:fixed; inset:0; z-index:30; display:none; align-items:center;
+    justify-content:center; text-align:center; background:#0a0e1a; padding:30px; }
+
+  /* Desktop and touch share one readable pause menu. */
+  button, input, select { font:inherit; }
+  button { cursor:pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #73dfd4; outline-offset:4px; }
+  [hidden] { display:none !important; }
+  .eyebrow { font-size:11px; font-weight:700; letter-spacing:.18em; color:#ffb353; margin-bottom:12px; }
+  kbd { font:600 11px/1.5 'Segoe UI',sans-serif; letter-spacing:.025em; color:#e9eff4; background:#ffffff0c; border:1px solid #ffffff2c; border-bottom-width:2px; border-radius:4px; padding:4px 7px; display:inline-block; }
+  .panel-note { color:#b5c5d6; font-size:13px; line-height:1.55; }
+  .menu-modal { position:fixed; inset:0; z-index:24; background:#040c16dd; backdrop-filter:blur(9px); align-items:center; justify-content:center; padding:20px; }
+  #controls .box, #settings .box, #fortschritt .box { background:#0f1c2a; border:1px solid #304152; border-radius:10px; padding:30px; width:min(730px,94vw); max-height:88vh; max-height:88dvh; overflow:auto; box-shadow:0 25px 90px #0008; }
+  #controls h2, #settings h2, #fortschritt h2 { font-size:30px; letter-spacing:-.03em; color:#f1f0e8; margin-bottom:20px; }
+  .control-tabs { display:flex; gap:5px; flex-wrap:wrap; border-bottom:1px solid #304152; padding-bottom:12px; }
+  .control-tabs button { padding:9px 12px; border:0; border-radius:4px; color:#a1b2c0; background:transparent; font-size:12px; }
+  .control-tabs button[aria-selected=true] { color:#0a222a; background:#77d2c8; }
+  .key-list>div { display:grid; grid-template-columns:220px 1fr; gap:17px; align-items:center; padding:13px 0; border-bottom:1px solid #ffffff10; }
+  .key-list dd strong { color:#89e1ee; font-weight:700; }
+  .key-list dt { color:#9db0c1; font-size:11px; }
+  .key-list dd { font-size:13px; color:#cbd6df; line-height:1.5; }
+  .panel-note { max-width:none; margin:18px 0; }
+  .modal-close, #settings button, #fortschritt button:not(.kauf) { color:#fff; background:#de424d; border:0; border-radius:5px; padding:13px 18px; width:100%; margin-top:22px; }
+  #settings .zeile { padding:12px 0; margin:0; border-bottom:1px solid #ffffff10; }
+  #settings .zeile label { flex:0 0 155px; font-size:14px; }
+  #settings .zeile.unter { padding:7px 0 7px 18px; border-bottom-color:transparent; } #settings .zeile.unter label { flex-basis:137px; font-size:13px; color:#b9c6d6; }
+  #settings #setName { flex:1; min-width:0; background:#1b2a3a; color:#fff; border:1px solid #ffffff22; border-radius:7px; padding:9px 12px; font:600 15px/1.2 inherit; letter-spacing:.06em; text-transform:uppercase; }
+  #settings select { min-width:0; flex:1; max-width:100%; padding:9px; background:#192a3b; }
+  #settings .hinweis { color:#a4b5c4; opacity:1; }
+  #settings, #fortschritt { backdrop-filter:blur(9px); }
+  @media(max-width:700px) {
+    #controls .box, #settings .box, #fortschritt .box { padding:20px; }
+    .key-list>div { grid-template-columns:1fr; gap:7px; }
+    #settings .zeile { flex-wrap:wrap; gap:9px; }
+    #settings .zeile label { flex-basis:100%; }
+    .control-tabs button { flex:1 1 40%; }
+  }
+</style>
+<link rel="stylesheet" href="city-ui.css?v=1139">
+<style>
+#transit{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:rgba(6,19,32,.96);color:white;padding:10px 17px;border-radius:6px;border-left:4px solid #78e7c2;box-shadow:0 6px 24px #0005;font:650 clamp(12px,1vw,16px)/1.4 system-ui;text-align:center;max-width:85vw;width:max-content;white-space:pre-wrap}
+#transit button{display:none;background:#d8fff2;border:0;border-radius:4px;color:#0b1c21;font-weight:700;padding:10px;margin:6px 3px;pointer-events:auto}
+#transit.wahl button{display:inline-block}
+</style></head>
+<body>
+
+<div id="overlay">
+  <main class="menu-shell" aria-label="Hauptmenü">
+    <h1 id="title" aria-label="City Swing">
+      <svg viewBox="0 0 427 198" aria-hidden="true">
+        <defs>
+          <linearGradient id="sunset" x2="0" y2="1">
+            <stop stop-color="#ffcb4e"/><stop offset="1" stop-color="#ff622e"/>
+          </linearGradient>
+        </defs>
+        <g transform="translate(46 5) skewX(-12)" fill="#fffae9">
+          <path d="M15 0H63L74 11V31H46V21H28V60H46V49H74V69L61 81H11L0 70V15Z M80 0H109V81H80Z M115 0H188V22H166V81H137V22H115Z M192 0H222L234 30L246 0H276L248 52V81H219V52Z"/>
+          <path d="M280 15L372 18L274 23ZM272 29L345 32L267 37ZM264 43L319 46L258 51Z"/>
+          <path fill="url(#sunset)" d="M15 87H64L76 99V115H48V108H29V118L65 125L76 136V161L62 175H12L0 163V146H28V154H47V143L11 136L0 125V102Z
+          M80 87H108L115 139L125 87H151L161 139L168 87H196L178 175H147L138 134L129 175H98Z M201 87H230V175H201Z
+          M237 87H264L288 130V87H315V175H289L264 132V175H237Z M336 87H388L399 98V116H370V108H350V154H370V144H359V125H399V162L385 175H333L322 164V101Z"/>
+          <path fill="#f25732" d="M0 181H398L0 190Z"/>
+        </g>
+      </svg>
+    </h1>
+    <div class="start-action">
+      <div id="ladewrap"><div id="ladebar"></div></div>
+      <div id="ladetext" role="status">Figuren werden geladen …</div>
+      <button id="clickmsg" style="display:none">Spielen</button>
+    </div>
+    <nav class="menu-nav" aria-label="Spielmenü">
+      <button id="eastBank" hidden style="color:#ffcb78">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h22M3 21V10h5v11m0 0V6h3V3h3v3h2v15m0-7h5v7M12.5 3V1M11 10h2m-2 4h2"/></svg>
+        Dachstart · East Bank
+      </button>
+      <button id="introKnopf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.5h19v11h-19zM3 9.5l1.2-5 18 3-.7 2M8 5.2l-1.6 4.2M13.5 6l-1.6 3.4M10 12.8v4.6l4-2.3z"/></svg>
+        Intro ansehen
+      </button>
+      <button id="schwerKnopf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-5h3v5zm6.5 0V10h3v10zm6.5 0V4h3v16z"/></svg>
+        Schwierigkeit: <b id="schwerWert">Normal</b>
+      </button>
+      <button id="trainingKnopf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9v6m3-8v10m3-5h8m3-5v10m3-8v6"/></svg>
+        Training
+      </button>
+      <button data-menu="controls">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.4m3.9 0h.4m4 0h.4m4 0h.4M5 12h.4m3.9 0h.4m4 0h.4m4 0h.4M8 15h8"/></svg>
+        Steuerung
+      </button>
+      <button data-menu="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
+        Einstellungen
+      </button>
+      <button data-menu="fortschritt">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11V9c0 8.5-11 8.5-11 0ZM6 5H2.5q0 7 5 7m10-7h4q0 7-5 7M12 15v5m-4 .5h8"/></svg>
+        Fortschritt
+      </button>
+      <button id="koennenKnopf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7v5m0 0H5v4.5m7-4.5h7v4.5"/></svg>
+        Helden-Level
+      </button>
+    </nav>
+  </main>
+  <footer class="menu-footer"><span>CITY SWING <b>1.55.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+</div>
+
+<div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
+  <div class="box">
+    <p class="eyebrow">ALLES IM GRIFF</p><h2 id="controls-title">Steuerung</h2>
+    <div class="control-tabs" role="tablist" aria-label="Steuerungsbereich">
+      <button role="tab" id="tab-move" data-tab="move" aria-controls="panel-move" aria-selected="true">Bewegung</button>
+      <button role="tab" id="tab-web" data-tab="web" aria-controls="panel-web" aria-selected="false">Netze & Kampf</button>
+      <button role="tab" id="tab-city" data-tab="city" aria-controls="panel-city" aria-selected="false">Stadt & Menü</button>
+      <button role="tab" id="tab-pad" data-tab="pad" aria-controls="panel-pad" aria-selected="false">Gamepad & Touch</button>
+    </div>
+    <section id="panel-move" role="tabpanel" aria-labelledby="tab-move">
+      <dl class="key-list">
+        <div><dt><kbd>W A S D</kbd></dt><dd>Laufen und an Wänden in Bewegungsrichtung klettern</dd></div>
+        <div><dt><kbd>Maus</kbd></dt><dd>Kamera drehen</dd></div>
+        <div><dt><kbd>Leertaste</kbd></dt><dd>Springen · erneut drücken: Doppelsprung · an der Wand: abspringen</dd></div>
+        <div><dt><kbd>Leertaste halten</kbd> / <kbd>Rechte Maus halten</kbd></dt><dd>Netzschwung · rechte Maus auch aus dem Stand · loslassen zum Abspringen</dd></div>
+        <div><dt><kbd>W</kbd> / <kbd>S</kbd> · <kbd>A</kbd> / <kbd>D</kbd></dt><dd>Beim Loslassen des Netzes vorwärts / rückwärts oder nach links / rechts drehen. Diagonal für eine Schraube. Ohne Richtung wechselt der Salto automatisch.</dd></div>
+        <div><dt><kbd>Shift</kbd></dt><dd>Sprinten · an der Wand mit W/A/D: Wandlauf · in der Luft: gleiten</dd></div>
+        <div><dt><kbd>Alt</kbd> / <kbd>X</kbd></dt><dd>Gehen / ducken · X + Alt: schleichen · X + Shift: kriechen</dd></div>
+        <div><dt><kbd>Y</kbd> (neben X)</dt><dd>Ohne Richtung an der Wand stehen · mit W/A/S/D klettern · S länger für den Abstieg kopfüber</dd></div>
+      </dl>
+    </section>
+    <section id="panel-web" role="tabpanel" aria-labelledby="tab-web" hidden>
+      <dl class="key-list">
+        <div><dt><kbd>Linke Maus</kbd> / <kbd>F</kbd></dt><dd>Schlagen / treten. Nach drei Fausttreffern mit F abschließen oder bis zum sechsten Treffer weiterschlagen.</dd></div>
+        <div><dt><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></dt><dd><strong>Fokus</strong> · Treffer füllen drei Felder. 1 heilt um 40 (ein Feld), 2 startet das Finale am nächsten Gegner (ein Feld), 3 wirft eine Netzwelle auf alle ringsum (zwei Felder).</dd></div>
+        <div><dt><kbd>Richtung</kbd> + <kbd>Klick</kbd> / <kbd>F</kbd></dt><dd><strong>Sprungangriff</strong> · Spring bis zu 8 Meter weit zum Gegner und schlag direkt zu.</dd></div>
+        <div><dt><kbd>Strg</kbd> → <kbd>Klick</kbd> → <kbd>3 × Klick</kbd></dt><dd><strong>Konterkette</strong> · Nach einem Konter springst du bei jedem Schlag zum nächsten Gegner. Der dritte schleudert ihn weg.</dd></div>
+        <div><dt><kbd>2 × Klick</kbd> → kurz warten → <kbd>Klick</kbd></dt><dd><strong>Rundumschlag</strong> · Sobald „Jetzt: Rundumschlag“ erscheint, triffst du alle Gegner um dich herum.</dd></div>
+        <div><dt><strong>Umgebung</strong></dt><dd>Tritt Gegner gegen Wände, Parkautos, Laternen oder andere Gegner. Das macht zusätzlichen Schaden und füllt den Fokus.</dd></div>
+        <div><dt><kbd>WASD</kbd> + <kbd>Linksklick</kbd></dt><dd>In die gewünschte Richtung schlagen, um das Ziel zu wechseln. Ohne Richtung bleibt der aktuelle Gegner im Fokus.</dd></div>
+        <div><dt><kbd>A / D / S</kbd> + <kbd>Strg</kbd></dt><dd>Im Nahkampf zur Seite oder zurück ausweichen. Dein Blick bleibt beim Gegner.</dd></div>
+        <div><dt><kbd>Q</kbd></dt><dd>Netzschuss. Nach einem Treffer am Boden hast du 1,65 Sekunden für den Folgeangriff. Mit dreimal Q wickelst du ihn ein. Steht eine Wand in der Nähe, klebt er dort fest und ist besiegt. Schwere Gegner (Brecher, Wächter, Anführer) reißen sich los, bis ihre Lebensleiste unter 40 Prozent ist. Gegenstände ziehst du mit Q heran und wirfst sie mit erneutem Q.</dd></div>
+        <div><dt><kbd>Q</kbd> → <kbd>Klick</kbd></dt><dd><strong>Zughaken</strong> · Zieh einen Gegner bis zu 20 Meter zu dir und schlag zu.</dd></div>
+        <div><dt><kbd>Q</kbd> → <kbd>F</kbd></dt><dd><strong>Netzschleuder</strong> · Wirf den Gegner gegen einen zweiten in der Nähe oder schleudere ihn weg.</dd></div>
+        <div><dt><kbd>Q</kbd> → <kbd>E</kbd></dt><dd><strong>Netzramme</strong> · Flieg zum Gegner und fessle beim Kniestoß bis zu zwei weitere.</dd></div>
+        <div><dt><kbd>Q</kbd> → <kbd>R</kbd> → <kbd>F</kbd></dt><dd><strong>Luftkombo</strong> · Zieh den Gegner zum Aufwärtshaken heran und drück F in der Luft. Ab Stufe 2.</dd></div>
+        <div><dt><kbd>Klick</kbd> → <kbd>F</kbd></dt><dd><strong>Beinfeger</strong> · Bring den Gegner nach dem ersten Fausttreffer aus dem Gleichgewicht. Er bleibt in Reichweite.</dd></div>
+        <div><dt><kbd>Klick</kbd> → <kbd>Q</kbd></dt><dd>Drücke Q schon beim Schlag. Beim Treffer schießt das Netz direkt aus der Schlaghand und löst die Deckung.</dd></div>
+        <div><dt><kbd>Strg</kbd> → <kbd>Klick</kbd></dt><dd>Bei „Gegner kontert“ kurz warten. Sobald „Jetzt ausweichen“ erscheint, mit Strg ausweichen und zurückschlagen.</dd></div>
+        <div><dt><kbd>2 × Klick</kbd> → <kbd>Q</kbd></dt><dd><strong>Netzsalve</strong> · Triff zweimal mit der Faust und fessle dann bis zu drei Gegner auf einmal.</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>Zieh dich mit beiden Händen zur markierten Dachkante, Laterne oder Ampel. Drück oben die <kbd>Leertaste</kbd>, dann springst du in Blickrichtung weiter. Du kannst sie schon im Zug drücken. Ist ein Gegner im Blick, wird daraus ein Netzangriff.</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd><strong>Aufwärtshaken</strong> ab Stufe 2. Du fliegst mit dem Gegner hoch. Die Leertaste gibt euch zusätzlichen Schwung.</dd></div>
+        <div><dt><kbd>R</kbd> → <kbd>3 × Klick</kbd></dt><dd><strong>Luftduell</strong> · Flugfaust, Wechselkick und Querhaken. Zwischendurch einmal R für mehr Höhe. Der vierte Klick schließt automatisch ab.</dd></div>
+        <div><dt><kbd>F</kbd> / <kbd>Q</kbd></dt><dd>In der Luft trifft F mit dem <strong>Fallbeil</strong>, ab zwei Lufttreffern mit dem <strong>Wirbeltritt</strong>. Q reißt den Gegner mit dem <strong>Netzhammer</strong> zu Boden.</dd></div>
+        <div><dt><kbd>G</kbd></dt><dd>Ab Stufe 3 packen · erneut G: werfen · Linksklick: schmettern · Strg: loslassen</dd></div>
+        <div><dt><kbd>V halten</kbd></dt><dd><strong>Katapult</strong> · Zwei Netze an die Häuser links und rechts. Er geht von selbst rückwärts und spannt sie. Loslassen schleudert ihn nach vorn, voll gespannt am weitesten.</dd></div>
+        <div><dt><kbd>T</kbd></dt><dd>Bei vollem Balken verwandeln. F allein lässt dich aufstampfen. Erneut T beendet die Verwandlung.</dd></div>
+        <div><dt><kbd>4 × Klick</kbd></dt><dd><strong>Verwandelt</strong> · Klaue, Gegenriss, Speer, Doppelpranke. Die Doppelpranke trifft auch Gegner vor dir.</dd></div>
+        <div><dt><kbd>Klick</kbd> → <kbd>F</kbd></dt><dd><strong>Schattenriss</strong> ab Stufe 2. Weiterklicken für Sichel, Scherenhieb und Fersenschlag. Mit F als <strong>Meteor</strong> hinabstürzen oder mit Q ein <strong>Schwarzes Loch</strong> erzeugen, das Gegner zum Einschlag zieht.</dd></div>
+      </dl>
+      <p class="panel-note">Heli-Schwung: oberhalb der Dächer den Hubschrauber ins Fadenkreuz nehmen und die Schwungtaste halten. Reichweite: 80 m, freie Sicht erforderlich.</p>
+    </section>
+    <section id="panel-city" role="tabpanel" aria-labelledby="tab-city" hidden>
+      <dl class="key-list">
+        <div><dt><kbd>C</kbd></dt><dd><strong>Selbst fahren</strong> · An einem geparkten Wagen oder vor einem langsamen Auto einsteigen. <kbd>W</kbd> Gas, <kbd>S</kbd> Bremse und Rückwärtsgang, <kbd>A</kbd> / <kbd>D</kbd> lenken, <kbd>Leertaste</kbd> Handbremse, <kbd>E</kbd> Hupe, <kbd>Q</kbd> Blaulicht im Streifenwagen, <kbd>R</kbd> zurück auf die Straße, <kbd>C</kbd> aussteigen. In voller Fahrt springst du nach oben heraus.</dd></div>
+        <div><dt><kbd>C</kbd> · vier Arten</dt><dd><strong>Tür öffnen</strong> mit kurzem Druck · <strong>Tür abreißen</strong>: <kbd>C</kbd> halten · <strong>Durchs Fenster</strong>: im Sprint <kbd>C</kbd> · <strong>Mit dem Netz</strong>: aus 3 bis 9 Metern vor dem Wagen <kbd>C</kbd>.</dd></div>
+        <div><dt><kbd>X</kbd></dt><dd><strong>Heldenwechsel</strong> · Der Partner springt für dich ein, wer eben gekämpft hat, hilft noch kurz mit. Halten: anderen Partner wählen</dd></div>
+        <div><dt><kbd>Y</kbd></dt><dd><strong>Duo-Angriff</strong> · Bei vollem Balken schlagt ihr gemeinsam zu. Jeder Treffer füllt ihn, jedes Paar hat seinen eigenen Angriff</dd></div>
+        <div><dt>Stärken</dt><dd>SALTO in der Luft · KOBALT auf Abstand · ORKAN gegen Gruppen · SEHNE gegen Ahnungslose · BASALT gegen Schwere</dd></div>
+        <div><dt><kbd>O</kbd></dt><dd><strong>Fotomodus</strong> · Stadt anhalten, Kamera frei bewegen, Posen, Filter, Unschärfe, Tageszeit. Enter oder Klick speichert das Bild</dd></div>
+        <div><dt><kbd>U</kbd></dt><dd>Einen anderen Helden zu Hilfe rufen · noch einmal U: nächster Held · ist er da, schickt U ihn heim</dd></div>
+        <div><dt><kbd>N</kbd></dt><dd>Nächster Musiktitel · gedrückt halten: Musik ganz aus und wieder an</dd></div>
+        <div><dt><kbd>J</kbd></dt><dd>Auftrag oder Funkspruch annehmen · zweimal J: laufenden Auftrag abbrechen · im Zeitrennen: aufhören</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>Handeln, wenn unten in der Mitte ein Hinweis steht: Verletzten helfen · Tür mit Lampe betreten oder verlassen · Person ansprechen</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Fortschritt, Fertigkeiten und Geschichte ansehen</dd></div>
+        <div><dt><kbd>K</kbd></dt><dd><strong>Helden-Level</strong> · Jeder Held sammelt eigene Erfahrung. Jedes Level gibt einen Punkt für seinen Baum. In der Base geht es auch am Podest mit C.</dd></div>
+        <div><dt><kbd>B</kbd></dt><dd><strong>Schwere Rüstung</strong> · Nur KOBALT: BOLLWERK fliegt aus der Base zu dir. Langsamer, dafür härtere Schläge, Rammstoß auf F und Streukanone auf Q. Noch einmal B zieht sie wieder aus. Leertaste überspringt den Film.</dd></div>
+        <div><dt><kbd>4</kbd> / <kbd>5</kbd> / <kbd>6</kbd></dt><dd><strong>Module</strong> aus dem Baum · KOBALT: Späherdrohne, Störimpuls, Kernstrahl · ORKAN: Sturmauge, Donnerhaut · Hauptheld: Spürsinn, Netzfallen</dd></div>
+        <div><dt><strong>Drohne</strong></dt><dd><kbd>W A S D</kbd> fliegen, <kbd>Leertaste</kbd> / <kbd>C</kbd> Höhe, <kbd>Shift</kbd> schnell, <kbd>Q</kbd> Suchwelle, <kbd>4</kbd> zurückholen. Gegner im Bild werden markiert und gezählt.</dd></div>
+        <div><dt><kbd>C</kbd> bei Leuten</dt><dd>Grüßen, abklatschen, nach Hinweisen fragen, beruhigen. Wer etwas will, hat ein Zeichen über dem Kopf: Selfie, Autogramm, Ballon oder Katze zurückbringen.</dd></div>
+        <div><dt><strong>Ruf</strong></dt><dd>Wer Leute anfährt, verliert Ruf und Punkte. Bei schlechtem Ruf laufen sie weg, du heilst langsamer und sammelst weniger Erfahrung. Hilf den Verletzten mit <kbd>C</kbd>, dann verzeiht dir die Stadt.</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Pause und Hauptmenü · dort findest du Kamera, Grafik und Ton</dd></div>
+        <div><dt><kbd>H</kbd> / <kbd>M</kbd></dt><dd>Steuerung öffnen / Ton umschalten</dd></div>
+        <div><dt><kbd>Enter</kbd></dt><dd>Nach K.o. wieder einsteigen</dd></div>
+      </dl>
+      <p class="panel-note">Duellanten blocken und weichen häufiger aus. Stürmer schließen schnell auf. Tritte, Netze und gutes Timing helfen gegen ihre unterschiedlichen Stärken.</p>
+    </section>
+    <section id="panel-pad" role="tabpanel" aria-labelledby="tab-pad" hidden>
+      <dl class="key-list">
+        <div><dt><kbd>Linker Stick</kbd> / <kbd>Rechter Stick</kbd></dt><dd>Bewegen / Kamera</dd></div>
+        <div><dt><kbd>A</kbd> / <kbd>X</kbd> / <kbd>Y</kbd> / <kbd>B</kbd></dt><dd>Springen / schlagen / im Kampf treten / ausweichen (Xbox-Bezeichnungen)</dd></div>
+        <div><dt><kbd>Steuerkreuz ←</kbd> / <kbd>↑</kbd> / <kbd>→</kbd></dt><dd>Fokus: heilen / Finale / Netzwelle</dd></div>
+        <div><dt><kbd>Steuerkreuz ↓</kbd></dt><dd>Katapult halten. Außerhalb des Kampfes am Boden auch mit Y.</dd></div>
+        <div><dt><kbd>Back</kbd> · im Auto</dt><dd>Ein- und aussteigen. RT Gas, LT Bremse, linker Stick lenken, A Handbremse, X Hupe, B aussteigen. Auf dem Handy lenkst du mit dem Knüppel und steigst mit „Handeln“ ein und aus.</dd></div>
+        <div><dt><kbd>RT halten</kbd></dt><dd>Netzschwung · beim Loslassen mit linkem Stick Salto wählen · diagonal für eine Schraube · neutral für Automatik</dd></div>
+        <div><dt><kbd>LB</kbd> / <kbd>RB</kbd> / <kbd>LT</kbd></dt><dd>Netzschuss / Zip / Aufwärtshaken</dd></div>
+        <div><dt><kbd>LB</kbd> → <kbd>X</kbd> / <kbd>Y</kbd></dt><dd>Zughaken oder Netzschleuder. Auf dem Touchscreen erst Netz, dann Schlag oder Tritt antippen.</dd></div>
+        <div><dt><kbd>LB</kbd> → <kbd>RB</kbd> / <kbd>LT</kbd></dt><dd>Netzramme oder Aufwärtshaken. Auf dem Touchscreen erst Netz, dann Zip oder Haken antippen.</dd></div>
+        <div><dt><kbd>X</kbd> → <kbd>Y</kbd></dt><dd>Beinfeger. Für die Netzsalve zweimal X und dann LB drücken.</dd></div>
+        <div><dt><kbd>LT</kbd> → <kbd>X</kbd></dt><dd>In der Luft bis zu drei Schläge mit X. LT hebt euch einmal höher. Mit Y oder LB abschließen. Auf dem Touchscreen Haken, Schlag und dann Tritt oder Netz antippen.</dd></div>
+        <div><dt><kbd>X</kbd> → <kbd>Y</kbd></dt><dd>Verwandelt hebt der Schattenriss den Gegner hoch. In der Luft löst Y den Meteor aus und LB zieht Gegner zusammen.</dd></div>
+        <div><dt><kbd>L3</kbd> / <kbd>R3</kbd></dt><dd>Sprinten oder gleiten / packen und werfen</dd></div>
+        <div><dt><kbd>Menü</kbd></dt><dd>Einstellungen</dd></div>
+      </dl>
+      <p class="panel-note">Auf Handy und Tablet: linker Bildschirmstick zum Bewegen, rechts wischen für die Kamera. Die beschrifteten Aktionstasten und die Hilfe „?“ erscheinen im Spiel.</p>
+    </section>
+    <button data-close="controls" class="modal-close">Zurück zum Menü</button>
+  </div>
+</div>
+
+<style>
+#bosswrap{position:fixed;left:50%;transform:translateX(-50%);top:20px;width:min(560px,46vw);
+  display:none;z-index:22;text-align:center;pointer-events:none}
+#bossname{font:700 15px/1.3 system-ui,sans-serif;letter-spacing:.14em;color:#ffd9c0;
+  text-shadow:0 2px 6px #000;margin-bottom:5px}
+#bossbarbg{height:13px;background:rgba(10,6,8,.72);border:2px solid rgba(255,160,110,.55);
+  border-radius:8px;overflow:hidden}
+#bossbar{height:100%;width:100%;transform-origin:left center;
+  background:linear-gradient(90deg,#ff7a3c,#ffcf6a);transition:transform .18s ease-out}
+#bosswrap.phase2 #bossbarbg{border-color:rgba(255,120,90,.75)}
+#fahrplan{position:absolute;left:50%;bottom:10%;transform:translateX(-50%);box-sizing:border-box;
+  width:min(418px,88%);color:#fafbff;background:#081324f5;padding:11px 16px 13px;
+  font:700 15px Arial,sans-serif;box-shadow:0 6px 26px #0005;border-radius:7px;border-top:3px solid var(--linie)}
+#fahrplan>div{display:flex;align-items:center;gap:12px}
+#fahrplan b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--linie)}
+#fahrplan em{margin-left:auto;color:#ffcb77;font:700 13px Arial,sans-serif;font-variant-numeric:tabular-nums}
+#fahrplan .stationen{position:relative;display:flex;gap:0;align-items:start;margin-top:8px;
+  text-align:center;font-size:12px;line-height:1.2;color:#b8c5d8}
+#fahrplan .stationen span{position:relative;flex:1}
+#fahrplan .stationen span.ziel{color:white}
+#fahrplan .stationen:before,#fahrplan .stationen:after,#fahrplan .stationen span:before{content:"";display:block}
+#fahrplan .stationen:before{position:absolute;left:12.5%;right:12.5%;top:3px;height:4px;background:var(--linie)}
+#fahrplan:not([data-nr="0"]) .stationen:before{left:16.667%;right:16.667%}
+#fahrplan .stationen span:before{width:7px;height:7px;border-radius:50%;border:2px solid white;margin:0 auto 6px;background:#0b152a}
+#fahrplan .stationen:after{position:absolute;left:var(--ort);transform:translateX(-50%);top:-2px;
+  width:10px;height:10px;border-radius:50%;background:#ffcb77;border:2px solid #fff;box-shadow:0 0 8px #f7bd4c}
+@media (max-height:570px),(max-width:570px){
+  #fahrplan{padding:7px 10px 8px;bottom:12%;width:min(352px,87%);font-size:13px}
+  #fahrplan b{width:24px;height:24px}
+  #fahrplan .stationen{font-size:10px}
+  #fahrplan em{font-size:11px}
+}
+#bosswrap.phase3 #bossbarbg{border-color:rgba(255,70,70,.9)}
+#bosswrap.phase3 #bossbar{background:linear-gradient(90deg,#ff3d3d,#ff9a4a)}
+</style>
+<div id="hud">
+  <div id="fahrplan" hidden>
+    <div><b></b><strong></strong><em></em></div>
+    <div class="stationen"></div>
+  </div>
+  <div id="zugHud" hidden><span>Er spannt die Netze</span><i></i></div>
+  <div id="viertel"></div>
+  <div id="topleft">
+    <div class="life"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6Z"/></svg><strong id="lebenspunkte">100</strong><div id="hpwrap"><div id="hpbar"></div></div></div>
+    <div id="score">Punkte: 0</div>
+    <div id="best"></div>
+    <div id="ruf"></div>
+    <div id="symb"></div>
+  </div>
+  <div id="combo"><span id="comboN">0</span><small>KOMBO</small><i id="komboZeit"></i></div>
+  <div id="kampfHinweis" hidden><kbd></kbd><span></span><i></i></div>
+  <div id="fluss"><span id="flussN"></span><small id="flussT"></small></div>
+  <div id="minimap"><canvas id="minimapC" width="360" height="360"></canvas>
+    <div id="minimapN">N</div></div>
+  <div id="objective"></div>
+  <!-- Bossleiste: nur waehrend eines Bosskampfs sichtbar -->
+  <div id="bosswrap"><div id="bossname"></div>
+    <div id="bossbarbg"><div id="bossbar"></div></div></div>
+  <!-- Spinnensinn: Zeiger in Richtung der Gefahr, auch wenn sie im Ruecken liegt -->
+  <div id="sinn"></div>
+  <div id="crosshair"></div>
+  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>X</kbd> Heldenwechsel <kbd>U</kbd> Held rufen <kbd>N</kbd> Musik <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
+  <div id="help">H öffnet die Steuerung. Esc öffnet das Menü.</div>
+  <div id="vignette"></div>
+</div>
+
+<!-- Steuerung für Handy und Tablet – wird nur auf Touchgeräten sichtbar.
+     Die Knöpfe selbst erzeugt game.js aus der Liste TOUCH_AKTIONEN. -->
+<div id="blende"></div>
+<div id="touch">
+  <div id="tstick"><div id="tstickKnopf"></div></div>
+  <div id="toben"></div>
+  <div id="tknoepfe"></div>
+</div>
+
+<div id="thilfe"><div class="box">
+  <h2>Steuerung auf Handy und Tablet</h2>
+  <div id="thilfeListe"></div>
+  <button id="thilfeZu">Weiter spielen</button>
+</div></div>
+
+<div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="box">
+    <p class="eyebrow">SO SPIELST DU AM LIEBSTEN</p><h2 id="settings-title">Einstellungen</h2>
+    <div class="zeile"><label for="setName">Name deines Helden</label>
+      <input id="setName" type="text" maxlength="12" autocomplete="off" spellcheck="false"></div>
+    <div class="zeile"><label for="setSchwer">Schwierigkeit</label>
+      <select id="setSchwer">
+        <option value="leicht">Leicht – weniger Schaden, längere Vorwarnung</option>
+        <option value="normal">Normal</option>
+        <option value="schwer">Schwer – härter, dafür mehr Erfahrung</option>
+      </select></div>
+    <div class="zeile"><label for="setEinsatz">Einsätze</label>
+      <select id="setEinsatz">
+        <option value="selten">Selten – zwei bis drei Minuten Ruhe dazwischen</option>
+        <option value="normal">Normal – gut eine Minute Ruhe dazwischen</option>
+        <option value="viel">Viel – fast immer ist etwas los</option>
+      </select></div>
+    <div class="zeile"><label for="setMaus" id="lblMaus">Mausempfindlichkeit</label>
+      <input id="setMaus" type="range" min="30" max="260" step="5"><span class="wert" id="wMaus"></span></div>
+    <div class="zeile"><label for="setTon">Lautstärke gesamt</label>
+      <input id="setTon" type="range" min="0" max="100" step="5"><span class="wert" id="wTon"></span></div>
+    <div class="zeile unter"><label for="setTonMusik">Musik</label>
+      <input id="setTonMusik" type="range" min="0" max="150" step="5"><span class="wert" id="wTonMusik"></span></div>
+    <div class="zeile unter"><label for="setTonStimmen">Stimmen</label>
+      <input id="setTonStimmen" type="range" min="0" max="150" step="5"><span class="wert" id="wTonStimmen"></span></div>
+    <div class="zeile unter"><label for="setTonKlang">Geräusche</label>
+      <input id="setTonKlang" type="range" min="0" max="150" step="5"><span class="wert" id="wTonKlang"></span></div>
+    <div class="zeile"><label for="setMusik">Musik spielt</label>
+      <select id="setMusik">
+        <option value="an">An – Stadtklang und Musik (N: Titel, N halten: aus)</option>
+        <option value="stadt">Nur Stadtklang</option>
+        <option value="aus">Aus</option>
+      </select></div>
+    <div class="zeile"><label for="setStimmen">Es sprechen</label>
+      <select id="setStimmen">
+        <option value="an">Alle – Helden, Gegner und Passanten</option>
+        <option value="helden">Nur Helden, Bosse und Filme</option>
+        <option value="aus">Aus</option>
+      </select></div>
+    <div class="zeile"><label for="setAutokam">Kamera folgt</label>
+      <select id="setAutokam">
+        <option value="an">Immer – auch beim Laufen</option>
+        <option value="schwung">Schwingen, Gleiten und Katapult</option>
+        <option value="gleiten">Nur beim Gleiten</option>
+        <option value="aus">Aus – Kamera nur von Hand</option>
+      </select></div>
+    <div class="zeile"><label for="setKarte">Minikarte</label>
+      <select id="setKarte">
+        <option value="an">An</option>
+        <option value="aus">Aus</option>
+      </select></div>
+    <div class="zeile"><label for="setAnzeige">Größe der Anzeige</label>
+      <select id="setAnzeige">
+        <option value="auto">Passend zum Bildschirm</option>
+        <option value="klein">Kleiner</option>
+        <option value="gross">Größer</option>
+      </select></div>
+    <div class="zeile"><label for="setEffekte">Kamera &amp; Tempoeffekte</label>
+      <select id="setEffekte">
+        <option value="dynamisch">Dynamisch</option>
+        <option value="reduziert">Reduziert</option>
+        <option value="aus">Aus</option>
+      </select></div>
+    <div class="zeile"><label for="setGrafik">Grafik</label>
+      <select id="setGrafik">
+        <option value="ultra">Ultra – dazu Spiegelungen und Leuchten, nur für starke Grafikkarten</option>
+        <option value="hoch">Hoch – Schatten, Regen, weite Sicht</option>
+        <option value="mittel">Mittel – Schatten in der Nähe, für Laptops</option>
+        <option value="niedrig">Niedrig – für schwache Rechner</option>
+      </select></div>
+    <div class="zeile"><span>Fortschritt</span>
+      <button id="setReset" style="width:auto;margin:0;padding:6px 12px;background:#3a2530">Zurücksetzen</button></div>
+    <div class="hinweis">Esc schließt dieses Fenster wieder. Die Einstellungen
+      werden im Browser gespeichert.</div>
+    <button id="setZu" data-close="settings">Zurück zum Menü</button>
+  </div>
+</div>
+
+<div id="fortschritt" role="dialog" aria-modal="true" aria-labelledby="progress-title">
+  <div class="box">
+    <h2 id="progress-title">Fortschritt</h2>
+    <div id="fsInhalt"></div>
+    <div class="hinweis">Esc oder P schließt dieses Fenster wieder. Der Fortschritt
+      wird im Browser gespeichert.</div>
+    <button id="fsZu" data-close="fortschritt">Zurück zum Menü</button>
+  </div>
+</div>
+
+<div id="msg">
+  <h1>K.O.!</h1>
+  <p id="msgText">Drücke <b>Enter</b>, um weiterzumachen.</p>
+</div>
+
+<div id="loaderr">
+  <div>
+    <h2>Three.js konnte nicht geladen werden 😢</h2>
+    <p style="margin-top:10px">Bitte sicherstellen, dass der Ordner <b>lib</b> mit
+    <b>three.min.js</b> neben der index.html liegt (kompletten Spielordner entpacken),<br>
+    oder Internetverbindung prüfen und die Seite neu laden.</p>
+  </div>
+</div>
+
+<script src="vorab.js?v=4"></script>
+<script src="lib/three.min.js?v=3"></script>
+<script>
+  // Fallback: falls die lokale Kopie fehlt, aus dem CDN laden
+  if (typeof THREE === 'undefined') {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');
+  }
+</script>
+<script>
+  if (typeof THREE === 'undefined') {
+    document.getElementById('overlay').style.display = 'none';
+    document.getElementById('loaderr').style.display = 'flex';
+  }
+</script>
+<script src="lib/GLTFLoader.js"></script>
+<script src="lib/SkeletonUtils.js"></script>
+<script src="tempo.js?v=5"></script>
+<script src="fern.js?v=1"></script>
+<script src="licht.js?v=2"></script>
+<script src="feinbild.js?v=2"></script>
+<script src="glanz.js?v=9"></script>
+<script src="klar.js?v=2"></script>
+<script src="helden.js?v=17"></script>
+<script src="boss.js?v=5"></script>
+<script src="schatten.js?v=2"></script>
+<script src="kraft.js?v=6"></script>
+<script src="bollwerk.js?v=1"></script>
+<script src="kobalt.js?v=11"></script>
+<script src="filmtrick.js?v=2"></script>
+<script src="bossfilm.js?v=1"></script>
+<script src="kapitel3.js?v=1"></script>
+<script src="film.js?v=7"></script>
+<script src="ruestung.js?v=1"></script>
+<script src="orkan.js?v=9"></script>
+<script src="bogen.js?v=1"></script>
+<script src="sehne.js?v=6"></script>
+<script src="fels.js?v=1"></script>
+<script src="dachpose.js?v=1"></script>
+<script src="steig.js?v=1"></script>
+<script src="berg.js?v=2"></script>
+<script src="basalt.js?v=2"></script>
+<script src="abriss.js?v=2"></script>
+<script src="ladung.js?v=1"></script>
+<script src="lager.js?v=1"></script>
+<script src="strasse.js?v=4"></script>
+<script src="koennen.js?v=7"></script>
+<script src="drohne.js?v=4"></script>
+<script src="rettung.js?v=1"></script>
+<script src="unfall.js?v=2"></script>
+<script src="heldenauftrag.js?v=2"></script>
+<script src="gefaehrte.js?v=1"></script>
+<script src="helfer.js?v=9"></script>
+<script src="wechsel.js?v=3"></script>
+<script src="foto.js?v=1"></script>
+<script src="reflex.js?v=1"></script>
+<script src="nachrichten.js?v=1"></script>
+<script src="funk.js?v=1"></script>
+<script src="rennen.js?v=2"></script>
+<script src="lift.js?v=1"></script>
+<script src="base.js?v=7"></script>
+<script src="formen.js?v=3"></script>
+<script src="stapel.js?v=6"></script>
+<script src="stufen.js?v=2"></script>
+<script src="verdeckt.js?v=1"></script>
+<script src="figuren.js?v=7"></script>
+<script src="sicht.js?v=7"></script>
+<script src="zubehoer.js?v=4"></script>
+<script src="karosse.js?v=1"></script>
+<script src="city-visuals.js?v=1245"></script>
+<script src="midtown.js?v=1130"></script>
+<script src="quartiere.js?v=1201"></script>
+<script src="mission-interiors.js"></script>
+<script src="menu.js"></script>
+<script src="schutz.js?v=2"></script>
+<script src="newyork.js?v=11"></script>
+<script src="westufer.js?v=3"></script>
+<script src="uebung.js?v=2"></script>
+<script src="innen.js?v=2"></script>
+<script src="netz.js?v=2"></script>
+<script src="wasser.js?v=1"></script>
+<script src="wagen.js?v=3"></script>
+<script src="kippen.js?v=2"></script>
+<script src="abstand.js?v=1"></script>
+<script src="verkehr.js?v=5"></script>
+<script src="strom.js?v=3"></script>
+<script src="helikopter.js?v=2"></script>
+<script src="gangart.js?v=1"></script>
+<script src="rad.js?v=2"></script>
+<script src="bus.js?v=1"></script>
+<script src="parken.js?v=1"></script>
+<script src="taxi.js?v=2"></script>
+<script src="einstieg.js?v=1"></script>
+<script src="auto.js?v=6"></script>
+<script src="passanten.js?v=11"></script>
+<script src="sturz.js?v=2"></script>
+<script src="gewissen.js?v=1"></script>
+<script src="haende.js?v=1"></script>
+<script src="leute.js?v=12"></script>
+<script src="auftrag.js?v=4"></script>
+<script src="gegner.js?v=3"></script>
+<script src="gangkampf.js?v=1"></script>
+<script src="nieder.js?v=1"></script>
+<script src="heldenkampf.js?v=1"></script>
+<script src="intro.js?v=2"></script>
+<script src="introbuch.js?v=2"></script>
+<script src="erste.js?v=1"></script>
+<script src="symbiont.js?v=4"></script>
+<script src="regie.js?v=6"></script>
+<script src="kampf.js?v=7"></script>
+<script src="finisher.js?v=2"></script>
+<script src="klang.js?v=1"></script>
+<script src="musik.js?v=3"></script>
+<script src="stimmen.js?v=8"></script>
+<script src="mund.js?v=1"></script>
+<script src="game.js?v=1427"></script>
+</body>
+</html>

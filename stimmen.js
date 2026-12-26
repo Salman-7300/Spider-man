@@ -1,0 +1,134 @@
+/* ======================= Stimmen =======================
+   Helden, Bosse, Gegner und Passanten sprechen. Alle Zeilen liegen als
+   kleine Opus-Aufnahmen hintereinander in assets/ton/stimmen.bin, die Karte
+   stimmen.json sagt, wo welche beginnt. Geladen wird nach dem Klick auf
+   "Spielen", entpackt erst, wenn eine Zeile wirklich gebraucht wird.
+
+   Der Schluessel ist der Text selbst: Erscheint irgendwo eine Sprechblase
+   oder eine Filmzeile, die es als Aufnahme gibt, spricht sie die passende
+   Stimme von dort aus. Dazu Sprueche der Helden nach Anlass (HELD).
+
+   window.CITY_STIMMEN(o) -> { lade, blase, film, held, sag, takt, spricht } */
+(function () {
+  'use strict';
+  const ORT = 'assets/ton/', STAND = '6', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
+  const glatt = (t) => { const r = String(t).toLowerCase().replace(/[^a-zäöüß? ]/g, ' ').replace(/\s+/g, ' ').trim(); return r.replace(/\?/g, '').replace(/\s+/g, ' ').trim() + (/\?$/.test(r) ? '?' : ''); };
+  /* Sprechblasen, die anders geschrieben sind als gesprochen */
+  const ANDERS = { danke: ['Danke! Das war knapp.', 'Danke! Danke! Danke!'], rueckzug: ['Rückzug!'], buh: ['Schäm dich!', 'Verschwinde!'], 'da ist er': ['Da oben! Siehst du das?'] };
+  const MUSTER = [[/gab es ärger/, 'Da hinten gab es Ärger. Beeil dich!'], [/glitzert etwas/, 'Da oben glitzert etwas auf einem Dach.']];
+  const NETZ = { 'Eingewickelt!': 1, 'Netzsalve!': 1, 'An die Wand genetzt!': 1, 'Festgesponnen!': 1 };
+  const NAME = { KOBALT: 'kobalt', ORKAN: 'orkan', SEHNE: 'sehne', BASALT: 'basalt', ABRISS: 'abriss', ENFORCER: 'enforcer', SCHATTEN: 'schatten', SALTO: 'haupt', GANOVE: 'g1', GANOVIN: 'g3', REFLEX: 'reflex', 'CITY SWING NEWS': 'zf3' }, GLEICH = { kernstrahl: 'kern', nebelpfeil: 'rauch' };
+  /* Anlass: [Wahrscheinlichkeit, eigene Pause in s]. Lieber selten und passend als staendig. */
+  const HELD = { kampf: [.75, 24], kombo: [.8, 22], netz: [.22, 20], fokus1: [.85, 9], fokus2: [.85, 9], zorn: [1, 30], knapp: [1, 45], sieg: [.8, 14], gruss: [.85, 5], selfie: [1, 5], autogramm: [1, 5], abklatschen: [.9, 5],
+    rettung: [1, 12], unten: [.9, 12], unfall: [1, 14], feuer: [1, 14], hilfe: [.8, 14], alltag: [1, 60],
+    raketen: [.3, 26], kern: [1, 8], drohne: [.9, 14], speer: [.2, 24], teleport: [.22, 20], sturm: [1, 10], hagel: [.7, 16], rauch: [.7, 16], horch: [1, 10], stampf: [.5, 20], wurf: [.5, 18], sprung: [.6, 30], haut: [1, 8] };
+
+  window.CITY_STIMMEN = function (o) {
+    const S = o.SFX, K = { da: false, zaehler: { gesagt: 0, passant: 0, held: 0, boss: 0, gegner: 0, film: 0, fehlt: 0 }, zuletzt: null }; let J = null, B = null, laedt = false, uhr = 0;
+    let s0 = 0x2f6b1a93; const zf = () => { s0 ^= s0 << 13; s0 ^= s0 >>> 17; s0 ^= s0 << 5; return (s0 >>> 0) / 4294967296; };
+    const an = (art) => { const m = o.modus ? o.modus() : 'an'; return m === 'an' || m === 'helden' && art !== 'passant'; };
+
+    K.lade = async function () {
+      if (laedt || typeof fetch !== 'function') return; const c = S.kontext(); if (!c || !c.decodeAudioData) return; laedt = true;
+      try { const h = async (n) => { const r = await fetch(ORT + n + '?v=' + STAND); if (!r.ok) throw new Error(n + ' ' + r.status); return r; }; const [j, b] = await Promise.all([h('stimmen.json').then((r) => r.json()), h('stimmen.bin').then((r) => r.arrayBuffer())]); J = j; B = b; K.da = true; if (S) { S.rufAlt = S.ruf; S.schreiAlt = S.schrei; S.ruf = (v, pan) => ruf(v, pan) || S.rufAlt(v, pan); S.schrei = (v, pan) => typeof v === 'number' && ruf(v * 1.6, pan) || typeof v === 'number' && S.schreiAlt(v, pan); } }
+      catch (e) { K.fehler = String(e && e.message || e); }
+    };
+    /* ---- Entpacken bei Bedarf, die letzten 48 bleiben liegen ---- */
+    const fertig = new Map();
+    function hole(e) { let p = fertig.get(e); if (p) { fertig.delete(e); fertig.set(e, p); return p; } p = S.kontext().decodeAudioData(B.slice(e[0], e[0] + e[1])).catch(() => null); fertig.set(e, p); if (fertig.size > 48) fertig.delete(fertig.keys().next().value); return p; }
+    const zeile = (stimme, text) => { const L = J && J.stimmen[stimme]; return L && L[text] || null; };
+
+    /* ---- Sprechen ---- */
+    const laufend = []; let vorn = 0;
+    function nahe(pos) { const p = o.ohr(), dx = pos.x - p.x, dy = (pos.y || 0) - p.y, dz = pos.z - p.z, d = Math.hypot(dx, dy, dz); return { v: 1 / (1 + (d / 7) * (d / 7)), pan: o.pan(dx, dz), d }; }
+    function sprich(stimme, text, x) {
+      x = x || {}; if (!K.da || S.stumm() || !an(x.art)) return 0; const e = zeile(stimme, text); if (!e) { K.zaehler.fehlt++; return 0; } const c = S.kontext(); if (!c) return 0; const N = x.pos ? nahe(x.pos) : { v: 1, pan: x.pan || 0, d: 0 }; if (N.d > 34) return 0; const v0 = x.v === undefined ? .8 : x.v;
+      const L = { e, stimme, text, art: x.art, pos: x.pos || null, v: v0, bis: uhr + e[2] + .25, vorn: !!x.vorn, wer: x.wer || null, vis: x.vis || null, g: null, p: null, q: null }; laufend.push(L); if (L.vorn) vorn++; K.zaehler.gesagt++; K.zaehler[x.art] = (K.zaehler[x.art] || 0) + 1; K.zuletzt = { stimme, text, art: x.art };
+      hole(e).then((b) => { if (!b || L.aus) return; const q = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; q.buffer = b; q.playbackRate.value = x.rate || 1; g.gain.value = v0 * N.v * S.pegel('stimmen'); q.connect(g); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate = x.rate || 1; q.start(L.ab); }).catch(() => {});
+      if (x.bei) L.bis += x.bei; return e[2];
+    }
+    function stopp(L) { L.aus = true; L.bis = 0; if (L.g && L.q) { const t = S.kontext().currentTime; L.g.gain.setTargetAtTime(0, t, .04); try { L.q.stop(t + .2); } catch (e) { /* schon zu Ende */ } } }
+    K.spricht = () => vorn > 0; K.still = function () { for (const L of laufend) stopp(L); };
+
+    /* ---- Wer spricht, bewegt Mund und Kopf ---- */
+    function huelle(L) { const c = S.kontext(), b = L.b, d = b.getChannelData(0), n = b.sampleRate, i = Math.floor((c.currentTime - L.ab) * L.rate * n); if (i < 0 || i >= d.length) return 0; let m = 0, k = 0; for (let j = i, e = Math.min(d.length, i + n * .035); j < e; j += 7) { m += d[j] * d[j]; k++; } return klemm(Math.sqrt(m / Math.max(1, k)) * 5.2, 0, 1); }
+    let plauderer = [];
+    K.plaudernde = () => plauderer.length;
+    K.koepfe = function (t) {
+      const M = o.mund && o.mund(); if (!M) return; const p = o.ohr(), nah = (v) => { const r = v.root && v.root.position; return !!r && v.root.visible && (r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z) < 324; };
+      for (const L of laufend) if (L.vis && L.b && !L.aus && uhr < L.bis && nah(L.vis)) { const w = huelle(L); M.auf(L.vis, w * .62); M.nicke(L.vis, w, t); }
+      /* Paare im Gespraech und Leute am Telefon reden auch ohne Ton: mal der eine, mal der andere */
+      for (const c of plauderer) { if (!c.visual || !nah(c.visual) || laufend.some((L) => L.wer === c)) continue; const s = stimmeNr(c), dran = Math.sin(t * .55 + s * 3.14159) > -.15 ? 1 : 0, w = dran * Math.max(0, Math.sin(t * 11.3 + s * 2) * .6 + Math.sin(t * 6.1 + s) * .5) * (.6 + .4 * Math.sin(t * 1.7 + s)); M.auf(c.visual, w * .5); M.nicke(c.visual, w * .8, t + s); }
+      M.takt();
+    };
+    const nummer = new WeakMap(); let nummern = 0; const stimmeNr = (c) => { let n = nummer.get(c); if (n === undefined) nummer.set(c, n = nummern++); return n; };
+
+    /* ---- Passanten: jeder behaelt seine Stimme ---- */
+    const stimmen = new WeakMap(); let nr = 0;
+    function stimmeVon(w) { if (!w) return (zf() < .5 ? 'zm' : 'zf') + (1 + Math.floor(zf() * 6)); let s = stimmen.get(w.c); if (!s) { nr++;
+      /* Sechs Maenner, sechs Frauen, vier Ganoven. Nummer 3 klingt alt und gehoert den Grauhaarigen. */
+      const jung = [1, 2, 4, 5, 6][nr * 3 % 5]; s = w.gegner ? 'g' + (1 + nr % 4) : (w.frau ? 'zf' : 'zm') + (w.alt ? 3 : jung); stimmen.set(w.c, s); } return s; }
+    /* Kennt diese Stimme den Satz nicht, spricht ihn die naechste gleichen Geschlechts */
+    const wer = (s, text) => { if (zeile(s, text)) return s; const g = s.slice(0, -1), n = g === 'g' ? 4 : 6, ab = +s.slice(-1); for (let i = 0; i < n; i++) { const k = g + (1 + (ab + i) % n); if (zeile(k, text)) return k; } return null; };
+    let ruhe = 0; const gesagt = new Map(), sprach = new WeakSet();
+    function person(w, text, pos, x) { const s = wer(stimmeVon(w), text); if (!s) return 0; if (w && !sprach.has(w.c)) { sprach.add(w.c); stimmen.set(w.c, s); } /* der erste Satz legt die Stimme fest */ if (uhr - (gesagt.get(s + text) || -99) < 7 || laufend.filter((l) => l.art === 'passant' || l.art === 'gegner').length > 2) return 0; if (w && laufend.some((l) => l.wer === w.c)) return 0; gesagt.set(s + text, uhr); return sprich(s, text, Object.assign({ art: w && w.gegner ? 'gegner' : 'passant', pos, v: .85, wer: w && w.c, vis: w && w.c.visual, rate: .985 + zf() * .03 }, x)); }
+    function ruf(v, pan) { if (!K.da || !an('passant')) return false; if (uhr < ruhe) return true; ruhe = uhr + 2.2; const s = (zf() < .5 ? 'zm' : 'zf') + (1 + Math.floor(zf() * 6)); return sprich(s, zf() < .75 ? 'hilfe' : 'weg hier', { art: 'passant', pan, v: klemm((v || .05) * 6, .03, .7) }) > 0; }
+
+    /* Eine Sprechblase in der Welt: gibt es die Zeile, wird sie gesprochen */
+    K.blase = function (text, pos) {
+      if (!K.da || !pos) return; if (NETZ[text]) { K.held('netz'); return; } let t = glatt(text); if (!t) return; for (const [m, n] of MUSTER) if (m.test(t)) t = glatt(n); const a = ANDERS[t]; if (a) t = glatt(a[Math.floor(zf() * a.length)]); if (!J.alle) { J.alle = new Set(); for (const s in J.stimmen) if (/^(z[mf]|g)\d$/.test(s)) for (const k in J.stimmen[s]) J.alle.add(k); } if (!J.alle.has(t)) return; const w = o.wer(pos); person(w, t, w ? pos : { x: pos.x, y: pos.y, z: pos.z });
+    };
+
+    /* ---- Film: Name und Text wie eingeblendet. Der Hauptheld heisst, wie der Spieler ihn nennt ---- */
+    const vonWem = (name) => NAME[name] || (o.name && name === o.name('haupt') ? 'haupt' : null);
+    K.film = function (name, text) { if (!K.da || !text) return 0; const s = vonWem(name); if (!s) return 0; for (const L of laufend) if (L.vorn) stopp(L); return sprich(s, glatt(text), { art: 'film', vorn: true, v: 1.25, vis: o.figur && o.figur(s) }); };
+    /* Zeile eines Helfers im Kampf (helfer.js) */
+    K.helfer = function (name, text) { const s = vonWem(name); return s && K.da ? sprich(s, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(s) }) : 0; };
+
+    /* Feste Zeile einer Figur, etwa in einem Heldenauftrag */
+    K.sprich = function (stimme, text) { if (!K.da || !an('held')) return 0; for (const L of laufend) if (L.vorn && L.art === 'held') stopp(L); const d = sprich(stimme, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(stimme) }); if (d) heldRuhe = uhr + d + 4.5; return d; };
+    /* ---- Sprueche des gespielten Helden ---- */
+    const pause = {}, reihum = {}; let heldRuhe = 0;
+    K.held = function (anlass, x) {
+      if (!K.da || !an('held')) return 0; anlass = GLEICH[anlass] || anlass; const h = o.held(), l = J.held[h] && J.held[h][anlass], r = HELD[anlass]; if (!l || !r) return 0; const eilig = r[0] === 1;
+      if (o.film() || uhr < (pause[anlass] || 0) || !eilig && (uhr < heldRuhe || vorn > 0) || laufend.some((L) => L.art === 'held' && L.bis > uhr)) return 0; if (zf() > r[0]) { pause[anlass] = uhr + r[1] * .4; return 0; }
+      const k = h + anlass, i = reihum[k] = ((reihum[k] === undefined ? Math.floor(zf() * l.length) : reihum[k] + 1)) % l.length, d = sprich(h, glatt(l[i]), Object.assign({ art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(h) }, x)); if (!d) return 0; pause[anlass] = uhr + r[1]; heldRuhe = uhr + d + 4.5; if (o.zeige) o.zeige(h, l[i], d + (x && x.bei || 0)); return d;
+    };
+    K.sag = (anlass, x) => K.held(anlass, x);
+
+    /* ---- Boss ---- */
+    let bossT = 6, bossWar = null, bossHalb = false; const bossStimme = (b) => b.bossName === 'ABRISS' ? 'abriss' : b.schatten || b.bossName === 'SCHATTEN' ? 'schatten' : 'enforcer';
+    K.boss = function (anlass, b, x) { if (!K.da || !b || o.film()) return 0; const s = bossStimme(b), l = J.boss[s] && J.boss[s][anlass]; if (!l) return 0; const k = s + anlass, i = reihum[k] = ((reihum[k] === undefined ? Math.floor(zf() * l.length) : reihum[k] + 1)) % l.length; return sprich(s, glatt(l[i]), Object.assign({ art: 'boss', vorn: true, pos: b.pos, v: 1.9, vis: b.visual }, x)); };
+
+    /* ---- Mithoeren: was passiert gerade? ---- */
+    const war = {}; const stieg = (k, v) => { const a = war[k]; war[k] = v; return a !== undefined && v > a; };
+    let alltagT = 70, kampfT = 0, ruhigT = 9, kos = 0, umT = 0, telT = 6, staunT = 0, flucht = 0, gegT = 0;
+    K.takt = function (dt, i) {
+      if (!K.da) return; uhr += dt; for (let n = laufend.length - 1; n >= 0; n--) { const L = laufend[n]; if (uhr >= L.bis) { laufend.splice(n, 1); if (L.vorn) vorn--; continue; } if (L.pos && L.g) { const N = nahe(L.pos), t = S.kontext().currentTime; L.g.gain.setTargetAtTime(L.v * N.v * S.pegel('stimmen'), t, .08); if (L.p) L.p.pan.setTargetAtTime(N.pan, t, .08); } }
+      if (i.ko !== war.ko) { if (war.ko !== undefined && i.ko > war.ko) kos += i.ko - war.ko; war.ko = i.ko; }
+      /* Kampf beginnt: erst poebelt einer, dann antwortet der Held */
+      if (i.kampf >= .6) { if (ruhigT > 5 && !i.film) { let b = 0; const g = i.gegner; if (g && !g.boss && zf() < .7) { const s = stimmeVon({ c: g, gegner: true }), l = J.gegner[s] || J.gegner.g1; b = person({ c: g, gegner: true }, glatt(l[Math.floor(zf() * l.length)]), g.pos, { v: 1.1 }); } K.held('kampf', { bei: b ? b + .25 : .2 }); kos = 0; gegT = 7 + zf() * 6; } ruhigT = 0; kampfT += dt;
+        if ((gegT -= dt) <= 0) { gegT = 9 + zf() * 9; const g = i.gegner; if (g && !g.boss && !g.dead && !vorn && zf() < .7) { const s = stimmeVon({ c: g, gegner: true }), l = J.gegner[s] || J.gegner.g1; person({ c: g, gegner: true }, glatt(l[Math.floor(zf() * l.length)]), g.pos, { v: 1.1 }); } } }
+      else { ruhigT += dt; if (kampfT > 0 && ruhigT > 1.6) { if (kos >= 2 && !i.tot) K.held('sieg'); kampfT = 0; kos = 0; } }
+      const st = i.kombo >= 25 ? 2 : i.kombo >= 12 ? 1 : 0; if (stieg('kombo', st)) K.held('kombo'); const zu = i.leben < .3 && i.leben > 0 ? 1 : 0; if (stieg('knapp', zu)) K.held('knapp', { bei: .35 }); if (stieg('zorn', i.zorn ? 1 : 0)) K.held('zorn', { bei: .5 });
+      if (i.held !== war.held) { war.held = i.held; for (const k in war) if (k[0] === '_') delete war[k]; } const z = i.kraft; if (z) for (const [k, a] of ZAEHLT) if (z[k] !== undefined && stieg('_' + k, z[k])) K.held(a); const m = i.manoever; if (m) { if (stieg('m1', m.abschluss)) K.held('fokus1'); if (stieg('m2', m.welle)) K.held('fokus2'); }
+      /* Der Boss droht, wird wuetend und geht nicht wortlos */
+      const b = i.boss; if (b !== bossWar) { if (bossWar && bossWar.dead && !b) { K.boss('ende', bossWar, { bei: .5 }); } bossWar = b; bossT = 5 + zf() * 4; bossHalb = false; }
+      if (b && !b.dead && !i.film) { const r = b.hpMax ? b.hp / b.hpMax : 1; if (!bossHalb && r < .5) { bossHalb = true; K.boss('getroffen', b); bossT = 9; } else if ((bossT -= dt) <= 0) { bossT = 12 + zf() * 8; if (!vorn) K.boss('kampf', b); } }
+      /* Allein unterwegs und lange nichts los: ein Gedanke, hoechstens alle zwei Minuten */
+      if (i.kampf < .3 && !i.film && !i.drin && !i.tot && !b && ruhigT > 30) { if ((alltagT -= dt) <= 0) { alltagT = 110 + zf() * 90; K.held('alltag'); } } else alltagT = Math.max(alltagT, 45);
+      if ((umT -= dt) <= 0) { umT = .4; umfeld(i); if (o.redet) { plauderer = []; const p = o.ohr(); if (!i.film && !i.drin) for (const c of o.leute()) if (plauderer.length < 4 && Math.abs(c.pos.x - p.x) < 8 && Math.abs(c.pos.z - p.z) < 8 && Math.abs(c.pos.y - p.y) < 3 && o.redet(c)) plauderer.push(c); } }
+    };
+    const ZAEHLT = [['raketen', 'raketen'], ['wurf', 'speer'], ['sprung', 'teleport'], ['hagel', 'hagel'], ['rauch', 'rauch']];
+
+    /* ---- Was Passanten nebenbei sagen ---- */
+    const TELEFON = ['Ja, ich bin gleich da.', 'Nein, ich stehe noch an der Ampel.', 'Endlich Feierabend.', 'Wo bleibt denn der Bus?', 'Hast du das Wetter gesehen? Schirm vergessen.', 'Nein, Mama, ich esse genug.', 'Ich schwöre dir, der ist gerade über mich drüber geflogen.', 'Zehn Minuten Verspätung. Wie immer.', 'Warte kurz, ich verstehe dich ganz schlecht.', 'Kannst du Milch mitbringen?'], STAUNEN = ['Wahnsinn!', 'Da oben! Siehst du das?', 'Das gibt es doch nicht!', 'Das glaubt mir keiner!', 'Ist der echt?', 'Das ist ja mal ein Anzug.', 'Schau mal, da oben auf dem Dach!'], ANGST = ['Weg hier!', 'Hilfe!', 'Vorsicht!', 'Oh mein Gott!', 'Ruft die Polizei!'];
+    function umfeld(i) {
+      telT -= .4; staunT -= .4; flucht -= .4; if (i.film || i.drin) return; if (telT > 0 && staunT > 0 && flucht > 0) return; const p = o.ohr(); let tel = null, st = null, fl = null, dt_ = 1e9, ds = 1e9, df = 1e9;
+      for (const c of o.leute()) { const dx = c.pos.x - p.x, dz = c.pos.z - p.z, dy = c.pos.y - p.y, d = dx * dx + dz * dz + dy * dy; if (d > 520) continue; if (c.state === 'flee') { if (d < df) { df = d; fl = c; } } else if (c.state === 'walk') { if (d < 100 && d < dt_ && o.telefoniert(c)) { dt_ = d; tel = c; } if (d < ds) { ds = d; st = c; } } }
+      const los = (c, l, v) => person(o.wer(c.pos), glatt(l[Math.floor(zf() * l.length)]), c.pos, { v });
+      if (fl && flucht <= 0) { flucht = 4 + zf() * 4; los(fl, ANGST, 1); } if (tel && telT <= 0) { telT = 11 + zf() * 12; los(tel, TELEFON, .6); } if (st && staunT <= 0 && i.tempo > 13 && ds < 260) { staunT = 9 + zf() * 9; los(st, STAUNEN, 1.2); }
+    }
+    return K;
+  };
+})();
