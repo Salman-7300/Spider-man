@@ -160,12 +160,13 @@ if (R.ort) return R.ort; const x = linie('x', 4) - 9.4, z = linie('z', 5.72), q 
     const punkt = (m, gross) => m > 0 ? '<i class="med m' + m + (gross ? ' gross' : '') + '"></i>' : '<i class="med leer' + (gross ? ' gross' : '') + '"></i>';
     function zeigeTafel() {
       if (!tafel) { tafel = el('rennTafel'); tafel.addEventListener('pointerdown', (e) => { const z = e.target.closest('[data-l]'); if (!z) return; e.preventDefault(); e.stopPropagation(); const l = +z.dataset.l; if (l) waehle(l); else zu(); }); }
+      if (!R.offen || R.tafelHeld !== o.held().id) { R.wahl = 1; for (let l = 1; l <= 3; l++) if (frei(o.held().id, l)) { R.wahl = l; if (!stand(o.held().id, l) || !stand(o.held().id, l).m) break; } }
       const h = o.held(), a = ARTEN[h.id]; let t = '<div class="kopf"><b>' + a.name + '</b><span>' + h.name + '</span></div>';
       for (let l = 1; l <= 3; l++) {
         const s = stand(h.id, l), z = ZEITEN[h.id][l - 1], ok = frei(h.id, l);
-        t += '<div class="zeile' + (ok ? '' : ' zu') + '" data-l="' + l + '"><kbd>' + l + '</kbd>' + punkt(s ? s.m : 0, true) + '<div class="wort"><b>Level ' + l + '</b><span>' + (ok ? (s && s.t ? 'Bestzeit ' + uhr(s.t) : 'Noch nicht gefahren'.replace('gefahren', a.art === 'tor' ? 'gefahren' : a.art === 'platte' ? 'gesprungen' : 'geschafft')) : 'Öffnet mit Bronze in Level ' + (l - 1)) + '</span></div><div class="ziele">' + z.map((q, i) => '<span>' + punkt(3 - i) + uhr(q) + '</span>').join('') + '</div></div>';
+        t += '<div class="zeile' + (ok ? '' : ' zu') + (l === R.wahl ? ' an' : '') + '" data-l="' + l + '"><kbd>' + l + '</kbd>' + punkt(s ? s.m : 0, true) + '<div class="wort"><b>Level ' + l + '</b><span>' + (ok ? (s && s.t ? 'Bestzeit ' + uhr(s.t) : 'Noch keine Zeit') : 'Öffnet mit Bronze in Level ' + (l - 1)) + '</span></div><div class="ziele">' + z.map((q, i) => '<span>' + punkt(3 - i) + uhr(q) + '</span>').join('') + '</div></div>';
       }
-      tafel.innerHTML = t + '<div class="fuss" data-l="0">' + a.tipp + ' · <kbd>C</kbd> schließen</div>'; tafel.style.setProperty('--f', '#' + h.farbe.toString(16).padStart(6, '0')); tafel.style.display = 'block'; R.offen = true; R.tafelHeld = h.id; o.klang('auf');
+      tafel.innerHTML = t + '<div class="tipp">' + a.tipp + '</div><div class="los" data-l="' + R.wahl + '"><kbd>' + (o.touch() ? '▶' : 'C') + '</kbd> Level ' + R.wahl + ' starten</div>' + (o.touch() ? '<div class="fuss" data-l="0">Schließen</div>' : '<div class="fuss"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> anderes Level · <kbd>X</kbd> zurück</div>'); tafel.style.setProperty('--f', '#' + h.farbe.toString(16).padStart(6, '0')); tafel.style.display = 'block'; R.offen = true; R.tafelHeld = h.id; o.klang('auf');
     }
     function zu() { R.offen = false; if (tafel) tafel.style.display = 'none'; }
     function waehle(l) { const h = o.held(); if (!frei(h.id, l)) { o.melde('Level ' + l + ' öffnet mit Bronze in Level ' + (l - 1)); o.klang('nein'); return; } zu(); start(h.id, l); }
@@ -175,7 +176,11 @@ if (R.ort) return R.ort; const x = linie('x', 4) - 9.4, z = linie('z', 5.72), q 
         /* Im Rennwagen hiesse C sonst aussteigen: solange die Karte steht, geht es damit gleich weiter. */
         if (!R.an && code === 'KeyC' && karteT > 0 && o.faehrt()) { const k = R.kandidat(); if (k) { k.tun(); return true; } } return false;
       }
-      const n = /^(?:Digit|Numpad)([123])$/.exec(code); if (n) { waehle(+n[1]); return true; } if (code === 'KeyC') { zu(); return true; } return false;
+      const n = /^(?:Digit|Numpad)([123])$/.exec(code); if (n) { waehle(+n[1]); return true; }
+      /* Noch einmal C, Enter oder ein Klick startet das markierte Level. */
+      if (code === 'KeyC' || code === 'Enter' || code === 'NumpadEnter' || code === 'Klick') { waehle(R.wahl); return true; }
+      if (code === 'ArrowUp' || code === 'ArrowDown') { const h = o.held().id, w = R.wahl + (code === 'ArrowUp' ? -1 : 1); if (w >= 1 && w <= 3 && frei(h, w)) { R.wahl = w; zeigeTafel(); } return true; }
+      if (code === 'KeyX' || code === 'Backspace') { zu(); return true; } return false;
     };
 
     /* ---- Start ---- */
@@ -243,10 +248,11 @@ if (R.ort) return R.ort; const x = linie('x', 4) - 9.4, z = linie('z', 5.72), q 
     };
     /* Taste C: am Startplatz die Tafel, nach dem Ziel gleich noch einmal */
     R.kandidat = () => {
+      if (R.offen) return { text: 'Level ' + R.wahl + ' starten', tun: () => waehle(R.wahl) };
       /* Vom Dach gefallen: zurueck zur letzten Flaeche, kostet drei Sekunden */
       if (R.an && ARTEN[R.an.held].art === 'platte' && R.an.letzt && P.onGround && R.an.p[R.an.i].y - P.pos.y > 9 && R.an.letzt.y - P.pos.y > 6) return { text: 'Zurück zur letzten Fläche (+3 s)', tun: () => { const A = R.an, z = A.p[A.i]; A.t += 3; o.stelle(V(A.letzt.x, A.letzt.y + .1, A.letzt.z), Math.atan2(z.x - A.letzt.x, z.z - A.letzt.z)); } };
       if (R.an || o.nein()) return null; const p = platz(), h = o.held();
-      if (H(P.pos.x - p.x, P.pos.z - p.z) < 2.8 && Math.abs(P.pos.y - p.y) < 2.4) return R.offen ? null : { text: 'Zeitrennen: ' + ARTEN[h.id].name, tun: zeigeTafel };
+      if (H(P.pos.x - p.x, P.pos.z - p.z) < 2.8 && Math.abs(P.pos.y - p.y) < 2.4) return { text: 'Zeitrennen: ' + ARTEN[h.id].name, tun: zeigeTafel };
       /* Gerade das naechste Level geoeffnet: gleich weiter, sonst noch einmal */
       const l = R.letztes; if (!(R.nochmal > 0) || !l || l.held !== h.id) return null; const n = l.auf ? l.level + 1 : l.level;
       return { text: l.auf ? 'Weiter: Level ' + n : 'Noch einmal: Level ' + n, tun: () => { start(l.held, n); } };

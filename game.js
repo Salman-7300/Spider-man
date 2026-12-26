@@ -12452,7 +12452,13 @@ function makeGlbVisual(m) {
          0,4. Genau das war "alle Charaktere sind schwarz": nicht das
          Licht war zu dunkel, sondern die Haut hat gar keine Farbe
          zurueckgegeben. */
-      if (m.__quelle === 'hero') return;          // SALTOs Anzug bringt Glanz und Leuchtlinien fertig mit
+      if (m.__quelle === 'hero') {
+        /* SALTOs Anzug bringt Glanz und Leuchtlinien fertig mit. Dieselben Werte
+           wie bei den anderen Helden (stoff in helden.js): ohne sie spiegelte der
+           gespielte SALTO den Himmel und war grau, sein Helfer daneben schwarz. */
+        for (const mat of (Array.isArray(o.material) ? o.material : [o.material])) if (mat && mat.metalness !== undefined) { mat.metalness = Math.min(mat.metalness, .10); mat.envMapIntensity = 0; if (mat.emissive) mat.emissive.setRGB(1, 1, 1); mat.emissiveIntensity = 1.25; if (mat.map) mat.map.anisotropy = 4; }
+        return;
+      }
       for (const mat of (Array.isArray(o.material) ? o.material : [o.material])) {
         if (!mat || mat.metalness === undefined) continue;
         if (mat.metalness > 0.08) mat.metalness = 0.08;
@@ -19401,7 +19407,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.50.0 · Drei, zwei, los';
+const BAU_STAND = '1.51.0 · Klare Anzeigen';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19544,6 +19550,7 @@ document.addEventListener('mousedown', (e) => {
   if (!isActive()) return;
   if (DROHNE && DROHNE.steuert()) return;
   if (FOTO && FOTO.an) { if (e.button === 0) FOTO.bild(); return; }
+  if (RENNEN && RENNEN.offen && e.button === 0) { RENNEN.taste('Klick'); return; }
   if (e.button === 0) tryAttack('punch');
   if (e.button === 2) swingHeld = true;
 });
@@ -40384,6 +40391,7 @@ function saGespraech(c, o, k) {
   SA.stat.gespraechAnker++;
 }
 
+const FLUCHT_FAECHER = [0, .45, -.45, .9, -.9, 1.4, -1.4];
 function nearestThreatTo(pos, maxDist) {
   let best = null, bestD = maxDist;
   for (const e of enemies) {
@@ -42137,7 +42145,7 @@ function updateCivilians(dtBild) {
       if (LEUTE) LEUTE.brichAb(c); c.erschrocken = elapsed + 50;
       c.state = 'flee';
       c.fleeT = 3.0 + (1 - (c.mut === undefined ? 0.6 : c.mut)) * 2.5;
-      c.fleeDreh = 0; c.fleeAlt = null;
+      c.fleeW = undefined; c.fleeMessT = 0;
       /* Ein Gespraech endet sofort, wenn eine Gang auftaucht - und zwar
          fuer BEIDE, damit keiner glaubt, er wuerde noch reden. */
       if (c.sozialPartner) sozialEnde(c, true);
@@ -42291,42 +42299,25 @@ function updateCivilians(dtBild) {
       speed = 5.6;
     } else if (c.state === 'flee') {
       c.fleeT -= dt;
-      /* ---- Kommt er ueberhaupt voran? ----
-         Die Flucht ging stur in die Gegenrichtung der Gefahr. Stand dort
-         eine Hauswand, rannte der Passant auf der Stelle, bis alles
-         vorbei war. Alle sechs Zehntel wird gemessen, wie weit er
-         gekommen ist; steht er fest, dreht die Fluchtrichtung um gut
-         siebzig Grad weiter - dann laeuft er an der Wand entlang statt
-         dagegen. */
-      c.fleeMessT = (c.fleeMessT || 0) + dt;
-      if (c.fleeMessT > 0.6) {
-        c.fleeMessT = 0;
-        if (c.fleeAlt && Math.hypot(c.pos.x - c.fleeAlt.x, c.pos.z - c.fleeAlt.z) < 0.9) {
-          /* Nicht mehr wuerfeln, welche Richtung: die freiere nehmen.
-             Der Wuerfel schickte den Fliehenden in der Haelfte der
-             Faelle noch tiefer in die Ecke, in der er schon steckte. */
-          const rr = c.radius || 0.38;
-          /* Als Ausgangsrichtung dient die Geschwindigkeit vom letzten
-             Bild - also die Richtung, in die er GERADE zu laufen
-             versucht. (Der Weg seit fleeAlt taugt nicht: die Abfrage
-             darueber sagt ja gerade, dass er sich kaum bewegt hat.) */
-          const vl = Math.hypot(c.vel.x, c.vel.z) || 1;
-          const w0 = Math.atan2(c.vel.x / vl, c.vel.z / vl);
-          const li = freieStrecke(c.pos.x, c.pos.y, c.pos.z,
-                                  Math.sin(w0 + 1.25), Math.cos(w0 + 1.25),
-                                  AUSWEICH_SICHT, rr);
-          const re = freieStrecke(c.pos.x, c.pos.y, c.pos.z,
-                                  Math.sin(w0 - 1.25), Math.cos(w0 - 1.25),
-                                  AUSWEICH_SICHT, rr);
-          c.fleeDreh = (c.fleeDreh || 0) + (li >= re ? 1.25 : -1.25);
-        }
-        c.fleeAlt = { x: c.pos.x, z: c.pos.z };
-      }
+      /* ---- Wohin fliehen? ----
+         Frueher: stur weg von der Gefahr, und wer an einer Wand festhing,
+         drehte sich immer weiter - auch zurueck in die Schlaegerei. Im Video
+         rannten zwei Leute zwanzig Sekunden lang im Kreis um den Kampf.
+         Jetzt werden sieben Richtungen verglichen: freie Strecke, weg von der
+         Gefahr und moeglichst die, in die er schon laeuft. Zurueck geht nie. */
       const t = threat || nearestThreatTo(c.pos, 25);
       if (t) {
         const dx = c.pos.x - t.pos.x, dz = c.pos.z - t.pos.z;
-        const w = Math.atan2(dx, dz) + (c.fleeDreh || 0);
-        dirX = Math.sin(w); dirZ = Math.cos(w);
+        c.fleeMessT = (c.fleeMessT || 0) - dt;
+        if (c.fleeMessT <= 0 || c.fleeW === undefined) {
+          c.fleeMessT = 0.45; const weg = Math.atan2(dx, dz); let bw = weg, bn = -9;
+          for (const o of FLUCHT_FAECHER) {
+            const w = weg + o, f = Math.min(8, freieStrecke(c.pos.x, c.pos.y, c.pos.z, Math.sin(w), Math.cos(w), 8, c.radius || 0.38));
+            const n = f / 8 * 1.3 + Math.cos(o) * 0.8 + (c.fleeW === undefined ? 0 : Math.cos(w - c.fleeW) * 0.45); if (n > bn) { bn = n; bw = w; }
+          }
+          c.fleeW = bw;
+        }
+        dirX = Math.sin(c.fleeW); dirZ = Math.cos(c.fleeW);
         c.fleeT = Math.max(c.fleeT, 0.5);
       } else {
         const wpT = c.loop[c.wp];
@@ -42337,7 +42328,7 @@ function updateCivilians(dtBild) {
       speed = 5.2;
       c.fleeWeit = (c.fleeWeit || 0) + speed * dt;
       if (c.fleeT <= 0) {
-        c.state = 'walk'; c.fleeDreh = 0; c.fleeAlt = null;
+        c.state = 'walk'; c.fleeW = undefined; c.fleeMessT = 0;
         /* Kurzer Schreck: der alte Weg gilt weiter. Wer weit gerannt
            ist, steht ganz woanders und sucht sich ein neues Ziel. */
         c.gehZustand = 'gehen';
@@ -43951,6 +43942,7 @@ function updateBoss(e, dt) {
    vorhandene HUD-Struktur; eine eigene UI-Architektur waere fuer einen
    Balken uebertrieben. */
 let bossWrapEl = null, bossBarEl = null, bossNameEl = null;
+let leisteVon = null;
 function zeigeBossLeiste(e) {
   if (!bossWrapEl) {
     bossWrapEl = document.getElementById('bosswrap');
@@ -43958,6 +43950,10 @@ function zeigeBossLeiste(e) {
     bossNameEl = document.getElementById('bossname');
   }
   if (!bossWrapEl) return;
+  /* Zwei Bosse zugleich: jeder ruft hier je Bild an. Der ferne hat die Leiste
+     des nahen jedes Mal versteckt, sie flackerte. Es zaehlt der naehere. */
+  if (e && leisteVon && leisteVon !== e && !leisteVon.dead && enemies.indexOf(leisteVon) >= 0 && leisteVon.pos.distanceToSquared(player.pos) <= e.pos.distanceToSquared(player.pos)) return;
+  leisteVon = e;
   if (!e || e.dead) { bossWrapEl.style.display = 'none'; return; }
   const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
   if (d > 45) { bossWrapEl.style.display = 'none'; return; }
@@ -58047,7 +58043,7 @@ let rennWagen = null;
 function rennenEinrichten() {
   if (!window.CITY_RENNEN || !HELDEN || !auftragHolen()) return;
   const stelle = (s, gier) => { player.pos.set(s.x, s.y, s.z); player.vel.set(0, 0, 0); player.platform = null; player.facing = gier; camYaw = gier + Math.PI; Object.assign(player, { state: 'ground', onGround: true, attack: null, zip: null, swing: null, wallInfo: null, jumps: 0 }); };
-  RENNEN = window.CITY_RENNEN(THREE, { player, szene: scene, optik: stadtOptik, linien: rasterLinien, boden: groundY, dach: (x, z) => megaOberkante(x, z, 300), gehweg: AUFTRAG.o.gehweg, held: () => HELDEN.held(HELDEN.jetzt), stand: () => (PROG.rennen && typeof PROG.rennen === 'object' ? PROG.rennen : PROG.rennen = {}), merken: () => progSofort(), melde: popupScreen, hud: () => hud, stelle, faehrt: () => imAuto(), raus: () => {}, lade: (h) => { if (h === 'orkan' && KRAFT.orkan) KRAFT.orkan.boeen = 0; },
+  RENNEN = window.CITY_RENNEN(THREE, { player, szene: scene, optik: stadtOptik, linien: rasterLinien, boden: groundY, dach: (x, z) => megaOberkante(x, z, 300), gehweg: AUFTRAG.o.gehweg, held: () => HELDEN.held(HELDEN.jetzt), stand: () => (PROG.rennen && typeof PROG.rennen === 'object' ? PROG.rennen : PROG.rennen = {}), merken: () => progSofort(), melde: popupScreen, hud: () => hud, stelle, faehrt: () => imAuto(), touch: () => touchAktiv, lade: (h) => { if (h === 'orkan' && KRAFT.orkan) KRAFT.orkan.boeen = 0; },
     drinnen: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), versteckt: () => !!(MISSION.art || STORY.aktiv || FILM && FILM.an || INTRO && INTRO.an || player.pos.y < -3),
     nein: () => player.dead || !!MISSION.art || !!STORY.aktiv || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || FILM && FILM.an || FINISHER && FINISHER.an || HELDEN.laedt || WECHSEL && (WECHSEL.D || WECHSEL.E) || RUESTUNG && RUESTUNG.an() || player.symAn || DROHNE && DROHNE.steuert() || !!(BASE && BASE.beschaeftigt()) || bossNah(),
     begonnen: () => { if (FUNK) FUNK.weg(); eigenAngebotWeg(); MISSION.art = 'rennen'; MISSION.daten = {}; MISSION.zeit = 0; MISSION.text = ''; hideObjective(); },
