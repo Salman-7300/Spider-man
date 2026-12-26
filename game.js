@@ -9623,6 +9623,7 @@ function loadGlbAssets(done) {
     if (glbModels.hero) {
       for (const part of HELD_ANIM_PARTS) jobs.push(['hero', part]);
     }
+    if (teilen.length) jobs.push(['', '', teilen, 'assets/bewegung-kampf.glb']);
     if (!jobs.length) { ladeFertigMelden(); verteileZiviBewegungen();
                         teileBewegungen(); ergaenzeSpiegelungen(); done(); return; }
     ladeGesamt = slots.length + jobs.length;
@@ -9642,10 +9643,15 @@ function loadGlbAssets(done) {
         setTimeout(ladeFertigMelden, 4500);
       }
     };
-    for (const [slot, part, fuer] of jobs) {
-      loader.load(`assets/${slot}@${part}.glb`, (gltf) => {
+    for (const [slot, part, fuer, paket] of jobs) {
+      loader.load(paket || `assets/${slot}@${part}.glb`, (gltf) => {
         try {
-          const clip = (gltf.animations || [])[0];
+          /* Das Kampfpaket: viele Bewegungen in einer Datei, jede unter ihrem eigenen Namen */
+          if (paket) for (const c of gltf.animations || []) {
+            for (const t of c.tracks) t.name = knochenName(t.name);
+            GLB_CLIP_PATTERNS[c.name] = [new RegExp('^' + c.name + '$')]; const fertig = entferneFinger(entferneVersatz(c)); for (const s of fuer) glbModels[s].clips.push(fertig);
+          }
+          const clip = !paket && (gltf.animations || [])[0];
           if (clip) {
             clip.name = part; // Clip nach dem Dateinamens-Teil benennen
             for (const t of clip.tracks) t.name = knochenName(t.name);
@@ -11304,6 +11310,7 @@ function gewichtVon(a) {
   }
   return clamp(a.getEffectiveWeight(), 0, 1);
 }
+const _clipQ = new THREE.Quaternion();
 function blendeAus(a, dauer) {
   if (!a) return;
   if (a._scheduleFading) a._scheduleFading(dauer, gewichtVon(a), 0);
@@ -13785,10 +13792,10 @@ function makeGlbVisual(m) {
         welt(knochen.neck, WELT_HOCH, -.42 * kopf * E.s); welt(knochen.head, WELT_HOCH, -.58 * kopf * E.s); welt(knochen.head, nachS, .44 * kopf); welt(knochen.head, nachH, .16 * kopf);
       } else { const z = auf ? 1.25 : 1; welt(knochen.spine, nachH, .15 * env * z); welt(knochen.spine1, nachH, .20 * env * z); welt(knochen.spine1, WELT_HOCH, -.16 * env * E.s); welt(knochen.spine2, nachH, .14 * env * z); welt(knochen.neck, nachH, .36 * kopf * z); welt(knochen.head, nachH, .56 * kopf * z); welt(knochen.head, WELT_HOCH, -.14 * kopf * E.s); }
       /* Beine: hinten ein Schritt zurueck, vorn stehen bleiben und nachziehen */
-      const hinten = E.s > 0 ? 'left' : 'right';
+      const hinten = E.s > 0 ? 'left' : 'right', dv = E.dx * vor.x + E.dz * vor.z, dq = E.dx * quer.x + E.dz * quer.z;      // dv: 1 = Schlag von hinten, dq: von der Seite
       for (const s of ['left', 'right']) {
         const i = s === 'left' ? -1 : 1, ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot']; if (!ob || !kn) continue; for (const b of [ob, kn, fuss]) m.merke(b);
-        const h0 = s === hinten, u = weich((t - (h0 ? .03 : .17)) / (h0 ? .19 : .21)), z = punkt(h0 ? -.30 - .10 * k : .17, i * .19, .1), v = E.f[s].clone();
+        const h0 = s === hinten, u = weich((t - (h0 ? .03 : .17)) / (h0 ? .19 : .21)), z = dv > .5 ? punkt(h0 ? .42 + .14 * k : -.12, i * .17, .1) : Math.abs(dq) > .7 ? punkt(h0 ? .10 : -.14, i * .16 + (i * dq > 0 ? .30 + .12 * k : .05) * Math.sign(dq), .1) : punkt(h0 ? -.30 - .10 * k : .17, i * .19, .1), v = E.f[s].clone();
         z.lerpVectors(v, z, u); z.y = groundY(z.x, z.z, p.y + .45) + (.1 + .13 * Math.sin(Math.PI * u)) * g; if (Math.abs(z.y - p.y) > .6) z.y = p.y + .1 * g;
         gliedZiel(ob, kn, fuss, z, punkt(.7, i * .3, .5), w, null, 0, true); const zehen = vor.clone().addScaledVector(quer, .3 * i).normalize(); setzeFuss(s, zehen, V3(0, -1, 0).addScaledVector(zehen, -.41 - .3 * Math.sin(Math.PI * u)), w);
       }
@@ -13796,7 +13803,7 @@ function makeGlbVisual(m) {
       const arme = clamp(env * 1.25, 0, 1) * w;
       if (arme > .02) for (const s of ['left', 'right']) {
         const i = s === 'left' ? -1 : 1, arm = knochen[s + 'arm'], el = knochen[s + 'forearm'], hand = knochen[s + 'hand']; if (!arm || !el || !hand) continue; for (const b of [arm, el, hand]) m.merke(b);
-        const griff = bauch ? punkt(.30, i * .10, .98) : haken ? punkt(.34 + .1 * i * E.s, i * .46, 1.16 + .12 * i * E.s) : punkt(.40, i * .43, 1.22 + .1 * kopf);
+        const griff = bauch ? punkt(.30, i * .10, .98) : dv > .5 ? punkt(.46, i * .34, 1.06 + .10 * i * E.s) : haken ? punkt(.24 + .1 * i * E.s, i * .52, 1.06 + .16 * i * E.s) : punkt(.20 - .06 * i * E.s, i * .54, 1.02 + .20 * kopf + .06 * i * E.s);
         gliedZiel(arm, el, hand, griff, punkt(-.2, i * .62, .85), arme, null, 0, true);
       }
       return true;
@@ -13899,6 +13906,55 @@ function makeGlbVisual(m) {
         gliedZiel(ob, kn, fuss, pu(h, -.46 + .06 * q, .10, -.40 + .05 * q), pu(h, .55, .22, -.30), w, null, 0, true); setzeFuss(s, V3(0, -1, 0).addScaledVector(F, -.25), V3(0, 0, 0).addScaledVector(F, -1).addScaledVector(U, .2), w);
         const a = arm.getWorldPosition(V3(0, 0, 0)); gliedZiel(arm, el, hand, pu(a, .26 + .07 * q, .20, -.36 - .05 * q), pu(a, -.25, .60, -.10), w, null, 0, true); drehZuRuhe(hand, .2, 0, 0, w);
       }
+    },
+    /* ---- Fussarbeit: Schritte in jede Richtung, der Standfuss bleibt stehen ----
+       Im Kampf geht man seitwaerts, rueckwaerts und auf der Stelle, das
+       Gesicht bleibt beim Gegner. Hier setzt die Figur echte Schritte: ein
+       Fuss steht fest in der Welt, der andere holt sich seinen naechsten
+       Platz dort, wo der Koerper gleich sein wird.
+       F: Gedaechtnis je Figur, (vx, vz) Tempo, S: Stil (gangkampf.js) */
+    fussArbeit(F, p, blick, vx, vz, S, w, dt, g = 1) {
+      const hip = knochen.hips, k = knochen; if (!hip || !k.leftupleg || !k.rightupleg || !k.leftleg || !k.leftfoot || !k.rightfoot) return null;
+      const vor = V3(Math.sin(blick), 0, Math.cos(blick)), quer = V3(-vor.z, 0, vor.x), v = Math.hypot(vx, vz), weich = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+      if (!F.left || F.aus || Math.hypot(F.left.x - p.x, F.left.z - p.z) > 1.7 || Math.hypot(F.right.x - p.x, F.right.z - p.z) > 1.7) {
+        root.updateMatrixWorld(true); for (const s of ['left', 'right']) { const f = k[s + 'foot'].getWorldPosition(V3(0, 0, 0)); F[s] = { x: f.x, z: f.z, ph: -1, vx: 0, vz: 0, yaw: blick, y: 0 }; }
+        const a = k.leftupleg.getWorldPosition(V3(0, 0, 0)), b = k.leftleg.getWorldPosition(V3(0, 0, 0)), c = k.leftfoot.getWorldPosition(V3(0, 0, 0)); F.bein = a.distanceTo(b) + b.distanceTo(c); F.hy = 0; F.dran = 'left'; F.ruhe = .3; F.aus = false; F.lx = F.lz = 0;
+      }
+      const T = clamp(Math.min(S.dauer * (1 - .085 * v), .43 * g / Math.max(.01, v)), .13, .6), stand = T * 1.14, vorT = vor.x * vx + vor.z * vz, enge = 1 - clamp((Math.abs(vorT) - .9) / 1.6, 0, 1) * .9, fuehr = S.fuehrt || 'right';
+      /* Standplatz eines Fusses, wenn der Koerper bei (x, z) steht */
+      const platz = (s, x, z, o) => { const i = s === 'left' ? -1 : 1, f = (s === fuehr ? S.vorn : -S.vorn * 1.1) * enge * g, b = S.breite * i * g; o.x = x + vor.x * f + quer.x * b; o.z = z + vor.z * f + quer.z * b; return o; };
+      const hl = platz('left', p.x, p.z, {}), hr = platz('right', p.x, p.z, {}), h = { left: hl, right: hr }, schwingt = F.left.ph >= 0 ? 'left' : F.right.ph >= 0 ? 'right' : null; F.tritt = null; F.ruhe -= dt;
+      const rueck = (s) => { const f = F[s]; return v > .15 ? ((h[s].x - f.x) * vx + (h[s].z - f.z) * vz) / v : 0; }, fehl = (s) => Math.hypot(h[s].x - F[s].x, h[s].z - F[s].z), dreh = (s) => Math.abs(Math.atan2(Math.sin(blick - F[s].yaw), Math.cos(blick - F[s].yaw)));
+      if (!schwingt) {
+        let s = null;
+        if (v > .2) { const a = rueck('left'), b = rueck('right'), m = Math.max(a, b); s = Math.abs(a - b) < .06 ? F.dran : a > b ? 'left' : 'right'; if (m < v * stand * .30 && fehl(s) < .24 * g && dreh(s) < .6) s = null; }
+        else { const a = fehl('left') + dreh('left') * .22, b = fehl('right') + dreh('right') * .22; s = a > b ? 'left' : 'right'; if (Math.max(a, b) < .11 * g) s = null; if (!s && S.taenzel && F.ruhe < 0) { s = F.dran; F.ruhe = S.taenzel * (.6 + Math.random() * .9); F.wx = (Math.random() - .5) * .16 * g; F.wz = (Math.random() - .5) * .16 * g; } }
+        if (s) { const f = F[s]; f.ph = 0; f.vx = f.x; f.vz = f.z; f.vy = f.yaw; f.weit = 0; F.dran = s === 'left' ? 'right' : 'left'; }
+      }
+      /* Schneller Schritt: der zweite Fuss loest sich schon kurz bevor der erste aufsetzt */
+      for (const s of ['left', 'right']) {
+        const f = F[s]; if (f.ph < 0) continue; f.ph += dt / T; const rest = Math.max(0, 1 - f.ph) * T, z = platz(s, p.x + vx * (rest + stand * .5), p.z + vz * (rest + stand * .5), {}); if (v < .2 && F.wx) { z.x += F.wx; z.z += F.wz; }
+        const u = weich(f.ph); f.x = lerp(f.vx, z.x, u); f.z = lerp(f.vz, z.z, u); f.weit = Math.hypot(z.x - f.vx, z.z - f.vz); f.yaw = f.vy + Math.atan2(Math.sin(blick - f.vy), Math.cos(blick - f.vy)) * u;
+        if (f.ph >= 1) { f.ph = -1; f.x = z.x; f.z = z.z; f.yaw = blick; F.tritt = s; F.wx = 0; }
+      }
+      if (w < .01) return F.tritt;
+      const m = bewegungsPose(this); if (!m.huefte) { m.huefte = hip; m.ursprung.copy(hip.position); } for (const b of [hip, k.spine, k.spine1]) if (b) m.merke(b);
+      /* Der Koerper lehnt sich in die Richtung, in die er will, und wippt im Schritt */
+      const la = 1 - Math.exp(-dt * 7); F.lx += (vx - F.lx) * la; F.lz += (vz - F.lz) * la; const ax = vx - F.lx, az = vz - F.lz, H = hip.getWorldPosition(V3(0, 0, 0)), welt = (b, achse, winkel) => { if (!b || Math.abs(winkel) < .002) return; b.parent.getWorldQuaternion(_eQ1); _eQ2.setFromAxisAngle(achse, winkel).multiply(_eQ1); b.quaternion.premultiply(_eQ1.invert().multiply(_eQ2)); };
+      const st = F.left.ph >= 0 ? F.right : F.right.ph >= 0 ? F.left : null, wipp = st ? Math.sin(Math.PI * clamp(F.left.ph >= 0 ? F.left.ph : F.right.ph, 0, 1)) : 0, zeit = (F.zeit = (F.zeit || Math.random() * 9) + dt);
+      H.y -= g * (S.tief + S.federn * (.5 + .5 * Math.sin(zeit * S.takt)) * (1 - clamp(v / 1.5, 0, 1)) - wipp * (.012 + .012 * v)); H.addScaledVector(vor, g * .02); if (st) { H.x += (st.x - H.x) * .10 * wipp; H.z += (st.z - H.z) * .10 * wipp; } H.x += clamp(ax * .035, -.10, .10); H.z += clamp(az * .035, -.10, .10);
+      /* So tief gehen, dass beide Beine hinkommen */
+      const L = F.bein * .972; let ab = 0; const zi = {};
+      for (const s of ['left', 'right']) { const f = F[s], y0 = groundY(f.x, f.z, p.y + .45), y = Math.abs(y0 - p.y) < .55 ? y0 : p.y, u = f.ph < 0 ? 0 : clamp(f.ph, 0, 1), hub = f.ph < 0 ? 0 : (S.hub * clamp(.45 + (f.weit || 0) * 1.1, .45, 1.25)) * Math.sin(Math.PI * Math.pow(u, .8)); f.y += (y - f.y) * (Math.abs(f.y - y) > 1 ? 1 : 1 - Math.exp(-dt * 24)); zi[s] = V3(f.x, f.y + (.10 + hub) * g, f.z); f.hub = hub;
+        const o = k[s + 'upleg'].getWorldPosition(V3(0, 0, 0)), hh = hip.getWorldPosition(V3(0, 0, 0)), ox = o.x + H.x - hh.x, oz = o.z + H.z - hh.z, oy = o.y + H.y - hh.y, d2 = (ox - f.x) ** 2 + (oz - f.z) ** 2, max = zi[s].y + Math.sqrt(Math.max(.09, L * L - d2)); ab = Math.max(ab, oy - max); }
+      F.hy += (ab - F.hy) * (1 - Math.exp(-dt * (ab > F.hy ? 30 : 9))); H.y -= F.hy; hip.position.lerp(hip.parent.worldToLocal(H), w); hip.updateMatrixWorld(true);
+      const nx = az * .045 * w, nz = -ax * .045 * w, nl = Math.hypot(nx, nz); if (nl > .003) { const achse = V3(nx / nl, 0, nz / nl), wi = Math.min(nl, .20); welt(k.spine, achse, wi * .5); welt(k.spine1, achse, wi * .5); }
+      for (const s of ['left', 'right']) {
+        const i = s === 'left' ? -1 : 1, f = F[s], ob = k[s + 'upleg'], kn = k[s + 'leg'], fuss = k[s + 'foot']; for (const b of [ob, kn, fuss]) m.merke(b);
+        const fv = V3(Math.sin(f.yaw), 0, Math.cos(f.yaw)), fq = V3(-fv.z, 0, fv.x), o = ob.getWorldPosition(V3(0, 0, 0)); gliedZiel(ob, kn, fuss, zi[s], o.addScaledVector(fv, .9).addScaledVector(fq, i * S.knie).setY(o.y - .25), w, null, 0, true);
+        const zehen = fv.addScaledVector(fq, i * (s === fuehr ? .16 : .16 + .42 * enge)).normalize(), ro = f.ph < 0 ? 0 : Math.sin(Math.PI * clamp(f.ph * 1.25, 0, 1)) * .34 * (vorT < -.4 ? -.3 : 1); setzeFuss(s, zehen, V3(0, -1, 0).addScaledVector(zehen, -.41 - ro), w);
+      }
+      return F.tritt;
     },
     /* Kampfhaltung auf breiten Beinen: ein Fuss vor, einer zurueck, Knie
        weich, Schulter eingedreht. w: Anteil 0..1 */
@@ -17478,7 +17534,9 @@ function makeGlbVisual(m) {
          dadurch mit 0,45 statt mit dem gesetzten Klettertempo. Genau das
          war "die Animation ist langsam, aber er ist schon halb oben". */
       if (current && GANG_REF[want] !== undefined && !p.wandKriechen && key !== 'duckstand') {
-        const ref = GANG_REF[want];
+        /* Gegner und Passanten: nachgemessen traegt 'run' 4,8 m/s, nicht 2,2. Mit dem alten
+           Wert drehten ihre Beine doppelt so schnell, wie sie vorankamen. */
+        const ref = p.refs && p.refs[want] || GANG_REF[want];
         /* Unten weiter aufgemacht (0,45 statt 0,7): wer langsam schleicht,
            bewegte die Beine sonst schneller als er vorankam – genau das
            war das Rutschen über den Asphalt. */
@@ -17486,7 +17544,7 @@ function makeGlbVisual(m) {
            bei 11 m/s braucht der Lauf-Clip (4,2 m/s) Faktor 2,6. Mit der
            früheren Deckelung auf 2,4 rutschte die Figur im Sprint. */
         const maxCadence = p.gang && want === 'sprint_lang' ? 1.65 : 3.0;
-        current.timeScale = clamp(vGlatt / ref, 0.45, maxCadence) * (p.rueckwaerts ? -1 : 1);
+        current.timeScale = clamp(vGlatt / ref, p.refs ? .68 : 0.45, maxCadence) * (p.rueckwaerts ? -1 : 1);
         letzterTakt = { was: want, faktor: current.timeScale, ref, v: vGlatt };
       } else if (current && key === 'duckstand' && want === 'ducken') {
         /* Angehalten statt abgespielt: sonst liefe die Figur im Stand auf
@@ -17870,6 +17928,15 @@ function makeGlbVisual(m) {
       if (!P) { P = S[key] = []; for (const s of c.tracks) { const i = s.name.lastIndexOf('.'), b = s.name.slice(i + 1) === 'quaternion' && root.getObjectByName(s.name.slice(0, i)); if (b) P.push([b, s.createInterpolant(new Float32Array(4))]); } }
       const z = clamp(t, 0, 1) * c.duration, bp = bewegungsPose(this); for (const [b, q] of P) { bp.merke(b); b.quaternion.fromArray(q.evaluate(z)); }
       if (knochen.hips) { if (!bp.huefte) { bp.huefte = knochen.hips; bp.ursprung.copy(knochen.hips.position); } knochen.hips.position.copy(knochen.hips.userData.ruheOrt || bp.ursprung); } return true;
+    },
+    /* Wie probe, aber t in Sekunden, mit Anteil w ueber die laufende Haltung
+       gelegt und so abgesenkt, dass der tiefere Fuss auf dem Boden steht. */
+    clipHaltung(key, sek, w) {
+      if (!(w > .005)) return false; const S = this.proben || (this.proben = {}); if (!S[key]) { const c = findClip(m.clips, key); if (!c) return false; const P = S[key] = []; for (const s of c.tracks) { const i = s.name.lastIndexOf('.'), b = s.name.slice(i + 1) === 'quaternion' && root.getObjectByName(s.name.slice(0, i)); if (b) P.push([b, s.createInterpolant(new Float32Array(4))]); } }
+      const bp = bewegungsPose(this); for (const [b, q] of S[key]) { bp.merke(b); b.quaternion.slerp(_clipQ.fromArray(q.evaluate(sek)), w); }
+      const hip = knochen.hips; if (hip && fuesse.length && fussRuhe !== null) { if (!bp.huefte) { bp.huefte = hip; bp.ursprung.copy(hip.position); } root.updateMatrixWorld(true); let tief = Infinity; for (const f of fuesse) { f.getWorldPosition(_vb); tief = Math.min(tief, _vb.y); }
+        const ab = (fussRuhe - .015) - (tief - root.position.y); if (Math.abs(ab) < 1.2) { hip.getWorldPosition(_vb); _vb.y += ab; hip.position.copy(hip.parent.worldToLocal(_vb)); hip.updateMatrixWorld(true); } }
+      return true;
     },
     /* Wie lange dauert eine geladene Bewegung? Damit lässt sich die
        Spielmechanik auf die Bewegungsdatei abstimmen, statt umgekehrt. */
@@ -19332,7 +19399,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.43.0 · Neue Stimmen';
+const BAU_STAND = '1.44.0 · Kampf mit Gewicht';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -23652,6 +23719,7 @@ function netzRammenTreffer(e) {
 }
 
 function webShot() {
+  if (festZapp()) return;
   if (typeof heldAktion === 'function' && heldAktion('netz')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (metroBesetzt()) return;
@@ -24089,6 +24157,7 @@ const KOJOTE = 0.13, SPRUNG_PUFFER = 0.15, SCHWUNG_PUFFER = 0.22;
    ist im naechsten Moment da. */
 const KAMPF_NAH = 7;
 function tryJump() {
+  if (festZapp()) return;
   if (typeof heldAktion === 'function' && heldAktion('sprung')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (player.kabine) return;
@@ -24388,6 +24457,7 @@ function konterVersuch() {
 }
 
 function dodge() {
+  if (festZapp()) return;
   if (typeof heldAktion === 'function' && heldAktion('ausweichen')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (!heroVisual || player.dead || player.dodgeT > 0 || player.state === 'climb') return;
@@ -24893,7 +24963,7 @@ function kampfFreierWeg(von, nach, radius, hoehe, ohneWagen = false) {
 }
 
 function nahkampfZielFrei(e) {
-  if (!e || e.dead || e.unsichtbar) return false;
+  if (!e || e.dead || e.unsichtbar || e.nieder && NIEDER.liegt(e)) return false;
   const von = new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z);
   const nach = new THREE.Vector3(e.pos.x, e.pos.y + 1.1, e.pos.z);
   return kampfFreierWeg(von, nach, 0.035, 0.08) >= 1;
@@ -24985,6 +25055,7 @@ function schlagZiel(a) {
 }
 
 function tryAttack(type, richtung = inputDir(), gebunden = null) {
+  if (festZapp()) return;
   if (typeof heldAktion === 'function' && heldAktion('angriff', type)) return;
   if (typeof imAuto === 'function' && imAuto()) return;
   if (!heroVisual || player.dead || player.state === 'climb') return;
@@ -26841,6 +26912,7 @@ function updatePlayer(dt) {
       player.dead || !player.onGround || player.haeltGegner)) player.netzChance=null;
   if (!heroVisual) return;
   if (FILM && FILM.an && FILM.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); FILM.poseHeld(heroVisual); return; }
+  if (GANGKAMPF && GANGKAMPF.fest && GANGKAMPF.festSchritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); GANGKAMPF.poseHeld(heroVisual); return; }
   if (FINISHER && FINISHER.an && FINISHER.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); FINISHER.poseHeld(heroVisual); return; }
   // Zip, Klettern und Kante haben eigene Pfade mit früher Rückkehr.
   // Auch dort darf die abgebrochene Drehung später nicht wieder starten.
@@ -38530,7 +38602,7 @@ function metroGast(c,dt){
     if(c.visual.gepaeck)c.visual.gepaeck.visible=true;
     const wartet=m.art==='bereit' && speed<=.05;
     const anim=speed>0?'walk':wartet && m.nr%5===3?'umschauen':'idle';
-    c.visual.play(anim,{phase:c.phase,speed,speed01:speed/5.2,t:elapsed+c.phase},dt);
+    c.visual.play(anim,{phase:c.phase,speed,speed01:speed/5.2,t:elapsed+c.phase,refs:GANGKAMPF?GANGKAMPF.TEMPO:undefined},dt);
     const liest=wartet && m.nr%3===0 && (elapsed+m.nr*2.3)%12<6;
     alltagsPose(c,dt,m.nr,liest,wartet,false);
     c.visual.bodenAusgleich?.(Math.min(1,dt*15));
@@ -43473,6 +43545,21 @@ let truppFolge=0;
 function truppFuer(cx,cz){
   return TRUPPS[(Math.floor(cx/70)+Math.floor(cz/50)*3+(truppFolge++))&3];
 }
+/* Schwere Ruestung und fliegende Helden lassen sich nicht festhalten */
+function heldSchwer() { const k = typeof heldKraft === 'function' && heldKraft(); return !!(k && (k.flug || k.schwer || HELDEN.jetzt === 'basalt')); }
+/* Wer festgehalten wird, kann nur noch zappeln: jeder Druck auf Schlag, Tritt, Sprung oder Ausweichen zaehlt. */
+function festZapp() { return !!(GANGKAMPF && GANGKAMPF.fest && GANGKAMPF.zapp()); }
+/* Schritte, Kampfstil und Zusammenhalt der Gegner: gangkampf.js */
+const GANGKAMPF = typeof window !== 'undefined' && window.CITY_GANGKAMPF ? window.CITY_GANGKAMPF(THREE, { player, enemies, tritt(e, f) {
+  if (e.typ.art === 'brecher' && Math.hypot(e.gkVx, e.gkVz) > .5) { SFX.schritt(.9, false, false); staubWolke(f, .35, e.pos.y); }
+}, bodenStoss(p, r) { staubWolke(p, 1.5); if (EINST.effekte !== 'aus') bruchStart(p, .55, false); camShake = Math.max(camShake, .16); SFX.kick(); }, recht: (e) => KAMPF_RECHT.has(e), brichAb: (e) => brichAngriffAb(e), ruf: (e, text) => popupWorld(text, e.pos, '#ffd0a8'),
+  warnfarbe: (e, schwer) => { const q = e.warn.children[0]; if (q && q.material) q.material.color.setHex(schwer ? 0xff912e : 0xff3b30); },
+  greifbar: () => player.onGround && player.state === 'ground' && !player.dead && !(player.iFrames > 0) && !(player.rollT > 0) && !player.symAn && !player.haeltGegner && !player.haeltObjekt && !player.duell && !player.platform && !(typeof imAuto === 'function' && imAuto()) &&
+    !(FILM && FILM.an) && !(FINISHER && FINISHER.an) && !(DROHNE && DROHNE.steuert()) && !(LEUTE && LEUTE.szene && LEUTE.szene.c) && !(EIGEN && EIGEN.haelt) && !(UEBUNG && UEBUNG.an) && !bossAktiv && !heldSchwer(),
+  haltbar: () => !(FILM && FILM.an) && !(FINISHER && FINISHER.an) && !(typeof imAuto === 'function' && imAuto()),
+  gepackt() { SFX.kick(); camShake = Math.max(camShake, .10); popupScreen('Festgehalten! Schnell klicken, um dich loszureißen'); player.attackBuffer = null; },
+  los(stark) { player.attackCd = 0; if (stark) { player.iFrames = Math.max(player.iFrames, .5); hitstop(.09); camShake = Math.max(camShake, .16); SFX.kick(); popupWorld('LOSGERISSEN!', player.pos, '#ffd23c'); staubWolke(player.pos, 1); } },
+  schaden: (n, von) => damagePlayer(n, von), schub(x, y, z) { player.vel.x += x; player.vel.z += z; if (player.onGround) { player.vel.y = Math.max(player.vel.y, y); player.onGround = false; player.state = 'air'; } } }) : null;
 const GEGNER_LOOK = typeof window !== 'undefined' && window.CITY_GEGNER && !/[?&]gegner=alt/.test(window.location ? window.location.search : '') ? stadtOptik(() => window.CITY_GEGNER(THREE, {})) : null;
 function gegnerZeug(visual, art) { if (GEGNER_LOOK) stadtOptik(() => { if (visual.eigenerKoerper) GEGNER_LOOK.bewaffne(visual, art); else GEGNER_LOOK.kleide(visual, art); }); }
 /* Welcher Koerper gehoert zur Rolle? Der eigene, sonst das Grundmodell. */
@@ -44197,6 +44284,7 @@ function damageEnemy(e, dmg, kind) {
     }
     /* Der Spieler dominiert - die Gruppe nimmt sich zurueck. */
     kampfErfolg(1);
+    if (GANGKAMPF) GANGKAMPF.gefallen(e);
     checkGangCleared(e.gang);
     checkCivilianSaved(e);
   } else {
@@ -45183,8 +45271,9 @@ function angriffsAbstand(e) {
 function planeSchlag(e, d, folge=false) {
   const typ=e.typ.art, flink=typ==='flink', schwer=typ==='brecher';
   const ansturm=typ==='stuermer' && d>1.75;
-  let m;
-  if (folge) {
+  let m=GANGKAMPF && !ansturm && !e.boss && e.visual.clipHaltung ? GANGKAMPF.schlag(e,d,folge) : null;
+  if (m) {
+  } else if (folge) {
     // Distanz beim Ausholen entscheidet. Ein Seitenschritt danach bleibt wirksam.
     const vorher=e.letzterHieb;
     const auswahl=d>1.61 && vorher!=='kick' ? 2 : vorher==='hook' ?
@@ -45216,9 +45305,9 @@ function planeSchlag(e, d, folge=false) {
   }
   e.schlagPlan={m,ansturm,folge,blick:null};
   e.klingeGeplant=!!m.klinge;
-  const zeit=folge ? .38 : ansturm ? .63 : m.klinge ? .72 : schwer ? .61 : flink ? .51 : .49;
+  const zeit=m.zeit ? m.zeit*(folge ? .72 : 1) : folge ? .38 : ansturm ? .63 : m.klinge ? .72 : schwer ? .61 : flink ? .51 : .49;
   e.warnT=e.warnMax=Math.max(.31,zeit*kampfWert(e,'telegraph'));
-  e.warnSchwer=schwer || !!m.klinge || ansturm;
+  e.warnSchwer=schwer || !!m.klinge || ansturm || !!m.schwer;
   e.warnKeinKonter=false;
   meldeAngriff(e,e.warnSchwer);
 }
@@ -45229,19 +45318,19 @@ function starteSchlag(e) {
   const blick=plan?.blick ?? e.facing;
   const flinker=e.typ.art==='flink';
   const dauer=m.dauer*(flinker ? .87 : 1)*(plan?.folge ? .91 : 1);
-  const clip=e.visual.attackOneShot?.(0,m.art,dauer) || dauer;
-  const treff=(ANGRIFF_FENSTER[m.art]?.treff ?? m.treff)*clip;
+  const clip=m.clip ? dauer : e.visual.attackOneShot?.(0,m.art,dauer) || dauer;
+  const treff=(m.clip ? m.treff : ANGRIFF_FENSTER[m.art]?.treff ?? m.treff)*clip;
   const vorX=Math.sin(blick), vorZ=Math.cos(blick);
   const abstand=(player.pos.x-e.pos.x)*vorX+(player.pos.z-e.pos.z)*vorZ;
-  const kontakt=m.art==='kick'?1.09:m.art==='knie'?.83:m.klinge?1.17:.90;
-  const schritt=clamp(abstand-kontakt,0,ansturm?2.67:1.04);
+  const kontakt=m.kontakt || (m.art==='kick'?1.09:m.art==='knie'?.83:m.klinge?1.17:.90);
+  const schritt=clamp(abstand-kontakt,0,m.weit || (ansturm?2.67:1.04));
   // Ein kurzer Clip behält eine Erholungspause. Der Treffpunkt folgt
   // dabei dem tatsächlichen Clip, auch beim kürzeren Ersatzmodell.
   e.attack={type:'thugSwing', art:m.art, t:0, hitDone:false, klinge:!!m.klinge,
-    dauer,treff:clamp(treff/dauer,.25,.68),reichweite:Math.min(m.reichweite,
-      m.klinge?1.88:m.art==='kick'?1.48:m.art==='knie'?1.15:1.24),
+    dauer,treff:clamp(treff/dauer,.25,.68),reichweite:m.clip ? m.reichweite : Math.min(m.reichweite,
+      m.klinge?1.88:m.art==='kick'?1.48:m.art==='knie'?1.15:1.24), eigen:m.clip ? m : null,
     wucht:m.wucht, blick, vorX,vorZ,schritt, ansturm, folge:!!plan?.folge, konter:plan?.konter};
-  e.letzterHieb=m.art;
+  e.letzterHieb=m.name || m.art;
   e.attack.start=e.pos.clone();
   e.schlagPlan=null;
   e.finte=e.klingeGeplant=false;
@@ -45263,7 +45352,7 @@ function schlagErreichtHeld(e,a) {
   const x=player.pos.x-e.pos.x,z=player.pos.z-e.pos.z,d=Math.hypot(x,z);
   if (d>=a.reichweite || !nahkampfZielFrei(e)) return false;
   if (a.blick==null) return true; // Boss-Angriffe haben eigene Reichweiten und Bögen.
-  const kegel=a.ansturm ? .79 : a.art==='hook' || a.art==='kick' ? .3 : .57;
+  const kegel=a.eigen ? a.eigen.kegel || .45 : a.ansturm ? .79 : a.art==='hook' || a.art==='kick' ? .3 : .57;
   return x*a.vorX+z*a.vorZ >= kegel*d;
 }
 
@@ -45288,15 +45377,28 @@ function sturzWucht(e) {
   w.dreh=dreh*(a && a.arm==='L' ? -1 : 1);
   return w;
 }
+function sturzWelt() {
+  if(!STURZ)STURZ=window.CITY_STURZ(THREE,{boden:(x,z,y)=>groundY(x,z,y),
+    waende:(x,z,r)=>collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)
+      /* Wer auf der Motorhaube landet, liegt auf ihr und nicht im Autokasten. */
+      .map((c)=>sturzHaube && c===sturzHaube.c && elapsed<sturzHaube.bis ? {x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:0,h:.90} : c)});
+  return STURZ;
+}
+/* ---- Niedergeschlagen, aber nicht besiegt (nieder.js) ---- */
+const NIEDER=STURZ_AN && typeof window !== 'undefined' && window.CITY_NIEDER ? window.CITY_NIEDER(THREE,{sturz:sturzWelt,boden:(x,z,y)=>groundY(x,z,y),
+  staub:(p,g)=>staubWolke(p,g),ton:(k)=>{ if(SFX.koerper)SFX.koerper(k); },brichAb:(e)=>brichAngriffAb(e),koll:(e)=>collideBody(e)}) : null;
+/* Landung nach einem echten Flug: jetzt schlaegt er auf statt in die Hocke zu gehen. */
+function niederLandung(e, vx, vy, vz) {
+  if(!NIEDER || e.boss || e.dead || e.training || e.luftFinish || e.wandFinish || e.gehalten || e.gepackt || e.finish || e.webT>0 || player.duell?.e===e || e.inDerLuft>0)return false;
+  const v=Math.hypot(vx,vz), schwer=(e.typ && e.typ.standfest)||0, wucht=v+(e.flugT||0)*6.5+(e.slamBis>elapsed-.9 ? 2.5 : 0);
+  if((e.flugT||0)<.20 || wucht<4.2+schwer*1.8)return false;
+  return NIEDER.start(e,vx,vy,vz);
+}
 function sturzSchritt(e, dt) {
   if(!STURZ_AN || !e.visual || !e.visual.knochen || e.visual.procedural || e.sturz===null)return false;
   if(!e.sturz){
     if(e.liegt || e.anWand)return false;
-    if(!STURZ)STURZ=window.CITY_STURZ(THREE,{boden:(x,z,y)=>groundY(x,z,y),
-      waende:(x,z,r)=>collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)
-        /* Wer auf der Motorhaube landet, liegt auf ihr und nicht im Autokasten. */
-        .map((c)=>sturzHaube && c===sturzHaube.c && elapsed<sturzHaube.bis ? {x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:0,h:.90} : c)});
-    e.sturz=STURZ.start(e.visual.knochen,e.visual.root,sturzWucht(e));
+    e.sturz=sturzWelt().start(e.visual.knochen,e.visual.root,sturzWucht(e));
     if(!e.sturz)return false;                     // Skelett ohne alle Knochen: alte Fallbewegung
     e.deadT=Math.max(e.deadT,3.4); e.liegt=false; e.geworfen=0;
     if(e.warn)e.warn.visible=false; if(e.blockZ)e.blockZ.visible=false;
@@ -45329,6 +45431,7 @@ function koerperBlende(e, a) {
 }
 function updateEnemies(dtBild) {
   verteileAngriffsrechte(dtBild);
+  if (GANGKAMPF) GANGKAMPF.gruppe(dtBild);
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i]; if (!e) continue;
     /* Im Bild des K.O. bleibt die letzte Haltung stehen: der Koerper faellt
@@ -45343,6 +45446,7 @@ function updateEnemies(dtBild) {
     if (SCHATTENREICH && (e.reich || e.klon) && SCHATTENREICH.fuehrt(e, dtBild)) continue;
     if (ABRISSBIRNE && e.kran && ABRISSBIRNE.fuehrt(e, dtBild)) continue;
     /* Teil eines Finishers: finisher.js fuehrt beide Figuren. */
+    if (e.greift && !e.dead && GANGKAMPF && GANGKAMPF.fuehrtGriff(e, dtBild)) continue;
     if (e.finish && !e.dead && FINISHER && FINISHER.an && FINISHER.an.e === e) {
       e.visual.root.scale.setScalar(e.visual.root.scale.x); e.visual.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dtBild); FINISHER.stelleFeind(); e.hpBar.g.visible = false; continue;
     }
@@ -45506,6 +45610,7 @@ function updateEnemies(dtBild) {
 
     if (e.inDerLuft > 0) e.inDerLuft -= dt;
     if (e.geworfen > 0) e.geworfen -= dt;
+    if (e.nieder && NIEDER.schritt(e, dt)) continue;
     if(e.abwehr || player.attack?.tritt?.ziel===e) abwehrSchritt(e,dt);
     if (e.staggerT > 0) {
       e.staggerT -= dt;
@@ -45527,11 +45632,13 @@ function updateEnemies(dtBild) {
       // Spieler und Gegner werden nacheinander berechnet. Den Rückstoß
       // erst nach dem gemeinsamen Kontaktbild integrieren.
       if (e.kontaktZeit !== elapsed) e.pos.addScaledVector(e.vel, dt);
-      const gy = groundY(e.pos.x, e.pos.z);
+      const gy = groundY(e.pos.x, e.pos.z), fallT = e.vel.y;
+      if (e.pos.y > gy + .1) e.flugT = (e.flugT || 0) + dt;
       if (e.pos.y < gy) { e.pos.y = gy; e.vel.y = 0; }
       const vorX = e.vel.x, vorZ = e.vel.z;
       collideBody(e);
       if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.aufprall(e, vorX, vorZ);
+      if (e.pos.y <= gy + .02 && e.vel.y <= 0) { if (e.flugT > 0 && niederLandung(e, vorX, fallT, vorZ)) { e.flugT = 0; continue; } e.flugT = 0; }
       taumelAbstand(e,dt);
       /* M2: Wand-Finisher unterwegs, Luft-Finisher beim Aufschlag. */
       if (e.wandFinish) megaWandAnkunft(e, dt);
@@ -45626,7 +45733,7 @@ function updateEnemies(dtBild) {
       if (!fliegt && !e.bossUmbauT && !(e.iFrames > 0) && e.visual.einmalLaeuft && !e.attack) {
         e.visual.brichOneShot(.085);
       }
-      const stand = e.visual.hatClip?.('warten') ? 'warten' : 'idle';
+      const wankt = GANGKAMPF && !e.boss && !e.training ? GANGKAMPF.stil(e).wankt : null, stand = wankt && e.visual.hatClip?.(wankt) ? wankt : e.visual.hatClip?.('warten') ? 'warten' : 'idle';
       e.visual.play(fliegt ? 'air' : stand, { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dt);
       if (!fliegt && e.visual.bodenAusgleich) {
         e.visual.bodenAusgleich(Math.min(1, dt*22));
@@ -45640,7 +45747,7 @@ function updateEnemies(dtBild) {
       else if (fliegt && e.wegflug && !e.gehalten && e.visual.wegflug) { e.flugW = Math.min(1, (e.flugW || 0) + dt * 14); e.visual.wegflug(e.wegflug, e.pos, e.visual.root.rotation.y, e.flugW * clamp((e.pos.y - gy) / .5 + (e.vel.y > 0 ? 1 : 0), 0, 1), (e.typ && e.typ.groesse) || 1); }
       if (!fliegt && e.wegflug && e.vel.y <= 0) { e.wegflug = null; e.flugW = 0; }
       if (!fliegt && !(e.iFrames > 0) && e.visual.halteDeckung && e.visual.knochen?.leftarm && e.visual.knochen.rightarm) {
-        const schutz = e.ein ? clamp(.2 + (e.ein.t - .16) * 2.6, .12, .86) : clamp(.86-e.kippT*.72,.5,.86);
+        const schutz = (e.ein ? clamp(.2 + (e.ein.t - .16) * 2.6, .12, .86) : clamp(.86-e.kippT*.72,.5,.86)) * (wankt ? GANGKAMPF.stil(e).deckt : 1);
         e.visual.halteDeckung('left',-1,schutz);
         e.visual.halteDeckung('right',1,schutz);
       }
@@ -46216,11 +46323,13 @@ function updateEnemies(dtBild) {
       if (a.art !== 'kick' && a.art !== 'knie') zeigeSchlagspur(e, a);
       if (!a.hitDone && a.t > a.treff) {
         a.hitDone = true;
+        if (a.eigen && a.eigen.beben && GANGKAMPF) GANGKAMPF.beben(e, a);
         const reich = a.reichweite;
         let getroffen = false;
         if (e.target === 'player') {
           if (schlagErreichtHeld(e,a)) {
             if(a.blick!=null)a.kontakt=player.pos.clone();
+            if(a.eigen && a.eigen.schub && !player.dead){player.vel.x+=a.vorX*a.eigen.schub;player.vel.z+=a.vorZ*a.eigen.schub;}
             damagePlayer((e.typ ? e.typ.schaden : 8) * a.wucht, e.pos);
             getroffen = true;
             /* Der Aufwind des Bosses hebt den Helden aus dem Stand. */
@@ -46359,8 +46468,8 @@ function updateEnemies(dtBild) {
            er bricht ab und schlaegt gleich danach richtig zu. Vorher war
            jede Vorwarnung ein sicherer Schlag, und Ausweichen liess sich
            blind auf das Ausrufezeichen timen. */
-        if (!e.finte && e.schlagPlan && !e.schlagPlan.konter && !e.schlagPlan.folge && e.typ.art==='duellant' && e.mut>.55 &&
-            e.target === 'player' && Math.random() < .38) {
+        if (!e.finte && e.schlagPlan && !e.schlagPlan.konter && !e.schlagPlan.folge && (e.typ.art==='duellant' || e.typ.art==='flink' || e.elite) && e.mut>.55 &&
+            e.target === 'player' && Math.random() < (e.typ.art==='duellant' ? .38 : .22)) {
           e.schlagPlan.blick=null;
           e.finte = true;
           e.warnT = rand(0.28, 0.45);
@@ -46505,6 +46614,7 @@ function updateEnemies(dtBild) {
       speed=Math.hypot(e.schrittX,e.schrittZ);
       moveX=e.schrittX/(speed||1);moveZ=e.schrittZ/(speed||1);
     }else{e.schrittX=e.schrittZ=0;}
+    if (e.vor && GANGKAMPF) { const q = GANGKAMPF.weg(e, dt); if (q) { moveX = q.x; moveZ = q.z; speed = q.v; anim = q.v > .3 ? 'walk' : 'idle'; if (q.blick !== undefined) e.facing = dampAngle(e.facing, q.blick, 1 - Math.exp(-dt * 10)); } }
     if (e.uebSteht) { speed = moveX = moveZ = 0; anim = 'idle'; }                     // Trainingspartner bleibt stehen
     e.vel.x = moveX * speed; e.vel.z = moveZ * speed;
     /* ---- Bei echter Flucht zeigt der Koerper dorthin, wo er WIRKLICH
@@ -46630,6 +46740,7 @@ function updateEnemies(dtBild) {
     } else if (e.visual.root.rotation.z) {
       e.visual.root.rotation.z = lerp(e.visual.root.rotation.z, 0, Math.min(1, dt * 8));
     }
+    const gk=GANGKAMPF && !fern && !e.boss ? GANGKAMPF.schritt(e, schrittX/Math.max(dt,.001), schrittZ/Math.max(dt,.001), dt) : null;
     const geht=e.gangTempo>(e.geht?.16:.34) && !e.attack;
     e.geht=geht;
     // Auch beim Umstellen und im Rückzug laufen die Beine mit.
@@ -46639,6 +46750,7 @@ function updateEnemies(dtBild) {
     else if (e.blockT > 0 && e.visual.hatClip && e.visual.hatClip('block')) ganovAnim = 'block';
     else if (e.schlagPlan && e.warnT>0) ganovAnim = e.visual.hatClip?.('warten') ? 'warten' : 'idle';
     else if (e.warnT > 0 && e.visual.hatClip && e.visual.hatClip('taunt')) ganovAnim = 'taunt';
+    else if (gk && gk.stand) ganovAnim = gk.stand;
     const nimmtAnlauf=ganovAnim==='walk'||ganovAnim==='run';
     const weg=Math.hypot(schrittX,schrittZ),sin=Math.sin(e.facing),cos=Math.cos(e.facing);
     const punkt=weg>.0001?(sin*schrittX+cos*schrittZ)/weg:1;
@@ -46649,13 +46761,14 @@ function updateEnemies(dtBild) {
     e.gehtRueck=frei && punkt<(e.gehtRueck?-.12:-.47);
     const seit=weg>.0001?(cos*schrittX-sin*schrittZ)/weg:0;
     const ablauf=e.gehtRueck?-1:1;
-    const ziel=frei ? clamp(Math.atan2(ablauf*seit,ablauf*punkt),-1.48,1.48) : 0;
+    if(gk)e.gehtRueck=false;
+    const ziel=frei && !(gk&&gk.fuss) ? gk ? clamp(Math.atan2(seit,punkt),-2.2,2.2) : clamp(Math.atan2(ablauf*seit,ablauf*punkt),-1.48,1.48) : 0;
     e.gangDreh=lerp(e.gangDreh||0,ziel,1-Math.exp(-dt*(frei?14:28)));
     if(!frei && (e.attack || e.warnT>0 || e.kippT>0))e.gangDreh=0;
     e.visual.root.rotation.y+=e.gangDreh;
     e.visual.play(ganovAnim,
       { phase:e.phase,speed01:clamp(e.gangTempo/5,0,1),speed:e.gangTempo,
-        t:elapsed+e.phase,rueckwaerts:e.gehtRueck },dt);
+        t:elapsed+e.phase,rueckwaerts:e.gehtRueck,refs:GANGKAMPF?GANGKAMPF.TEMPO:undefined },dt);
     if(Math.abs(e.gangDreh)>.015 && e.visual.knochen && !e.visual.einmalLaeuft){
       const b=e.visual.knochen,lage=bewegungsPose(e.visual);
       lage.dreh(b.spine1,0,-.23*e.gangDreh,0);
@@ -46690,6 +46803,7 @@ function updateEnemies(dtBild) {
       if (!fern && e.visual.kampfBeine && !e.boss) {
         const steht = e.onGround && !geht && !e.attack && !(e.warnT > 0) && !(e.staggerT > 0) && !(e.webT > 0) && !(e.kippT > 0) && !e.ein && !e.gehalten && Math.abs(e.pos.x - player.pos.x) + Math.abs(e.pos.z - player.pos.z) < 9 && (e.target === 'player' || e.training);
         e.standW = lerp(e.standW || 0, steht ? 1 : 0, 1 - Math.exp(-dt * (steht ? 7 : 20)));
+        if (GANGKAMPF) { if (GANGKAMPF.beine(e, dt)) e.standW = 0; }
         if (e.standW > .02 && !e.ein && !(e.kippT > 0)) e.visual.kampfBeine(e.pos, e.visual.root.rotation.y, e.standW * .92, elapsed + e.phase);
       }
     }
@@ -46700,9 +46814,11 @@ function updateEnemies(dtBild) {
       m.dreh(e.visual.knochen.spine1,.135-.21*puls,0,.053*puls);
       e.visual.halteDeckung('left',-1,w); e.visual.halteDeckung('right',1,w);
     }
+    else if (GANGKAMPF && e.onGround && GANGKAMPF.schlagHaltung(e, dt)) { /* eigene Schlaege: gangkampf.js */ }
     else if (e.schlagPlan && e.warnT>0 && e.onGround) e.visual.gegnerStand?.(e,e.schlagPlan,false);
     else if(e.attack?.start && e.attack.blick!=null && e.onGround && !e.boss)e.visual.gegnerHieb?.(e,e.attack);
     if (e.ein && e.onGround && !e.attack && !geht && !(e.warnT > 0) && !(e.blockT > 0) && !(e.paradeT > 0) && e.visual.einschlag) e.visual.einschlag(e.ein, e.pos, e.visual.root.rotation.y, (e.typ && e.typ.groesse) || 1);
+    if (e.nachPose) NIEDER.nach(e, dt, bewegungsPose(e.visual));
     if (e.visual.schild) GEGNER_LOOK.schild(e.visual, (e.schildW = lerp(e.schildW || 0, e.blockT > 0 || e.paradeT > 0 ? 1 : 0, 1 - Math.exp(-dt * 16))));
     // HP-Balken zur Kamera & ausblenden wenn voll
     e.hpBar.g.visible = e.hp < (e.hpMax || CFG.enemyHP);
@@ -57685,7 +57801,7 @@ function heldGewechselt(h, vorher) {
 function heldTempo() { const k = heldKraft(); return k && k.schwer ? .70 : 1; }
 function heldKraft() { return HELDEN && HELDEN.jetzt !== 'haupt' ? KRAFT[HELDEN.jetzt] || null : null; }
 function heldStil() { const k = heldKraft(); return k && k.stil || null; }
-function heldAktion(n, a) { const k = heldKraft(); return !!(k && k.aktion(n, a)); }
+function heldAktion(n, a) { if (festZapp()) return true; const k = heldKraft(); return !!(k && k.aktion(n, a)); }
 function heldSchutz(dmg) { const k = heldKraft(); return !!(k && k.schutz && k.schutz(dmg)); }
 function heldFlug(dt) { const k = heldKraft(); if (!k || !k.flug || !k.schritt(dt)) return false; updateHeroVisual(dt); k.pose(heroVisual, dt); return true; }
 function heldRuf(t) { return t.replace('*', HELDEN ? schoenName(HELDEN.held(HELDEN.jetzt).name) : 'Held'); }
@@ -59087,7 +59203,7 @@ if (window.__WEBHERO_TEST__ === true) {
     player, enemies, civilians, cars, glbModels, camera, gangs, szene: scene,
     gewissen: () => GEWISSEN, leute: () => LEUTE, koennen: () => KOENNEN, drohne: () => DROHNE, stand: () => PROG, erste: () => ersteHilfe(), rufWert: () => ruf,
     get actorsReady() { return actorsReady; },
-    get heroVisual() { return heroVisual; },
+    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF,
     colliders,
     /* Phase 10 liest die Welt, statt Orte zu erfinden. */
     /* 'ubahnen' gibt es weiter unten schon als Funktion - der zweite

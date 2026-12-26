@@ -64,6 +64,7 @@
     this.gefedert = undefined; this.sturz = undefined; this.ein = undefined; this.uebSteht = undefined; this.training = undefined; this.finish = undefined;
     this.netzWand = undefined; this.anWand = undefined; this.gehalten = undefined; this.luftFinish = undefined; this.wandFinish = undefined; this.kontaktZeit = undefined;
     this.abfangZeit = undefined; this.antwort = undefined; this.abwehr = undefined; this.standW = undefined;
+    this.fuss = undefined; this.fussW = undefined; this.lauf = undefined; this.laufW = undefined; this.gkStand = undefined; this.gkVx = undefined; this.gkVz = undefined; this.nieder = undefined; this.nachPose = undefined; this.flugT = undefined; this.vor = undefined; this.greift = undefined;
   }
   /* Objekte werden an manchen Stellen gleich nach dem Bau verglichen oder
      gemerkt, deshalb immer VOR dem Einhaengen umwandeln. */

@@ -110,3 +110,12 @@ die Arme tief nach hinten.
 
 Ergebnis: aus `hero-4` kommen die Kletterbewegungen ins Spiel, das Laufen
 nicht. Das ist kein Versaeumnis, sondern das Ergebnis der Messung.
+
+## 1.44.0: Kampfbewegungen der Gegner
+
+`assets/bewegung-kampf.glb` (36 Bewegungen, nur Drehungen) stammt aus dem
+freien Bewegungspaket von **Mesh2Motion** (github.com/Mesh2Motion/mesh2motion-app).
+Die Bewegungen dort stehen unter **CC0**, eine Nennung ist nicht noetig.
+Umgerechnet auf das Skelett des Ganoven mit eigenem Python: Weltdrehung gegen
+die Ruhehaltung, Finger und Verschiebung weggelassen. Eine Datei fuer Held,
+Ganoven und Passanten.

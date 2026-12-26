@@ -235,7 +235,7 @@ window.CITY_KAMPF = function (T, o) {
       if (A.cd <= 0) { A.cd = .95; o.SFX.autoAlarm(.05 * klemm(1 - d / 60, 0, 1), 0); } if (A.cd > .47) for (const sx of [-1, 1]) for (const sz of [-1, 1]) blink.setMatrixAt(n++, M.makeTranslation(x + sx * (c.x1 - c.x0) * .46, .72, z + sz * (c.z1 - c.z0) * .46)); }
     blink.count = n; if (n) blink.instanceMatrix.needsUpdate = true;
     /* Steht ein Ganove direkt vor der Linse, wird er fuer dieses Bild ausgeblendet. */
-    const k = o.kamera.position; for (const e of G) { const r = e.visual && e.visual.root; if (!r || !r.visible) continue; const y = klemm(k.y, e.pos.y + .3, e.pos.y + 1.7); if (Math.hypot(k.x - e.pos.x, k.y - y, k.z - e.pos.z) < .95) { r.visible = false; Z.versteckt.add(r); } }
+    const k = o.kamera.position; for (const e of G) { const r = e.visual && e.visual.root; if (!r || !r.visible) continue; const y = klemm(k.y, e.pos.y + .3, e.pos.y + (e.nieder ? .5 : 1.7)); if (Math.hypot(k.x - e.pos.x, k.y - y, k.z - e.pos.z) < .95) { r.visible = false; Z.versteckt.add(r); } }
     zeige();
   }
   const aus = { ring, alarmAn, finisher: null, rundOffen, vorAngriff, fernZiel, sprungDauer, nachAngriff, schaden, festSchaden, treffer, schleudern, schadenGemacht, perfekt, getroffen, heilen, abschluss, welle, nimm, namen, aufprall, leiche, flugNeigung, nachfedern, vor, takt, Z, WERTE, gib };
