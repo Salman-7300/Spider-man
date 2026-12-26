@@ -83,7 +83,7 @@ test('Ein Pufferplatz merkt nur die letzte Eingabe samt Richtung, auch beim Ausw
   const r = runtime(), e = r.env, p = e.player, log = [];
   const i = r.source.indexOf('function kampfPuffern(');
   r.run(r.source.slice(i,r.source.indexOf('function kampfZiel(',i)));
-  Object.assign(e,{motMelden:()=>{},tryAttack:(typ,dir)=>log.push([typ,dir]),
+  Object.assign(e,{HELDENKAMPF:null,ausweichenKuerzen:()=>false,motMelden:()=>{},tryAttack:(typ,dir)=>log.push([typ,dir]),
     webShot:()=>log.push(['web']),uppercut:()=>log.push(['uppercut']),packenUndWerfen:()=>log.push(['griff'])});
   const dir = {x:-1,z:0};
   Object.assign(p,{rollT:.1,attackCd:0});

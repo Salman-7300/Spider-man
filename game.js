@@ -11429,7 +11429,7 @@ const GLB_CLIP_PATTERNS = {
   schwungpose: [/^schwungpose$/i],
   sturzland: [/^sturzland$/i],
   frontflip: [/^frontflip$/i],
-  backflip: [/^backflip$/i],
+  backflip: [/^backflip$/i], fangsalto: [/^backflip$/i],      // fangsalto = nur der Ueberschlag daraus
   ducken: [/^ducken$/i, /crouch/i],
   schleichen: [/^schleichen$/i, /sneak/i],
   klettern: [/^klettern$/i],
@@ -19399,7 +19399,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.44.0 · Kampf mit Gewicht';
+const BAU_STAND = '1.45.0 · Helden im Fluss';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -24460,6 +24460,8 @@ function dodge() {
   if (festZapp()) return;
   if (typeof heldAktion === 'function' && heldAktion('ausweichen')) return;
   if (typeof imAuto === 'function' && imAuto()) return;
+  /* Zu frueh gedrueckt? Der naechste Schritt kommt, sobald der erste sitzt. */
+  if (HELDENKAMPF && !player.dead && player.state !== 'climb' && (player.dodgeT > 0 ? player.dodgeT < .28 : HELDENKAMPF.W && !HELDENKAMPF.abfangen())) { player.ausweichPuffer = { t: .5 }; return; }
   if (!heroVisual || player.dead || player.dodgeT > 0 || player.state === 'climb') return;
   /* Mit jemandem in der Hand laesst Strg ihn einfach los. */
   if (player.haeltGegner) { gegnerLoslassen('los'); return; }
@@ -24979,7 +24981,13 @@ function nahkampfNachzug(e) {
 
 // Ein Folgeplatz, kein automatisches Durchspielen mehrerer Angriffe.
 // Die Richtung gehört zum Tastendruck, das Ziel wird erst beim Start gewählt.
+function ausweichenKuerzen() {
+  if (!HELDENKAMPF || !(player.rollT > 0) || player.rollT > player.rollGesamt * (player.schrittAusweich ? .40 : .24)) return false;
+  player.rollT = player.dodgeT = 0; player.schrittAusweich = null; heroVisual.brichOneShot?.(.07); HELDENKAMPF.zaehler.ausWeich++; return true;
+}
 function kampfPuffern(type, richtung) {
+  if (HELDENKAMPF && HELDENKAMPF.W && !HELDENKAMPF.abfangen()) { player.attackBuffer = { type, richtung, t: .7 }; return true; }
+  if (!(player.attackCd > 0)) ausweichenKuerzen();
   const rest = Math.max(player.rollT || 0, player.attackCd || 0);
   if ((rest<=0 || netzBereit(type)) && !(player.attack?.tritt && !player.attack.hitDone)) {
     player.attackBuffer = null;
@@ -24997,7 +25005,8 @@ function naechsterAngriff(dt) {
     player.attackBuffer = null;
     return;
   }
-  if ((player.attackCd > 0 && !netzBereit(b.type)) || player.rollT > 0 || (player.attack?.tritt && !player.attack.hitDone)) return;
+  if (HELDENKAMPF && HELDENKAMPF.W && !HELDENKAMPF.abfangen()) return;
+  if ((player.attackCd > 0 && !netzBereit(b.type)) || player.rollT > 0 && !ausweichenKuerzen() || (player.attack?.tritt && !player.attack.hitDone)) return;
   player.attackBuffer = null;
   if (b.type === 'web') webShot();
   else if (b.type === 'netzZip') webZip();
@@ -25102,9 +25111,9 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
     : symTritt
       ? { art: symArt, ziel: symArt === 'stampfen' ? 1.25 : 1.70, arm: 'R', wucht: true }
       : type === 'kick'
-        ? { art: 'kick', ziel: .51, arm: 'R', finisher: stufe >= 3 }
+        ? HELDENKAMPF && !stil && !player.symAn && HELDENKAMPF.tritt(stufe) || { art: 'kick', ziel: .51, arm: 'R', finisher: stufe >= 3 }
         : player.symAn ? SCHATTEN_FOLGE[stufe % SCHATTEN_FOLGE.length]
-        : KOMBO[stufe % KOMBO.length];
+        : HELDENKAMPF && !stil && HELDENKAMPF.folge(stufe) || KOMBO[stufe % KOMBO.length];
   const finisher = !!k.finisher;
   const arm = k.arm;
   const amBoden = player.onGround && !symTritt;
@@ -25130,14 +25139,15 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
   const vorlauf = weit ? MANOEVER.sprungDauer(abstand - reichweite) : amBoden ? clamp(Math.max((abstand - reichweite - .38) / 11.6, (winkel-1.25)*.065), 0, .30) : 0;
   const dauer = vorlauf ? k.ziel : (heroVisual.attackOneShot(0, k.art, k.ziel, verkette) || k.ziel || 0.42);
   const wieTritt = k.art === 'kick' || k.art === 'luftangriff' || k.art === 'knie' ||
-                   k.art === 'symkombo' || k.art === 'stampfen' || k.art === 'spin_l';
+                   k.art === 'symkombo' || k.art === 'stampfen' || k.art === 'spin_l' || !!k.tritt;
   player.attack = { type: wieTritt ? 'kick' : 'punch', t: 0, arm, art: k.art,
                     hitDone: false, finisher, stufe, dauer, wucht: !!k.wucht,
                     hebt: !!k.hebt, amBoden: player.onGround, netzHaken:!!gebunden };
+  if (k.frei) { player.attack.frei = true; player.attack.muster = type === 'punch'; }
   if (player.symAn && amBoden && !gebunden && !neu) player.attack.schatten=k;
   if (stil) { player.attack.stil = k; if (stil.beginn) stil.beginn(player.attack, target); }
   if (player.symAn && SFX.symHieb) SFX.symHieb(finisher || k.hebt || k.wucht ? 1 : .55);
-  player.attack.feger = amBoden && type==='kick' && stufe===1 && !player.symAn && !target?.boss && !neu && !weit;
+  player.attack.feger = amBoden && k.art === 'kick' && type==='kick' && stufe===1 && !player.symAn && !target?.boss && !neu && !weit;
   if (k.hebt) SFX.swoosh();
   player.attackCd = dauer * (k.hebt || finisher ? .82 : k.art === 'punch3' ? .79 : .73);
   if (amBoden) {
@@ -25859,7 +25869,7 @@ function resolveAttackHit() {
   player.combo++;
   player.comboTimer = 3;
   if (a.tritt) {
-    player.stufe = a.type === 'kick' || a.hebt || a.finisher ? 0 : (a.stufe+1) % (a.schatten ? SCHATTEN_FOLGE.length : KOMBO.length);
+    player.stufe = a.type === 'kick' && !a.muster || a.hebt || a.finisher ? 0 : (a.stufe+1) % (a.schatten ? SCHATTEN_FOLGE.length : KOMBO.length);
     player.ziel = e.dead ? null : e;
   }
   if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.treffer(a, e, konter);
@@ -25970,7 +25980,7 @@ function resolveAttackHit() {
   }
 }
 
-function damagePlayer(dmg, srcPos) {
+function damagePlayer(dmg, srcPos, schlag) {
   if (typeof heldSchutz === 'function' && heldSchutz(dmg)) return;       // Schild des Ruestungshelden
   if (typeof imAuto === 'function' && imAuto()) return;      // im Wagen geschuetzt
   if (player.iFrames > 0 || player.dead) return;
@@ -25992,7 +26002,8 @@ function damagePlayer(dmg, srcPos) {
   }
   player.hurtCd = 0.4; player.regenCd = 5;
   /* Treffer sichtbar machen – vorher steckte die Figur alles regungslos ein. */
-  if (player.onGround) {
+  const eigen = !!(HELDENKAMPF && srcPos && HELDENKAMPF.getroffen(dmg, srcPos, schlag));
+  if (!eigen && player.onGround) {
     player.hitT = 0.32;
     if (srcPos) { const zu = Math.random(); setzeEinschlag(player, dmg > 14 || zu < .34 ? 'bauch' : zu < .7 ? 'haken' : 'gerade', player.pos.x - srcPos.x, player.pos.z - srcPos.z, clamp(.55 + dmg / 40, .6, 1.05)); }
   }
@@ -26000,7 +26011,7 @@ function damagePlayer(dmg, srcPos) {
   else camShake = Math.max(camShake, 0.09);
   SFX.hurt();
   vignette(0.7);
-  if (srcPos) {
+  if (srcPos && !eigen) {
     const dx = player.pos.x - srcPos.x, dz = player.pos.z - srcPos.z;
     const d = Math.hypot(dx, dz) || 1;
     player.vel.x += (dx / d) * 6; player.vel.z += (dz / d) * 6; player.vel.y += 2.5;
@@ -27965,6 +27976,7 @@ function updatePlayer(dt) {
   } else player.sturzflug = false;
   player.vel.y -= grav * dt;
 
+  const faengt = HELDENKAMPF ? HELDENKAMPF.schritt(dt) : false, fangX = player.vel.x, fangZ = player.vel.z;
   if (player.onGround && player.state !== 'swing') {
     const speed = gangTempo();
     if (player.dodgeT > 0) {
@@ -28162,6 +28174,7 @@ function updatePlayer(dt) {
   /* Der Anlauf überschreibt die normale Steuerung – er ist eine geführte
      Bewegung, kein Ergebnis der Eingabe. */
   if (!player.attack?.tritt) updateAnlauf(dt);
+  if (faengt) { player.vel.x = fangX; player.vel.z = fangZ; }
   if (player.duell) luftSchritt(dt);
 
   // Plattform (Autodach) mitbewegen
@@ -28901,7 +28914,7 @@ function updatePlayer(dt) {
   if (player.dreiPunktT > 0) {
     player.dreiPunktT -= dt;
     /* Bewegt man sich, bricht die Pose sofort ab – sonst klebt man fest. */
-    if (Math.hypot(player.vel.x, player.vel.z) > 3.5) player.dreiPunktT = 0;
+    if (Math.hypot(player.vel.x, player.vel.z) > 3.5 && !(HELDENKAMPF && HELDENKAMPF.W)) player.dreiPunktT = 0;
   }
   /* Rollen gehören auf den Boden. Verlässt die Figur ihn mitten in der
      Landerolle wieder – über eine Dachkante, von einem Autodach, durch
@@ -30496,8 +30509,10 @@ function updateHeroVisual(dt) {
   bodenHaltung(heroVisual, hSpeed, dt);
   if (player.ein && ((player.ein.t += dt) > player.ein.dauer || player.dead || player.attack)) player.ein = null;
   if (player.ein && player.onGround && player.state === 'ground' && heroVisual.einschlag) heroVisual.einschlag(player.ein, player.pos, heroVisual.root.rotation.y);
+  if (HELDENKAMPF) { if (player.onGround && player.state === 'ground') HELDENKAMPF.pose(heroVisual, dt); if (heroVisual.clipHaltung) HELDENKAMPF.wundPose(heroVisual, dt, player.anim === 'kampfstand' && player.onGround && !player.attack && !(player.rollT > 0) && !player.haeltGegner && !player.symAn); }
   laufTakt(heroVisual, hSpeed, dt);
   if (player.symAn || SYM_LAUF.w > 0) symLaufTakt(heroVisual, hSpeed, dt);
+  if (player.brems && (player.ein || HELDENKAMPF && HELDENKAMPF.W)) player.brems = null;
   if (player.brems) bremsTakt(heroVisual, dt);
   if (heroVisual.laufArme && player.anim==='run' && hSpeed>2.9 && player.onGround &&
       !player.attack && !player.duckt && !player.haeltObjekt && !player.haeltGegner &&
@@ -43560,6 +43575,16 @@ const GANGKAMPF = typeof window !== 'undefined' && window.CITY_GANGKAMPF ? windo
   gepackt() { SFX.kick(); camShake = Math.max(camShake, .10); popupScreen('Festgehalten! Schnell klicken, um dich loszureißen'); player.attackBuffer = null; },
   los(stark) { player.attackCd = 0; if (stark) { player.iFrames = Math.max(player.iFrames, .5); hitstop(.09); camShake = Math.max(camShake, .16); SFX.kick(); popupWorld('LOSGERISSEN!', player.pos, '#ffd23c'); staubWolke(player.pos, 1); } },
   schaden: (n, von) => damagePlayer(n, von), schub(x, y, z) { player.vel.x += x; player.vel.z += z; if (player.onGround) { player.vel.y = Math.max(player.vel.y, y); player.onGround = false; player.state = 'air'; } } }) : null;
+/* Trefferreaktionen, Schlagmuster und Eingabefluss der Helden: heldenkampf.js */
+const HELDENKAMPF = typeof window !== 'undefined' && window.CITY_HELDENKAMPF ? window.CITY_HELDENKAMPF(THREE, { player, zeit: () => elapsed, wer: () => HELDEN ? HELDEN.jetzt : 'haupt', hatClip: (k) => !!(heroVisual && heroVisual.hatClip && heroVisual.hatClip(k)), maxHp: () => CFG.playerHP,
+  einschlag: (art, dx, dz, k, seite) => setzeEinschlag(player, art, dx, dz, k, seite), ausweichen: () => dodge(), dreh: (art, dauer, blende) => { if (heroVisual && heroVisual.rolleOneShot) { const d = (art === 'fangsalto' ? heroVisual.attackOneShot(0, art, dauer) : heroVisual.rolleOneShot(dauer, art, blende)) || 0; if (!player.onGround) player.luftSalto = d; } },
+  frei: () => (player.state === 'ground' || player.state === 'air') && !player.haeltGegner && !player.haeltObjekt && !player.duell && !player.symAn && !player.platform && !KAT.aktiv && !(FILM && FILM.an) && !(FINISHER && FINISHER.an) && !(GANGKAMPF && GANGKAMPF.fest) && !(typeof imAuto === 'function' && imAuto()),
+  stoss(art, q) { hitstop(.07); camShake = Math.max(camShake, .17); SFX.kick(); staubWolke(q, art === 'fels' ? .9 : .6, q.y); }, landung() { SFX.schritt(.9, false, false); camShake = Math.max(camShake, .07); }, staub: (q, k) => staubWolke(q, k, q.y),
+  spur(art, q, dx, dz, v) {
+    const l = MEGA_ZUFALL.klammer(() => Math.random() - .5), f = new THREE.Vector3(q.x + dx * .15 - dz * l * .5, q.y + .06, q.z + dz * .15 + dx * l * .5); if (art !== 'duese' || v > 3) staubWolke(f, .22 + v * .025, q.y);
+    if (art === 'duese') { if (KRAFT.kobalt) KRAFT.kobalt.nachT = .3; treffEffekt(f, .16, 0xffb45a); } else if (art === 'stemm') treffEffekt(f, .2, 0x9fdcff);
+  } }) : null;
+if (HELDENKAMPF) { Object.assign(ANGRIFF_FENSTER, HELDENKAMPF.FENSTER); }
 const GEGNER_LOOK = typeof window !== 'undefined' && window.CITY_GEGNER && !/[?&]gegner=alt/.test(window.location ? window.location.search : '') ? stadtOptik(() => window.CITY_GEGNER(THREE, {})) : null;
 function gegnerZeug(visual, art) { if (GEGNER_LOOK) stadtOptik(() => { if (visual.eigenerKoerper) GEGNER_LOOK.bewaffne(visual, art); else GEGNER_LOOK.kleide(visual, art); }); }
 /* Welcher Koerper gehoert zur Rolle? Der eigene, sonst das Grundmodell. */
@@ -46330,7 +46355,7 @@ function updateEnemies(dtBild) {
           if (schlagErreichtHeld(e,a)) {
             if(a.blick!=null)a.kontakt=player.pos.clone();
             if(a.eigen && a.eigen.schub && !player.dead){player.vel.x+=a.vorX*a.eigen.schub;player.vel.z+=a.vorZ*a.eigen.schub;}
-            damagePlayer((e.typ ? e.typ.schaden : 8) * a.wucht, e.pos);
+            damagePlayer((e.typ ? e.typ.schaden : 8) * a.wucht, e.pos, a);
             getroffen = true;
             /* Der Aufwind des Bosses hebt den Helden aus dem Stand. */
             if (a.hebt && !player.dead) {
@@ -58766,7 +58791,7 @@ function poseLogImHaus() {
    bewusst NICHT drin - das sind die Luftangriffe, die dort hingehoeren. */
 const KAMPF_CLIPS = new Set(['punch', 'punch2', 'punch3', 'hook', 'hook2',
   'kick', 'uppercut', 'wurf', 'wurfgriff', 'stampfen', 'symkombo',
-  'attack', 'block']);
+  'attack', 'block', 'g_tritt_rund', 'g_tritt_seit', 'g_tritt_dreh', 'g_tritt_vorn']);
 /* ---- Neu geeicht in Phase 13, Teil 4 ----
    Mit 0,30 meldete der Logger in JEDER Wandlage drei Treffer je Bild -
    still haengend genauso wie beim Kriechen. Ein Melder, der immer
@@ -59203,7 +59228,7 @@ if (window.__WEBHERO_TEST__ === true) {
     player, enemies, civilians, cars, glbModels, camera, gangs, szene: scene,
     gewissen: () => GEWISSEN, leute: () => LEUTE, koennen: () => KOENNEN, drohne: () => DROHNE, stand: () => PROG, erste: () => ersteHilfe(), rufWert: () => ruf,
     get actorsReady() { return actorsReady; },
-    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF,
+    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF, hk: () => HELDENKAMPF,
     colliders,
     /* Phase 10 liest die Welt, statt Orte zu erfinden. */
     /* 'ubahnen' gibt es weiter unten schon als Funktion - der zweite
