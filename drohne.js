@@ -108,8 +108,8 @@
        Eine Klappe am Unterarm geht auf, darueber steht ein Lichtbild mit
        Karte, Hoehe und Zielen. Die rechte Hand tippt und wischt darauf.
        So sieht man, womit KOBALT die Drohne lenkt. */
-    const HALT = { b: 0, h: [0, 0, .93, .03, 0, 0], s: [.10, .06, 0], k: [0, 0], kopf: [.40, .16], hl: [.31, .02, 1.17], hr: [.30, -.02, 1.33], fl: [.05, .13, .10, 0], fr: [-.05, -.13, .10, 0], hand: { l: ['faust', [.35, -1, .10], [-.1, -.1, -1]], r: ['zeigen', [.55, .75, -.35], [.2, -.3, -1]] } };
-    const KNIE = Object.assign({}, HALT, { h: [-.05, 0, .50, .10, 0, 0], s: [.14, .06, 0], hl: [.31, .02, .75], hr: [.30, -.02, .91], fl: [.31, .16, 0, .02], fr: [-.45, -.15, .06, 1.35] });
+    const HALT = { b: 0, h: [0, 0, .93, .03, 0, 0], s: [.10, .06, 0], k: [0, 0], kopf: [.40, .16], hl: [.35, .03, 1.13], hr: [.20, -.08, 1.31], fl: [.05, .13, .10, 0], fr: [-.05, -.13, .10, 0], hand: { l: ['faust', [.35, -1, .10], [-.1, -.1, -1]], r: ['zeigen', [.62, .50, -.60], [-.45, .25, -.85]] } };
+    const KNIE = Object.assign({}, HALT, { h: [-.05, 0, .50, .10, 0, 0], s: [.14, .06, 0], hl: [.35, .03, .71], hr: [.20, -.08, .89], fl: [.31, .16, 0, .02], fr: [-.45, -.15, .06, 1.35] });
     var geraet = null, bildF = null, bildT = 0, gu = 0;
     function geraetBauen() {
       if (geraet) return; o.optik(() => {
@@ -137,15 +137,21 @@
       const K = v.knochen; K.leftforearm.getWorldPosition(_u); K.lefthand.getWorldPosition(_h); _z.copy(_h).sub(_u); const l = _z.length() || 1; _z.multiplyScalar(1 / l); (K.head || K.neck).getWorldPosition(_v); _y.copy(_v).sub(_h); _y.addScaledVector(_z, -_y.dot(_z)).normalize(); _x.crossVectors(_y, _z); _m.makeBasis(_x, _y, _z); geraet.quaternion.setFromRotationMatrix(_m); geraet.position.copy(_u).lerp(_h, .62).addScaledVector(_y, o.dick && o.dick() ? .135 : .078);
       const e = gu * gu * (3 - 2 * gu), S = geraet.userData; S.schirm.scale.set(e, Math.max(.02, e), 1); S.kegel.scale.setScalar(e); { /* Schirm: laengs zum Arm, die Flaeche schaut KOBALT an */ const n = _l.copy(_v).sub(geraet.position); n.addScaledVector(_z, -n.dot(_z)).normalize(); S.n.copy(n); _x.crossVectors(n, _z); _m.makeBasis(_z, _x, n); S.schirm.quaternion.copy(geraet.quaternion).conjugate().multiply(q1.setFromRotationMatrix(_m)); } if ((bildT -= dt) <= 0) { bildT = .09; male(); }
     }
-    const LUFT = Object.assign({}, HALT, { h: [0, 0, .95, .06, 0, 0], fl: [-.02, .13, .13, .95], fr: [-.24, -.14, .26, 1.15] }), Q_ = {}; let hw = 0;
+    const LUFT = Object.assign({}, HALT, { h: [0, 0, .95, .06, 0, 0], fl: [-.02, .13, .13, .95], fr: [-.24, -.14, .26, 1.15] }), Q_ = {}, tk = [0, 0, 0]; let hw = 0, tT = 0, tW = 0;
     /* Nach der Figur aufgerufen: Haltung ueberblenden, dann das Geraet auflegen. */
     D.heldPose = (v, dt) => {
       const an = D.steuert(); hw = klemm(hw + (an || raus > .26 ? dt / .28 : -dt / .24), 0, 1); if (hw > 0 && v && v.marionette) {
         const t = o.zeit(), z = t % 2.6, tipp = Math.max(0, Math.sin(t * 7)) * (z < 1.3 ? 1 : 0), wisch = z >= 1.3 ? Math.sin((z - 1.3) / 1.3 * 6.283) : 0; Object.assign(Q_, p.perchMix > .05 ? KNIE : p.flug ? LUFT : HALT);
-        const a = Q_.hr; Q_.hr = [a[0] + .015 * tipp, a[1] + .045 * wisch, a[2] - .035 * tipp]; Q_.kopf = [.40, .16 + .05 * wisch]; o.lege(v, Q_, p.pos, p.facing, weich(hw));
+        const a = Q_.hr; Q_.hr = [a[0] + tk[0], a[1] + tk[1], a[2] + tk[2]]; tT = tipp; tW = wisch; Q_.kopf = [.40, .16 + .05 * wisch]; o.lege(v, Q_, p.pos, p.facing, weich(hw));
       }
       geraetLegen(v, dt);
+      /* Der Zeigefinger soll das Bild wirklich beruehren: Abstand messen und die Hand nachfuehren. */
+      const F = v && v.knochen && (v.knochen.righthandindex4 || v.knochen.righthandindex3); if (hw > .4 && F && geraet && geraet.visible) {
+        const S = geraet.userData; S.schirm.updateWorldMatrix(true, false); F.getWorldPosition(_u); _h.set(.020 + .040 * tW, -.012, 0).applyMatrix4(S.schirm.matrixWorld).addScaledVector(S.n, .006 + .030 * (1 - tT) * (tW ? .25 : 1)); _h.sub(_u);
+        const s = Math.sin(p.facing), c = Math.cos(p.facing), k = Math.min(1, dt * 16); tk[0] = klemm(tk[0] + (_h.x * s + _h.z * c) * k, -.24, .24); tk[1] = klemm(tk[1] + (_h.x * c - _h.z * s) * k, -.24, .24); tk[2] = klemm(tk[2] + _h.y * k, -.24, .24);
+      } else if (hw <= 0) tk[0] = tk[1] = tk[2] = 0;
     };
+    D.haltung = () => hw > .02;
     D.W = W; return D;
   };
 })();

@@ -19332,7 +19332,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.38.0 · Straßenleben und Helden auf Zuruf';
+const BAU_STAND = '1.39.0 · Retten wie ein Held';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -30145,6 +30145,7 @@ function updateHeroVisual(dt) {
     bogen: player.bogenGlatt === undefined ? 0 : player.bogenGlatt,
   }, dt);
 
+  if (RETTUNG && RETTUNG.traegt()) player.hockeT = 0;           // mit jemandem im Arm hockt er sich nicht hin
   const perchTarget = player.onGround && !player.attack ? clamp((player.hockeT - 0.9) * 4, 0, 1) : 0;
   player.perchMix = lerp(player.perchMix || 0, perchTarget, 1 - Math.exp(-dt * (perchTarget ? 12 : 16)));
   if (!player.onGround) player.perchMix = 0;
@@ -30165,7 +30166,7 @@ function updateHeroVisual(dt) {
                           player.swing.hand, elapsed,
                           player.bogenGlatt, r.rotation.x, player.beideAmFaden,
                           player.swing.spannung,hSpeed,player.kurveGlatt || 0,griff];
-    } else if (player.perchMix > 0.015 && heroVisual.poseKauern) {
+    } else if (player.perchMix > 0.015 && heroVisual.poseKauern && !(DROHNE && DROHNE.haltung && DROHNE.haltung())) {      // mit Drohne kniet er, siehe drohne.js
       /* Auf der Dachkante wird die Hocke GESETZT, nicht abgespielt. Keine
          Bewegung aus dem Paket gibt diese Haltung her. */
       heroVisual.poseKauern(player.perchMix,
@@ -48124,7 +48125,7 @@ function megaZiviHolen(x, z, r) {
   let best = null, bestD = r;
   for (const c of civilians) {
     if (c.eventId || c.state !== 'walk' || c.eingestiegen > 0 || c.bahnsteig !== undefined) continue;
-    if (c.geisel || c.dachRettung || c.imWagen || c.gafft || c.megaHeim) continue;
+    if (c.geisel || c.dachRettung || c.imWagen || c.gafft || c.megaHeim || c.ausser || c.hund || amWagen(c)) continue;
     if (c.begleiter && !c.begleiter.dead) continue;
     if (!c.visual || !c.visual.root || c.visual.procedural) continue;
     const d = Math.hypot(c.pos.x - x, c.pos.z - z);
@@ -48133,12 +48134,14 @@ function megaZiviHolen(x, z, r) {
     best = c; bestD = d;
   }
   if (best && best.saAnker) saAbbruch(best, 'mission', true);
+  if (best && best.vorhaben && LEUTE) LEUTE.brichAb(best);
   return best;
 }
 /* Einen versetzten Passanten wieder ins normale Leben schicken: naechster
    Knoten des Gehnetzes, neues Ziel. Die Wegwahl wuerfelt - deshalb in der
    Klammer. */
 function megaZiviZurueck(c) {
+  if (RETTUNG && c.dachRettung) RETTUNG.absetzen(c, c.dachRettung);
   c.dachRettung = null; c.imWagen = null; c.megaHeim = false;
   c.visual.root.visible = true;
   c.state = 'walk'; c.vel.set(0, 0, 0);
@@ -48882,19 +48885,20 @@ function megaDachGreifen(e) {
   const c = e.person, r = c && c.dachRettung;
   if (!r || (r.zustand !== 'wartet' && r.zustand !== 'haengt' && r.zustand !== 'faellt')) return false;
   const imFall = r.zustand === 'faellt';
-  r.zustand = 'getragen'; r.vx = r.vy = r.vz = 0; r.bodenT = 0; r.t = 0;
+  if (RETTUNG) RETTUNG.greife(c, r, e.dach);           // jeder Held rettet anders, siehe rettung.js
+  else { r.zustand = 'getragen'; r.vx = r.vy = r.vz = 0; r.bodenT = 0; r.t = 0; }
   if (imFall) {
     MEGA.statistik.dachrettung.gefangen++;
     addScore(120, 'Im Fall gefangen!', c.pos);
-    popupScreen('🕸️ Gefangen! Bring ihn auf die Straße');
+    popupScreen(RETTUNG ? RETTUNG.ansage(true) : '🕸️ Gefangen! Bring ihn auf die Straße');
   } else {
     MEGA.statistik.dachrettung.gegriffen++;
-    popupScreen('🕸️ Gesichert – bring ihn auf die Straße');
+    popupScreen(RETTUNG ? RETTUNG.ansage(false) : '🕸️ Gesichert – bring ihn auf die Straße');
   }
-  SFX.web();
+  if (!RETTUNG || RETTUNG.art() === 'netz') SFX.web();
   if (e.phase !== 'intervention' && e.phase !== 'hauptziel') evPhase(e, 'intervention');
   evPhase(e, 'hauptziel');
-  e.ziel = 'Person sicher auf die Straße bringen';
+  e.ziel = RETTUNG ? RETTUNG.ziel() : 'Person sicher auf die Straße bringen';
   return true;
 }
 function evAblaufDach(e) {
@@ -48956,7 +48960,7 @@ function evAblaufDach(e) {
   }
   /* Bewahrt die Laufzeit, solange er getragen wird oder faellt - ein
      Ereignis darf dem Spieler die Person nicht aus der Hand nehmen. */
-  if (r && (r.zustand === 'getragen' || r.zustand === 'faellt')) {
+  if (r && (r.zustand === 'getragen' || r.zustand === 'faellt' || r.zustand === 'schwebt')) {
     e.maxLeben = Math.max(e.maxLeben, e.lebenszeit + 20);
     if (r.zustand === 'getragen' && r.t > 120) {
       /* Notbremse: zwei Minuten am Netz. Er wird dort abgesetzt, wo der
@@ -48998,6 +49002,9 @@ function megaZiviBild(c, dt) {
           popupWorld('Hilfe!', _v2.set(c.pos.x, c.pos.y + 0.4, c.pos.z), '#ff9b9b');
       }
       break;
+    case 'schwebt':
+      if (RETTUNG.schwebe(c, r, dt, elapsed)) { r.zustand = 'abgesetzt'; r.t = 0; RETTUNG.wieder(c, r); MEGA.statistik.dachrettung.abgesetzt++; popupWorld('Danke!', c.pos, '#9bffb1'); }
+      return true;
     case 'haengt': {
       const w = Math.sin(r.t * 2.1) * 0.05;
       c.pos.set(D.hx + D.nz * w, D.dachY - 1.85, D.hz - D.nx * w);
@@ -49009,6 +49016,7 @@ function megaZiviBild(c, dt) {
         if (Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) < 90)
           popupWorld('Hilfe!', _v2.set(c.pos.x, c.pos.y + 2.2, c.pos.z), '#ff9b9b');
       }
+      if (RETTUNG) { RETTUNG.haenge(c, r, D, e.halteZeit - r.t, dt, elapsed); return true; }
       break;
     }
     case 'faellt': {
@@ -49017,9 +49025,10 @@ function megaZiviBild(c, dt) {
       anim = 'jubel';
       /* Das Netz faengt ihn von selbst, wenn der Held nah genug ist. */
       if (!player.dead && Math.hypot(c.pos.x - player.pos.x, c.pos.y + 1 - player.pos.y,
-                                     c.pos.z - player.pos.z) < 9) {
-        flashWebShot(heroHandPos(_v1, netzHand).clone(), V3(c.pos.x, c.pos.y + 1.4, c.pos.z));
+                                     c.pos.z - player.pos.z) < (RETTUNG ? RETTUNG.fangWeite() : 9)) {
+        if (!RETTUNG) flashWebShot(heroHandPos(_v1, netzHand).clone(), V3(c.pos.x, c.pos.y + 1.4, c.pos.z));
         megaDachGreifen(e);
+        if (RETTUNG) return true;
         break;
       }
       const boden = groundY(c.pos.x, c.pos.z, c.pos.y + 1);
@@ -49033,12 +49042,15 @@ function megaZiviBild(c, dt) {
         MEGA.statistik.dachrettung.gestuerzt++;
         staubWolke(c.pos, 1.0);
         popupScreen('🚑 Er ist gestürzt – erste Hilfe (C)!');
+        if (RETTUNG) RETTUNG.wieder(c, r);
         return false;
       }
+      if (RETTUNG) { RETTUNG.falle(c, r, dt, elapsed); return true; }
       break;
     }
     case 'getragen': {
-      if (player.dead) { r.zustand = 'faellt'; r.vy = 0; r.vx = r.vz = 0; break; }
+      if (player.dead) { r.zustand = 'faellt'; r.vy = 0; r.vx = r.vz = 0; if (RETTUNG) { RETTUNG.absetzen(c, r); r.t = 0; } break; }
+      if (!RETTUNG) {
       const zx = player.pos.x - player.vel.x * 0.05;
       const zy = player.pos.y - 2.15;
       const zz = player.pos.z - player.vel.z * 0.05;
@@ -49054,20 +49066,22 @@ function megaZiviBild(c, dt) {
       const boden = groundY(c.pos.x, c.pos.z, c.pos.y + 1.2);
       if (c.pos.y < boden) c.pos.y = boden;
       c.facing = player.facing;
+      }
       anim = 'jubel';
       /* Abgesetzt wird nur auf der Strasse, nicht auf einem Dach. */
-      const amBoden = player.onGround && player.state !== 'climb' &&
-                      groundY(player.pos.x, player.pos.z, player.pos.y + 0.5) < 2.0;
+      /* groundY kennt keine Daecher: ohne den Hoehenvergleich galt auch das Dach
+         als Strasse, und der Gerettete verschwand nach einer halben Sekunde. */
+      const bodenH = groundY(player.pos.x, player.pos.z, player.pos.y + 0.5), amBoden = player.onGround && player.state !== 'climb' && bodenH < 2.0 && player.pos.y - bodenH < 1.6;
       r.bodenT = amBoden ? r.bodenT + dt : 0;
       if (r.bodenT > 0.45) {
         let x = player.pos.x - Math.sin(player.facing) * 1.0;
         let z = player.pos.z - Math.cos(player.facing) * 1.0;
         if (inGebaeude(x, z)) { x = player.pos.x; z = player.pos.z; }
         c.pos.set(x, groundY(x, z, player.pos.y + 1), z);
-        r.zustand = 'abgesetzt'; r.t = 0;
+        r.zustand = 'abgesetzt'; r.t = 0; if (RETTUNG) RETTUNG.absetzen(c, r);
         MEGA.statistik.dachrettung.abgesetzt++;
         popupWorld('Danke!', c.pos, '#9bffb1');
-      }
+      } else if (RETTUNG) return true;            // gehalten wird er nach der Pose des Helden: RETTUNG.nach
       break;
     }
     case 'abgesetzt':
@@ -49088,6 +49102,7 @@ function megaZiviBild(c, dt) {
 }
 /* Das Netz zwischen Hand und Person. */
 function megaSeilBild() {
+  if (RETTUNG) return;
   let traeger = null;
   for (const e of EV.liste) {
     if (e.art !== 'dachrettung' || !e.person) continue;
@@ -49360,9 +49375,9 @@ function megaInteraktionKandidat() {
       const c = e.person, r = c.dachRettung;
       if (r.zustand === 'wartet' || r.zustand === 'haengt') {
         const ky = r.zustand === 'haengt' ? c.pos.y + 1.85 : c.pos.y;
-        if (Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) < 2.8 &&
-            Math.abs(ky - player.pos.y) < 2.6) {
-          return { text: 'Person sichern', tun: () => megaDachGreifen(e) };
+        const w = RETTUNG ? RETTUNG.weite() : 2.8, dh = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z);
+        if (dh < w && Math.abs(ky - player.pos.y) < (w > 10 ? 40 : Math.max(2.6, w)) && (dh < 7 || freieSicht(player.pos.x, player.pos.y + 1.5, player.pos.z, c.pos.x + e.dach.nx * .8, ky + .4, c.pos.z + e.dach.nz * .8))) {
+          return { text: RETTUNG ? RETTUNG.text() : 'Person sichern', tun: () => megaDachGreifen(e) };
         }
       }
     }
@@ -57403,12 +57418,23 @@ function kraefteEinrichten() {
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
     ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
-  filmEinrichten(); ruestungEinrichten(); rufradEinrichten();
+  filmEinrichten(); ruestungEinrichten(); rufradEinrichten(); rettungEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { SFX, szene: scene, optik: stadtOptik, netz: (e) => { if (!e.dead) applyWeb(e); }, faden: (a, b) => flashWebShot(a, b, null), wer: (id) => ({ name: HELDEN.held(id).name, farbe: '#' + new THREE.Color(HELDEN.held(id).farbe).lerp(new THREE.Color(0xffffff), .28).getHexString() }),
     drin: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), freiWeg: (id) => { if (RUFRAD) RUFRAD.gegangen(id); },
     kraftWerkzeug: { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen() {} }, sprich: (n, t) => (STIMMEN ? STIMMEN.helfer(n, t) : 0), film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
     figur: (id) => HELDEN.figur(id).then((v) => { if (v) scene.add(v.root); return v; }), zeit: () => elapsed, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, heldSchlag: heldBewegung, klang: (k) => { if (k === 'schlag') SFX.wucht ? SFX.wucht(1) : SFX.kick(); else SFX.kick(); } });
+}
+/* ---- Dachrettung: jeder Held auf seine Art (rettung.js) ---- */
+let RETTUNG = null, rettFaden = null;
+function rettungEinrichten() {
+  if (RETTUNG || typeof window === 'undefined' || !window.CITY_RETTUNG || !HELDEN || !LEUTE) return;
+  RETTUNG = window.CITY_RETTUNG(THREE, { player, szene: scene, optik: stadtOptik, SFX, held: () => HELDEN.jetzt, boden: groundY, hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1),
+    lege: (v, Q, ort, blick, g) => LEUTE.lege(v, Q, ort, blick, g), zurueck: (v) => LEUTE.nimmZurueck(v), hand: (out, s) => heroHandPos(out, s), dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), funken: (p, k, f) => treffEffekt(p, k, f),
+    wurf: (z) => flashWebShot(heroHandPos(V3(0, 0, 0), 'R'), z, 'R', false),
+    faden: (a, b) => { if (!a) { if (rettFaden) rettFaden.visible = false; return; } if (!rettFaden) { rettFaden = stadtOptik(() => makeWebStrand()); scene.add(rettFaden); } placeStrand(rettFaden, a, b, .02, 1.1); },
+    schuss: (ziel, fn) => { const K = KRAFT.sehne; if (!K || !K.schuetze || K.schuetze.auftrag) return false; K.zielE = null; K.zielOrt = ziel.clone(); K.schuetze.schuss({ d: .10, eile: 2.0, halt: .22, fn: () => fn() }); return true; }, pfeil: () => KRAFT.sehne && KRAFT.sehne.pfeilBauen ? KRAFT.sehne.pfeilBauen() : null,
+    windRuf: (z) => { const K = KRAFT.orkan; if (K && K.A && K.A.zeige) K.A.zeige(V3(z.x, z.y + 1.5, z.z), 'R', 1.6); if (SFX.noise) { SFX.noise(2.6, .07, 520); SFX.noise(1.6, .05, 900); } } });
 }
 /* ---- Einen anderen Helden zu Hilfe rufen: Taste U (gefaehrte.js) ---- */
 let RUFRAD = null;
@@ -58373,6 +58399,7 @@ function simuliere(dt) {
   if (GANG && welt) GANG.takt(dt); else if (actorsReady && !GANG) gangartAnlegen();
   wegzeichenTakt();
   if (DROHNE) { DROHNE.takt(dt); DROHNE.heldPose(heroVisual, dt); }
+  if (RETTUNG) RETTUNG.nach(heroVisual, dt, elapsed);
   if (KOENNEN) KOENNEN.takt(dt);
   heldAnzeige(dt); heldNeuFrei(dt);
   if (COMBAT_DEBUG) zeigeKampfTafel(dt);
@@ -60673,7 +60700,7 @@ if (window.__WEBHERO_TEST__ === true) {
     },
     sicht: SICHT, stapel: STAPEL, figuren: FIGUREN, verdeckt: () => VERDECKT,
     auftragModul() { return auftragHolen(); },
-    abstand() { return ABSTAND; },
+    abstand() { return ABSTAND; }, rettung() { return RETTUNG; }, kandidat() { return megaInteraktionKandidat(); }, dachGreifen: (e) => megaDachGreifen(e),
     auftrag(art) { if (MISSION.art) missionEnde(false, '-'); return starteAuftrag(art) && AUFTRAG; },
     renderInfo() { return { calls: renderer.info.render.calls,
       dreiecke: renderer.info.render.triangles,

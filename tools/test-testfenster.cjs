@@ -132,8 +132,9 @@ test('Das Testfenster hat keine doppelten Schluessel', () => {
      mega-fortschritt.js - 444. Stadt, Regie und Kampf (Dezember) 456,
      Netze (netzWand, netzPunkt, netzSchwer, naheWand, katapultStart ...)
      und selbst fahren (selbstFahren, handeln, parkWagen) 463.
-     Heldenwechsel und Base (uebung, helden, base, kraft, tasten) 484. */
-  assert.ok(k.length >= 340 && k.length <= 500,
+     Heldenwechsel und Base (uebung, helden, base, kraft, tasten) 484.
+     Straßenleben und Rettung (abstand, rettung, kandidat, dachGreifen) 502. */
+  assert.ok(k.length >= 340 && k.length <= 520,
     k.length + ' Eintraege gefunden, erwartet rund 370 - der Parser stimmt nicht');
   const zahl = {};
   for (const n of k) zahl[n] = (zahl[n] || 0) + 1;
