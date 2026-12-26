@@ -56,9 +56,11 @@
     M.naechster = function () {
       if (!c) return; if (o.modus() !== 'an') { o.anmachen(); nr = nr % RADIO.length; } else { const d = nr < RADIO.length && decks.get(RADIO[nr][0]); if (d) { d.v = Math.min(d.v, .12); try { d.a.currentTime = 0; } catch (e) { /* egal */ } } nr = (nr + 1) % (RADIO.length + 1); } o.merke(nr); pause = .15; zeig(true); if (S.ton) S.ton('tuerauf', { v: .12, rate: 1.7 });
     };
+    /* Ganz aus oder wieder an, ohne den Titel zu wechseln */
+    M.schalter = function () { pause = Math.min(pause, .15); zeig(true); };
     function zeig(lang) { zeigT = lang ? 7 : 3; if (!feld) return; const r = RADIO[nr], aus = o.modus() !== 'an'; feld.children[1].innerHTML = r && !aus ? '<b>' + r[1] + '</b><span>' + r[2] + '</span>' : '<b>Nur die Stadt</b><span>Musik aus</span>'; }
     function anzeige(dt, an) {
-      if (typeof document === 'undefined') return; if (!feld) { const h = document.getElementById('hud'); if (!h) return; feld = document.createElement('button'); feld.id = 'radio'; feld.type = 'button'; feld.title = 'Nächster Titel (N)'; feld.innerHTML = '<i><u></u><u></u><u></u></i><div></div><kbd>N</kbd>'; feld.addEventListener('click', (e) => { e.stopPropagation(); feld.blur(); M.naechster(); }); h.appendChild(feld); zeig(true); }
+      if (typeof document === 'undefined') return; if (!feld) { const h = document.getElementById('hud'); if (!h) return; feld = document.createElement('button'); feld.id = 'radio'; feld.type = 'button'; feld.title = 'N: nächster Titel · N halten: Musik aus'; feld.innerHTML = '<i><u></u><u></u><u></u></i><div></div><kbd>N</kbd>'; feld.addEventListener('click', (e) => { e.stopPropagation(); feld.blur(); M.naechster(); }); h.appendChild(feld); zeig(true); }
       if (zeigT > 0) zeigT -= dt; const k = (M.lage !== 'alltag' ? 'weg ' : '') + (zeigT > 0 ? 'da ' : '') + (an && nr < RADIO.length && pause <= 0 ? 'laeuft' : ''); if (feld.className !== k) feld.className = k;
     }
     M.stand = () => ({ lage: M.lage, nr, titel: RADIO[nr] ? RADIO[nr][1] : null, da: M.da, duck: +duck.toFixed(2), decks: [...decks.values()].map((d) => [d.n, +d.v.toFixed(2), d.spielt, +(d.a.currentTime || 0).toFixed(1), !!d.kaputt]), epos: M.zaehler.epos, pause: +pause.toFixed(1) });

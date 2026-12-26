@@ -19329,7 +19329,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.37.0 · Stimmen: Helden, Bosse, Gegner und Passanten sprechen';
+const BAU_STAND = '1.37.1 · Arme und Straßensperre';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19508,7 +19508,7 @@ document.addEventListener('keydown', (e) => {
     case 'ControlLeft': case 'ControlRight': dodge(); e.preventDefault(); break;
     /* H zeigt erst die Tasten des gespielten Helden, noch einmal H die ganze Steuerung */
     case 'KeyH': if (heldKraft() && heldHilfeT <= 0) { heldHilfe(HELDEN.held(HELDEN.jetzt)); break; } window.WEB_HERO_MENU.open('controls'); break;
-    case 'KeyN': if (RADIO) RADIO.naechster(); break;      // Radio: naechster Titel
+    case 'KeyN': radioTaste(true); break;      // Radio: antippen = naechster Titel, halten = Musik aus und wieder an
     case 'KeyM': { const m = SFX.toggleMute(); popupScreen(m ? '🔇 Ton aus' : '🔊 Ton an'); break; }
     /* J nimmt den angebotenen Auftrag an - oder bricht den laufenden ab.
        Nichts startet von selbst: der Spieler entscheidet, ob er gerade
@@ -19540,7 +19540,14 @@ document.addEventListener('keyup', (e) => {
   keys[e.code] = false;
   if (e.code==='Space' && warAktiv) netzLoslassen();
   if (e.code === 'KeyV') katapultLos();
+  if (e.code === 'KeyN') radioTaste(false);
 });
+let radioHalt = 0;
+function radioTaste(ab) {
+  if (!RADIO) return;
+  if (ab) { clearTimeout(radioHalt); radioHalt = setTimeout(() => { radioHalt = 0; const aus = EINST.musik === 'an'; EINST.musik = aus ? 'stadt' : 'an'; const m = document.getElementById('setMusik'); if (m) m.value = EINST.musik; wendeTonAn(); einstSpeichern(); RADIO.schalter(aus); popupScreen(aus ? 'Musik aus · N halten: wieder an' : 'Musik an'); }, 480); return; }
+  if (radioHalt) { clearTimeout(radioHalt); radioHalt = 0; RADIO.naechster(); }
+}
 
 /* Bewegung kann von drei Quellen kommen: Tastatur, Gamepad-Stick und
    dem Daumenknüppel auf dem Handy. Alle schreiben in dieselbe Achse. */
@@ -36226,6 +36233,14 @@ function updateCars(dtBild) {
       /* Ist der Fussgaenger drueben, faehrt der Wagen wieder an - weich,
          ueber die normale Beschleunigung, und ohne Geisterstopps. */
       if (car.fussgaenger > 0) car.fussgaenger -= dt;
+
+      /* Eine Strassensperre haelt auch den uebrigen Verkehr auf, sonst fahren die Wagen durch die Balken hindurch. */
+      if (AUFTRAG && AUFTRAG.sperren) for (const S of AUFTRAG.sperren()) {
+        if (S.weg || !S.ort) continue;
+        const laengs = ((car.axis === 'x' ? S.ort.x : S.ort.z) - car.s) * car.dir, quer = Math.abs((car.axis === 'x' ? S.ort.z : S.ort.x) - car.lane);
+        if (quer > 8 || laengs < 0 || laengs > 34) continue;
+        ziel = Math.min(ziel, Math.sqrt(6 * Math.max(0, laengs - eigenLaenge / 2 - 3.2)));
+      }
 
       /* ---- Querverkehr beachten ----
          Bisher regelte allein die Ampel, wer faehrt. An der Uferstrasse
@@ -58283,6 +58298,7 @@ function simuliere(dt) {
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
   if (HELFER) HELFER.takt(dt);
+  if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   if (LAGER) LAGER.takt(dt);
   if (FILM) FILM.takt(dt, civilians, cars);
   if (RUESTUNG) RUESTUNG.takt(dt);

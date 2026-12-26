@@ -20,5 +20,5 @@ test('Ohne Datei bleibt der alte Klang: klang.js ersetzt erst nach dem Laden', a
   const win = {}; vm.runInNewContext(lies('klang.js'), { window: win, Math, JSON, Object, Map, WeakMap, Promise, Error, fetch: () => Promise.resolve({ ok: false, status: 404 }) }); let n = 0; const S = { punch: () => n++, kontext: () => ({ decodeAudioData: 1 }), stumm: () => false, pegel: () => 1 }; const T = win.CITY_KLANG({ SFX: S }); await T.lade(); assert.strictEqual(T.da, false); S.punch(); assert.strictEqual(n, 1); T.takt(.1);
 });
 test('Seite: beide Dateien vor game.js, Taste N, Radio unten rechts', () => {
-  const h = lies('index.html'); assert.ok(h.indexOf('klang.js?v=') > 0 && h.indexOf('klang.js?v=') < h.indexOf('game.js?v=') && h.indexOf('musik.js?v=') < h.indexOf('game.js?v=')); assert.match(h, /#radio \{ position:fixed; right:/); assert.match(lies('game.js'), /case 'KeyN': if \(RADIO\) RADIO\.naechster\(\)/);
+  const h = lies('index.html'); assert.ok(h.indexOf('klang.js?v=') > 0 && h.indexOf('klang.js?v=') < h.indexOf('game.js?v=') && h.indexOf('musik.js?v=') < h.indexOf('game.js?v=')); assert.match(h, /#radio \{ position:fixed; right:/); assert.match(lies('game.js'), /case 'KeyN': radioTaste\(true\)/);
 });

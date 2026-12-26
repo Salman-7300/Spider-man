@@ -252,7 +252,7 @@
 
     /* ---- Ablauf ---- */
     let zeit = 0, hieb = null, bereit = 0, auf = -1, aufMax = .8, sichtbar = false, wagen = [];
-    const altP = V();
+    const altP = V(), RUHE = .84;
     function takt(dt, L) {
       zeit += dt; U.zeit.value = zeit; dt = Math.min(dt, .1);
       for (let i = wagen.length - 1; i >= 0; i--) if ((wagen[i].t -= dt) <= 0) { const f = wagen[i].f; wagen.splice(i, 1); f(); }
@@ -266,7 +266,7 @@
         hieb.u = A.u; hieb.d = A.d; hieb.h = A.h; hieb.zeit += dt; if (A.u >= 1) hieb.nach += dt;
       } else if (hieb) { hieb.zeit += dt; if (hieb.u < 1) hieb = null; else hieb.nach += dt; }
       if (hieb && hieb.nach > .42) hieb = null;
-      auf = L.auf; bereit += ((L.kampf || hieb ? 1 : 0) - bereit) * (1 - Math.exp(-dt * (L.kampf || hieb ? 14 : 7)));
+      auf = L.auf; /* Die Arme bleiben draussen, solange er verwandelt ist: im Kampf gespannt, sonst locker */ bereit += ((L.kampf || hieb ? 1 : L.zu > 0 ? 0 : RUHE) - bereit) * (1 - Math.exp(-dt * (L.kampf || hieb ? 14 : 7)));
       const neu = !sichtbar, weit = altP.distanceTo(P0), sprung = weit > 5; h4.subVectors(P0, altP); altP.copy(P0);
       let da = false, wild = 0; const wand = L.wand && auf < 0 && !(L.zu > 0); if (wand) { hieb = null; wandBeine(dt, L); } else for (const a of arm) a.sitzt = false;
       for (let i = 0; i < N; i++) {
@@ -293,7 +293,7 @@
           const t = auf, sch = glatt(.02, .24, t), wk = i * 1.047 + .52, dr = 5.4 * t * a.s, c = Math.cos(wk + .35 * Math.sin(dr)), e = Math.sin(wk + .35 * Math.sin(dr)), x = glatt(.62, 1, t);
           h1.copy(P0).addScaledVector(R, a.s * Math.abs(c) * 1.45 + .25 * Math.sin(dr * 1.7 + i)).addScaledVector(F, misch(-.95, .15, glatt(.2, .62, t)) + .3 * Math.sin(dr * 2.3 + i * 2)).setY(P0.y + 1.35 + a.r * .95 + .30 * Math.sin(dr * 2 + i * 1.7));
           richt(h2, a.s * .8, a.r * .7 + .3 * Math.sin(dr * 2.6 + i), misch(-.6, .7, glatt(.25, .7, t)));
-          tip.lerpVectors(h1, tip, x); dir.lerpVectors(h2, dir, x).normalize(); lang = Math.max(lang * glatt(.5, .9, t), sch * (L.kampf ? 1 : 1 - glatt(.70, .97, t))); en = Math.max(en, 1 - glatt(.35, .9, t)); dick = Math.max(dick, 1.22 * (1 - .3 * t)); kl = .6; rate = 24;
+          tip.lerpVectors(h1, tip, x); dir.lerpVectors(h2, dir, x).normalize(); lang = Math.max(lang * glatt(.5, .9, t), sch * (L.kampf ? 1 : 1 - (1 - RUHE) * glatt(.70, .97, t))); en = Math.max(en, 1 - glatt(.35, .9, t)); dick = Math.max(dick, 1.22 * (1 - .3 * t)); kl = .6; rate = 24;
         }
         if (L.zu > 0) { lang = Math.min(lang === 0 ? 1 : lang, L.zu); en = L.zu; }
         a.lang = lang; a.klinge = kl; a.dick = dick; a.kraft += (en - a.kraft) * (1 - Math.exp(-dt * 30));

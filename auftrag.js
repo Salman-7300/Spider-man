@@ -134,6 +134,18 @@
       if (A && K.s > A.weg.lang - 9) v = 0; else if (A && A.phase === 'fahrt' && H(P.pos.x - c.mesh.position.x, P.pos.z - c.mesh.position.z) > 85) v = Math.min(v, 5);
       return faehrtWeg(c, dt, v);
     }
+    /* Die Sperre selbst: rot-weisse Balken quer ueber die Spuren, Reifen, Warnlichter. Ist sie geraeumt, kippt alles um. */
+    const sperren = [];
+    function sperreBauen(S, p) {
+      const q = bei(A.weg, S.s + 1.5, V(0, 0, 0)), g = new T.Group(), gier = Math.atan2(q.x - p.x, q.z - p.z), M = (f, e) => new T.MeshPhongMaterial({ color: f, shininess: 30, emissive: e || 0 }), rot = M(0xc92a22), weiss = M(0xf0ede6), dunkel = M(0x22252a), licht = new T.MeshBasicMaterial({ color: 0xffb02e }); g.name = 'Auftrag · Sperre'; g.position.set(p.x, o.groundY(p.x, p.z, 2), p.z); g.rotation.y = gier; S.lichter = []; S.teile = [];
+      const kasten = (z, m, w, h, d, x, y, zz) => { const k = new T.Mesh(new T.BoxGeometry(w, h, d), m); k.position.set(x, y, zz || 0); k.castShadow = true; z.add(k); return k; };
+      for (const x of [-5.1, -1.7, 1.7, 5.1]) { const b = new T.Group(); b.position.set(x, 0, .9 + Math.abs(x) * .06); b.rotation.y = x * .02; for (const y of [.55, .95]) for (let i = 0; i < 8; i++) kasten(b, i % 2 ? weiss : rot, .36, .20, .05, -1.26 + i * .36, y); for (const s of [-1.1, 1.1]) { const a = kasten(b, dunkel, .06, 1.12, .06, s, .54, .16), c = kasten(b, dunkel, .06, 1.12, .06, s, .54, -.16); a.rotation.x = -.28; c.rotation.x = .28; } const l = new T.Mesh(new T.SphereGeometry(.09, 10, 8), licht.clone()); l.position.set(1.05, 1.16, 0); b.add(l); S.lichter.push(l); g.add(b); S.teile.push(b); }
+      for (const [x, z, n] of [[-3.4, 1.6, 3], [3.4, 1.7, 2], [.1, 2.2, 3]]) { const r = new T.Group(); r.position.set(x, 0, z); for (let i = 0; i < n; i++) { const t = new T.Mesh(new T.TorusGeometry(.27, .115, 8, 16), dunkel); t.rotation.x = Math.PI / 2; t.position.set((i % 2) * .05, .115 + i * .22, 0); t.castShadow = true; r.add(t); } g.add(r); S.teile.push(r); }
+      o.szene.add(g); S.g = g; sperren.push(S);
+    }
+    function sperreTakt(S, dt) { S.uhr = (S.uhr || 0) + dt; for (let i = 0; i < (S.lichter || []).length; i++) S.lichter[i].visible = (S.uhr * 1.7 + i * .5) % 1 < .55; }
+    /* Laeuft auch nach dem Auftrag weiter, bis alles weg ist */
+    function sperrenRaeumen(dt) { for (let i = sperren.length - 1; i >= 0; i--) { const S = sperren[i]; if (!S.weg && A && A.sperren && A.sperren.includes(S)) continue; S.umT = (S.umT || 0) + dt; const u = Math.min(1, S.umT / .5), k = u * u; S.teile.forEach((b, n) => { b.rotation.x = (n % 2 ? 1 : -1) * 1.45 * k; b.position.x += (b.position.x < 0 ? -1 : 1) * dt * (u < 1 ? 3.2 : 0); }); for (const l of S.lichter) l.visible = false; if (S.umT > 14 || !A && S.umT > 2 && H(S.g.position.x - P.pos.x, S.g.position.z - P.pos.z) > 45 || S.umT > 40) { o.szene.remove(S.g); S.g.traverse((q) => { if (q.geometry) q.geometry.dispose(); }); sperren.splice(i, 1); } } }
     function rtw(dt) {
       const c = A.wagen, m = c.mesh.position, K = c.fahrer, d = H(P.pos.x - m.x, P.pos.z - m.z);
       /* Blaulicht, Sirene, freie Bahn */
@@ -143,9 +155,10 @@
       let kampf = null;
       for (const S of A.sperren) {
         if (S.weg) continue; const p = S.ort || (S.ort = bei(A.weg, S.s, V(0, 0, 0)).clone());
-        if (!S.da) { if (S.s - K.s < 95) { S.da = true; S.gang = o.gang(p.x, p.z, 3, S === A.sperren[0] ? ['schlaeger', 'waechter', 'flink'] : ['brecher', 'werfer', 'stuermer']); S.gang.enemies.forEach((e, i) => { const g = Math.atan2(bei(A.weg, S.s + 1, _k).x - p.x, _k.z - p.z), q = (i - 1) * 2.0; e.pos.set(p.x + Math.cos(g) * q, o.groundY(p.x, p.z, 2), p.z - Math.sin(g) * q); e.bewacht = { pos: e.pos.clone() }; e.facing = g + Math.PI; }); } break; }
-        const lebt = S.gang.enemies.filter((e) => !e.dead && (e.webStufe || 0) < 3); if (!lebt.length) { S.weg = true; o.popupWorld('Straße frei!', p, '#8be9ff'); o.punkte(60, p); continue; }
-        kampf = S; const nah = H(m.x - p.x, m.z - p.z) < 16; if (nah) { let n = 0; for (const e of lebt) if (H(e.pos.x - m.x, e.pos.z - m.z) < 17 && !(e.staggerT > 0) && H(e.pos.x - P.pos.x, e.pos.z - P.pos.z) > 3.4) n++; A.leben -= n * 1.7 * dt; if (n && (A.funk = (A.funk || 0) - dt) <= 0) { A.funk = .8; o.funken(V(m.x + (zf() - .5) * 2, m.y + 1.2, m.z + (zf() - .5) * 2), 1.0, 0xffd9a0); o.SFX.blech(.05 * o.lage(m.x, m.z, 60).v); } }
+        if (!S.da) { if (S.s - K.s < 95) { S.da = true; sperreBauen(S, p); S.gang = o.gang(p.x, p.z, 3, S === A.sperren[0] ? ['schlaeger', 'waechter', 'flink'] : ['brecher', 'werfer', 'stuermer']); S.gang.enemies.forEach((e, i) => { const g = Math.atan2(bei(A.weg, S.s + 1, _k).x - p.x, _k.z - p.z), q = (i - 1) * 2.0; e.pos.set(p.x + Math.cos(g) * q, o.groundY(p.x, p.z, 2), p.z - Math.sin(g) * q); e.bewacht = { pos: e.pos.clone() }; e.facing = g + Math.PI; }); } break; }
+        /* Wer abgehauen oder verschwunden ist, sperrt auch nichts mehr. Vorher zaehlte er weiter mit: der Wagen stand vor einer leeren Strasse. */
+        const lebt = S.gang.enemies.filter((e) => !e.dead && !e.flieht && !e.anWand && o.enemies.indexOf(e) >= 0 && (e.webStufe || 0) < 3 && H(e.pos.x - p.x, e.pos.z - p.z) < 42); sperreTakt(S, dt); if (!lebt.length) { S.weg = true; o.SFX.crash && o.SFX.crash(.05, 0); o.popupWorld('Straße frei!', p, '#8be9ff'); o.punkte(60, p); continue; }
+        kampf = S; for (const e of lebt) if (H(e.pos.x - p.x, e.pos.z - p.z) > 16 && !e.bewacht && H(e.pos.x - P.pos.x, e.pos.z - P.pos.z) > 20) e.bewacht = { pos: V(p.x, p.y, p.z) }; const nah = H(m.x - p.x, m.z - p.z) < 16; if (nah) { let n = 0; for (const e of lebt) if (H(e.pos.x - m.x, e.pos.z - m.z) < 17 && !(e.staggerT > 0) && H(e.pos.x - P.pos.x, e.pos.z - P.pos.z) > 3.4) n++; A.leben -= n * 1.7 * dt; if (n && (A.funk = (A.funk || 0) - dt) <= 0) { A.funk = .8; o.funken(V(m.x + (zf() - .5) * 2, m.y + 1.2, m.z + (zf() - .5) * 2), 1.0, 0xffd9a0); o.SFX.blech(.05 * o.lage(m.x, m.z, 60).v); } }
         if (d < 30) for (const e of lebt) { e.bewacht = null; if (!e.target) { e.state = 'chase'; e.target = 'player'; } } break;
       }
       const rest = Math.max(0, A.weg.lang - K.s); A.text = '🚑 ' + (kampf && kampf.da && H(m.x - kampf.ort.x, m.z - kampf.ort.z) < 45 ? 'Straßensperre! Räum sie weg' : 'Begleite den Rettungswagen · ' + Math.round(rest) + ' m') + ' · Zustand ' + Math.max(0, Math.ceil(A.leben)) + ' %';
@@ -195,6 +208,7 @@
     const aus = {
       arten: Object.keys(ARTEN), jetzt: () => A,
       start(art) { if (A) aus.ende(); A = ARTEN[art][0](); if (A) A.seit = 0; return A; },
+      raeumen: sperrenRaeumen, sperren: () => sperren,
       schritt(dt) { if (!A) return; A.seit += dt; ARTEN[A.art][1](dt); return A; },
       ziel() {
         if (!A) return null; if (A.art === 'lager') return lagerZiel(); if (A.art === 'zeuge') return A.phase === 'hin' ? A.civ.pos : A.bis; if (A.art === 'kuehl') { const s = A.phase === 'hin' ? A.von : A.nach; return P.pos.y < -4 ? s : o.eingang(s); }
