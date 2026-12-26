@@ -7,7 +7,7 @@ test('Zusaetzliche Drehungen werden vor der Grundbewegung zurueckgenommen', () =
   assert.ok(a > 0 && a < h && h < b, 'Reihenfolge: zurueck, play, haltung, nach');
 });
 test('Wer ins Taxi steigt, darf auf die Fahrbahn und wird nicht weggestossen', () => {
-  assert.match(game, /c\.vorhaben\.art === 'taxi' \|\| c\.vorhaben\.art === 'aussteigen'/); assert.match(game, /car\.taxiHalt && c\.vorhaben && c\.vorhaben\.auto === car\) continue/);
+  assert.match(game, /c\.vorhaben\.art === 'taxi' \|\| c\.vorhaben\.art === 'aussteigen'/); assert.match(game, /c\.vorhaben\.auto === car && \(car\.taxiHalt \|\| car\.manoever\)\)\) continue/);
 });
 test('Ein Taxi gibt seinen Halt immer wieder frei', () => {
   assert.match(taxi, /function fertig\(e\)[^\n]*c\.taxiHalt = null/); assert.match(taxi, /if \(e\.c\.vorhaben !== e\.w \|\| e\.c\.state !== 'walk'\) \{ fertig\(e\)/); assert.match(lies('strom.js'), /!c\.taxiHalt/);

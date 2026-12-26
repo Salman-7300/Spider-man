@@ -1,11 +1,12 @@
 """Spricht alle Zeilen aus texte.py (Chatterbox, MIT) mit erfundenen Stimmen, die aus den CC0-Stimmen Thorsten und Kerstin
 verformt sind. Jede Aufnahme wird mitgeschrieben und bei Versprechern neu gesprochen. Macht nach einer Unterbrechung weiter."""
-import sys, os, re, json, time, difflib, numpy as np, soundfile as sf, librosa
+import sys, os, zlib, re, json, time, difflib, numpy as np, soundfile as sf, librosa
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0,os.getcwd())
 from texte import liste
 os.makedirs('refs',exist_ok=True); os.makedirs('roh',exist_ok=True)
 REF={'haupt':('thorsten_emotional-medium',0,.88,1.05,1.15),'kobalt':('thorsten-high',None,.96,.98,.95),'orkan':('thorsten_emotional-medium',4,.70,.86,1.05),'sehne':('kerstin-medium',None,.92,.97,1.0),'enforcer':('thorsten_emotional-medium',1,.50,.80,.95),'schatten':('thorsten_emotional-medium',2,.66,.92,.9),
  'zm1':('thorsten-high',None,1.06,1.02,1.1),'zm2':('thorsten_emotional-medium',4,.95,1.08,1.15),'zm3':('thorsten_emotional-medium',5,.80,.95,1.0),'zf1':('kerstin-medium',None,1.05,1.02,1.1),'zf2':('kerstin-medium',None,1.22,1.09,1.15),'zf3':('kerstin-medium',None,.90,.94,1.05),
+ 'basalt':('thorsten-high',None,.60,.83,1.0),'abriss':('thorsten_emotional-medium',1,.44,.79,.95),
  'g1':('thorsten_emotional-medium',1,.62,.93,1.0),'g2':('thorsten_emotional-medium',2,.86,.97,1.05)}
 SATZ='Die ganze Stadt schaut heute Abend zu mir hoch, und ich habe nicht vor, sie zu enttäuschen. Also los, bringen wir es zu Ende. Wer mich sucht, findet mich oben auf dem Dach.'
 offen=[k for k in REF if not os.path.exists(f'refs/v_{k}.wav')]
@@ -38,7 +39,7 @@ def runde(auswahl,versuch):
             for (nr,x),w in zip(b,S[v].klang(T)):
                 k=v+'|'+x; roh=w; w=putzen(w); d=len(w)/24000; h=hoer.text(np.concatenate([np.zeros(4800,np.float32),w.astype(np.float32),np.zeros(4800,np.float32)]),24000); soll=.28+len(x)*.068
                 q=difflib.SequenceMatcher(None,glatt(x),glatt(h)).ratio()-max(0,d/soll-1.55)*.5; alt=stand.get(k)
-                if alt is None or q>alt[1]: p=f'roh/{v}_{nr:03d}.wav'; sf.write(p,w,24000); stand[k]=[p,round(q,2),h,round(d,2),versuch]
+                if alt is None or q>alt[1]: p=f'roh/{v}_{zlib.crc32(x.encode()):08x}.wav'; sf.write(p,w,24000); stand[k]=[p,round(q,2),h,round(d,2),versuch]
                 else: alt[4:]=[versuch]
                 print(f'{len(stand)}/{len(L)} {time.time()-t0:.0f}s {v} {q:.2f} ({versuch}) {d:.1f}s | {x} | {h}',flush=True)
             json.dump(stand,open(Z,'w'),ensure_ascii=False,indent=0)

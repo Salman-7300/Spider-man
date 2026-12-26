@@ -32,13 +32,14 @@
         /* Rechts ab von der rechten Spur, links ab von der linken. */
         const spur = o.einordnen(car, rechts); if (Math.abs(spur - car.lane) > 1 && !car.flucht && !car.notfall) wechseln(car, spur);
       }
-      const W = car.will; if (!W || car.plan || car.um || d > (car.flucht || car.notfall ? 20 : 25)) return;
+      const W = car.will; if (W && W.muss && car.um && d < 20) { car.um = Math.abs(car.quer || 0) < .3 ? null : { q: 0, bis: car.s, spur: null }; if (!car.um) car.quer = 0; }
+      if (!W || car.plan || car.um && !(W.muss && d < 14) || d > (car.flucht || car.notfall ? 20 : 25)) return;
       if (!car.flucht && !car.notfall && Math.abs(o.einordnen(car, W.rechts) - car.lane) > 1 && !W.muss) { car.will = null; zahl.verworfen++; return; }
       const lang = laenge(car) > 6.5, C = car.axis === 'x' ? [W.lane, car.lane] : [car.lane, W.lane], sC = car.axis === 'x' ? C[0] : C[1], vor = (sC - car.s) * car.dir;
       const r = Math.max(2.4, Math.min(W.rechts ? (lang ? 7.2 : 5.2) : (lang ? 9.4 : 7.6), vor - .3));
       car.plan = Object.assign({ r, C, sA: sC - car.dir * r }, W); car.will = null;
     }
-    const nebenan = (car, lane, dir, vorn, hinten) => o.cars.some((c) => { if (c === car || c.aus || c.axis !== car.axis || Math.abs(c.lane + (c.um ? c.um.q : 0) - lane) > 1.2 && Math.abs(c.lane - lane) > 1.2) return false; const l = (c.s - car.s) * car.dir; return l > -hinten && l < vorn; });
+    const nebenan = (car, lane, dir, vorn, hinten) => o.cars.some((c) => { if (c === car || c.aus || c.axis !== car.axis || Math.abs(c.lane + (c.um ? c.um.q : 0) - lane) > 1.2 && Math.abs(c.lane - lane) > 1.2) return false; const l = (c.s - car.s) * car.dir, h = laenge(c) / 2, dv = (c.tempoJetzt || 0) * c.dir * car.dir - (car.tempoJetzt || 0); return l > -hinten - h - Math.max(0, dv) * 2 && l < vorn + h + Math.max(0, -dv) * 2; });
     function wechseln(car, lane) {
       if (car.um || nebenan(car, lane, car.dir, laenge(car) / 2 + 6, laenge(car) / 2 + 8)) return false;
       car.um = { q: lane - car.lane, bis: car.s + car.dir * 1e4, spur: lane }; zahl.spurwechsel = (zahl.spurwechsel || 0) + 1; return true;
@@ -49,10 +50,13 @@
     function frei(car) {
       const P = car.plan, bx = P.C[0] + P.v1[0] * P.r, bz = P.C[1] + P.v1[1] * P.r, L = laenge(car);
       for (const c of o.cars) {
-        if (c === car || c.aus) continue; const m = c.mesh.position; if (Math.abs(m.x - bx) > 45 || Math.abs(m.z - bz) > 45) continue;
-        const dB = Math.hypot(m.x - bx, m.z - bz); if (dB < (L + laenge(c)) / 2 + 1.2 && !(c.axis === P.axis && c.dir === P.dir && (c.tempoJetzt || 0) > 4)) return false;
-        if (c.bogen && c.bogen.linie === P.linie && Math.hypot(m.x - P.C[0], m.z - P.C[1]) < 14) return false;
-        if (!P.rechts && !c.held && c.axis === car.axis && c.dir === -car.dir) { const e = (P.linie - c.s) * c.dir; if (e > -5 && e < 9 + (c.tempoJetzt || 0) * 2.3 && (c.tempoJetzt || 0) > .8 && Math.abs(c.lane - car.lane) < 13) return false; }
+        if (c === car || c.aus || c.klemmVon === car) continue; const m = c.mesh.position;                         // wer auf mich wartet, haelt mich nicht auf
+        /* Quer ueber die Nachbarspur abbiegen: erst, wenn neben mir niemand ist. */
+        if (o.genau && c.axis === car.axis && c.dir === car.dir && !c.bogen) { const q = (m.x - car.mesh.position.x) * P.v1[0] + (m.z - car.mesh.position.z) * P.v1[1], l = (c.s - car.s) * car.dir; if (q > 1 && q < 9 && l > -(L + laenge(c)) / 2 - (car.wartBogen > 6 ? 0 : 5) && l < 13) { car.grund = 'frei1:' + c.nr; return false; } }
+        if (Math.abs(m.x - bx) > 45 || Math.abs(m.z - bz) > 45) continue;
+        const dB = Math.hypot(m.x - bx, m.z - bz); if (dB < (L + laenge(c)) / 2 + 1.2 && !(c.axis === P.axis && c.dir === P.dir && (c.tempoJetzt || 0) > 4)) { car.grund = 'frei2:' + c.nr; return false; }
+        if (c.bogen && c.bogen.linie === P.linie && Math.hypot(m.x - P.C[0], m.z - P.C[1]) < 14) { car.grund = 'frei3:' + c.nr; return false; }
+        if (!P.rechts && !c.held && c.axis === car.axis && c.dir === -car.dir) { const e = (P.linie - c.s) * c.dir; if (e > -5 && e < 9 + (c.tempoJetzt || 0) * 2.3 && (c.tempoJetzt || 0) > .8 && Math.abs(c.lane - car.lane) < 13) { car.grund = 'frei4:' + c.nr; return false; } }
       }
       return true;
     }
@@ -71,18 +75,26 @@
     function belegt(car) {
       const d = o.abstand(car), halt = d - (11.3 + laenge(car) / 2); if (halt < -.4 || halt > 9) return -1;
       const k = car.s + car.dir * d, q = o.mitte(car), kx = car.axis === 'x' ? k : q, kz = car.axis === 'x' ? q : k;
-      for (const c of o.cars) { if (c === car || c.aus || c.held || c.axis === car.axis && !c.bogen) continue; const m = c.mesh.position; const w = 5 + laenge(c) / 2; if (Math.abs(m.x - kx) < w && Math.abs(m.z - kz) < w) return halt; }
+      for (const c of o.cars) { if (c === car || c.aus || c.held || c.klemmVon === car || c.axis === car.axis && !c.bogen) continue; const m = c.mesh.position; const w = 5 + laenge(c) / 2; if (Math.abs(m.x - kx) < w && Math.abs(m.z - kz) < w) return halt; }
+      return -1;
+    }
+    /* Kommt man drueben auch wieder herunter? Steht hinter der Kreuzung schon
+       einer, bleibt man vor der Haltelinie - sonst steht man quer im Weg. */
+    function drueben(car) {
+      const d = o.abstand(car), L = laenge(car), halt = d - (11.3 + L / 2); if (halt < -.4 || halt > 11 || car.plan && !(car.plan.sA > 1e8)) return -1;
+      for (const c of o.cars) { if (c === car || c.aus || c.axis !== car.axis || c.dir !== car.dir || c.bogen || Math.abs(c.lane - car.lane) > 1.2 || (c.tempoJetzt || 0) > 2.6) continue; const l = (c.s - car.s) * car.dir - laenge(c) / 2; if (l > d - 6 && l < d + 9.5 + L + 1.2) return halt; }
       return -1;
     }
     /* Alle Tempovorgaben aus dem Abbiegen. */
     function tempo(car, ziel, dt) {
+      car.grund = '';
       if (car.bogen) {
         const m = car.mesh.position, y = car.mesh.rotation.y; ziel = Math.min(ziel, Math.sqrt((car.flucht ? 17 : car.notfall ? 7.5 : 3.4) * car.bogen.r));
-        if (!car.flucht) { const n = kegel(car, m.x, m.z, Math.sin(y), Math.cos(y), o.cars); if (n < 1.4 && (car.bogenWart = (car.bogenWart || 0) + dt) < 3.2) return 0; if (n < 1.4) return Math.min(ziel, 1.6); }
+        if (!car.flucht && !o.genau) { const n = kegel(car, m.x, m.z, Math.sin(y), Math.cos(y), o.cars); if (n < 1.4 && (car.bogenWart = (car.bogenWart || 0) + dt) < 3.2) return 0; if (n < 1.4) return Math.min(ziel, 1.6); }
         return ziel;
       }
-      if (!car.flucht && boegen.length) { const m = car.mesh.position, v = vek(car.axis, car.dir), n = kegel(car, m.x, m.z, v[0], v[1], boegen); if (n < 7) ziel = Math.min(ziel, Math.max(0, (n - 1.6) * 1.1)); }
-      if (!car.flucht) { const h = belegt(car); if (h >= 0 && (car.raeumT = (car.raeumT || 0) + ((car.tempoJetzt || 0) < .3 ? dt : 0)) < 7) ziel = Math.min(ziel, Math.sqrt(7 * h)); else if (h < 0) car.raeumT = 0; }
+      if (!car.flucht && !o.genau && boegen.length) { const m = car.mesh.position, v = vek(car.axis, car.dir), n = kegel(car, m.x, m.z, v[0], v[1], boegen); if (n < 7) ziel = Math.min(ziel, Math.max(0, (n - 1.6) * 1.1)); }
+      if (!car.flucht) { const h = belegt(car); if (h >= 0) car.grund = 'belegt'; if (h >= 0 && (car.raeumT = (car.raeumT || 0) + ((car.tempoJetzt || 0) < .3 ? dt : 0)) < 7) ziel = Math.min(ziel, Math.sqrt(7 * h)); else if (h < 0) car.raeumT = 0; const w = drueben(car); if (w >= 0) { car.grund = 'drueben'; ziel = Math.min(ziel, Math.sqrt(7 * Math.max(0, w))); } }
       const P = car.plan; if (!P) return ziel;
       const d = (P.sA - car.s) * car.dir, vk = kurvenTempo(car); ziel = Math.min(ziel, Math.sqrt(vk * vk + 2 * (car.flucht ? 11 : 2.8) * Math.max(0, d)));
       if (!car.flucht && d < 4 + (car.tempoJetzt || 0) * .8 && !frei(car)) {
@@ -143,7 +155,9 @@
     function stellen(car, zx, zh, zz, zy, v, dt) {
       const M = car.mesh, F = car.fed || (car.fed = { n: 0, nv: 0, r: 0, rv: 0, v, ry: zy, st: 0 }); if (M.rotation.order !== 'YXZ') M.rotation.order = 'YXZ';
       let x = zx, z = zz, ry = zy; const b = car.bogen;
-      if (car.um) { const U = car.um, da = (U.bis - car.s) * car.dir <= 0, z2 = da ? 0 : U.q; car.quer = (car.quer || 0) + klemm(z2 - (car.quer || 0), -1, 1) * Math.min(1, dt * (.35 + v * .16)); if (da && Math.abs(car.quer) < .05) { car.quer = 0; car.um = null; } if (U.spur !== null && Math.abs(car.quer - U.q) < .06) { car.lane += U.q; car.quer = 0; F.q = 0; car.um = null; if (car.axis === 'x') z = car.lane; else x = car.lane; } }
+      if (car.um) { const U = car.um, da = (U.bis - car.s) * car.dir <= 0, z2 = da ? 0 : U.q, neu = (car.quer || 0) + klemm(z2 - (car.quer || 0), -1, 1) * Math.min(1, dt * (.35 + Math.abs(v) * .16));
+        /* Ist daneben jemand, bleibt er, wo er ist; wird nichts frei, geht es zurueck auf die alte Spur. */
+        if (!o.seitlich || Math.abs(neu - (car.quer || 0)) < 1e-4 || o.seitlich(car, neu)) { car.quer = neu; U.zu = 0; } else if ((U.zu = (U.zu || 0) + dt) > 1.1 && !da) { U.bis = car.s; U.spur = null; U.q = 0; zahl.abgebrochen = (zahl.abgebrochen || 0) + 1; } if (da && Math.abs(car.quer) < .05) { car.quer = 0; car.um = null; } if (U.spur !== null && Math.abs(car.quer - U.q) < .06) { car.lane += U.q; car.quer = 0; F.q = 0; car.um = null; if (car.axis === 'x') z = car.lane; else x = car.lane; } }
       if (b) { x = b.x; z = b.z; ry = b.ry; }
       else if (car.quer) { const alt = F.q || 0; if (car.axis === 'x') z += car.quer; else x += car.quer; const dq = (car.quer - alt) / Math.max(dt, .001), vv = Math.max(v, .8); ry += klemm(Math.atan2(dq, vv), -.45, .45) * (car.axis === 'x' ? -car.dir : car.dir); }
       F.q = car.quer || 0;

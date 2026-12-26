@@ -44,11 +44,11 @@
         const ist = an && d === soll, A = ist ? LAGE[M.lage] : LAGE[d.n.startsWith('stadt') ? 'alltag' : d.n.startsWith('kampf') ? 'kampf' : d.n.startsWith('boss') ? 'boss' : 'film'], z = ist ? A.v : 0; d.v += klemm(z - d.v, -dt * A.v / A.aus, dt * A.v / A.ein); if (ist) { spiele(d); d.seit = uhr; } else if (d.v <= .001 && d.spielt) { d.a.pause(); d.spielt = false; }
         d.g.gain.setTargetAtTime(d.v * d.v / Math.max(.01, A.v), t, .04);
       }
-      const ducken = eposT > 1.4 ? .10 : eposT > 0 ? .45 : L.rede ? .42 : 1; duck += (ducken - duck) * Math.min(1, dt * (ducken < duck ? 14 : 1.6)); duckG.gain.setTargetAtTime(duck, t, .03); haupt.gain.setTargetAtTime(S.pegel() * (L.pause ? .5 : 1), t, .15); filter.frequency.setTargetAtTime(L.pause ? 750 : L.unten > .5 ? 1500 : 19000, t, .2); anzeige(dt, an);
+      const ducken = eposT > 1.4 ? .10 : eposT > 0 ? .45 : L.rede ? .42 : 1; duck += (ducken - duck) * Math.min(1, dt * (ducken < duck ? 14 : 1.6)); duckG.gain.setTargetAtTime(duck, t, .03); haupt.gain.setTargetAtTime(S.pegel('musik') * (L.pause ? .5 : 1), t, .15); filter.frequency.setTargetAtTime(L.pause ? 750 : L.unten > .5 ? 1500 : 19000, t, .2); anzeige(dt, an);
     };
 
     /* ================= Kurze Einsaetze ================= */
-    const einwurf = (b, von, lang, v) => { if (!b || S.stumm()) return; const q = c.createBufferSource(), g = c.createGain(); q.buffer = b; g.gain.value = v * S.pegel(); q.connect(g); g.connect(c.destination); q.start(c.currentTime, von, lang); };
+    const einwurf = (b, von, lang, v) => { if (!b || S.stumm()) return; const q = c.createBufferSource(), g = c.createGain(); q.buffer = b; g.gain.value = v * S.pegel('musik'); q.connect(g); g.connect(c.destination); q.start(c.currentTime, von, lang); };
     M.epos = function (i, sofort) { if (!c || !eposP || o.modus() !== 'an' || eposCd > 0 && !sofort) return false; const [von, lang] = EPOS[i === undefined ? M.zaehler.epos % EPOS.length : i % EPOS.length]; M.zaehler.epos++; eposCd = 8; eposT = lang - 1.2; einwurf(eposP, von, lang, .82); return true; };
     M.sieg = function () { if (!c || !siegP || o.modus() !== 'an') return; eposCd = 8; eposT = 9; einwurf(siegP, 0, 11.6, .6); };
 

@@ -34,7 +34,7 @@
     }
     function halte(c, p) { const t = WG.tuer(T, c.mesh, 'pkw', -1); if (!t || t.weg || t.s !== -1) return false; o.vergiss(c.mesh); const vor = t.griff[2] - .30; c.taxiHalt = { s: p.s - c.dir * vor, vor }; return true; }
     const steht = (c) => (c.tempoJetzt || 0) < .12 && Math.abs((c.taxiHalt.s - c.s) * c.dir) < .7;
-    function fertig(e) { const i = S.aktiv.indexOf(e); if (i >= 0) S.aktiv.splice(i, 1); const c = e.auto; if (c) { if (c.taxiHalt) c.taxiHalt = null; WG.oeffnen(c.mesh, false, 9); c.vergissT = 2; S.nachher = S.nachher || []; S.nachher.push(c); } }
+    function fertig(e) { e.fertig = true; const i = S.aktiv.indexOf(e); if (i >= 0) S.aktiv.splice(i, 1); const c = e.auto; if (c) { if (c.taxiHalt) c.taxiHalt = null; WG.oeffnen(c.mesh, false, 9); c.vergissT = 2; S.nachher = S.nachher || []; S.nachher.push(c); } }
 
     /* ---- Aussuchen ---- */
     function suche() {
@@ -86,6 +86,12 @@
       }
       if (w.phase === 2) { if (w.pT > .25 && !w.zu) { w.zu = true; WG.oeffnen(m, false, 8); } if (w.pT > .5 && !w.zuTon) { w.zuTon = true; o.klang(m.position); } if (geh(c, p.H, 1.4, .35) || w.pT > 4) { weiter(5); car.taxiHalt = null; fertig(w.e); o.ende(c); return false; } return true; }
       return aus();
+    };
+
+    /* Aus einem beliebigen Wagen am Bordstein steigt jemand aus (parken.js) */
+    S.steigAus = function (car) {
+      const t = WG.tuer(T, car.mesh, 'pkw', -1); if (!t || t.weg || t.s !== -1) return null; const vor = t.griff[2] - .30, m = car.mesh, K = am(m, 1.75, vor), H = am(m, 2.9, vor + .6); if (!o.platz(H.x, H.z, .28)) return null; const P = o.held(); let b = null, bd = 80; for (const c of o.leute) { if (!L.frei(c) || c.begleiter && c.begleiter.begleiter === c || c.hund || c.bahnsteig !== undefined) continue; const d = Math.hypot(c.pos.x - P.x, c.pos.z - P.z); if (d > bd && !o.sichtbar(c.pos.x, c.pos.z, 230)) { bd = d; b = c; } } if (!b) return null;
+      o.vergiss(m); car.taxiHalt = { s: car.s, vor }; o.setze(b, H.x, H.z); b.ausser = true; b.visual.root.visible = false; const p = { K, H }, w = L.beginne(b, 'aussteigen', { p, auto: car }), e = { c: b, w, p, auto: car, t: 0, fertig: false }; w.e = e; S.aktiv.push(e); return e;
     };
 
     /* ---- Je Bild ---- */

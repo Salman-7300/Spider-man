@@ -70,7 +70,7 @@ test('Settings changes persist and drive the existing graphics and camera values
   const { document: d, window } = fixture(), saved = new Map(); let graphics = 0;
   const context = vm.createContext({ document: d, window, istTouch: false,
     localStorage: { getItem: k => saved.get(k) || null, setItem: (k, v) => saved.set(k, v) },
-    wendeGrafikAn: () => graphics++, wendeTonAn: () => {}, wendeKarteAn: () => {}, zeigeEinstellungen: () => {} });
+    wendeGrafikAn: () => graphics++, wendeTonAn: () => {}, wendeKarteAn: () => {}, zeigeEinstellungen: () => {}, heldNameRein: (n) => n, heldNameSetzen: () => {} });
   const init = source.slice(source.indexOf('const EINST ='), source.indexOf('const settingsEl ='));
   const save = source.slice(source.indexOf('function einstSpeichern()'), source.indexOf('function wendeKarteAn()'));
   const a = source.indexOf('(function baueEinstellungen()'), b = source.indexOf('\n})();', a) + 6;

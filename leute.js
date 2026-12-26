@@ -61,7 +61,7 @@
       if (v.gelegt) { nimmZurueck(v); v.root.updateMatrixWorld(true); } if (g < .01 || !v.marionette || !v.knochen || v.procedural) return; const k = v.knochen; _A.clear(); for (const n in k) { const b = k[n]; if (b && b.quaternion) _A.set(b, b.quaternion.clone()); } _hp.copy(k.hips.position);
       /* Jede Figur ist anders gross: die Huefthoehe kommt aus ihrer eigenen
          Standhaltung. Im Stehen bleiben die Beine ganz, wie sie sind. */
-      const nat = k.hips.getWorldPosition(_w).y - ort.y, steht = Q.h[2] > .88 && Math.abs(Q.fl[0]) < .05; Q = Object.assign({}, Q, { natur: true, h: steht ? [0, 0, nat, 0, 0, 0] : [Q.h[0], Q.h[1], Q.h[2] * nat / .93, Q.h[3], Q.h[4], Q.h[5]] }, steht ? { s: [Q.s[0] + Q.h[3], Q.s[1] + Q.h[4], Q.s[2]] } : null);
+      const nat = k.hips.getWorldPosition(_w).y - ort.y, steht = !Q.fest && Q.h[2] > .88 && Math.abs(Q.fl[0]) < .05; Q = Object.assign({}, Q, { natur: true, h: steht ? [0, 0, nat, 0, 0, 0] : [Q.h[0], Q.h[1], Q.h[2] * nat / .93, Q.h[3], Q.h[4], Q.h[5]] }, steht ? { s: [Q.s[0] + Q.h[3], Q.s[1] + Q.h[4], Q.s[2]] } : null);
       /* Arme an die Groesse anpassen, sonst telefonieren kleine Leute ueber dem Kopf. */
       if (Q.hand && k.rightarm) { const sh = klemm((k.rightarm.getWorldPosition(_w).y - ort.y) / 1.43, .82, 1.08), an_ = (z) => [z[0], z[1], z[2] * sh]; Q.hl = an_(Q.hl); Q.hr = an_(Q.hr); }
       if (!v.marionette(Q, ort, blick, skala || 1)) return;
@@ -140,7 +140,7 @@
     L.fuehrt = function (c, dt) {
       const w = c.vorhaben; if (!w) return false; w.t += dt; w.pT = (w.pT || 0) + dt; const weiter = (p) => { w.phase = p; w.pT = 0; }; w.pose = null; w.an = false; const zeig = (p) => { w.pose = p; w.an = true; };
       /* Kommt er nicht hin, laesst er es. */
-      if (w.phase === 0 && w.t > 16 && !w.mit && w.art !== 'gefallen' && w.art !== 'aussteigen') { ende(c); return false; }
+      if (w.phase === 0 && w.t > 16 && !w.mit && w.art !== 'gefallen' && w.art !== 'aussteigen' && w.art !== 'rad' && w.art !== 'bus') { ende(c); return false; }
       switch (w.art) {
         case 'laden': {
           const t = w.zu, x = t.x + t.nx * .62, z = t.z + t.nz * .62;
@@ -185,6 +185,8 @@
         case 'gefallen': { G(c, 0, 0, 0); dreh(c, Math.atan2(P.pos.x - c.pos.x, P.pos.z - c.pos.z), dt, 4); zeig(Math.floor(w.t / 3.2) % 2 ? 'zeigen' : 'bitte'); if (w.pose === 'zeigen' && L.gefallen && L.gefallen.p) c.facing = Math.atan2(L.gefallen.p.x - c.pos.x, L.gefallen.p.z - c.pos.z); return true; }
       }
       if (L.gang) { const r = L.gang.fuehrt(c, w, dt, zeig); if (r !== undefined) return r; }
+      if (L.rad) { const r = L.rad.fuehrt(c, w); if (r !== undefined) return r; }
+      if (L.bus) { const r = L.bus.fuehrt(c, w, dt, zeig, weiter); if (r !== undefined) return r; }
       if (L.taxi) { const r = L.taxi.fuehrt(c, w, dt, zeig, weiter); if (r !== undefined) return r; }
       if (L.strasse) { const r = L.strasse.fuehrt(c, w, dt, zeig, weiter); if (r !== undefined) return r; }
       ende(c); return false;
@@ -207,12 +209,12 @@
     const BEIDE = new Set(['foto', 'schuh', 'knien', 'warm', 'bitte', 'block', 'geben', 'zeigHandy', 'selfie', 'entsetzt', 'daumen']), sitzt = (c) => !!c.saAnker && c.saArt === 'sitzen' && (c.saPhase === 'da' || c.saPhase === 'setzen' && c.saW > .15 || c.saPhase === 'auf' && c.saW > .30);
     L.haltung = function (c, dt, dRaum, tempo) {
       const w = c.vorhaben; if (HD && dRaum < 70) HD.taschen(c, sitzt(c) ? 2 : w && w.an && w.t > .15 && BEIDE.has(w.pose) ? 1 : 0, dt);
-      if (c.visual.gelegt) nimmZurueck(c.visual); if (dRaum > 42) { if (w) w.g = w.an ? 1 : 0; c.rest = null; return; }
+      if (c.visual.gelegt) nimmZurueck(c.visual); if (dRaum > (w && w.art === 'rad' ? 78 : 42)) { if (w) w.g = w.an ? 1 : 0; c.rest = null; return; }
       if (w) {
         const soll = w.an ? 1 : 0; if (w.pose && w.pose !== w.alt) { if (w.alt && w.g > .3) { w.von = w.alt; w.uT = 0; } w.alt = w.pose; } w.uT = Math.min(1, (w.uT === undefined ? 1 : w.uT) + dt * 3.6);
         w.g = klemm(w.g + (soll - w.g) * Math.min(1, dt * 9), 0, 1); const p = w.alt && HALT[w.alt];
         if (p && w.g > .02) { let Q = p; if (w.von && w.uT < 1) { const u = gl(0, 1, w.uT), A = HALT[w.von]; Q = { b: 0 }; for (const k of ['h', 's', 'k', 'kopf', 'hl', 'hr', 'fl', 'fr']) Q[k] = misch(A[k], p[k], u); Q.hand = p.hand; } if (w.alt === 'winken' || w.alt === 'schimpfen') { Q = Object.assign({}, Q); const z = o.zeit() * (w.alt === 'winken' ? 9 : 12) + c.phase; Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(z) * .11, Q.hr[2] - (w.alt === 'schimpfen' ? Math.abs(Math.sin(z)) * .10 : 0)]; }
-          if (w.alt === 'knien') { Q = Object.assign({}, Q); const z = Math.sin(o.zeit() * 2.4 + c.phase) * .03; Q.hl = [Q.hl[0], Q.hl[1], Q.hl[2] + z]; Q.hr = [Q.hr[0], Q.hr[1], Q.hr[2] - z]; } if (L.strasse) Q = L.strasse.pose(c, w, Q); { const b = HD && w.pose !== 'uhr' && c.visual.traegt && c.visual.traegt.find((q) => q.visible && !q.userData.steht), d_ = c.ding && c.ding.art === 'tuete' && !(HD && HD.steht(c.ding.m)); if (b || d_ && HD) { const li = b ? /left/i.test(b.parent.name) : c.ding.seite === 'L', z = li ? 1 : -1; Q = Object.assign({}, Q, { hand: Object.assign({}, Q.hand, li ? { l: ['faust', [.08, 0, -1], [0, -1, 0]] } : { r: ['faust', [.08, 0, -1], [0, 1, 0]] }) }); Q[li ? 'hl' : 'hr'] = [.03, .25 * z, .80]; if (w.alt === 'daumen' && li) { Q.hr = [.24, -.24, 1.28]; Q.hand.r = ['daumen', [1, .15, .05], [0, 1, 0]]; } } }
+          if (w.alt === 'knien') { Q = Object.assign({}, Q); const z = Math.sin(o.zeit() * 2.4 + c.phase) * .03; Q.hl = [Q.hl[0], Q.hl[1], Q.hl[2] + z]; Q.hr = [Q.hr[0], Q.hr[1], Q.hr[2] - z]; } if (L.strasse) Q = L.strasse.pose(c, w, Q); if (L.rad) Q = L.rad.pose(c, w, Q); { const b = HD && w.pose !== 'uhr' && c.visual.traegt && c.visual.traegt.find((q) => q.visible && !q.userData.steht), d_ = c.ding && c.ding.art === 'tuete' && !(HD && HD.steht(c.ding.m)); if (b || d_ && HD) { const li = b ? /left/i.test(b.parent.name) : c.ding.seite === 'L', z = li ? 1 : -1; Q = Object.assign({}, Q, { hand: Object.assign({}, Q.hand, li ? { l: ['faust', [.08, 0, -1], [0, -1, 0]] } : { r: ['faust', [.08, 0, -1], [0, 1, 0]] }) }); Q[li ? 'hl' : 'hr'] = [.03, .25 * z, .80]; if (w.alt === 'daumen' && li) { Q.hr = [.24, -.24, 1.28]; Q.hand.r = ['daumen', [1, .15, .05], [0, 1, 0]]; } } }
           if (w.alt === 'winken' && HD) { const z = Math.sin(o.zeit() * 9 + c.phase); Q.hand = Object.assign({}, Q.hand, { r: ['flach', [.05, -.10 + z * .30, 1], [1, 0, 0]] }); }
           const S = L.szene, mit = HD && w.art === 'mit' && S && S.c === c && S.H; if (mit && S.art === 'selfie') Q = Object.assign({}, Q, { kopf: S.t < 2.8 ? [-.05, -.12 * (S.aussen || 1)] : [.22, .10 * (S.aussen || 1)], s: [.02, 0, .04 * (S.aussen || 1)] }); lege(c.visual, Q, c.pos, c.facing, w.g, 1, mit ? (v) => HD.arme(S, 'C', v) : null); }
         if (c.handy) { if (w.handy && w.g > .4) { c.handy.visible = true; if (c.visual.legeInHand && HD) { c.visual.legeInHand(w.handySeite || 'R', c.handy, .128, .024, 0, .10); c.handyInHand = !w.handySeite || w.handySeite === 'R'; } else if (c.visual.haltAusgerichtet) c.visual.haltAusgerichtet(c.handy, c.facing + Math.PI, w.pose === 'telefon' ? 1.2 : .06, _w.set(0, .07, 0)); } else if (w.an) c.handy.visible = false; }
@@ -360,7 +362,7 @@
 
     /* ================= Je Bild ================= */
     L.takt = function (dt) {
-      if (HD) HD.fege(dt); if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt); if (L.strasse) L.strasse.takt(dt); if (L.taxi) L.taxi.takt(dt);
+      if (HD) HD.fege(dt); if (L.tipp && (L.tipp.t -= dt) <= 0) L.tipp = null; reagiere(dt); gefallenTakt(dt); if (L.strasse) L.strasse.takt(dt); if (L.taxi) L.taxi.takt(dt); if (L.rad) L.rad.takt(dt); if (L.bus) L.bus.takt(dt);
       if ((wahlCd -= dt) > 0) return; wahlCd = .4; let n = 0; const l = [];
       for (const c of o.leute) { if (c.vorhaben) { if (!c.vorhaben.mit) n++; continue; } if (!frei(c)) continue; wesen(c); if (c.state === 'flee') continue; c.willCd -= .4; if (c.willCd > 0) continue; const d = nah(c.pos, P.pos); if (d < 60 && d > 4) l.push(c); else c.willCd = 4 + zf() * 8; }
       if (n < 14 && l.length) nimmVor(wahl(l)); if (belegt.size > 60) for (const [k, t] of belegt) if (t < o.zeit()) belegt.delete(k);

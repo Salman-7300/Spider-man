@@ -29,7 +29,22 @@ HELDEN = {
   'knapp': ['Zu nah. Viel zu nah.'], 'sieg': ['Kein Pfeil verschwendet.', 'Still. So mag ich die Stadt.'],
   'gruss': ['Geh nur. Ich passe auf.', 'Kein Wort über mein Versteck.', 'Bleib im Licht.'], 'selfie': ['Nur eins. Und ohne Blitz.'], 'autogramm': ['Für dich? Also gut.'], 'abklatschen': ['Na schön.'],
   'film': ['Zusammen.', 'Auf die Beine. Er blinzelt gleich.', 'Links oder rechts?', 'Halt ihn still!', 'Du bist laut. Aber du triffst.', 'Er blinzelt immer, bevor er verschwindet.', 'Sehne. Ich halte dir den Rücken frei.', 'Noch zwei, drei gute Treffer!', 'Halt ihn still. Jetzt!', 'Ich nehme das Zimmer mit der besten Sicht.', 'Ich mache dir Licht. Dann schlag zu!', 'Licht!']}}
+HELDEN['basalt'] = {
+  'kampf': ['Ich zähle bis drei. Eins. Drei!', 'Ihr habt euch den Falschen ausgesucht.', 'Kommt ruhig alle auf einmal.', 'Das wird laut.'],
+  'kombo': ['Ich bin gerade erst warm geworden!', 'Noch mehr? Gern!'], 'stampf': ['Festhalten!'], 'wurf': ['Fang!', 'Der war gerade frei.'], 'fokus1': ['Und jetzt der ganze Berg!'], 'fokus2': ['Die Erde hört auf mich.'], 'sprung': ['Achtung, da unten!'], 'haut': ['Hart wie Stein.'],
+  'knapp': ['Da ist ein Riss. Na und?'], 'sieg': ['So. Feierabend.', 'Wer räumt das jetzt auf?', 'Und keiner sagt Danke.'],
+  'gruss': ['Vorsichtig drücken.', 'Schön hast du es hier.', 'Halt dich an mir fest.'], 'selfie': ['Passe ich da überhaupt drauf?'], 'autogramm': ['Der Stift ist abgebrochen. Tut mir leid.'], 'abklatschen': ['Ganz sanft. Versprochen.'],
+  'film': ['Zusammen.', 'Lass das Haus in Ruhe. Da wohnen Leute.', 'Du links, ich mitten durch?', 'Jetzt du!', 'Du triffst gut. Für jemanden, der so dünn ist.', 'Du triffst gut. Für eine Blechbüchse.', 'Du triffst gut. Für jemanden mit Zahnstochern.', 'Du triffst gut. Für jemanden aus heißer Luft.', 'Er wackelt schon. Weiter!', 'Zusammen. Jetzt!', 'Bei dir oben ist noch ein Zimmer frei? Mit starkem Boden?']}
+# Ein freigeschalteter Held kommt auf Zuruf in die freie Stadt: Ankunft, nichts los, Sieg, Abschied
+FREI = {
+ 'haupt': {'kommt': ['Habt ihr ohne mich angefangen?', 'Platz da, ich komme!'], 'ruhig': ['Hier ist ja gar nichts los. Schön!'], 'sieg': ['Gutes Team. Wirklich gutes Team.'], 'geht': ['Ich muss los. Mein Abendessen wird kalt!']},
+ 'kobalt': {'kommt': ['Unterstützung trifft ein.', 'Ich übernehme die Luft.'], 'ruhig': ['Keine Ziele. Ich begleite dich ein Stück.'], 'sieg': ['Sauber erledigt.'], 'geht': ['Ich fliege zurück. Der Akku ist fast leer.']},
+ 'orkan': {'kommt': ['Du rufst, der Sturm kommt.', 'Wer wagt es?'], 'ruhig': ['Kein Kampf? Dann gehen wir eben spazieren.'], 'sieg': ['Das war kaum ein Windhauch.'], 'geht': ['Ruf mich, wenn es wieder donnern soll.']},
+ 'sehne': {'kommt': ['Ich war schon die ganze Zeit hier.', 'Sag mir, wen zuerst.'], 'ruhig': ['Ruhig heute. Genau so mag ich es.'], 'sieg': ['Sechs Pfeile, sechs Treffer.'], 'geht': ['Ich bin wieder oben auf den Dächern.']},
+ 'basalt': {'kommt': ['Wer hat hier Streit bestellt?', 'Geht zur Seite. Jetzt komme ich.'], 'ruhig': ['Kein Ärger? Dann setze ich mich kurz.'], 'sieg': ['Die stehen so schnell nicht wieder auf.'], 'geht': ['Ich geh dann. Hoffentlich hält die Treppe.']}}
+NAMEN = ['Salto!', 'Da ist Salto!', 'Danke, Salto!', 'Kobalt!', 'Orkan!', 'Sehne!', 'Basalt!']
 BOSSE = {
+ 'abriss': {'film': ['Dieses Viertel steht mir im Weg.', 'Alles fällt irgendwann um.'], 'kampf': ['Ich mache alles platt!', 'Weg mit dem alten Kram!', 'Stahl bricht jeden Knochen!', 'Du bist der Nächste!'], 'getroffen': ['Meine Hydraulik!'], 'ende': ['Die Bagger kommen trotzdem.']},
  'enforcer': {'film': ['Du stehst mir im Weg.', 'Zeit zu schlafen, Kleiner.'], 'kampf': ['Ist das alles?', 'Bleib liegen!', 'Ich breche dich in zwei Hälften!', 'Mich hält keiner auf!'], 'getroffen': ['Das wirst du bereuen!'], 'ende': ['Das ist noch nicht vorbei.']},
  'schatten': {'film': ['Du hättest wegsehen sollen.', 'Ganz still jetzt.'], 'kampf': ['Hinter dir.', 'Du schlägst ins Leere.', 'Hörst du mich atmen?', 'Die Dunkelheit gehört mir.'], 'getroffen': ['Nicht das Licht!'], 'ende': ['Schatten sterben nicht.']}}
 # Passanten: alle Stimmen fuer das Haeufige, zwei (Mann, Frau) fuer den Rest
@@ -52,6 +67,7 @@ def liste():
     for i,x in enumerate(SONST): l+=[(ZIVIL['m'][i%3],x,.8 if x in laut else .55),(ZIVIL['f'][(i+1)%3],x,.8 if x in laut else .55)]
     for x in OFT: l+=[(s,x,.8 if x in laut else .55) for s in ZIVIL['m']+ZIVIL['f']]
     l+=[(s,x,.75) for s in ('g1','g2') for x in GEGNER[s]+GEGNER['beide']]; l+=[(s,x,.55) for i,x in enumerate(ZUSATZ) for s in (ZIVIL['m'][i%3],ZIVIL['f'][i%3])]
+    l+=[(v,x,.6) for v,d in FREI.items() for z in d.values() for x in z]; l+=[(z,x,.7) for i,x in enumerate(NAMEN) for z in ((ZIVIL['m'][i%3],ZIVIL['f'][i%3]) if i<3 else (ZIVIL['m'][i%3],ZIVIL['f'][(i+1)%3]))]
     r=[]; [r.append(q) for q in l if (q[0],q[1]) not in {(a,b) for a,b,_ in r}]; return r
 if __name__=='__main__':
     l=liste(); print(len(l),'Zeilen',sum(len(x[1]) for x in l),'Zeichen')

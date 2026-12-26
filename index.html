@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.37.1</title>
+<title>City Swing 1.38.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -291,6 +291,8 @@
   .modal-close, #settings button, #fortschritt button:not(.kauf) { color:#fff; background:#de424d; border:0; border-radius:5px; padding:13px 18px; width:100%; margin-top:22px; }
   #settings .zeile { padding:12px 0; margin:0; border-bottom:1px solid #ffffff10; }
   #settings .zeile label { flex:0 0 155px; font-size:14px; }
+  #settings .zeile.unter { padding:7px 0 7px 18px; border-bottom-color:transparent; } #settings .zeile.unter label { flex-basis:137px; font-size:13px; color:#b9c6d6; }
+  #settings #setName { flex:1; min-width:0; background:#1b2a3a; color:#fff; border:1px solid #ffffff22; border-radius:7px; padding:9px 12px; font:600 15px/1.2 inherit; letter-spacing:.06em; text-transform:uppercase; }
   #settings select { min-width:0; flex:1; max-width:100%; padding:9px; background:#192a3b; }
   #settings .hinweis { color:#a4b5c4; opacity:1; }
   #settings, #fortschritt { backdrop-filter:blur(9px); }
@@ -361,7 +363,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.37.1</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.38.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -420,6 +422,7 @@
       <dl class="key-list">
         <div><dt><kbd>C</kbd></dt><dd><strong>Selbst fahren</strong> · An einem geparkten Wagen oder vor einem langsamen Auto einsteigen. <kbd>W</kbd> Gas, <kbd>S</kbd> Bremse und Rückwärtsgang, <kbd>A</kbd> / <kbd>D</kbd> lenken, <kbd>Leertaste</kbd> Handbremse, <kbd>E</kbd> Hupe, <kbd>Q</kbd> Blaulicht im Streifenwagen, <kbd>R</kbd> zurück auf die Straße, <kbd>C</kbd> aussteigen. In voller Fahrt springst du nach oben heraus.</dd></div>
         <div><dt><kbd>C</kbd> · vier Arten</dt><dd><strong>Tür öffnen</strong> mit kurzem Druck · <strong>Tür abreißen</strong>: <kbd>C</kbd> halten · <strong>Durchs Fenster</strong>: im Sprint <kbd>C</kbd> · <strong>Mit dem Netz</strong>: aus 3 bis 9 Metern vor dem Wagen <kbd>C</kbd>.</dd></div>
+        <div><dt><kbd>U</kbd></dt><dd>Einen anderen Helden zu Hilfe rufen · noch einmal U: nächster Held · ist er da, schickt U ihn heim</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>Nächster Musiktitel · gedrückt halten: Musik ganz aus und wieder an</dd></div>
         <div><dt><kbd>J</kbd></dt><dd>Auftrag annehmen · zweimal J: laufenden Auftrag abbrechen</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Handeln, wenn unten in der Mitte ein Hinweis steht: Verletzten helfen · Tür mit Lampe betreten oder verlassen · Person ansprechen</dd></div>
@@ -520,7 +523,7 @@
   <!-- Spinnensinn: Zeiger in Richtung der Gefahr, auch wenn sie im Ruecken liegt -->
   <div id="sinn"></div>
   <div id="crosshair"></div>
-  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>N</kbd> Musik <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
+  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>U</kbd> Held rufen <kbd>N</kbd> Musik <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
   <div id="help">H öffnet die Steuerung. Esc öffnet das Menü.</div>
   <div id="vignette"></div>
 </div>
@@ -543,17 +546,25 @@
 <div id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="box">
     <p class="eyebrow">SO SPIELST DU AM LIEBSTEN</p><h2 id="settings-title">Einstellungen</h2>
+    <div class="zeile"><label for="setName">Name deines Helden</label>
+      <input id="setName" type="text" maxlength="12" autocomplete="off" spellcheck="false"></div>
     <div class="zeile"><label for="setMaus" id="lblMaus">Mausempfindlichkeit</label>
       <input id="setMaus" type="range" min="30" max="260" step="5"><span class="wert" id="wMaus"></span></div>
-    <div class="zeile"><label for="setTon">Lautstärke</label>
+    <div class="zeile"><label for="setTon">Lautstärke gesamt</label>
       <input id="setTon" type="range" min="0" max="100" step="5"><span class="wert" id="wTon"></span></div>
-    <div class="zeile"><label for="setMusik">Musik</label>
+    <div class="zeile unter"><label for="setTonMusik">Musik</label>
+      <input id="setTonMusik" type="range" min="0" max="150" step="5"><span class="wert" id="wTonMusik"></span></div>
+    <div class="zeile unter"><label for="setTonStimmen">Stimmen</label>
+      <input id="setTonStimmen" type="range" min="0" max="150" step="5"><span class="wert" id="wTonStimmen"></span></div>
+    <div class="zeile unter"><label for="setTonKlang">Geräusche</label>
+      <input id="setTonKlang" type="range" min="0" max="150" step="5"><span class="wert" id="wTonKlang"></span></div>
+    <div class="zeile"><label for="setMusik">Musik spielt</label>
       <select id="setMusik">
         <option value="an">An – Stadtklang und Musik (N: Titel, N halten: aus)</option>
         <option value="stadt">Nur Stadtklang</option>
         <option value="aus">Aus</option>
       </select></div>
-    <div class="zeile"><label for="setStimmen">Stimmen</label>
+    <div class="zeile"><label for="setStimmen">Es sprechen</label>
       <select id="setStimmen">
         <option value="an">Alle – Helden, Gegner und Passanten</option>
         <option value="helden">Nur Helden, Bosse und Filme</option>
@@ -644,7 +655,7 @@
 <script src="feinbild.js?v=2"></script>
 <script src="glanz.js?v=8"></script>
 <script src="klar.js?v=2"></script>
-<script src="helden.js?v=11"></script>
+<script src="helden.js?v=12"></script>
 <script src="boss.js?v=3"></script>
 <script src="schatten.js?v=2"></script>
 <script src="kraft.js?v=5"></script>
@@ -660,7 +671,8 @@
 <script src="strasse.js?v=4"></script>
 <script src="koennen.js?v=6"></script>
 <script src="drohne.js?v=3"></script>
-<script src="helfer.js?v=6"></script>
+<script src="gefaehrte.js?v=1"></script>
+<script src="helfer.js?v=7"></script>
 <script src="lift.js?v=1"></script>
 <script src="base.js?v=6"></script>
 <script src="formen.js?v=2"></script>
@@ -685,18 +697,22 @@
 <script src="wasser.js?v=1"></script>
 <script src="wagen.js?v=3"></script>
 <script src="kippen.js?v=2"></script>
-<script src="verkehr.js?v=4"></script>
-<script src="strom.js?v=2"></script>
+<script src="abstand.js?v=1"></script>
+<script src="verkehr.js?v=5"></script>
+<script src="strom.js?v=3"></script>
 <script src="helikopter.js?v=2"></script>
 <script src="gangart.js?v=1"></script>
-<script src="taxi.js?v=1"></script>
+<script src="rad.js?v=1"></script>
+<script src="bus.js?v=1"></script>
+<script src="parken.js?v=1"></script>
+<script src="taxi.js?v=2"></script>
 <script src="einstieg.js?v=1"></script>
 <script src="auto.js?v=6"></script>
 <script src="passanten.js?v=10"></script>
 <script src="sturz.js?v=2"></script>
 <script src="gewissen.js?v=1"></script>
 <script src="haende.js?v=1"></script>
-<script src="leute.js?v=9"></script>
+<script src="leute.js?v=10"></script>
 <script src="auftrag.js?v=4"></script>
 <script src="gegner.js?v=3"></script>
 <script src="symbiont.js?v=4"></script>
@@ -704,9 +720,9 @@
 <script src="kampf.js?v=6"></script>
 <script src="finisher.js?v=2"></script>
 <script src="klang.js?v=1"></script>
-<script src="musik.js?v=2"></script>
-<script src="stimmen.js?v=1"></script>
+<script src="musik.js?v=3"></script>
+<script src="stimmen.js?v=2"></script>
 <script src="mund.js?v=1"></script>
-<script src="game.js?v=1409"></script>
+<script src="game.js?v=1410"></script>
 </body>
 </html>

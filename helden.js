@@ -9,7 +9,7 @@
 (function () {
   'use strict';
   const LISTE = [
-    { id: 'haupt', name: 'HAUPTHELD', rolle: 'Netz und Tempo', farbe: 0x35e6dc, wer: 'faden',
+    { id: 'haupt', name: 'SALTO', rolle: 'Netz und Tempo', farbe: 0x35e6dc, wer: 'faden',
       text: 'Schwingen, klettern, einwickeln, verwandeln' },
     { id: 'kobalt', name: 'KOBALT', rolle: 'Flug und Technik', farbe: 0xffa63d, wer: 'kobalt', datei: 'assets/held-kobalt.glb',
       text: 'Fliegen, Energiestrahl, Raketen, Schild',
@@ -143,7 +143,7 @@
     /* ---- Zweite Figur desselben Helden: Helfer im Kampf ----
        o.neueFigur baut eine vollstaendige Spielfigur mit allen Bewegungen,
        sie bekommt nur eine andere Haut. */
-    H.figur = (id) => lade(held(id).datei).then((g) => H.figurAus(g));
+    H.figur = (id) => { const d = id === 'haupt' ? (ANZUEGE.find((a) => a.id === H.anzug) || {}).datei : held(id).datei; return d ? lade(d).then((g) => H.figurAus(g)) : Promise.resolve(o.optik(() => o.neueFigur())); };
     H.figurAus = function (g) {
       return o.optik(() => {
         const v = o.neueFigur(); let vorbild = null; const weg = []; v.root.traverse((q) => { if (q.isSkinnedMesh) { vorbild = vorbild || q; weg.push(q); } }); if (!vorbild) return null;

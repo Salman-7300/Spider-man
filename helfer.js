@@ -33,12 +33,14 @@
         auftritt(F) { F.K.helferin.auftritt(F.pos.clone()); }, sprung(F, von, nach) { F.K.helferin.sprung(von, nach); }, streut(F, von, nach) { F.K.A.spritzer(nach, 6, 6, .035); },
         hilft(F, m) { F.zielE = F.boss; F.K.helferin.zielSchuss(F.boss, () => {}, false); F.K.A.kugel(m, 1.3, .6); }, finale(F, m, b) { F.K.helferin.finale(m, b); }, weg(F) { F.K.helferin.abgang(F.pos.clone()); } }
     };
-    const bild = (F) => BILD[F.id] || BILD.orkan, waffeBauen = (K) => K.speerBauen ? K.speerBauen() : K.bogenBauen();
-    const spricht = (l) => { const t = TEXT[S.an.id]; for (const z of l) S.sage(t.name, t.farbe, z); };
+    const GF = window.CITY_GEFAEHRTE ? window.CITY_GEFAEHRTE(T, o, { trifft: (e, d, k) => trifft(e, d, k), hand: (F, s) => hand(F, s), mitte, lebt }) : null; if (GF) { Object.assign(BILD, GF.BILD); S.gefaehrten = GF; }
+    const bild = (F) => BILD[F.id] || BILD.orkan, waffeBauen = (K) => K.speerBauen ? K.speerBauen() : K.bogenBauen ? K.bogenBauen() : new T.Group();
+    const spricht = (l) => { const t = o.wer ? o.wer(S.an.id) : TEXT[S.an.id]; for (const z of l || []) S.sage(t.name, t.farbe, z); };
+    const holeKraft = (id) => o.kraft(id) && o.kraft(id).A && id !== 'kobalt' && id !== 'basalt' ? o.kraft(id) : GF && GF.kraft(id) || o.kraft(id);
 
     /* ---- Herbeirufen ---- */
     S.rufe = function (id, boss) {
-      if (S.an || !boss || boss.dead) return false; const K = o.kraft(id); if (!K) return false;
+      if (S.an && S.an.frei) S.geh(true); if (S.an || !boss || boss.dead) return false; const K = holeKraft(id); if (!K) return false;
       const w = Math.random() * 6.28; let ort = null; for (let i = 0; i < 10 && !ort; i++) { const a = w + i * .63, x = boss.pos.x + Math.sin(a) * 5, z = boss.pos.z + Math.cos(a) * 5, y = o.boden(x, z, boss.pos.y + 1); if (Math.abs(y - boss.pos.y) < 1.2 && o.frei(boss.pos.x, boss.pos.y + 1, boss.pos.z, x, y + 1, z)) ort = V(x, y, z); } ort = ort || boss.pos.clone().add(V(0, 0, 4));
       const F = S.an = { id, K, boss, z: 'laedt', t: 0, pos: ort, vel: V(), radius: .42, onGround: true, ry: 0, naechster: 2.2, seite: Math.random() < .5 ? 1 : -1, seiteT: 3, v: null, halb: false, anim: 'idle', speerT: 0 };
       const da = (v) => { if (S.an !== F) return; F.v = v; if (!v) { S.an = null; return; } F.z = 'kommt'; F.t = 0; F.ein = false; v.root.visible = false; };
@@ -47,12 +49,43 @@
     /* Fuer Filmszenen (film.js): Figur vorher holen, danach uebernehmen */
     S.lade = (id) => { if (!figuren[id]) o.figur(id).then((v) => { if (v) { figuren[id] = v; if (!S.an) v.root.visible = false; } }).catch(() => {}); };
     S.figur = (id) => figuren[id] || null;
-    S.uebernimm = function (id, boss, ort, blick) { const K = o.kraft(id), v = figuren[id]; if (!K || !v) return false; if (S.an) S.geh(); S.an = { id, K, boss, z: 'kampf', t: 0, pos: ort.clone(), vel: V(), radius: .42, onGround: true, ry: blick || 0, naechster: 1.2, seite: 1, seiteT: 3, v, halb: true, anim: 'idle', speerT: 0, ein: true }; v.root.visible = true; S.zaehler.kam++; return true; };
+    S.uebernimm = function (id, boss, ort, blick) { const K = holeKraft(id), v = figuren[id]; if (!K || !v) return false; if (S.an) S.geh(); S.an = { id, K, boss, z: 'kampf', t: 0, pos: ort.clone(), vel: V(), radius: .42, onGround: true, ry: blick || 0, naechster: 1.2, seite: 1, seiteT: 3, v, halb: true, anim: 'idle', speerT: 0, ein: true }; v.root.visible = true; S.zaehler.kam++; return true; };
     S.nachFinale = function (ort, blick) { const F = S.an; if (!F) return; if (ort) F.pos.copy(ort); F.ry = blick || F.ry; F.z = 'sieg'; F.t = 3.4; F.vel.set(0, 0, 0); F.wurf = null; F.spaeter = null; reihe.length = 0; };
-    S.geh = function () { const F = S.an; if (F && F.z !== 'weg') { F.z = 'weg'; F.t = 0; } };
+    S.geh = function (sofort) { const F = S.an; if (!F) return; if (sofort && F.v && F.z !== 'laedt') { F.v.root.visible = false; speerWeg(F); F.K.helfer = false; S.an = null; if (F.frei && o.freiWeg) o.freiWeg(F.id); return; } if (sofort) { S.an = null; return; } if (F.z !== 'weg') { F.z = 'weg'; F.t = 0; } };
+
+    /* ================= Auf Zuruf in der freien Stadt =================
+       Derselbe Helfer, aber ohne festen Boss: er sucht sich selbst Gegner in
+       der Naehe des Helden, begleitet ihn, wenn nichts los ist, und geht nach
+       einer Weile von allein. */
+    const FREI = { weit: 30, bleibt: 75, ruhe: 24 };
+    const suche = (F) => { let b = null, bw = FREI.weit; for (const e of G) { if (!lebt(e) || e.unsichtbar || e.anWand || e.gehalten || !(e.state === 'chase' || e.state === 'attack' || e.target === 'player' || e.boss)) continue; const w = Math.min(e.pos.distanceTo(p.pos), e.pos.distanceTo(F.pos) + 4) + (Math.abs(e.pos.y - F.pos.y) > 3 ? 14 : 0); if (w < bw) { bw = w; b = e; } } return b; };
+    S.rufeFrei = function (id) {
+      if (S.an || p.dead || !GF) return false; const K = holeKraft(id); if (!K) return false; let ort = null; const w = p.facing + Math.PI; for (let i = 0; i < 12 && !ort; i++) { const a = w + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .5, x = p.pos.x + Math.sin(a) * 3.4, z = p.pos.z + Math.cos(a) * 3.4, y = o.boden(x, z, p.pos.y + 1); if (Math.abs(y - p.pos.y) < 1.4 && o.frei(p.pos.x, p.pos.y + 1, p.pos.z, x, y + 1, z)) ort = V(x, y, z); } if (!ort) ort = p.pos.clone(); ort.y = o.boden(ort.x, ort.z, p.pos.y + 1);
+      const F = S.an = { id, K, frei: true, boss: null, z: 'laedt', t: 0, pos: ort, vel: V(), radius: .42, onGround: true, ry: p.facing, naechster: .8, seite: Math.random() < .5 ? 1 : -1, seiteT: 3, v: null, halb: true, anim: 'idle', speerT: 0, da: 0, ruhigT: 0, kampf: 0, weitT: 0 };
+      const da = (v) => { if (S.an !== F) return; F.v = v; if (!v) { S.an = null; return; } F.z = 'kommt'; F.t = 0; F.ein = false; v.root.visible = false; }; if (figuren[id]) da(figuren[id]); else o.figur(id).then((v) => { figuren[id] = v; da(v); }).catch(() => { S.an = null; }); return true;
+    };
+    S.vergissFigur = (id) => { const v = figuren[id]; if (v && !(S.an && S.an.v === v)) { if (v.root.parent) v.root.parent.remove(v.root); delete figuren[id]; } };
+    const freiText = (F, art) => { const l = GF.TEXT[F.id] && GF.TEXT[F.id][art]; if (l) spricht([wahl(l)]); };
+    /* Eine Ankunft ohne Pause fuer alle: der Kampf laeuft weiter */
+    function freiAnkunft(F) { F.ein = true; S.zaehler.frei = (S.zaehler.frei || 0) + 1; F.boss = suche(F); const m = V(F.pos.x, F.pos.y + .4, F.pos.z), b = bild(F); F.v.root.visible = true; if (b.flieg) { F.pos.y += b.flieg + 7; F.hoehe = F.pos.y; } else { F.bahn = { von: V(F.pos.x - Math.sin(p.facing) * 5, F.pos.y + 9, F.pos.z - Math.cos(p.facing) * 5), nach: F.pos.clone(), t: 0, d: .42, hoch: 0, danach: () => { b.auftritt(F, m); F.v.attackOneShot && F.v.attackOneShot(0, 'sturzland', .8); } }; F.pos.copy(F.bahn.von); } if (b.flieg) b.auftritt(F, m); F.ry = F.boss ? Math.atan2(F.boss.pos.x - F.pos.x, F.boss.pos.z - F.pos.z) : p.facing; freiText(F, 'kommt'); }
+    function freiTakt(F, dt) {
+      F.da += dt; const b = bild(F), weitP = F.pos.distanceTo(p.pos); if (F.da > FREI.bleibt && !lebt(F.boss) || F.da > FREI.bleibt * 1.6) return abschied(F);
+      if (p.dead) return abschied(F); if (!lebt(F.boss) || F.boss.unsichtbar || F.boss.anWand || F.boss.gehalten) { const war = F.boss; F.boss = suche(F); if (war && !F.boss) { F.siegT = 1.1; F.kampf = 0; } }
+      if (F.siegT > 0 && (F.siegT -= dt) <= 0 && !F.boss) { freiText(F, 'fertig'); if (F.v.attackOneShot && !b.flieg) F.v.attackOneShot(0, 'jubel', 1.9); F.gelobt = true; }
+      if (F.boss) { F.ruhigT = 0; F.kampf += dt; } else { F.ruhigT += dt; if (F.ruhigT > 3.5 && !F.gelobt && !F.ruhigGesagt) { F.ruhigGesagt = true; freiText(F, 'ruhig'); } if (F.ruhigT > FREI.ruhe) return abschied(F); }
+      /* Der Held ist weitergezogen: hinterher, solange es geht */
+      F.weitT = weitP > 38 ? F.weitT + dt : 0; if (F.weitT > 6) return abschied(F); if (weitP > (F.boss ? 34 : 15) && !F.bahn && p.onGround && (F.nachCd = (F.nachCd || 0) - dt) <= 0) { F.nachCd = 2.4; const a = p.facing + 2.6 * F.seite, x = p.pos.x + Math.sin(a) * 2.8, z = p.pos.z + Math.cos(a) * 2.8, y = o.boden(x, z, p.pos.y + 1); if (Math.abs(y - p.pos.y) < 2) { const nach = V(x, y + (b.flieg || 0), z); if (F.id === 'orkan') { b.sprung(F, V(F.pos.x, F.pos.y + 1, F.pos.z), V(x, y + 1, z)); F.pos.copy(nach); } else { b.sprung(F, V(F.pos.x, F.pos.y + 1, F.pos.z), V(x, y + 1, z)); GF.satz(F, nach, klemm(weitP / 34, .5, 1.5), klemm(weitP * .22, 2, 12), null); } } }
+      const bewegt = F.bahn || F.folge || F.wurf || F.spaeter; let zx, zz, blick = null, tempo = b.tempo || 4.6;
+      if (F.boss) { const e = F.boss, dx = F.pos.x - e.pos.x, dz = F.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, soll = b.abstand || (F.id === 'sehne' ? 8 : 5.4), r = klemm((soll - d) * .8, -1, 1); if ((F.seiteT -= dt) <= 0) { F.seiteT = 1.6 + Math.random() * 2.4; F.seite = -F.seite; } zx = (dx / d * r - dz / d * .5 * F.seite); zz = (dz / d * r + dx / d * .5 * F.seite); if (d > 12) tempo *= 1.7; blick = Math.atan2(-dx, -dz);
+        if ((F.naechster -= dt) <= 0 && !bewegt && F.z === 'kampf') { const w = b.angriff && b.angriff(F, e); if (!b.angriff) angriff(F); F.naechster = (w || 1.2) + .5 + Math.random() * .9; S.zaehler.angriffe += b.angriff ? 1 : 0; } }
+      else { const a = p.facing + 2.35 * F.seite, x = p.pos.x + Math.sin(a) * 2.4 - F.pos.x, z = p.pos.z + Math.cos(a) * 2.4 - F.pos.z, l = Math.hypot(x, z); const g_ = klemm((l - .5) / 2.2, 0, 1); zx = x / (l || 1) * g_; zz = z / (l || 1) * g_; tempo = klemm(l * 1.7, 1.6, 11); if (g_ < .05) blick = p.facing; else blick = Math.atan2(zx, zz); }
+      F.vel.x += ((bewegt ? 0 : zx * tempo) - F.vel.x) * (1 - Math.exp(-dt * 6)); F.vel.z += ((bewegt ? 0 : zz * tempo) - F.vel.z) * (1 - Math.exp(-dt * 6)); if (blick !== null && !F.bahn) F.ry += Math.atan2(Math.sin(blick - F.ry), Math.cos(blick - F.ry)) * (1 - Math.exp(-dt * 8));
+    }
+    function abschied(F) { if (F.z === 'tschuess') return; F.z = 'tschuess'; F.t = 0; F.boss = null; F.vel.set(0, 0, 0); freiText(F, 'geht'); }
+    S.verabschiede = () => { const F = S.an; if (F && F.frei && F.z !== 'laedt') abschied(F); };
 
     /* ---- Schaden ueber die Kraft des Helfers, ohne den Spieler zu zaehlen ---- */
-    function trifft(e, dmg, stoss) { if (!lebt(e)) return; o.brichAb(e); const K = S.an.K; K.A.schaden(e, e.boss ? Math.min(dmg, Math.max(0, e.hp - e.hpMax * .12)) : dmg, 'kick'); S.zaehler.schaden += dmg; if (!e.boss && stoss) { const d = tmp.set(e.pos.x - S.an.pos.x, 0, e.pos.z - S.an.pos.z).normalize(); K.A.stosse(e, d.x, d.z, stoss, 5); } else e.staggerT = Math.max(e.staggerT || 0, .7); }
+    function trifft(e, dmg, stoss) { if (!lebt(e)) return; o.brichAb(e); const K = S.an ? S.an.K : GF.kraft('basalt'), von = S.an ? S.an.pos : p.pos; K.A.schaden(e, e.boss ? Math.min(dmg, Math.max(0, e.hp - e.hpMax * .12)) : dmg, 'kick'); S.zaehler.schaden += dmg; if (!e.boss && stoss) { const d = tmp.set(e.pos.x - von.x, 0, e.pos.z - von.z).normalize(); K.A.stosse(e, d.x, d.z, stoss, 5); } else e.staggerT = Math.max(e.staggerT || 0, .7); }
     const hand = (F, s) => { const kn = F.v.knochen, h = kn && (s === 'L' ? kn.lefthand || kn.leftforearm : kn.righthand || kn.rightforearm); return h ? h.getWorldPosition(V()) : V(F.pos.x, F.pos.y + 1.3, F.pos.z); };
     /* Der Lichtpfeil holt SCHATTEN aus dem Boden oder aus der Dunkelheit */
     function licht(F) {
@@ -72,7 +105,7 @@
     }
 
     /* ---- Der gemeinsame Schlag ---- */
-    S.kandidat = function () { const F = S.an; if (!F || F.z !== 'kampf' || !lebt(F.boss) || F.boss.hpMin || F.boss.hp > F.boss.hpMax * .25 || p.dead || !p.onGround || p.pos.distanceTo(F.boss.pos) > 8.5) return null; return { text: 'Gemeinsam zuschlagen!', tun: () => gemeinsam(F) }; };
+    S.kandidat = function () { const F = S.an; if (!F || F.frei || F.z !== 'kampf' || !lebt(F.boss) || F.boss.hpMin || F.boss.hp > F.boss.hpMax * .25 || p.dead || !p.onGround || p.pos.distanceTo(F.boss.pos) > 8.5) return null; return { text: 'Gemeinsam zuschlagen!', tun: () => gemeinsam(F) }; };
     function gemeinsam(F) {
       const b = F.boss, d = tmp.set(p.pos.x - b.pos.x, 0, p.pos.z - b.pos.z); if (d.lengthSq() < .01) d.set(0, 0, 1); d.normalize(); F.z = 'zusammen'; F.t = 0; F.d = d.clone(); S.zaehler.gemeinsam++; o.brichAb(b); b.staggerT = 4; b.vel.set(0, 0, 0); p.iFrames = 4; p.attack = null; p.vel.set(0, 0, 0); p.facing = Math.atan2(-d.x, -d.z);
       const x = b.pos.x - d.x * 1.9, z = b.pos.z - d.z * 1.9; bild(F).sprung(F, V(F.pos.x, F.pos.y + 1, F.pos.z), V(x, b.pos.y + 1, z)); F.pos.set(x, o.boden(x, z, b.pos.y + 1), z); F.ry = Math.atan2(d.x, d.z); F.vonP = p.pos.clone(); F.zuP = V(b.pos.x + d.x * 1.35, p.pos.y, b.pos.z + d.z * 1.35); F.mitteX = b.pos.x; F.mitteZ = b.pos.z; F.bodenY = b.pos.y; ruhe(b.pos, 1.8); for (const e of G) if (lebt(e) && e !== b && !e.boss && !e.gehalten) { const w = e.pos.distanceTo(b.pos); if (w < 7) { const q = V(e.pos.x - b.pos.x, 0, e.pos.z - b.pos.z).normalize(); bild(F).streut(F, V(b.pos.x, b.pos.y + 1, b.pos.z), mitte(e)); F.K.A.stosse(e, q.x, q.z, 13 - w, 4.5); } } reihe.length = 0; zeileT = 0; spricht(TEXT[F.id].jetzt); o.zeitlupe(.5); F.stufe = 0; return true;
@@ -88,9 +121,10 @@
 
     /* ---- Je Bild ---- */
     S.takt = function (dt) {
-      redeTakt(dt); const F = S.an; if (!F || F.z === 'laedt') return; if (F.lichtCd === undefined) F.lichtCd = 5; if (F.lichtCd > 0) F.lichtCd -= dt; if (o.film && o.film() && o.film().an) { if (F.speer) F.speer.visible = false; return; } const v = F.v, K = F.K; K.helfer = true; F.t += F.z === 'zusammen' ? 0 : dt;
+      redeTakt(dt); if (GF) GF.takt(dt, S.an && S.an.ein ? S.an.id : null); const F = S.an; if (!F || F.z === 'laedt') return; if (F.lichtCd === undefined) F.lichtCd = 5; if (F.lichtCd > 0) F.lichtCd -= dt; if (F.frei && (o.film && o.film() && o.film().an || o.drin && o.drin())) { S.geh(true); return; } if (o.film && o.film() && o.film().an) { if (F.speer) F.speer.visible = false; return; } const v = F.v, K = F.K; K.helfer = !K.eigen; F.t += F.z === 'zusammen' ? 0 : dt; if (F.folge) { for (const q of F.folge) if (!q.los && (q.t -= dt) <= 0) { q.los = true; q.f(); } if (F.folge && F.folge.every((q) => q.los)) F.folge = null; }
       if (F.spaeter && (F.spaeter.t -= dt) <= 0) { const f = F.spaeter.f; F.spaeter = null; f(); }
-      if (F.z === 'kommt') { if (!F.ein && F.t > .05) { F.ein = true; S.zaehler.kam++; const m = V(F.pos.x, F.pos.y + .4, F.pos.z); bild(F).auftritt(F, m); K.A.flaeche(V(m.x, m.y + .5, m.z), 5.5, 14, 11, 5.5); o.staub(F.pos, 2); o.ruck(.34); ruhe(F.boss.pos, 1.7); o.brichAb(F.boss); F.boss.staggerT = Math.max(F.boss.staggerT || 0, 1.5); p.iFrames = Math.max(p.iFrames || 0, 1.7); o.zeitlupe(.35); v.root.visible = true; v.attackOneShot && v.attackOneShot(0, 'sturzland', 1.0); F.ry = Math.atan2(F.boss.pos.x - F.pos.x, F.boss.pos.z - F.pos.z); spricht(TEXT[F.id].kommt); } if (F.t > 1.3) { F.z = 'kampf'; F.t = 0; } }
+      if (F.frei && F.z !== 'weg') { if (F.z === 'kommt') { if (!F.ein && F.t > .05) freiAnkunft(F); if (F.t > .75) { F.z = 'kampf'; F.t = 0; } } else if (F.z === 'tschuess') { if (F.t > 2.3) S.geh(); } else freiTakt(F, dt); }
+      else if (F.z === 'kommt') { if (!F.ein && F.t > .05) { F.ein = true; S.zaehler.kam++; const m = V(F.pos.x, F.pos.y + .4, F.pos.z); bild(F).auftritt(F, m); K.A.flaeche(V(m.x, m.y + .5, m.z), 5.5, 14, 11, 5.5); o.staub(F.pos, 2); o.ruck(.34); ruhe(F.boss.pos, 1.7); o.brichAb(F.boss); F.boss.staggerT = Math.max(F.boss.staggerT || 0, 1.5); p.iFrames = Math.max(p.iFrames || 0, 1.7); o.zeitlupe(.35); v.root.visible = true; v.attackOneShot && v.attackOneShot(0, 'sturzland', 1.0); F.ry = Math.atan2(F.boss.pos.x - F.pos.x, F.boss.pos.z - F.pos.z); spricht(TEXT[F.id].kommt); } if (F.t > 1.3) { F.z = 'kampf'; F.t = 0; } }
       else if (F.z === 'kampf') {
         const b = F.boss; if (!lebt(b)) { if (b.dead) sieg(F); else S.geh(); } else {
           if (!F.halb && b.hp < b.hpMax * .4) { F.halb = true; spricht(TEXT[F.id].halb); }
@@ -98,13 +132,13 @@
       }
       else if (F.z === 'zusammen') { F.vel.set(0, 0, 0); zusammenTakt(F, dt); }
       else if (F.z === 'sieg') { F.vel.multiplyScalar(Math.max(0, 1 - dt * 6)); const zb = Math.atan2(p.pos.x - F.pos.x, p.pos.z - F.pos.z); F.ry += Math.atan2(Math.sin(zb - F.ry), Math.cos(zb - F.ry)) * (1 - Math.exp(-dt * 4)); if (F.t > 7.5) S.geh(); }
-      else if (F.z === 'weg') { if (!F.fort) { F.fort = true; const m = V(F.pos.x, F.pos.y + .8, F.pos.z); bild(F).weg(F, m); o.ruck(.15); S.zaehler.ging++; } v.root.visible = false; speerWeg(F); K.helfer = false; S.an = null; if (o.gegangen) o.gegangen(F.id); return; }
+      else if (F.z === 'weg') { if (!F.fort) { F.fort = true; const m = V(F.pos.x, F.pos.y + .8, F.pos.z); bild(F).weg(F, m); o.ruck(.15); S.zaehler.ging++; } v.root.visible = false; speerWeg(F); K.helfer = false; S.an = null; if (F.frei) { if (o.freiWeg) o.freiWeg(F.id); } else if (o.gegangen) o.gegangen(F.id); return; }
       /* Wurf: Speer fliegt hin und kommt zurueck */
       const W = F.wurf; if (W) { W.t += dt; if (!F.speer) { F.speer = K.speerBauen(); K.A.g.add(F.speer); } if (!W.ab && W.t > .26) { W.ab = true; W.p = hand(F); W.q = 0; } if (W.ab) { const zu = W.q < 1 ? (lebt(W.e) ? mitte(W.e) : W.z || W.p) : hand(F); W.z = W.q < 1 ? zu : W.z; const d = tmp2.copy(zu).sub(W.p), l = d.length(), s = Math.min(l, (W.q < 1 ? 46 : 60) * dt); if (l > .01) { d.multiplyScalar(1 / l); W.p.addScaledVector(d, s); F.speer.quaternion.setFromUnitVectors(tmp.set(0, 1, 0), d); } F.speer.position.copy(W.p); if (l < .9) { if (W.q < 1) { W.q = 1; if (lebt(W.e)) { trifft(W.e, W.e.boss ? 26 : 32, 10); K.A.kugel(W.p, 1.3, .7); K.A.spritzer(W.p, 10, 7); o.klang('treffer'); } } else F.wurf = null; } } }
-      if (F.speer && !F.wurf) { const kn = v.knochen; if (kn && kn.spine2 && kn.hips) { const a = kn.spine2.getWorldPosition(V()), b = kn.hips.getWorldPosition(V()), u = V().copy(a).sub(b).normalize(), f = V(Math.sin(F.ry), 0, Math.cos(F.ry)), l = V(Math.cos(F.ry), 0, -Math.sin(F.ry)); F.speer.position.copy(a).addScaledVector(f, -.215); F.speer.quaternion.setFromUnitVectors(V(0, 1, 0), u.addScaledVector(l, -.62).normalize()); } } if (!F.speer && F.ein && !K.helferin) { F.speer = waffeBauen(K); K.A.g.add(F.speer); } if (F.speer) F.speer.visible = v.root.visible;
+      if (F.speer && !F.wurf) { const kn = v.knochen; if (kn && kn.spine2 && kn.hips) { const a = kn.spine2.getWorldPosition(V()), b = kn.hips.getWorldPosition(V()), u = V().copy(a).sub(b).normalize(), f = V(Math.sin(F.ry), 0, Math.cos(F.ry)), l = V(Math.cos(F.ry), 0, -Math.sin(F.ry)); F.speer.position.copy(a).addScaledVector(f, -.215); F.speer.quaternion.setFromUnitVectors(V(0, 1, 0), u.addScaledVector(l, -.62).normalize()); } } if (!F.speer && F.ein && !K.helferin && !K.eigen) { F.speer = waffeBauen(K); K.A.g.add(F.speer); } if (F.speer) F.speer.visible = v.root.visible;
       /* bewegen */
-      const y0 = F.pos.y; F.vel.y -= 24 * dt; F.pos.addScaledVector(F.vel, dt); F.onGround = false; o.koerper(F, y0); const y = o.boden(F.pos.x, F.pos.z, y0 + .5); if (F.pos.y <= y) { F.pos.y = y; F.vel.y = 0; F.onGround = true; }
-      const h = Math.hypot(F.vel.x, F.vel.z); F.anim = h > 5 ? 'run' : h > .5 ? 'walk' : F.z === 'kampf' ? 'kampfstand' : 'idle'; v.root.position.copy(F.pos); v.root.rotation.set(0, F.ry, 0); if (F.ein) v.play(F.anim, { speed: h, speed01: klemm(h / 7, 0, 1), t: o.zeit(), phase: 1.3 }, dt);
+      const y0 = F.pos.y, bi = bild(F); if (F.bahn) { const Q = F.bahn; Q.t = Math.min(1, Q.t + dt / Q.d); const u = Q.t; F.pos.lerpVectors(Q.von, Q.nach, bi.flieg ? u * u * (3 - 2 * u) : u); F.pos.y += Q.hoch * 4 * u * (1 - u); F.onGround = false; F.vel.y = 0; if (u >= 1) { F.bahn = null; if (Q.danach) Q.danach(); } } else if (bi.flieg) { F.pos.x += F.vel.x * dt; F.pos.z += F.vel.z * dt; F.onGround = false; const y1 = F.pos.y; o.koerper(F, y1); const by = o.boden(F.pos.x, F.pos.z, Math.max(p.pos.y, F.boss ? F.boss.pos.y : -99) + 2), zy = Math.max(by + 1.2, (F.boss ? F.boss.pos.y : p.pos.y) + bi.flieg + Math.sin(o.zeit() * 1.3) * .25); F.pos.y = y1 + (zy - y1) * (1 - Math.exp(-dt * 2.6)); F.onGround = false; F.vel.y = 0; } else { F.vel.y -= 24 * dt; F.pos.addScaledVector(F.vel, dt); F.onGround = false; o.koerper(F, y0); const y = o.boden(F.pos.x, F.pos.z, y0 + .5); if (F.pos.y <= y) { F.pos.y = y; F.vel.y = 0; F.onGround = true; } }
+      const h = Math.hypot(F.vel.x, F.vel.z); F.anim = F.bahn ? (F.bahn.t < .55 ? 'jump' : 'air') : h > 5 ? 'run' : h > .5 ? 'walk' : F.z === 'kampf' && (!F.frei || F.boss) ? 'kampfstand' : 'idle'; v.root.position.copy(F.pos); v.root.rotation.set(0, F.ry, 0); if (F.ein) v.play(F.anim, { speed: h, speed01: klemm(h / 7, 0, 1), t: o.zeit(), phase: 1.3 }, dt); if (bi.pose && F.ein) bi.pose(F, dt);
       /* Die Schuetzin haelt und spannt ihren Bogen selbst (bogen.js) */
       if (K.helferin && F.ein && v.root.visible) { const e = lebt(F.zielE) ? F.zielE : F.boss, ziel = F.zielF || (lebt(e) && !e.unsichtbar ? mitte(e) : F.letztZ); if (ziel) F.letztZ = ziel.clone(); K.helferin.bild(dt, v, { yaw: F.ry, pos: F.pos, ziel, kampf: F.z === 'kampf' || F.z === 'zusammen', inHand: F.z !== 'weg', tempo: h, boden: F.onGround, bodenY: (x, z, y) => o.boden(x, z, y + .5) }); if (ziel && (F.K.helferin.schuetze.auftrag || F.K.helferin.schuetze.halt > .1)) F.ry += Math.atan2(Math.sin(Math.atan2(ziel.x - F.pos.x, ziel.z - F.pos.z) - F.ry), Math.cos(Math.atan2(ziel.x - F.pos.x, ziel.z - F.pos.z) - F.ry)) * (1 - Math.exp(-dt * 14)); }
     };
@@ -116,7 +150,7 @@
     S.kamera = function (cam, begrenze, dt) {
       const F = S.an; let an = false;
       if (F && F.v && o.kraft2() > .2 && !p.dead) {
-        if (F.z === 'kommt' && F.ein) {
+        if (F.z === 'kommt' && F.ein && !F.frei) {
           an = true; const u = klemm(F.t / 1.3, 0, 1); let dx = p.pos.x - F.pos.x, dz = p.pos.z - F.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (!kamS) kamS = freieSeite(V(F.pos.x, F.pos.y + 1.3, F.pos.z), V(F.pos.x + dx * 4 - dz * 2, F.pos.y + 1.2, F.pos.z + dz * 4 + dx * 2), V(F.pos.x + dx * 4 + dz * 2, F.pos.y + 1.2, F.pos.z + dz * 4 - dx * 2), begrenze);
           const w = 5.4 - u * 1.5, s = 1.9 * kamS; kz.set(F.pos.x, F.pos.y + 1.45 - u * .15, F.pos.z); kp.set(F.pos.x + dx * w - dz * s, F.pos.y + .75 + u * .5, F.pos.z + dz * w + dx * s); kamF = 50 - u * 6;
         } else if (F.z === 'zusammen' || F.z === 'sieg' && F.nachT > 0) {
@@ -129,6 +163,6 @@
       if (g > .5) for (const e of G) { const w = e.visual && e.visual.root; if (!w || !w.visible || e === F?.boss) continue; const zx = kz.x - cam.position.x, zz = kz.z - cam.position.z, ax = e.pos.x - cam.position.x, az = e.pos.z - cam.position.z, u = klemm((ax * zx + az * zz) / (zx * zx + zz * zz || 1), 0, .8); if (Math.hypot(ax - zx * u, az - zz * u) < .9) { w.visible = false; o.versteckt.add(w); } }
     };
     const ruhe = (z, w) => { for (const e of G) if (lebt(e) && e !== S.an.boss && e.pos.distanceTo(z) < 16) { o.brichAb(e); e.staggerT = Math.max(e.staggerT || 0, w); } };
-    S.beschaeftigt = () => !!(S.an && S.an.z === 'zusammen'); return S;
+    S.beschaeftigt = () => !!(S.an && S.an.z === 'zusammen'); S.frei = () => !!(S.an && S.an.frei); return S;
   };
 })();

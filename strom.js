@@ -12,7 +12,7 @@
   window.CITY_STROM = function (T, o) {
     const RING = 150, WEG = 178, S = { umgesetzt: 0, nah: 0, soll: 0, ohnePlatz: 0 }; let uhr = 0, keim = 0x51f7a3;
     const zf = () => { keim ^= keim << 13; keim ^= keim >>> 17; keim ^= keim << 5; return (keim >>> 0) / 4294967296; };
-    const frei = (c) => !c.held && !c.flucht && !c.notfall && !c.jagdZiel && !c.eventId && !c.auftrag && !c.bogen && !c.um && !c.sirene && !c.dieb && !c.taxiHalt && !c.fest;
+    const frei = (c) => !c.held && !c.flucht && !c.notfall && !c.jagdZiel && !c.eventId && !c.auftrag && !c.bogen && !c.um && !c.sirene && !c.dieb && !c.taxiHalt && !c.fest && !c.parkt && (!c.manoever || c.manoever.art === 'wartet');
     /* Sieht der Spieler diese Stelle? Bildwinkel mit Reserve, dazu Haeuser davor. */
     const _v = new T.Vector3(), _w = new T.Vector3();
     function sichtbar(x, z, weit) {
@@ -42,6 +42,7 @@
       return null;
     }
     function setze(c, q) {
+      if (c.manoever) { c.manoever = null; c.mesh.visible = true; }            // hat eingeparkt und war so lange unterwegs nirgends
       c.axis = q.achse; c.lane = q.lane; c.dir = q.dir; c.s = q.s; c.plan = c.will = c.planId = null; c.um = null; c.quer = 0; c.kurve = 0; c.kreuzung = null; c.offen = 0; c.gleitX = c.gleitZ = 0; c.stauT = c.umT = c.wartBogen = c.raeumT = 0; c.fussgaenger = 0;
       c.speed = o.tempo(q.quer, q.linie) * (c.typ && (c.typ.art === 'bus' || c.typ.art === 'lkw') ? .72 : 1); c.tempoJetzt = c.speed * .8; o.setzeGrenzen(c);
       c.mesh.position.set(q.achse === 'x' ? q.s : q.lane, 0, q.achse === 'x' ? q.lane : q.s); c.mesh.rotation.set(0, q.achse === 'x' ? (q.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (q.dir > 0 ? 0 : Math.PI), 0); if (o.neu) o.neu(c); S.umgesetzt++;
@@ -55,6 +56,8 @@
     S.takt = function (dt) {
       if ((uhr -= dt) > 0) return; uhr = .2; const p = o.held(); if (p.y < -3 || o.pause && o.pause()) return; const fern = []; let nah = 0;
       for (const c of o.cars) { if (c.aus) continue; const m = c.mesh.position, d = Math.hypot(m.x - p.x, m.z - p.z); if (d < RING) nah++; else if (d > WEG && frei(c) && !sichtbar(m.x, m.z, 420)) fern.push([d, c]); }
+      /* Wer sich hoffnungslos festgefahren hat und nicht zu sehen ist, faengt woanders neu an. */
+      for (const c of o.cars) if (c.festT > 16 && !c.aus && (frei(c) || c.bogen && !c.held && !c.notfall && !c.flucht) && !sichtbar(c.mesh.position.x, c.mesh.position.z, 300)) { const q = platz(p); if (q) { c.festT = 0; c.bogen = null; c.rueck = null; setze(c, q); S.befreit = (S.befreit || 0) + 1; } break; }
       S.nah = nah; S.soll = soll(); let fehlt = Math.min(3, S.soll - nah); if (fehlt <= 0 || !fern.length) return; fern.sort((a, b) => b[0] - a[0]);
       while (fehlt-- > 0 && fern.length) { const q = platz(p); if (!q) { S.ohnePlatz++; return; } setze(fern.shift()[1], q); }
     };
