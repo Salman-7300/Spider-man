@@ -93,6 +93,7 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **X** | **Heldenwechsel** mitten im Kampf, halten: anderer Partner |
 | **Y** | **Duo-Angriff** bei vollem Balken, jedes Heldenpaar hat seinen eigenen |
 | **U** | anderen Helden zu Hilfe rufen |
+| **O** | **Fotomodus**: Stadt anhalten, freie Kamera, Posen, Filter, Bild speichern |
 | **J** | Auftrag |
 | **T** | Verwandlung bei vollem Balken |
 | **Strg** | Ausweichrolle (kurz unverwundbar) |
