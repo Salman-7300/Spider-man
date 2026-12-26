@@ -11,6 +11,9 @@
    ABRISS    Mann im Baggergestell: Kaefig ueber dem Kopf, Winde rechts,
              Greifer links, Ketten an den Beinen. Abgas aus dem Motorblock.
 
+   REFLEX    die Prueferin aus reflex.js: Spiegelvisier, Porzellanplatten,
+             Aufzeichnungsscheibe auf dem Ruecken.
+
    window.CITY_BOSS(THREE, o) -> { hol, umziehen, takt, koerper } */
 (function () {
   'use strict';
@@ -19,6 +22,7 @@
     const KOERPER = B.koerper = {
       ENFORCER: { datei: 'assets/boss-enforcer.glb?v=1', groesse: 1.38, glut: [1.15, 1.6, 2.3], licht: 0xff7a2a },
       SCHATTEN: { datei: 'assets/boss-schatten.glb?v=1', groesse: 1.12, glut: [1.2, 1.5, 2.0], licht: 0x9a6bff },
+      REFLEX: { datei: 'assets/boss-reflex.glb?v=1', groesse: 1.05, glut: [1.15, 1.45, 1.9], licht: 0xff4a60 },
       ABRISS: { datei: 'assets/boss-abriss.glb?v=1', groesse: 1.42, glut: [1.1, 1.5, 2.1], licht: 0xfff0c8 },
     };
     /* vorab laden, damit beim Auftritt nichts nachkommt */
@@ -62,7 +66,7 @@
         if (hiebAlt && !e.attack && dampfT <= 0) { dampfT = .8; const h = ort(v, 'righthand'); if (h) for (let i = 0; i < 4; i++) B.rauch(q.copy(h), 'dampf', .30); if (o.zisch) o.zisch(v.root.position); }
       } else if (v.eigenerKoerper === 'ABRISS') {
         if (rauchT <= 0) { rauchT = [.20, .13, .08][ph]; const s = Math.sin(e.facing), c = Math.cos(e.facing), g = v.root.scale.x, b = ort(v, 'spine2'); if (b) { q.set(b.x - s * .32 * g, b.y + .34 * g, b.z - c * .32 * g); B.rauch(q, ph > 1 && Math.random() < .4 ? 'glut' : 'dunkel', .22 + .06 * ph); } }
-      } else if (rauchT <= 0) { rauchT = .11; const b = ort(v, Math.random() < .5 ? 'leftupleg' : 'rightupleg'); if (b) { q.copy(b); q.x += (Math.random() - .5) * .4; q.z += (Math.random() - .5) * .4; q.y -= .2 + Math.random() * .4; B.rauch(q, 'violett', .24); } }
+      } else if (v.eigenerKoerper === 'REFLEX') { /* kein Rauch, nur die Scheibe glueht */ } else if (rauchT <= 0) { rauchT = .11; const b = ort(v, Math.random() < .5 ? 'leftupleg' : 'rightupleg'); if (b) { q.copy(b); q.x += (Math.random() - .5) * .4; q.z += (Math.random() - .5) * .4; q.y -= .2 + Math.random() * .4; B.rauch(q, 'violett', .24); } }
       hiebAlt = e.attack || null;
     };
     return B;

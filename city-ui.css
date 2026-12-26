@@ -199,3 +199,6 @@ body.filmt #hud, body.filmt #touch { opacity:0 !important; pointer-events:none; 
 #erste.fertig { border-color:#7dffb0; } #erste.fertig .balken span { background:#7dffb0; }
 body.filmt #erste { opacity:0; }
 .touch #erste { top:9%; font-size:15px; padding:10px 14px; }
+/* Bosskampf: Hinweis und Sprechzeile stehen ueber der Lebensleiste, nicht darin */
+#hud:has(#bosswrap[style*="block"]) #kampfHinweis:not([hidden]) { bottom:calc(9% + 98px); }
+#hud:has(#bosswrap[style*="block"]) #heldRede { bottom:max(25%,calc(9% + 152px)); }

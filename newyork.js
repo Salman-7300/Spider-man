@@ -620,7 +620,7 @@ function strasse(T, o, A) {
       c*=raster*(.93+.07*sin(q.y*30.-zeit*5.)); diffuseColor.rgb=c*mix(.92,1.42,nyN);`); };
   ledMat.customProgramCacheKey = () => 'ny-led-1';
   const pos = [], led = [], ix = [], rahmen = [], boden = [];
-  const tafel = (x, y, z, nx, nz, w, h, nr, richtung) => { const v = pos.length / 3, tx = nz, tz = -nx;
+  A.tafeln = []; const tafel = (x, y, z, nx, nz, w, h, nr, richtung) => { A.tafeln.push({ x, y, z, nx, nz, w, h }); const v = pos.length / 3, tx = nz, tz = -nx;
     for (const [a, b] of [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]]) { pos.push(x + tx * w * a, y + h * b, z + tz * w * a); led.push(a + .5, b + .5, nr, richtung); }
     ix.push(v, v + 1, v + 2, v, v + 2, v + 3); const q = .16;
     for (const s of [-1, 1]) { kasten(rahmen, nx ? .1 : q, h + q * 2, nx ? q : .1, x + tx * s * (w / 2 + q / 2) - nx * .01, y, z + tz * s * (w / 2 + q / 2) - nz * .01, 0x23262c); kasten(rahmen, nx ? .1 : w, q, nx ? w : .1, x - nx * .01, y + s * (h / 2 + q / 2), z - nz * .01, 0x23262c); } };

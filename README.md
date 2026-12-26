@@ -238,6 +238,15 @@ Tasten des gespielten Helden.
   `klar.js`, `stapel.js`, `figuren.js`, `formen.js`,
   `helden.js`, `base.js`, `kraft.js`, `kobalt.js`, `orkan.js`, `helfer.js`. Näheres in `docs/REGIE-PROTOTYP.md`
 
+## 🗞️ Die Stadt schaut zu
+
+Einsätze, Aufträge und Duelle werden zur Schlagzeile: auf dem Laufband über den Läden und auf großen Bildschirmen an der
+Neonkreuzung, mit einem Bild vom Einsatz. Passanten sprechen dich danach darauf an.
+
+**REFLEX, die Prüferin**, taucht nach einem Kampf in der freien Stadt auf. Sie merkt sich, womit du am liebsten zuschlägst,
+wehrt es ab und kontert. Wechselst du zwischen Schlägen, Tritten, Fernangriffen und dem Rest ab, ist sie kurz offen. Sie kommt
+wieder und wird jedes Mal besser. Nach fünf Siegen gibt sie auf, dann füllt sich dein Duo-Balken schneller.
+
 ## ⚖️ Hinweis
 
 Dies ist ein nicht-kommerzielles Projekt mit eigenen Helden. Der Hauptheld heißt

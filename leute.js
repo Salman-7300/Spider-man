@@ -247,7 +247,7 @@
     };
 
     /* ================= Umgebung beobachten ================= */
-    let heldSah = 0;
+    let heldSah = 0, redenCd = 4;
     function reagiere(dt) {
       if ((heldSah -= dt) > 0) return; heldSah = .35; const s = stufe(), v = Math.hypot(P.vel.x, P.vel.z); if (P.dead || o.beschaeftigt()) return;
       for (const c of o.leute) {
@@ -255,6 +255,8 @@
         if (s === 0 && d < 12) { c.heldCd = o.zeit() + 7; beginne(c, 'meiden', { schreck: .25 + zf() * .5, tempo: 4.6, dauer: 3 + zf() * 1.6 }); if (zf() < .4) o.popup(wahl(['„Das ist er! Lauft!“', '„Hilfe!“', '„Bleib weg von mir!“']), c.pos, '#ffb3ad'); }
         else if (s === 1 && d < 7) { c.heldCd = o.zeit() + 16; if (w === 'scheu' || zf() < .45) beginne(c, 'meiden', { schreck: .2, tempo: 2.9, dauer: 1.8 }); else { beginne(c, 'buh'); if (zf() < .7) o.popup(wahl(['„Schäm dich!“', '„Buh!“', '„So einen brauchen wir nicht!“', '„Verschwinde!“']), c.pos, '#ffc6a8'); } }
       }
+      /* Nach einer Schlagzeile reden die Leute darueber */
+      const F = o.schlagzeile && o.schlagzeile(); if (F && s >= 1 && v < 7 && (redenCd -= .35) <= 0) { const m = o.leute.filter((c) => frei(c) && !c.redetNews && nah(c.pos, P.pos) < 8 && Math.abs(c.pos.y - P.pos.y) < 1.8); redenCd = m.length ? 11 + zf() * 8 : 1.5; if (m.length && zf() < .75) { const c = wahl(m); c.redetNews = true; o.popup(wahl(F.gut && s >= 2 ? ['„Du warst gerade auf dem großen Bildschirm!“', '„Ich hab dich in den Nachrichten gesehen!“', '„Das warst doch du vorhin, oder?“', '„Das ganze Viertel redet von dir.“', '„Meine Kinder spielen nur noch dich.“'] : ['„Dich haben sie in den Nachrichten gezeigt. Schäm dich!“', '„Ich habe genug von dir gehört.“']), c.pos, F.gut && s >= 2 ? '#c9f5d9' : '#ffc6a8'); } }
       /* Fans kommen von selbst, einer nach dem anderen */
       if (s >= 2 && P.onGround && v < 2 && (fanCd -= .35) <= 0) { fanCd = s === 2 ? 9 : 6; const l = o.leute.filter((c) => frei(c) && !c.fanWar && wesen(c) !== 'scheu' && nah(c.pos, P.pos) < 12 && nah(c.pos, P.pos) > 2 && Math.abs(c.pos.y - P.pos.y) < 1.5 && o.wegFrei(c.pos.x, c.pos.z, P.pos.x, P.pos.z, true)); if (l.length && zf() < (s === 4 ? .85 : s === 3 ? .7 : .55)) { const c = wahl(l); c.fanWar = true; beginne(c, 'fan', { wunsch: wahl(['selfie', 'selfie', 'autogramm', 'abklatschen', 'abklatschen']) }); o.popup(wahl(['„Hey! Hast du kurz Zeit?“', '„Das glaubt mir keiner!“', '„Du bist mein Held!“']), c.pos, '#c9f5d9'); } }
     }

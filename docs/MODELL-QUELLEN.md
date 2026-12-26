@@ -153,6 +153,7 @@ fremdes Netz und keine fremde Textur darin:
 | `hero.glb` | Hauptheld SALTO mit seinem Anzug „Nachtfaden“ | Abstandsfeld in C, Netz und UV in Blender, Texturen gebacken |
 | `held-kobalt.glb` | Rüstungsheld KOBALT | wie der Anzug, eigener Körper in `kobalt.c` |
 | `held-orkan.glb` | Sturmheld ORKAN | wie der Anzug, eigener Körper in `orkan.c`; der Speer entsteht in `orkan.js` |
+| `boss-reflex.glb` | Gegenspielerin REFLEX | wie der Anzug, eigener Entwurf in `tools/blender/reflex.py` |
 | `base.glb`, `base-licht.jpg`, `base-ao.jpg` | Heldenbase auf dem Glasturm | Blender, Lampenlicht mit Cycles gebacken |
 
 Die Werkzeuge liegen in `tools/blender/`. Der Anzug benutzt dieselben Knochen

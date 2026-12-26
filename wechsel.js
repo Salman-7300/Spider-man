@@ -92,7 +92,7 @@
     function schlag(D) {
       const HF = o.helfer(), F = D.F || HF.schein(D.mit, o.visual(), p), m = V(D.C.x, D.C.y + 1.1, D.C.z), A = HF.kraft(D.von).A, B = HF.kraft(D.mit).A; HF.bild(D.mit).finale(F, m, D.C.clone()); A.welle(D.C, 12, .85); B.welle(D.C, 8, .6); A.spritzer(m, 34, 12, .07); B.spritzer(m, 34, 14, .07); if (D.von === 'basalt' || D.mit === 'basalt') o.bruch(D.C, 1.8); else o.bruch(D.C, 1.1); o.staub(D.C, 3); o.ruck(.62); o.halt(.12); o.zeitlupe(.6); o.SFX.ton && o.SFX.ton('knall', { v: .6, rate: .72 }); o.SFX.wucht && o.SFX.wucht(1);
       let ko = 0; S.duoSchlag = true; try { for (const q of D.L) { const e = q.e; if (!lebt(e)) continue; const dx = e.pos.x - D.C.x, dz = e.pos.z - D.C.z, l = Math.hypot(dx, dz) || 1; e.iFrames = 0; o.brichAb(e); o.schaden(e, e.boss ? Math.max(70, e.hpMax * .085) : Math.max(85, e.hpMax * .62), 'kick'); if (e.dead) ko++; if (!e.boss) B.stosse(e, dx / l, dz / l, 10 + Math.random() * 4, 6.5); else e.staggerT = Math.max(e.staggerT || 0, 1.6); } } finally { S.duoSchlag = false; }
-      o.punkte(120 + ko * 40, 'Duo: ' + D.name);
+      o.punkte(120 + ko * 40, 'Duo: ' + D.name); if (o.nachricht) o.nachricht(D.mit);
     }
     function ende(D) { const F = D.F, HF = o.helfer(); S.D = null; p.iFrames = 1; S.cd = Math.max(S.cd, .6); if (F && HF.an === F) { F.z = 'kampf'; F.t = 0; F.da = 0; F.bleibt = 5; F.naechster = 1; } titelWeg(); }
 
@@ -134,7 +134,7 @@
       if (id === 'orkan') { if (ketteCd > 0 || dmg < 6) return 1; ketteCd = .35; const l = G.filter((q) => q !== e && lebt(q) && !q.gehalten && !q.unsichtbar && q.pos.distanceTo(e.pos) < 5.5).sort((a, b) => a.pos.distanceTo(e.pos) - b.pos.distanceTo(e.pos)).slice(0, 2), K = HF && HF.kraft('orkan'); S.kette = true; try { for (const q of l) { if (K && K.blitz) K.blitz(mitte(e), mitte(q), .05, .22, 1); o.schaden(q, dmg * .4, 'kette'); if (lebt(q)) q.staggerT = Math.max(q.staggerT || 0, .35); } } finally { S.kette = false; } }
       if (stark <= 0) S.zaehler.stark++; stark = 1.5; return id === 'sehne' && eigen ? 1 : st.mal;
     };
-    S.treffer = (dmg, ko) => { const HF = o.helfer(); if (S.D || S.duoSchlag) return; const war = S.balken; S.balken = klemm(S.balken + Math.min(dmg, 60) * (HF && HF.schlaegt ? .0008 : .0018) + (ko ? .04 : 0), 0, 1); if (war < 1 && S.balken >= 1 && S.partner()) { o.SFX.tone && (o.SFX.tone(520, .14, 'triangle', .08, 1.5), o.SFX.tone(780, .24, 'triangle', .08, 1.3, { bei: .12 })); } };
+    S.treffer = (dmg, ko) => { const HF = o.helfer(); if (S.D || S.duoSchlag) return; const war = S.balken; S.balken = klemm(S.balken + Math.min(dmg, 60) * (HF && HF.schlaegt ? .0008 : .0018) * (o.schneller ? o.schneller() : 1) + (ko ? .04 : 0), 0, 1); if (war < 1 && S.balken >= 1 && S.partner()) { o.SFX.tone && (o.SFX.tone(520, .14, 'triangle', .08, 1.5), o.SFX.tone(780, .24, 'triangle', .08, 1.3, { bei: .12 })); } };
     /* Passt gerade ein anderer Held besser? */
     let ratT = 0; S.rat = null; function rate(dt) {
       if ((ratT -= dt) > 0) return; ratT = .6; S.rat = null; if (!o.kampf()) return; const l = G.filter((e) => kaempft(e) && e.pos.distanceTo(p.pos) < 26); if (!l.length) return; const dicht = l.some((e) => l.filter((q) => q !== e && q.pos.distanceTo(e.pos) < 5).length >= 3), fern = l.every((e) => e.pos.distanceTo(p.pos) > 9), sw = l.filter(schwer).length * 2 >= l.length && l.some(schwer);

@@ -130,7 +130,9 @@ GEGNER = {'g1': ['Schnappt ihn euch!', 'Du schon wieder?', 'Das ist unser Vierte
  'g3': ['Oh nein, nicht der schon wieder!', 'Macht was, macht was!', 'Ich hab gesagt, wir sollen abhauen!', 'Den schaffen wir! Glaube ich.', 'Pass auf, der ist schnell!'], 'g4': ['Süßer Auftritt. Jetzt fall um.', 'Umzingeln! Keiner läuft weg!', 'Mehr hast du nicht drauf?', 'Der gehört mir!', 'Falsche Straße, Held.'],
  'beide': ['Ich hau ab!', 'Rückzug!', 'Raus da!', 'Verloren.', 'Ich geb auf!', 'Schon gut, ich rede!', 'Auf ihn!', 'Halt durch!', 'Wo ist er hin?', 'Hey, was war das?']}
 ZUSATZ = ['Ganz ruhig, ich helfe dir.', 'Bleib liegen, Hilfe kommt!', 'Kannst du mich hören?', 'Da hinten gab es Ärger. Beeil dich!', 'Da oben glitzert etwas auf einem Dach.', 'Hilfe! Wir sind hier unten!', 'Bitte beeil dich!', 'Danke!', 'Ich bin raus! Danke!']
-RUHIG = {'gruss','selfie','autogramm','abklatschen','hilfe','alltag','unten','ruhig','geht','sieg','knapp','horch','drohne','rauch','teleport','unfall','rettung','film','auftrag'}
+STADT = ['Du warst gerade auf dem großen Bildschirm!', 'Ich hab dich in den Nachrichten gesehen!', 'Das warst doch du vorhin, oder?', 'Das ganze Viertel redet von dir.', 'Meine Kinder spielen nur noch dich.', 'Dich haben sie in den Nachrichten gezeigt. Schäm dich!', 'Ich habe genug von dir gehört.']      # nach einer Schlagzeile (nachrichten.js)
+NEWS = ['City Swing News. Eilmeldung.', 'Und das sind die Bilder von eben.', 'Wir bleiben für Sie dran.']
+RUHIG = {'news','gruss','selfie','autogramm','abklatschen','hilfe','alltag','unten','ruhig','geht','sieg','knapp','horch','drohne','rauch','teleport','unfall','rettung','film','auftrag'}
 LAUT_T = {'Hilfe!','Hilfe! Wir sind hier unten!','Weg hier!','Vorsicht!','Wahnsinn!','Taxi!','Haltet den Dieb!','Jaaa!','Verschwinde!','Buh!','Weiter so!','Das ist er! Lauft!','Oh mein Gott!','Hey, pass doch auf!','Ruft einen Krankenwagen!','Ruft die Polizei!','Ich komme nicht raus! Die Tür klemmt!','Da brennt es! Ruft die Feuerwehr!','Beste Stadt der Welt!','Regen! Hierher!','Halt ihn still!','Licht!','Jetzt!','Jetzt du!','Fester!','Halt durch, Mimi, ich komme!','Ich halte das. Geht! Schnell!','Ich habe sie. Voller Gegenschub!'}
 def laut(v,a,t):
     """Welche der beiden Vorlagen? 1 = gerufen, 0 = gesprochen"""
@@ -151,6 +153,7 @@ def liste():
     for s,d in B.items(): l+=[(s,x,a) for a,v in d.items() if a!='film' for x in v]
     for i,x in enumerate(SONST): l+=[(ZIVIL['m'][i%6],x,'sonst'),(ZIVIL['f'][(i*5+1)%6],x,'sonst')]
     l+=[(s,x,'kampf') for s in ('g1','g2','g3','g4') for x in GEGNER[s]+GEGNER['beide']]; l+=[(s,x,'sonst') for i,x in enumerate(ZUSATZ) for s in (ZIVIL['m'][i%6],ZIVIL['f'][(i+2)%6])]
+    l+=[(s,x,'stadt') for i,x in enumerate(STADT) for s in (ZIVIL['m'][(i*2+1)%6],ZIVIL['f'][(i*2)%6])]+[('zf3',x,'news') for x in NEWS]
     l+=[(v,x,a) for v,d in FREI.items() if v!='basalt' for a,z in d.items() for x in z]; l+=[(z,x,'name') for i,x in enumerate(NAMEN) for z in (ZIVIL['m'][i%6],ZIVIL['f'][(i+3)%6])]
     l+=[(v,x,a) for v,d in (('basalt',HELDEN['basalt']),('basalt',FREI['basalt']),('abriss',BOSSE['abriss'])) for a,z in d.items() for x in z]
     r=[]; da=set()
