@@ -130,7 +130,7 @@ hier bewusst nicht mitgemacht.
 - `thug.glb` ist das „Soldier"-Modell aus den offiziellen
   Three.js-Beispielen (Mixamo-Charakter „Vanguard"), siehe
   `assets/README.md`.
-- `hero.glb`, `civilian*.glb` und alle `*@*.glb` kommen über Mixamo bzw.
+- `civilian*.glb` und alle `*@*.glb` kommen über Mixamo bzw.
   über die in `ANIMATION-QUELLEN.md` beschriebene Prüfkette.
 - Die Gegnertexturen in `assets/texturen/gegner/` sind **keine eigene
   Quelle**: `tools/gegner-skins.py` färbt die Textur des jeweiligen Modells
@@ -150,11 +150,12 @@ fremdes Netz und keine fremde Textur darin:
 
 | Datei | Was | Wie gebaut |
 |---|---|---|
-| `held-anzug.glb` | Anzug „Nachtfaden“ für den Haupthelden | Abstandsfeld in C, Netz und UV in Blender, Texturen gebacken |
+| `hero.glb` | Hauptheld SALTO mit seinem Anzug „Nachtfaden“ | Abstandsfeld in C, Netz und UV in Blender, Texturen gebacken |
 | `held-kobalt.glb` | Rüstungsheld KOBALT | wie der Anzug, eigener Körper in `kobalt.c` |
 | `held-orkan.glb` | Sturmheld ORKAN | wie der Anzug, eigener Körper in `orkan.c`; der Speer entsteht in `orkan.js` |
 | `base.glb`, `base-licht.jpg`, `base-ao.jpg` | Heldenbase auf dem Glasturm | Blender, Lampenlicht mit Cycles gebacken |
 
 Die Werkzeuge liegen in `tools/blender/`. Der Anzug benutzt dieselben Knochen
-und dieselbe Ruhehaltung wie `hero.glb`. `hero.glb` selbst bleibt unverändert:
-`helden.js` hängt nur eine andere Haut an das vorhandene Skelett.
+und dieselbe Ruhehaltung wie das frühere Heldenmodell, deshalb passen alle
+Bewegungen (`tools/held_glb.py` setzt ihn als `hero.glb` ein). Für die anderen
+Helden hängt `helden.js` eine andere Haut an dieses Skelett.

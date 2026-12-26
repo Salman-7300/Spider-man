@@ -148,8 +148,8 @@ Auf einem Glasturm in Midtown (Haussymbol auf der Minikarte) steht deine Base.
 Jeder Spielstand hat seine eigene Stadt, deshalb sucht sie sich dort den
 passenden Turm selbst: Halle, Terrasse und fünf Podeste, mitten in der Stadt und ohne Ladebild.
 Du kommst mit Netz und Klettern hinauf oder unten an der Straße mit dem
-gläsernen Aufzug „BASE“ (Taste C), der außen am Turm hinauffährt. Am Podest wechselst du mit C den Anzug deines
-Haupthelden oder den Helden selbst. Am Hologrammtisch startest du die nächste
+gläsernen Aufzug „BASE“ (Taste C), der außen am Turm hinauffährt. Am Podest wechselst du mit C den Helden oder
+verbesserst die Ausrüstung. Am Hologrammtisch startest du die nächste
 Mission. Zwei Helden stehen noch als Umriss da und kommen mit den nächsten
 Kapiteln dazu.
 
@@ -236,6 +236,6 @@ Tasten des gespielten Helden.
 
 ## ⚖️ Hinweis
 
-Dies ist ein nicht-kommerzielles Fan-Projekt mit einem **eigenen Netz-Helden**
-im klassischen Rot-Blau-Look. Es werden keine offiziellen Namen, Logos oder
+Dies ist ein nicht-kommerzielles Projekt mit eigenen Helden. Der Hauptheld heißt
+**SALTO** und trägt seinen eigenen dunklen Anzug mit türkisen Leuchtlinien. Es werden keine offiziellen Namen, Logos oder
 Assets von Marvel/Sony verwendet.

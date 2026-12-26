@@ -135,11 +135,11 @@
     /* ---- Figuren auf den Podesten ----
        Erst wenn man in die Naehe kommt, eine nach der anderen. Gesperrte
        Helden stehen nur als Umriss da. Wen man gerade spielt, dessen
-       Podest zeigt beim Haupthelden den anderen Anzug, sonst nichts. */
+       Podest ist leer. */
     let reihe = null, baut = false;
     function wunsch(h) {
       const offen = H.offen(h.id) && H.fertig(h.id);
-      if (h.id === 'haupt') return 'haupt:' + (H.jetzt === 'haupt' ? H.naechsterAnzug().id : H.anzug);
+      if (h.id === 'haupt') return H.jetzt === 'haupt' ? '' : 'haupt:' + H.anzug;
       if (h.ruestungen) return h.id + ':' + (H.jetzt === h.id ? H.naechsteRuestung(h.id).id : H.ruestung);
       if (H.jetzt === h.id) return '';
       return h.id + (offen ? ':da' : ':umriss');
@@ -238,8 +238,7 @@
         if (!H.fertig(h.id)) return { text: h.name + ' – ' + h.fehlt, tun: () => o.melde(h.name + ': ' + h.text + '. ' + h.fehlt + '.') };
         if (H.jetzt === h.id) {
           if (h.ruestungen) { const r = H.naechsteRuestung(h.id); return { text: 'Rüstung wechseln: ' + r.name + ' (' + r.art + ')', tun: () => B.wechsel(h.id, r.id) }; }
-          if (h.id !== 'haupt') return { text: o.baum ? 'Ausrüstung von ' + h.name + ' verbessern' : 'Du spielst ' + h.name, tun: () => o.baum ? o.baum(h.id) : o.melde(h.text) };
-          const a = H.naechsterAnzug(); return { text: 'Anzug wechseln: ' + a.name, tun: () => B.wechsel('haupt', a.id) };
+          return { text: o.baum ? 'Ausrüstung von ' + h.name + ' verbessern' : 'Du spielst ' + h.name, tun: () => o.baum ? o.baum(h.id) : o.melde(h.text) };
         }
         return { text: 'Als ' + h.name + (h.ruestungen ? ' · ' + H.ruestungVon(h.id).name : '') + ' spielen', tun: () => B.wechsel(h.id) };
       }
@@ -252,7 +251,7 @@
     let huelle = null, lauf = null;
     B.wechsel = function (id, anzug) {
       if (lauf) return false; const grund = o.gesperrt && o.gesperrt(); if (grund) { o.melde(grund); return false; }
-      const h = H.held(id), f = id === 'haupt' && anzug === 'klassisch' ? 0xff5a4a : h.farbe;
+      const h = H.held(id), f = h.farbe;
       if (!huelle) o.optik(() => {
         huelle = new T.Group();
         const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { f: { value: new T.Color() }, s: { value: 0 }, a: { value: 1 }, z: { value: 0 } },

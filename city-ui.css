@@ -174,3 +174,22 @@ body.filmt #hud, body.filmt #touch { opacity:0 !important; pointer-events:none; 
 #film .qte.an { opacity:1; transform:translate(-50%,-50%); }
 #film .qte kbd { font:inherit; font-style:normal; min-width:1.7em; text-align:center; padding:.12em .3em; border-radius:.25em; background:#ffc15e; color:#1a1206; text-shadow:none; }
 @media (prefers-reduced-motion:reduce) { #film .blitz.comic, #film .blitz.weiss { animation-duration:.01s; } }
+
+/* ---- Vorspann und erste Schritte (intro.js, erste.js) ---- */
+#introBlende { position:fixed; inset:0; background:#000; z-index:34; display:none; pointer-events:none; }
+#introLogo { position:fixed; left:50%; top:46%; width:min(64vw,92vh,940px); transform:translate(-50%,-50%) scale(.93); opacity:0; z-index:36; pointer-events:none; text-align:center; transition:opacity .55s ease-out,transform 1.6s cubic-bezier(.2,.7,.2,1); filter:drop-shadow(0 6px 26px #0009); }
+#introLogo.an { opacity:1; transform:translate(-50%,-50%) scale(1); }
+#introLogo svg { width:100%; height:auto; display:block; overflow:visible; }
+#introLogo p { margin:1.1vw 0 0; font-size:clamp(15px,1.7vw,26px); font-weight:700; letter-spacing:.34em; color:#fff; text-indent:.34em; }
+#hud.vorspann { visibility:hidden; }
+#erste { position:fixed; left:50%; top:15%; transform:translate(-50%,-14px); width:min(520px,88vw); padding:14px 20px 12px; border-radius:14px; background:rgba(8,11,20,.84); border:1px solid #7fe0ff55; color:#f3f6fc; opacity:0; transition:opacity .25s,transform .25s; pointer-events:none; z-index:32; font-size:17px; line-height:1.45; }
+#erste.an { opacity:1; transform:translate(-50%,0); }
+#erste .kopf { display:flex; justify-content:space-between; align-items:baseline; gap:12px; } #erste b { font-size:20px; } #erste i { font-style:normal; font-size:13px; opacity:.65; }
+#erste p { margin:4px 0 10px; }
+#erste kbd { display:inline-block; min-width:1.5em; padding:0 .42em; margin:0 .1em; border-radius:5px; background:#eef4ff; color:#10141f; font:700 .86em/1.6 inherit; font-family:inherit; text-align:center; }
+#erste .balken { height:6px; border-radius:3px; background:#ffffff24; overflow:hidden; } #erste .balken span { display:block; height:100%; width:0; background:#7fe0ff; transition:width .15s; }
+#erste em { display:block; margin-top:7px; font-style:normal; font-size:13px; opacity:.6; text-align:right; }
+#erste strong { position:absolute; left:50%; top:calc(100% + 16vh); transform:translate(-50%,0) scale(.8); font-size:46px; font-weight:900; font-style:italic; color:#ffc15e; text-shadow:0 3px 18px #000c; opacity:0; } #erste strong.an { opacity:1; transform:translate(-50%,0); }
+#erste.fertig { border-color:#7dffb0; } #erste.fertig .balken span { background:#7dffb0; }
+body.filmt #erste { opacity:0; }
+.touch #erste { top:9%; font-size:15px; padding:10px 14px; }

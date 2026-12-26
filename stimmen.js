@@ -11,13 +11,13 @@
    window.CITY_STIMMEN(o) -> { lade, blase, film, held, sag, takt, spricht } */
 (function () {
   'use strict';
-  const ORT = 'assets/ton/', STAND = '3', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
+  const ORT = 'assets/ton/', STAND = '4', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
   const glatt = (t) => { const r = String(t).toLowerCase().replace(/[^a-zäöüß? ]/g, ' ').replace(/\s+/g, ' ').trim(); return r.replace(/\?/g, '').replace(/\s+/g, ' ').trim() + (/\?$/.test(r) ? '?' : ''); };
   /* Sprechblasen, die anders geschrieben sind als gesprochen */
   const ANDERS = { danke: ['Danke! Das war knapp.', 'Danke! Danke! Danke!'], rueckzug: ['Rückzug!'], buh: ['Schäm dich!', 'Verschwinde!'], 'da ist er': ['Da oben! Siehst du das?'] };
   const MUSTER = [[/gab es ärger/, 'Da hinten gab es Ärger. Beeil dich!'], [/glitzert etwas/, 'Da oben glitzert etwas auf einem Dach.']];
   const NETZ = { 'Eingewickelt!': 1, 'Netzsalve!': 1, 'An die Wand genetzt!': 1, 'Festgesponnen!': 1 };
-  const NAME = { KOBALT: 'kobalt', ORKAN: 'orkan', SEHNE: 'sehne', BASALT: 'basalt', ABRISS: 'abriss', ENFORCER: 'enforcer', SCHATTEN: 'schatten' }, GLEICH = { kernstrahl: 'kern', nebelpfeil: 'rauch' };
+  const NAME = { KOBALT: 'kobalt', ORKAN: 'orkan', SEHNE: 'sehne', BASALT: 'basalt', ABRISS: 'abriss', ENFORCER: 'enforcer', SCHATTEN: 'schatten', SALTO: 'haupt', GANOVE: 'g1', GANOVIN: 'g3', REFLEX: 'reflex' }, GLEICH = { kernstrahl: 'kern', nebelpfeil: 'rauch' };
   /* Anlass: [Wahrscheinlichkeit, eigene Pause in s]. Lieber selten und passend als staendig. */
   const HELD = { kampf: [.75, 24], kombo: [.8, 22], netz: [.22, 20], fokus1: [.85, 9], fokus2: [.85, 9], zorn: [1, 30], knapp: [1, 45], sieg: [.8, 14], gruss: [.85, 5], selfie: [1, 5], autogramm: [1, 5], abklatschen: [.9, 5],
     rettung: [1, 12], unten: [.9, 12], unfall: [1, 14], feuer: [1, 14], hilfe: [.8, 14], alltag: [1, 60],

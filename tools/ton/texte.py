@@ -114,6 +114,17 @@ SONST = ['Danke! Das war knapp.', 'Du hast mir das Leben gerettet!', 'Ruft die P
 # Neu: am Unfall, bei der Feuerwehr, mehr Alltag
 SONST += ['Ich komme nicht raus! Die Tür klemmt!', 'Da brennt es! Ruft die Feuerwehr!', 'Der ist einfach weitergefahren!', 'Sind alle draußen?', 'Zurückbleiben, bitte! Wir löschen hier.', 'Danke. Ich dachte schon, das war es.', 'Mir geht es gut. Nur der Kopf brummt.', 'Zum Glück ist keinem etwas passiert.',
  'Hast du das Wetter gesehen? Schirm vergessen.', 'Nein, Mama, ich esse genug.', 'Ich schwöre dir, der ist gerade über mich drüber geflogen.', 'Zehn Minuten Verspätung. Wie immer.', 'Warte kurz, ich verstehe dich ganz schlecht.', 'Kannst du Milch mitbringen?', 'Schau mal, da oben auf dem Dach!', 'Ist der echt?', 'Das ist ja mal ein Anzug.', 'Komm, wir müssen weiter.']
+# Vorspann (intro.js) und Einstieg, Wechsel mitten im Kampf, Doppelschlag, die Gegnerin REFLEX
+INTRO = {
+ 'haupt': ['Acht Millionen Leute. Und irgendwer macht immer Ärger.', 'Da ist es schon.', 'Ich liebe meinen Arbeitsweg!', 'Guten Abend! Gibt es dafür einen Kassenzettel?', 'Okay. Das sind doch ein paar mehr als gedacht.', 'Und dir den Auftritt verderben?', 'Du links, ich rechts?', 'Eine Stadt, zwei Verrückte. Das kann ja was werden.',
+  'Also los. Einmal um den Block.', 'So fühlt sich Fliegen an. Fast.', 'Da unten sucht jemand Streit. Na, den kann er haben.', 'Nicht getroffen. Schade, was?', 'Läuft doch. Die Stadt gehört uns.'],
+ 'kobalt': ['Du hättest auch einfach anrufen können.', 'Ich nehme beide Seiten.', 'Gern geschehen. Wieder einmal.', 'Ich zähle zwölf. Für jeden sechs.'],
+ 'g1': ['Der schon wieder! Schnappt ihn euch!'], 'g3': ['Da kommt noch einer!']}
+WECHSEL = {
+ 'haupt': ['Ich übernehme!', 'Platz da, jetzt ich!', 'Fliegender Wechsel!'], 'kobalt': ['Ich übernehme ab hier.', 'Ablösung ist da.', 'Wechsel bestätigt.'], 'orkan': ['Mach Platz für den Sturm!', 'Jetzt bin ich dran.', 'Ruh dich aus, Freund.'],
+ 'sehne': ['Meine Runde.', 'Geh in Deckung. Ich mache weiter.', 'Ich habe sie im Blick.'], 'basalt': ['Lass mich mal!', 'Ich bin dran, ich bin dran!', 'Geh ruhig. Ich halte sie auf.']}
+DUO = {'haupt': ['Doppelpack!', 'Halt ihn fest, ich komme!'], 'kobalt': ['Auf mein Zeichen. Jetzt!', 'Gemeinsam. Volle Leistung!'], 'orkan': ['Zwei Stürme, ein Schlag!', 'Mit mir! Jetzt!'], 'sehne': ['Du von vorn, ich von oben!', 'Jetzt, zusammen!'], 'basalt': ['Zusammen macht es mehr Spaß!', 'Eins, zwei, rumms!']}
+REFLEX = ['Interessant. Du kämpfst immer gleich.', 'Ich habe mitgeschrieben.', 'Da bist du ja. Ich habe geübt.', 'Den kenne ich schon.', 'Wieder derselbe? Wirklich?', 'Das ist neu. Gut.', 'Damit habe ich nicht gerechnet.', 'Genug gesehen. Bis zum nächsten Mal.', 'Du lernst langsam. Aber du lernst.', 'Neuer Tag, neue Stunde.', 'Heute ist Prüfung.', 'Zu langsam!', 'Du hast mich überrascht. Das schafft sonst keiner.', 'Behalte die Stadt. Ich finde eine schwerere Aufgabe.']
 ZIVIL = {'m': ['zm%d'%i for i in range(1,7)], 'f': ['zf%d'%i for i in range(1,7)]}
 GEGNER = {'g1': ['Schnappt ihn euch!', 'Du schon wieder?', 'Das ist unser Viertel!', 'Los, alle drauf!', 'Dich mach ich fertig!'], 'g2': ['Verzieh dich, Held!', 'Jetzt bist du dran!', 'Ganz allein? Schlechte Idee.', 'Ihr da, von hinten!', 'Den Anzug behalte ich!'],
  'g3': ['Oh nein, nicht der schon wieder!', 'Macht was, macht was!', 'Ich hab gesagt, wir sollen abhauen!', 'Den schaffen wir! Glaube ich.', 'Pass auf, der ist schnell!'], 'g4': ['Süßer Auftritt. Jetzt fall um.', 'Umzingeln! Keiner läuft weg!', 'Mehr hast du nicht drauf?', 'Der gehört mir!', 'Falsche Straße, Held.'],
@@ -132,6 +143,7 @@ def liste():
     """-> [(Stimme, Text, Anlass)], das Wichtige zuerst. BASALT und ABRISS (Kapitel 3) am Ende."""
     l=[]; H={k:v for k,v in HELDEN.items() if k!='basalt'}; B={k:v for k,v in BOSSE.items() if k!='abriss'}; Z=ZIVIL['m']+ZIVIL['f']
     l+=[(s,x,'film') for s,d in {**H,**B}.items() for x in d['film']]
+    l+=[(s,x,'intro') for s,d in INTRO.items() for x in d]+[(s,x,'wechsel') for s,d in WECHSEL.items() for x in d]+[(s,x,'duo') for s,d in DUO.items() for x in d]+[('reflex',x,'intro') for x in REFLEX]
     erst=('gruss','selfie','autogramm','abklatschen','kampf','sieg','unfall','rettung','unten','feuer','hilfe')
     for a in erst: l+=[(s,x,a) for s,d in H.items() for x in d.get(a,[])]
     l+=[(s,x,'oft') for x in OFT for s in Z]

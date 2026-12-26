@@ -1,8 +1,8 @@
 /* ======================= Helden =======================
    Wer gespielt wird und wie er aussieht. Jeder Held haengt an DEMSELBEN
    Skelett wie der Hauptheld: getauscht wird nur die Haut. Damit laufen
-   alle Bewegungen, Netze, Kampf und Kamera unveraendert weiter, und das
-   Modell des Haupthelden (hero.glb) bleibt unangetastet.
+   alle Bewegungen, Netze, Kampf und Kamera unveraendert weiter. SALTOs
+   eigener Anzug steckt direkt im Grundmodell (hero.glb).
 
    Aufruf: window.CITY_HELDEN({ T, visual, saum, optik, einst, speichern,
      frei, laden, clip }) - siehe game.js. */
@@ -21,14 +21,12 @@
     { id: 'basalt', name: 'BASALT', rolle: 'Rohe Kraft', farbe: 0xff6a3a, wer: 'basalt', datei: 'assets/held-basalt.glb',
       text: 'Riesensprung, Autos werfen, Bodenschlag', schloss: 'Kapitel 3', fehlt: 'Kommt mit Kapitel 3' },
   ];
-  /* Der Hauptheld hat zwei Anzuege: seinen bisherigen und einen eigenen. */
-  const ANZUEGE = [
-    { id: 'klassisch', name: 'Klassisch' },
-    { id: 'nachtfaden', name: 'Nachtfaden', datei: 'assets/held-anzug.glb' },
-  ];
+  /* SALTO hat genau einen Anzug, er steckt im Grundmodell. Alte Spielstaende
+     mit dem frueheren Anzug landen von selbst hier. */
+  const ANZUEGE = [{ id: 'nachtfaden', name: 'Nachtfaden' }];
 
   window.CITY_HELDEN = function (o) {
-    const T = o.T, H = { LISTE, ANZUEGE, da: {}, jetzt: 'haupt', anzug: 'klassisch', ruestung: 'falke', getragen: null, laedt: false };
+    const T = o.T, H = { LISTE, ANZUEGE, da: {}, jetzt: 'haupt', anzug: 'nachtfaden', ruestung: 'falke', getragen: null, laedt: false };
     const held = (id) => LISTE.find((h) => h.id === id) || LISTE[0];
     H.held = held;
     H.offen = (id) => { const h = held(id); return !h.schloss || o.frei(id); };
@@ -121,7 +119,7 @@
       const [k, d] = kleidFuer(h.id, rue || anzug);
       return H.kleide(k, d, warte).then((ok) => {
         if (!ok) return false;
-        const vorher = H.jetzt; H.jetzt = h.id; if (h.id === 'haupt') H.anzug = anzug; if (rue) H.ruestung = rue;
+        const vorher = H.jetzt; H.jetzt = h.id; if (h.id === 'haupt') H.anzug = ANZUEGE.some((q) => q.id === anzug) ? anzug : ANZUEGE[0].id; if (rue) H.ruestung = rue;
         o.einst.held = H.jetzt; o.einst.anzug = H.anzug; o.einst.ruestung = H.ruestung; o.speichern();
         if (o.gewechselt) o.gewechselt(h, vorher);
         return true;
@@ -130,13 +128,13 @@
     H.naechsterAnzug = () => ANZUEGE[(ANZUEGE.findIndex((a) => a.id === H.anzug) + 1) % ANZUEGE.length];
     H.naechsteRuestung = (id) => { const l = held(id).ruestungen; return l ? l[(l.findIndex((a) => a.id === H.ruestung) + 1) % l.length] : null; };
     H.ruestungVon = (id) => { const l = held(id).ruestungen; return l ? l.find((a) => a.id === H.ruestung) || l[0] : null; };
-    H.farbe = () => H.jetzt === 'haupt' && H.anzug === 'klassisch' ? 0xff4a4a : held(H.jetzt).farbe;
+    H.farbe = () => held(H.jetzt).farbe;
 
     /* ---- Beim Start: zuletzt gewaehlten Helden wieder anziehen ---- */
     H.start = function () {
-      const e = o.einst; if (held('kobalt').ruestungen.some((a) => a.id === e.ruestung)) H.ruestung = e.ruestung; H.anzug = ANZUEGE.some((a) => a.id === e.anzug) ? e.anzug : 'klassisch';
+      const e = o.einst; if (held('kobalt').ruestungen.some((a) => a.id === e.ruestung)) H.ruestung = e.ruestung; H.anzug = ANZUEGE.some((a) => a.id === e.anzug) ? e.anzug : 'nachtfaden';
       const id = LISTE.some((h) => h.id === e.held) && H.offen(e.held) && H.fertig(e.held) ? e.held : 'haupt';
-      if (id === 'haupt' && H.anzug === 'klassisch') return Promise.resolve(true);
+      if (id === 'haupt') return Promise.resolve(true);
       return H.waehle(id, H.anzug);
     };
 
@@ -169,7 +167,7 @@
     H.statue = function (id, wahl) {
       wahl = wahl || {};
       const vorlage = o.modell(); if (!vorlage) return Promise.resolve(null);
-      const [k, d] = kleidFuer(id, wahl.anzug || 'klassisch'), h = held(id);
+      const [k, d] = kleidFuer(id, wahl.anzug || 'nachtfaden'), h = held(id);
       const baue = (g) => o.optik(() => {
         const gruppe = new T.Group(), s = T.SkeletonUtils.clone(vorlage.scene); let vorbild = null; const weg = [];
         s.traverse((q) => { if (q.isSkinnedMesh) { vorbild = vorbild || q; q.castShadow = true; q.frustumCulled = false; if (g) weg.push(q); } });

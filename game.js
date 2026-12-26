@@ -1,6 +1,6 @@
 /* =========================================================================
    CITY SWING – Open-World-Netzschwung-Spiel im Browser (Three.js)
-   Ein Fan-Projekt: eigener Netz-Held im klassischen Rot-Blau-Look.
+   Hauptheld ist SALTO, eine eigene Figur im dunklen Anzug mit tuerkisen Linien.
    ========================================================================= */
 (function () {
 'use strict';
@@ -2588,11 +2588,10 @@ const waterTex = canvasTex(128, 128, (g) => {
 });
 waterTex.repeat.set(10, 10);
 
-/* Netz-Muster für den Heldenanzug */
+/* Stoff der Ersatzfigur */
 const suitTex = canvasTex(128, 128, (g) => {
-  g.fillStyle = '#c8102e'; g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = 'rgba(20,0,0,0.85)'; g.lineWidth = 1.6;
-  for (let x = 0; x <= 128; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); }
+  g.fillStyle = '#4b5058'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = 'rgba(16,18,22,0.6)'; g.lineWidth = 1.6;
   for (let y = 0; y <= 128; y += 14) {
     g.beginPath();
     for (let x = 0; x <= 128; x += 8) {
@@ -9562,6 +9561,8 @@ function loadGlbAssets(done) {
            sonst greift keine Animation. */
         gltf.scene.traverse((o) => {
           if (o.isBone) o.name = knochenName(o.name);
+          /* SALTOs Anzug: kein Metall ohne Umgebung, Leuchtlinien etwas heller */
+          if (slot === 'hero' && o.isMesh && o.material) { const q = o.material; q.metalness = Math.min(q.metalness, .10); q.envMapIntensity = 0; if (q.emissive) q.emissive.setRGB(1, 1, 1); q.emissiveIntensity = 1.25; if (q.map) q.map.anisotropy = 4; }
           /* Die Knochengewichte der Passanten liegen als Bytes in der Datei. Das
              Vermessen fuer Hut, Riemen und Sitz rechnet mit den rohen Werten. */
           if (/^civilian/.test(slot) && o.isSkinnedMesh && o.geometry.attributes.skinWeight.normalized) { const w = o.geometry.attributes.skinWeight, f = new Float32Array(w.count * 4); for (let i = 0; i < w.count; i++) { f[i * 4] = w.getX(i) / 255; f[i * 4 + 1] = w.getY(i) / 255; f[i * 4 + 2] = w.getZ(i) / 255; f[i * 4 + 3] = w.getW(i) / 255; } o.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(f, 4)); }
@@ -9606,7 +9607,7 @@ function loadGlbAssets(done) {
       } catch (e) { /* unbrauchbares Modell -> eingebaute Figur */ }
       /* Vorberechnete Schatten in Falten und Achseln, hoechstens drei Sekunden warten */
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
-      let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { GL.lichtAn(slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
+      let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     }, undefined, finish);
   }
   function loadCompanionClips() {
@@ -11589,9 +11590,9 @@ function welle(v) {
   return Math.abs(f - 0.5) * 2;
 }
 
-const SUIT_ROT = new THREE.Color(0xc8102e);
-const SUIT_BLAU = new THREE.Color(0x1b3fa0);
-const SUIT_NETZ = new THREE.Color(0x2a0409);
+const SUIT_ROT = new THREE.Color(0x4b5058);       // Ersatzfigur: SALTOs Grau, falls das Modell nicht laedt
+const SUIT_BLAU = new THREE.Color(0x15171b);
+const SUIT_NETZ = new THREE.Color(0x24282e);
 /* Symbiontenanzug: fast schwarz mit hellem Netz. */
 const SYM_SCHWARZ = new THREE.Color(0x0c0c11);
 const SYM_NETZ = new THREE.Color(0xd8dae4);
@@ -12034,7 +12035,7 @@ function baueAnzugKoerper(quelle, einheit) {
       const speiche = welle((winkel / Math.PI) * 9);
       if (ring > 0.9 || speiche > 0.92) c.lerp(sym ? SYM_NETZ : SUIT_NETZ, sym ? 0.85 : 0.65);
     }
-    if (brust && punkt.z > brust.z) {   // Spinnenzeichen auf der Brust
+    if (brust && punkt.z > brust.z && sym === null) {   // kein Zeichen auf der Brust
       const dy = (punkt.y - brust.y) / einheit, dx = (punkt.x - brust.x) / einheit;
       /* Die Spinne des Symbionten ist deutlich groesser und hell - beim
          Vorbild zieht sie sich ueber die ganze Brust. */
@@ -12451,6 +12452,7 @@ function makeGlbVisual(m) {
          0,4. Genau das war "alle Charaktere sind schwarz": nicht das
          Licht war zu dunkel, sondern die Haut hat gar keine Farbe
          zurueckgegeben. */
+      if (m.__quelle === 'hero') return;          // SALTOs Anzug bringt Glanz und Leuchtlinien fertig mit
       for (const mat of (Array.isArray(o.material) ? o.material : [o.material])) {
         if (!mat || mat.metalness === undefined) continue;
         if (mat.metalness > 0.08) mat.metalness = 0.08;
@@ -18205,7 +18207,7 @@ function limb(mat, r0, r1, len) {
 
 /**
  * Baut eine Menschfigur (~1,78 m). Blickrichtung: +Z.
- * cfg.hero = true → Netz-Held im Rot-Blau-Anzug.
+ * cfg.hero = true → Ersatzfigur fuer SALTO.
  */
 function makeHuman(cfg) {
   cfg = cfg || {};
@@ -18215,7 +18217,7 @@ function makeHuman(cfg) {
 
   if (cfg.hero) {
     suitMat = new THREE.MeshLambertMaterial({ map: suitTex });
-    blueMat = new THREE.MeshLambertMaterial({ color: 0x1b3fa0 });
+    blueMat = new THREE.MeshLambertMaterial({ color: 0x15171b });
     skinMat = suitMat; shirtMat = suitMat; pantsMat = blueMat;
     shoeMat = suitMat; headMat = suitMat;
   } else {
@@ -18247,8 +18249,8 @@ function makeHuman(cfg) {
   head.position.y = 0.14; head.scale.set(0.92, 1.05, 0.98); head.castShadow = true;
   headG.add(head);
   if (cfg.hero) {
-    // Große weiße Augenlinsen
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    // Leuchtendes Visier
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x35e6dc });
     for (const s of [-1, 1]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), eyeMat);
       eye.scale.set(1.15, 1.5, 0.5);
@@ -19399,7 +19401,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.45.0 · Helden im Fluss';
+const BAU_STAND = '1.46.0 · SALTO und der Vorspann';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19493,6 +19495,7 @@ document.getElementById('clickmsg').addEventListener('click', () => {
   if(dachStartKnopf)dachStartKnopf.hidden=true;
   window.WEB_HERO_MENU.closeAll();
   SFX.init();
+  introKlick();
   /* Musik darf erst nach einer Nutzeraktion starten (Browser-Regel). */
   MUSIK.starte(); if (TON) TON.lade(); if (RADIO) RADIO.start(); if (STIMMEN) STIMMEN.lade();
   if (istTouch) {
@@ -19567,6 +19570,7 @@ document.addEventListener('keydown', (e) => {
   if (FILM && FILM.an) { if (!e.repeat) FILM.taste(e.code); e.preventDefault(); return; }
   keys[e.code] = true;
   if (e.repeat) return;
+  if (ERSTE && ERSTE.an && ERSTE.taste(e.code)) { e.preventDefault(); return; }
   if (DROHNE && DROHNE.steuert()) { if (e.code === 'Digit4' || e.code === 'KeyV' || e.code === 'Enter') DROHNE.zurueck(); e.preventDefault(); return; }      // die Tasten gehoeren gerade der Drohne
   if (imAuto() && FAHREN.taste(e.code)) { e.preventDefault(); return; }
   if (player.kabine && /^(Digit|Numpad)[012]$/.test(e.code)) {liftRuf(player.kabine,+e.code.slice(-1));return;}
@@ -57612,7 +57616,8 @@ function showObjective(text) {
 let wegEl = null, wegPfeil = null, wegText = null, wegAn = false; const _weg = new THREE.Vector3();
 function wegzeichenTakt() {
   if (typeof document === 'undefined') return; let p = null, name = '', farbe = '#ffc15e';
-  if (wegPos) { p = _weg.set(wegPos.x, wegPos.y + 2, wegPos.z); farbe = '#' + wegPos.f.toString(16).padStart(6, '0'); }
+  if (ersteMarke) { p = _weg.set(ersteMarke.x, ersteMarke.y + 2.1, ersteMarke.z); name = 'Hier'; farbe = '#7fe0ff'; }
+  else if (wegPos) { p = _weg.set(wegPos.x, wegPos.y + 2, wegPos.z); farbe = '#' + wegPos.f.toString(16).padStart(6, '0'); }
   else if (LEUTE && LEUTE.ziel) { const z = LEUTE.ziel(); if (z) { p = _weg.copy(z.p); name = z.name; farbe = z.farbe || '#6cc0ff'; } }
   const d = p ? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) : 0, hoch = p ? p.y - player.pos.y : 0;
   if (!p || (d < (MISSION_INTERIOR.active ? 7 : 16) && !name) || (d < 2.5 && Math.abs(hoch) < 4) || player.dead) { if (wegAn) { wegAn = false; wegEl.style.display = 'none'; } return; }
@@ -57803,6 +57808,49 @@ function abrissEinrichten() {
 }
 /* ---- BOLLWERK fliegt aus der Base zu KOBALT (ruestung.js) ---- */
 let RUESTUNG = null;
+/* ======================= Vorspann und erste Schritte (intro.js, introbuch.js, erste.js) =======================
+   Neue Spieler sehen den Film nach dem ersten Klick auf „Spielen“, danach kommt der spielbare Einstieg.
+   Wer schon laenger spielt, findet den Film im Menue unter „Intro ansehen“. */
+let INTRO = null, ERSTE = null, introWartet = false, ersteMarke = null; const introFig = {}, introLeute = new Map();
+const INTRO_KEY = 'city_swing_intro';
+function introGesehen(ja) { try { if (ja) localStorage.setItem(INTRO_KEY, '1'); return !!localStorage.getItem(INTRO_KEY); } catch (e) { return true; } }
+function introNeu() { return !!(PROG_INFO && PROG_INFO.neu) && !introGesehen(); }
+function introEinrichten() {
+  if (!window.CITY_INTRO || !window.CITY_INTROBUCH || !FILM || !HELDEN) return;
+  let blende = null, logo = null; const el = (id, html) => { const e = document.createElement('div'); e.id = id; e.innerHTML = html || ''; document.body.appendChild(e); return e; };
+  const ganoveEl = (art) => MEGA_ZUFALL.klammer(() => stadtOptik(() => { const g = spawnGang(player.pos.x, player.pos.z, 1, 'story', [art]), e = g.enemies[0]; enemies.splice(enemies.indexOf(e), 1); if (gangs.indexOf(g) >= 0) gangs.splice(gangs.indexOf(g), 1); if (e.hpBar) { e.hpBar.g.visible = false; scene.remove(e.hpBar.g); } if (e.warn) { e.warn.visible = false; scene.remove(e.warn); } e.visual.root.visible = false; introLeute.set(e.visual, e); return e.visual; }));
+  window.CITY_INTROBUCH.setzeHaltung(FILM.HALTUNG);
+  INTRO = window.CITY_INTRO(THREE, { datei: 'assets/intro.bin?v=1', SFX, szene: scene, linse: REGIE ? REGIE.bild.film : null, film: () => FILM, wackeln: () => camShake,
+    figurenLaden: () => Promise.all([['salto', 'haupt'], ['kobalt', 'kobalt']].map(([n, id]) => introFig[n] || HELDEN.figur(id).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }))), figurenDa: () => !!(introFig.salto && introFig.kobalt), figur: (n) => introFig[n], figurFrei() {},
+    ganove: ganoveEl, ganoveWeg: (v) => { v.root.visible = false; scene.remove(v.root); if (FIGUREN) FIGUREN.vergiss(v); introLeute.delete(v); },
+    merke: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, blick: player.facing, zeit: TAG.zeit, regen: REGEN.staerke, an: REGEN.an }), zeit: (z) => { TAG.zeit = z; }, spielerNach: (v) => { player.pos.copy(v); },
+    buehne(an) { heroVisual.root.visible = !an; if (an) { REGEN.an = false; REGEN.staerke = 0; clearMovementKeys(); } hud.classList.toggle('vorspann', an); },
+    wirkung: { treff: treffEffekt, staub: staubWolke, bruch: bruchStart, faden: (a, b) => flashWebShot(a, b, null), ruck: (k) => { camShake = Math.max(camShake, k); }, wolke: (q, art, gr, v, z) => { if (TRICK) TRICK.wolke(q, art, gr, v, z); }, splitter: (...a) => { if (TRICK) TRICK.splitter(...a); }, ring: (...a) => { if (MANOEVER && MANOEVER.ring) MANOEVER.ring(...a); } }, trick: TRICK, boden: groundY, musik: (a) => { if (!RADIO) return; if (a === 'epos') RADIO.epos(0, true); else if (RADIO.sieg) RADIO.sieg(); },
+    dunkel(k) { if (!blende) { if (!(k > 0)) return; blende = el('introBlende'); } blende.style.opacity = k; blende.style.display = k > .004 ? 'block' : 'none'; },
+    logo(t, rest) { if (!logo) { if (t < 0) return; const svg = document.querySelector('#overlay h1'); logo = el('introLogo', (svg ? svg.innerHTML.replace(/sunset/g, 'sunsetIntro') : 'CITY SWING') + '<p>SALTO &amp; KOBALT</p>'); } logo.className = t >= 0 && rest > .5 ? 'an' : ''; } });
+  if (window.CITY_ERSTE) ERSTE = window.CITY_ERSTE({ player, enemies, touch: () => touchAktiv, laeuft: () => !player.dead && !(FILM && FILM.an), beginnt() { ersteMarke = null; }, sprich: (t) => { const n = 'SALTO'; if (HELFER && HELFER.zeige) HELFER.zeige(HELDEN.held('haupt').name, '#7fe0ff', t); if (STIMMEN) STIMMEN.film(HELDEN.held('haupt').name, t); void n; }, bremse: (k) => { ersteBremse = k; }, marke: (q) => { ersteMarke = q; },
+    gegner: ersteGegner, geschafft: () => { SFX.tone(660, .16, 'triangle', .10, 1.2); SFX.tone(990, .26, 'triangle', .09, 1.1, { bei: .12 }); }, beendet: (fertig) => { ersteMarke = null; if (fertig) { addScore(150, 'Einstieg geschafft!'); setTimeout(() => popupScreen(touchAktiv ? 'Neue Aufträge stehen auf der Karte.' : 'J nimmt einen Auftrag an · Esc zeigt alle Tasten'), 2600); } progSofort(); } });
+  const k = document.getElementById('introKnopf'); if (k) k.addEventListener('click', () => { introWartet = true; INTRO.laden(); document.getElementById('clickmsg').click(); });
+  if (introNeu()) INTRO.laden();
+}
+/* Im Vorspann bestimmt das Drehbuch, welche Musik laeuft */
+function introMusik(art, sonst) { return INTRO && INTRO.an ? INTRO.an.B.musik(INTRO.an.t) === art : sonst; }
+let ersteBremse = 1;
+/* Zwei leichte Gegner auf freier Flaeche vor dem Helden, die erst einmal nur drohen */
+function ersteGegner(n) {
+  const w = player.facing; let ort = null; for (let r = 14; r <= 26 && !ort; r += 4) for (let i = 0; i < 9 && !ort; i++) { const a = w + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .6, x = player.pos.x + Math.sin(a) * r, z = player.pos.z + Math.cos(a) * r; if (inWater(x, z) || onBridge(x, z) || inGebaeude(x, z) || !versteckFrei(x, z, groundY(x, z, 2), .8)) continue; ort = { x, z }; }
+  if (!ort) return null; const g = spawnGang(ort.x, ort.z, n, 'event', ['schlaeger', 'flink'].slice(0, n)); if (!g) return null; for (const e of g.enemies) { e.target = 'player'; e.state = 'chase'; e.attackCd = 2; } return g.enemies.slice();
+}
+/* Klick auf „Spielen“: laeuft der Film jetzt? */
+function introKlick() {
+  if (!INTRO) return; if (introNeu()) introWartet = true; if (!introWartet) return; const start = () => { if (!introWartet) return; if (!isActive()) { setTimeout(start, 200); return; } introWartet = false; const neu = introNeu(); introGesehen(true);
+    if (!INTRO.start((r) => introEnde(r, neu))) { if (neu && ERSTE) ERSTE.start(); } };
+  if (INTRO.bereit()) setTimeout(start, 60); else { popupScreen('Der Vorspann wird geladen …'); INTRO.laden().then((ok) => { if (ok) start(); else { introWartet = false; popupScreen('Der Vorspann konnte nicht geladen werden'); if (introNeu() && ERSTE) { introGesehen(true); ERSTE.start(); } } }); }
+}
+function introEnde(r, neu) {
+  const w = r.war, B = window.CITY_INTROBUCH.ENDE; heroVisual.root.visible = true; if (neu) { TAG.zeit = B.zeit; innenSpielerSetzen({ x: B.x, y: B.y === null ? undefined : B.y, z: B.z }, B.blick); if (ERSTE) ERSTE.start(); }
+  else { TAG.zeit = w.zeit; REGEN.an = w.an; REGEN.staerke = w.regen; innenSpielerSetzen({ x: w.x, y: w.y, z: w.z }, w.blick); } camera.position.copy(camPos); player.iFrames = 2; updateHUD();
+}
 function ruestungRuf() { if (RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt') RUESTUNG.ruf(); }
 function ruestungEinrichten() {
   if (!window.CITY_RUESTUNG || !HELDEN || !FILM || !KRAFT.kobalt) return; const r = HELDEN.held('kobalt').ruestungen.find((q) => q.id === 'bollwerk');
@@ -57911,7 +57959,7 @@ function kraefteEinrichten() {
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
     ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
-  filmEinrichten(); ruestungEinrichten(); rufradEinrichten(); rettungEinrichten(); unfallEinrichten();
+  filmEinrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); rettungEinrichten(); unfallEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { SFX, szene: scene, optik: stadtOptik, netz: (e) => { if (!e.dead) applyWeb(e); }, faden: (a, b) => flashWebShot(a, b, null), wer: (id) => ({ name: HELDEN.held(id).name, farbe: '#' + new THREE.Color(HELDEN.held(id).farbe).lerp(new THREE.Color(0xffffff), .28).getHexString() }),
     drin: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), freiWeg: (id) => { if (RUFRAD) RUFRAD.gegangen(id); },
     kraftWerkzeug: { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen() {} }, sprich: (n, t) => (STIMMEN ? STIMMEN.helfer(n, t) : 0), film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
@@ -58048,7 +58096,7 @@ function baseLaden(loader) {
   const lage = typeof nyStadt !== 'undefined' && nyStadt && nyStadt.basis; if (!window.CITY_BASE || !HELDEN || !lage) return;
   BASE = window.CITY_BASE({ T: THREE, turm: lage, platzFrei: (x, z) => gehPlatzFrei(x, z, .7) && groundY(x, z, 2) > .02 && groundY(x, z, 2) < .9, szene: scene, helden: HELDEN, optik: stadtOptik, addCollider, boxen: HAUS_KISTEN, spieler: player,
     boden: (x, z) => groundY(x, z, 2), kollider: colliders, SFX, blick: (ry) => { camYaw = ry + Math.PI; camPitch = 0.2; }, blende: blendeMit, setze: innenSpielerSetzen, melde: popupScreen,
-    titel: (h, anzug, r) => popupScreen(h.id === 'haupt' ? 'Anzug: ' + anzug : 'Du bist jetzt ' + h.name + (r ? ' · ' + r.name + ', ' + r.art : '')),
+    titel: (h, anzug, r) => popupScreen('Du bist jetzt ' + h.name + (r ? ' · ' + r.name + ', ' + r.art : '')),
     klang: (k) => { if (k === 'an') { SFX.zip(); SFX.swoosh(); } else SFX.score(); },
     halte: () => {},
     /* Im laufenden Auftrag darf man wechseln: jeder Auftrag geht mit jedem Helden. */
@@ -58379,7 +58427,7 @@ function updateKlang(dt, bz = dt) {
   MUSIK.update(dt, player.pos.y, clamp((tempo - 12) / 26, 0, 1), REGEN.staerke > 0.3, u); MUSIK.ersetze(!!(RADIO && RADIO.da), !!(TON && TON.puffer('strasse')));
   if (TON) TON.takt(bz);
   if (STIMMEN) STIMMEN.takt(bz, { held: HELDEN ? HELDEN.jetzt : 'haupt', kraft: typeof heldKraft === 'function' && heldKraft() ? heldKraft().zaehler : null, manoever: MANOEVER && MANOEVER.Z.zaehler, kampf: naechster ? kampf : 0, gegner: naechster, ko: koZahl, kombo: player.combo || 0, leben: player.hp / CFG.playerHP, zorn: !!player.symAn, boss: bossAktiv, film: !!(FILM && FILM.an), tot: player.dead, drin: MISSION_INTERIOR.active, tempo: Math.hypot(player.vel.x, player.vel.y, player.vel.z) });
-  if (RADIO) RADIO.takt(bz, { modus: EINST.musik, kampf, boss: !!bossAktiv && !bossAktiv.dead && kampf > 0, bossNr: bossAktiv && bossAktiv.schatten ? 1 : 0, film: !!(FILM && FILM.an), filmArt: FILM && FILM.an && FILM.an.art, unten: clamp((-1 - player.pos.y) / 4, 0, 1), rede: !!STIMMEN && STIMMEN.spricht(), pause: false });
+  if (RADIO) RADIO.takt(bz, { modus: EINST.musik, kampf: INTRO && INTRO.an ? +introMusik('kampf', false) : kampf, boss: introMusik('boss', !!bossAktiv && !bossAktiv.dead && kampf > 0), bossNr: bossAktiv && bossAktiv.schatten ? 1 : 0, film: introMusik('film', !!(FILM && FILM.an)), filmArt: FILM && FILM.an && FILM.an.art, unten: clamp((-1 - player.pos.y) / 4, 0, 1), rede: !!STIMMEN && STIMMEN.spricht(), pause: false });
 }
 
 /* ---- Gehaltener Gegner und Luftkombo ----
@@ -58859,6 +58907,7 @@ function simuliere(dt) {
   /* Zeitlupe nach einem geglückten Konter – der Moment soll sich groß
      anfühlen und man bekommt Zeit für den Gegenschlag. */
   if (zeitlupe > 0) { zeitlupe -= dt; dt *= 0.34; }
+  if (ersteBremse < 1) dt *= ersteBremse;       // Einstieg: die Zeit wartet auf das erste Ausweichen
   dt=Math.min(dt,bildZeit*zeitFaktor);
   elapsed += dt;
 
@@ -58905,6 +58954,7 @@ function simuliere(dt) {
   if (ABRISSBIRNE) ABRISSBIRNE.takt(dt);
   if (TRICK) TRICK.takt(dt, TAG.licht);
   if (UEBUNG) UEBUNG.takt(dt);
+  if (ERSTE) { ersteBremse = 1; ERSTE.takt(dt); }
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
   if (HELFER) HELFER.takt(dt); if (RUFRAD) RUFRAD.takt(bildZeit);
@@ -59228,7 +59278,7 @@ if (window.__WEBHERO_TEST__ === true) {
     player, enemies, civilians, cars, glbModels, camera, gangs, szene: scene,
     gewissen: () => GEWISSEN, leute: () => LEUTE, koennen: () => KOENNEN, drohne: () => DROHNE, stand: () => PROG, erste: () => ersteHilfe(), rufWert: () => ruf,
     get actorsReady() { return actorsReady; },
-    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF, hk: () => HELDENKAMPF,
+    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF, hk: () => HELDENKAMPF, intro: () => INTRO, einstieg: () => ERSTE, introEnde: (r, neu) => introEnde(r, neu),
     colliders,
     /* Phase 10 liest die Welt, statt Orte zu erfinden. */
     /* 'ubahnen' gibt es weiter unten schon als Funktion - der zweite

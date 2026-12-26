@@ -25,5 +25,6 @@ B={
  'g1':('Street thug, man around twenty-eight, cocky nasal voice, sneering and aggressive.','Du bist hier falsch, mein Freund. Das ist unser Viertel.','Los, alle drauf! Schnappt ihn euch!',(100,170)),
  'g2':('Bulky thug around thirty-five, dull deep threatening voice, slow and stupid but dangerous.','Ganz allein hier? Das war keine gute Idee.','Jetzt bist du dran! Bleib stehen!',(75,130)),
  'g3':('Wiry nervous crook around forty, high scratchy hectic voice, talks fast, sly.','Schon gut, schon gut, wir können doch über alles reden.','Rückzug! Der ist verrückt!',(130,220)),
+ 'reflex':('Woman of about thirty, cool precise dark voice, superior and amused, speaks slowly and calmly like a chess player who is three moves ahead.','Interessant. Du holst immer mit rechts aus, genau wie gestern. Das habe ich mir gemerkt.','Zu langsam! Den kenne ich schon!',(150,215)),
  'g4':('Hot-headed young street thug, man of about twenty, loud cocky slightly cracking voice, talks fast, always provoking.', 'Schicker Anzug. Den behalte ich, wenn wir fertig sind.', 'Von hinten! Macht ihn fertig!', (120, 190)),
 }
