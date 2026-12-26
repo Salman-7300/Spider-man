@@ -19407,7 +19407,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.51.0 · Klare Anzeigen';
+const BAU_STAND = '1.52.0 · Bergform';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19889,6 +19889,7 @@ function baueTouch() {
       tun: () => symbiontStart() },
 
     { id: 'tRuestung', sym: '⬢', bez: 'Bollwerk', reihe: 2, art: 'tipp', hilfe: 'KOBALT: die schwere Rüstung fliegt aus der Base zu dir. Noch einmal: ausziehen.', zeig: () => !!RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt', tun: () => ruestungRuf() },
+    { id: 'tBerg', sym: '⛰', bez: 'Berg', reihe: 2, art: 'tipp', hilfe: 'BASALT: Bergform, sobald die Glut voll ist. Noch einmal: beenden.', zeig: () => HELDEN && HELDEN.jetzt === 'basalt', tun: () => ruestungRuf() },
 
     { id: 'tWechsel', sym: '⇄', bez: 'Wechsel', reihe: 4, art: 'tipp', hilfe: 'Der Partner springt für dich ein. Wer eben gekämpft hat, hilft noch kurz mit.', zeig: () => !!WECHSEL && !!WECHSEL.partner() && !WECHSEL.D, tun: () => WECHSEL && WECHSEL.wechsle() },
     { id: 'tDuo', sym: '✦✦', bez: 'Duo', reihe: 4, art: 'tipp', hilfe: 'Voller Duo-Balken: beide Helden schlagen gemeinsam zu', zeig: () => !!WECHSEL && WECHSEL.bereit(), tun: () => WECHSEL && WECHSEL.duo() },
@@ -22202,7 +22203,7 @@ const BODEN_OWNER_ALT = typeof window !== 'undefined' && !!window.__WEBHERO_BODE
 /* Darf von hier aus an col angeklebt werden? Nein, wenn Becken oder Fuss
    schon im Gebaeude dieser Wand stehen. */
 function ankletternVonAussen(col) {
-  if (typeof heldAktion === 'function' && heldAktion('klettern')) return false;
+  if (typeof heldAktion === 'function' && heldAktion('klettern', col)) return false;
   const b = bauVon(col);
   if (!b || KLETTER_V2_ALT) return true;
   const drin = BODEN_OWNER_ALT ? imBauVolumen : bauBelegt;
@@ -30277,6 +30278,7 @@ function updateHeroVisual(dt) {
                           player.swing.hand, elapsed,
                           player.bogenGlatt, r.rotation.x, player.beideAmFaden,
                           player.swing.spannung,hSpeed,player.kurveGlatt || 0,griff];
+    } else if (player.perchMix > 0.015 && DACHPOSE && !(DROHNE && DROHNE.haltung && DROHNE.haltung()) && DACHPOSE.pose(heroVisual, player.perchMix, dt, { mast: player.mastHocke, wagen: !!(player.platform && player.platform.mesh) })) {      // jeder Held wartet anders (dachpose.js)
     } else if (player.perchMix > 0.015 && heroVisual.poseKauern && !(DROHNE && DROHNE.haltung && DROHNE.haltung())) {      // mit Drohne kniet er, siehe drohne.js
       /* Auf der Dachkante wird die Hocke GESETZT, nicht abgespielt. Keine
          Bewegung aus dem Paket gibt diese Haltung her. */
@@ -57858,7 +57860,7 @@ function introEnde(r, neu) {
   const w = r.war, B = window.CITY_INTROBUCH.ENDE; heroVisual.root.visible = true; if (neu) { TAG.zeit = B.zeit; innenSpielerSetzen({ x: B.x, y: B.y === null ? undefined : B.y, z: B.z }, B.blick); if (ERSTE) ERSTE.start(); }
   else { TAG.zeit = w.zeit; REGEN.an = w.an; REGEN.staerke = w.regen; innenSpielerSetzen({ x: w.x, y: w.y, z: w.z }, w.blick); } camera.position.copy(camPos); player.iFrames = 2; updateHUD();
 }
-function ruestungRuf() { if (RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt') RUESTUNG.ruf(); }
+function ruestungRuf() { if (HELDEN && HELDEN.jetzt === 'basalt' && KRAFT.basalt && KRAFT.basalt.riese) { KRAFT.basalt.riese.ruf(); return; } if (RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt') RUESTUNG.ruf(); }
 function ruestungEinrichten() {
   if (!window.CITY_RUESTUNG || !HELDEN || !FILM || !KRAFT.kobalt) return; const r = HELDEN.held('kobalt').ruestungen.find((q) => q.id === 'bollwerk');
   RUESTUNG = window.CITY_RUESTUNG(THREE, { player, szene: scene, optik: stadtOptik, SFX, trick: TRICK, film: () => FILM, held: () => heroVisual, kraft: () => KRAFT.kobalt, haeute: () => HELDEN.naehe(r.id, r.datei), schwer: () => !!KRAFT.kobalt.schwer, trage: (id) => HELDEN.waehle('kobalt', id),
@@ -57871,7 +57873,7 @@ function heldGewechselt(h, vorher) {
   if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
   if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
   if (vorher !== h.id) { stopSwing(false); player.zip = null; player.attack = null; if (player.state !== 'ground') player.state = 'air'; }
-  heldKnoepfe(); if (h.id === 'kobalt' && RUESTUNG && !RUESTUNG.an()) setTimeout(() => { if (HELDEN.jetzt === 'kobalt') RUESTUNG.bereite().catch(() => {}); }, 2500); if (KRAFT[h.id] && !(RUESTUNG && RUESTUNG.an()) && !(WECHSEL && WECHSEL.laeuft && WECHSEL.gesehen.has(h.id))) heldHilfe(h); const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
+  heldKnoepfe(); if (h.id === 'kobalt' && RUESTUNG && !RUESTUNG.an()) setTimeout(() => { if (HELDEN.jetzt === 'kobalt') RUESTUNG.bereite().catch(() => {}); }, 2500); if (h.id === 'basalt' && KRAFT.basalt && KRAFT.basalt.riese) setTimeout(() => { if (HELDEN.jetzt === 'basalt') KRAFT.basalt.riese.bereite().catch(() => {}); }, 2500); if (KRAFT[h.id] && !(RUESTUNG && RUESTUNG.an()) && !(WECHSEL && WECHSEL.laeuft && WECHSEL.gesehen.has(h.id))) heldHilfe(h); const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
   if (MISSION.art && MISSION.text && MISSION.art !== 'story') showObjective(MISSION.text);
 }
 /* ---- Die Kraefte des gespielten Helden ----
@@ -57952,7 +57954,10 @@ function kraefteEinrichten() {
   KRAFT.kobalt = stadtOptik(() => window.CITY_KOBALT(THREE, mit('kobalt')));
   if (window.CITY_ORKAN) KRAFT.orkan = stadtOptik(() => window.CITY_ORKAN(THREE, mit('orkan')));
   if (window.CITY_SEHNE) KRAFT.sehne = stadtOptik(() => window.CITY_SEHNE(THREE, mit('sehne')));
-  if (window.CITY_BASALT) KRAFT.basalt = stadtOptik(() => window.CITY_BASALT(THREE, Object.assign(mit('basalt'), { heber: wagenHeber(), haelt: () => !!(EIGEN && EIGEN.haelt), schreck: (b, w) => leuteSchreck(b, w), sag: (a) => { if (STIMMEN) STIMMEN.sag({ beben: 'fokus2', berg: 'fokus1' }[a] || a); },
+  if (window.CITY_BASALT) KRAFT.basalt = stadtOptik(() => window.CITY_BASALT(THREE, Object.assign(mit('basalt'), { heber: wagenHeber(), visual: () => heroVisual, film: () => FILM, linse: () => (REGIE ? REGIE.bild.film : null), wackeln: () => camShake, fertig: () => { heldKnoepfe(); updateHUD(); },
+    bergHaut: () => Promise.all([HELDEN.naehe('basaltberg', 'assets/held-basaltberg.glb'), HELDEN.naehe('basalt', HELDEN.held('basalt').datei)]).then((h) => ({ berg: h[0], anzug: h[1] })), gefahr: () => !!bossAktiv || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 24),
+    bergNein: () => player.dead || !FILM || FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || WECHSEL && (WECHSEL.D || WECHSEL.E) || HELFER && HELFER.beschaeftigt() || LEUTE && LEUTE.szene || player.haeltGegner || KRAFT.basalt.traegt || KRAFT.basalt.griff ? 'Gerade nicht' : typeof imAuto === 'function' && imAuto() || metroBesetzt() || player.kabine ? 'Erst aussteigen' : MISSION_INTERIOR.active || MISSION_INTERIOR.phase || BASE && (BASE.beschaeftigt() || BASE.innen) ? 'Hier drin ist zu wenig Platz' : KRAFT.basalt.flug || !player.onGround || player.state !== 'ground' || inWater(player.pos.x, player.pos.z) ? 'Dafür braucht er festen Boden' : null,
+    wandTiefe: (c, nx, nz, y, x, z) => { if (!c.fassade) return 0; const t = nx !== 0 ? clamp(z, c.z0 + .05, c.z1 - .05) : clamp(x, c.x0 + .05, c.x1 - .05), d = c.fassade.g.normalen ? hautFlaeche(c, nx, nz, y, t, 0) : hautZiel(c, nx, nz, y, t); return d > 0 && d < 3 ? d : 0; }, wandVorn: () => { const w = player.wall || player.wallInfo; let b = w && w.col || null; if (!b) { let bd = 1.4; for (const c of collidersNear(player.pos.x, player.pos.z)) { if (c.klein || c.metro || c.innen || c.parkAuto || c.h - player.pos.y < 3 || (c.y0 || 0) > player.pos.y + 1) continue; const d = Math.hypot(player.pos.x - clamp(player.pos.x, c.x0, c.x1), player.pos.z - clamp(player.pos.z, c.z0, c.z1)); if (d < bd) { bd = d; b = c; } } } return b && !b.klein && wandTraegt(b, 0, 0, player.pos.y + 1, player.pos.x, player.pos.z) !== false ? b : null; }, haelt: () => !!(EIGEN && EIGEN.haelt), schreck: (b, w) => leuteSchreck(b, w), sag: (a) => { if (STIMMEN) STIMMEN.sag({ beben: 'fokus2', berg: 'fokus1' }[a] || a); },
     leuchte: (k) => { if (HELDEN.getragen === 'basalt') heroVisual.root.traverse((m) => { if (m.isSkinnedMesh && m.name === 'Heldenhaut' && m.visible && m.material.emissiveIntensity !== undefined) m.material.emissiveIntensity = k; }); } })));
   lagerEinrichten();
   const taub = () => unterTage() && false || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()) || !!(LEUTE && LEUTE.szene);
@@ -57967,6 +57972,7 @@ function kraefteEinrichten() {
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
     ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
+  if (window.CITY_DACHPOSE) DACHPOSE = window.CITY_DACHPOSE(THREE, { player, jetzt: () => HELDEN.jetzt, kraft: (id) => KRAFT[id], ruck: (s) => { camShake = Math.max(camShake, s); } });
   filmEinrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); wechselEinrichten(); fotoEinrichten(); reflexEinrichten(); nachrichtEinrichten(); funkEinrichten(); rennenEinrichten(); rettungEinrichten(); unfallEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { SFX, szene: scene, optik: stadtOptik, netz: (e) => { if (!e.dead) applyWeb(e); }, faden: (a, b) => flashWebShot(a, b, null), wer: (id) => ({ name: HELDEN.held(id).name, farbe: '#' + new THREE.Color(HELDEN.held(id).farbe).lerp(new THREE.Color(0xffffff), .28).getHexString() }),
     drin: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), freiWeg: (id) => { if (RUFRAD) RUFRAD.gegangen(id); },
@@ -57975,6 +57981,7 @@ function kraefteEinrichten() {
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, heldSchlag: heldBewegung, klang: (k) => { if (k === 'schlag') SFX.wucht ? SFX.wucht(1) : SFX.kick(); else SFX.kick(); } });
 }
 /* ---- Dachrettung: jeder Held auf seine Art (rettung.js) ---- */
+let DACHPOSE = null;
 let RETTUNG = null, rettFaden = null;
 /* Ein einzelner Pfeil auf ein festes Ziel (SEHNE loescht mit Schaum). */
 let flugPfeilM = null;
@@ -59047,7 +59054,7 @@ function simuliere(dt) {
   if (ERSTE) { ersteBremse = 1; ERSTE.takt(dt); }
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
-  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (HELFER) HELFER.takt(dt); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
+  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
   if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   eigenAngebotTakt(dt);
   if (LAGER) LAGER.takt(dt);

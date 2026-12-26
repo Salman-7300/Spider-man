@@ -77,7 +77,7 @@
     const lager = new Map(), Q = new T.Quaternion();
     A.haltung = function (v, P, ein, yaw, ort) {
       const B = Object.values(v.knochen), weich = ein < 1; let hp = null; if (weich) { lager.clear(); for (const b of B) if (b && b.quaternion) lager.set(b, b.quaternion.clone()); hp = v.knochen.hips && v.knochen.hips.position.clone(); }
-      v.marionette(P, ort || p.pos, yaw === undefined ? p.facing : yaw, 1);
+      v.marionette(P, ort || p.pos, yaw === undefined ? p.facing : yaw, A.mass || 1);
       if (weich) { const w = ein * ein * (3 - 2 * ein); for (const [b, q] of lager) b.quaternion.copy(Q.copy(q).slerp(b.quaternion, w)); if (hp) v.knochen.hips.position.lerpVectors(hp, v.knochen.hips.position, w); v.root.updateMatrixWorld(true); }
     };
     A.mische = (a, b, u) => a.map((v, i) => v + ((b[i] || 0) - v) * u);

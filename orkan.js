@@ -52,7 +52,7 @@
       return true;
     }
     function speerTrifft(e, dmg) { SP.getroffen.add(e); o.brichAb(e); A.schaden(e, dmg, 'kick'); const l = Math.hypot(SP.v.x, SP.v.z) || 1; A.stosse(e, SP.v.x / l, SP.v.z / l, 9, 4.2); const m = A.mitte(e); A.kugel(m, 1.2, .7); A.spritzer(m, 10, 7); klang.treffer(); o.halt(.045); o.ruck(.10); K.zaehler.treffer++; kette(e, 2, new Set([e])); }
-    const vonHand = new T.Quaternion(), achse = V();
+    const vonHand = new T.Quaternion(), achse = V(); K.funkenAm = (ort) => blitz(ort, tmp.set(ort.x + zu() * .3, ort.y + zu() * .3, ort.z + zu() * .3).clone(), .012, .12, 0, 1.5);
     function speerTakt(dt, v) {
       SP.t += dt;
       if (SP.wo === 'flug') {
@@ -66,6 +66,7 @@
       } else if (SP.wo === 'zurueck') {
         const h = handOrt('R'), d = tmp.copy(h).sub(SP.pos), l = d.length(), s = Math.min(l, (W.speer.zurueck + SP.t * 60) * dt); SP.v.copy(d).multiplyScalar(1 / (l || 1)).multiplyScalar(W.speer.zurueck); for (const e of G.slice()) if (A.lebt(e) && !SP.getroffen.has(e) && A.mitte(e).distanceTo(SP.pos) < 1.2) speerTrifft(e, W.speer.dmgZurueck); SP.pos.addScaledVector(SP.v, s / W.speer.zurueck); A.funke(SP.pos, tmp2.set(zu(), zu(), zu()), .05, .3, null, false, 0); if (l < 1.1 || SP.t > 3) { SP.wo = 'hand'; SP.t = 0; A.kugel(h, .6, .6); klang.fang(); }
       }
+      if (K.dachSpeer) { if (SP.wo === 'hand' && (K.dachSpeer.t -= dt) > 0) { speer.visible = true; speer.position.copy(K.dachSpeer.pos); speer.quaternion.copy(K.dachSpeer.q); return; } K.dachSpeer = null; }
       if (SP.wo === 'hand' && fechten(dt, v)) return;
       if (SP.wo === 'hand') { /* auf dem Ruecken */
         const kn = v && v.knochen; if (!kn || !kn.spine2 || !kn.hips || !kn.leftarm) { speer.visible = false; return; } kn.spine2.getWorldPosition(tmp); kn.hips.getWorldPosition(tmp2); achse.copy(tmp).sub(tmp2).normalize(); const l = kn.leftarm.getWorldPosition(V()), r = kn.rightarm.getWorldPosition(V()); l.sub(r).normalize(); const h = V().crossVectors(l, achse).normalize(); /* vorn */
