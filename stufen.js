@@ -81,7 +81,9 @@
     let aktiv = [];
     S.vor = function (kamera) {
       getauscht.length = 0; if (!S.an || !einzel.length) return; const n = einzel.length, kx = kamera.matrixWorld.elements[12], ky = kamera.matrixWorld.elements[13], kz = kamera.matrixWorld.elements[14]; rund = (rund + 1) % 12; let neu = false;
-      for (let i = rund; i < n; i += 12) {
+      /* Nach einem Kameraschnitt alles sofort neu einstufen, sonst stehen nahe Wagen kurz als Kloetze da */
+      const sprung = Math.abs(kx - (S.kx || 0)) + Math.abs(ky - (S.ky || 0)) + Math.abs(kz - (S.kz || 0)) > 7; S.kx = kx; S.ky = ky; S.kz = kz;
+      for (let i = sprung ? 0 : rund; i < n; i += sprung ? 1 : 12) {
         const q = einzel[i]; if (!q.e.L) continue; const e = q.m.matrixWorld.elements, b = q.g.boundingSphere, c = b.center, s = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[8] * e[8] + e[9] * e[9] + e[10] * e[10])), x = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - kx, y = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - ky, z = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - kz, d = Math.sqrt(x * x + y * y + z * z) - b.radius * s;
         const k = d > 700 ? -1 : S.stufe(d, s), h = k >= 0 ? q.e.L[k] : null; if (h !== q.h) { if (!h !== !q.h) neu = true; q.h = h; }
       }

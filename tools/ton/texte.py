@@ -118,7 +118,8 @@ SONST += ['Ich komme nicht raus! Die Tür klemmt!', 'Da brennt es! Ruft die Feue
 INTRO = {
  'haupt': ['Acht Millionen Leute. Und irgendwer macht immer Ärger.', 'Da ist es schon.', 'Ich liebe meinen Arbeitsweg!', 'Guten Abend! Gibt es dafür einen Kassenzettel?', 'Okay. Das sind doch ein paar mehr als gedacht.', 'Und dir den Auftritt verderben?', 'Du links, ich rechts?', 'Eine Stadt, zwei Verrückte. Das kann ja was werden.',
   'Also los. Einmal um den Block.', 'So fühlt sich Fliegen an. Fast.', 'Da unten sucht jemand Streit. Na, den kann er haben.', 'Nicht getroffen. Schade, was?', 'Läuft doch. Die Stadt gehört uns.'],
- 'kobalt': ['Du hättest auch einfach anrufen können.', 'Ich nehme beide Seiten.', 'Gern geschehen. Wieder einmal.', 'Ich zähle zwölf. Für jeden sechs.'],
+ 'kobalt': ['Du hättest auch einfach anrufen können.', 'Ich nehme beide Seiten.', 'Gern geschehen. Wieder einmal.', 'Ich zähle zwölf. Für jeden sechs.', 'Zwei? Schau mal nach oben.'],
+ 'basalt': ['Ihr wolltet Stein. Hier.', 'Alle raus? Gut. Er war schwer.'],
  'g1': ['Der schon wieder! Schnappt ihn euch!'], 'g3': ['Da kommt noch einer!']}
 WECHSEL = {
  'haupt': ['Ich übernehme!', 'Platz da, jetzt ich!', 'Fliegender Wechsel!'], 'kobalt': ['Ich übernehme ab hier.', 'Ablösung ist da.', 'Wechsel bestätigt.'], 'orkan': ['Mach Platz für den Sturm!', 'Jetzt bin ich dran.', 'Ruh dich aus, Freund.'],

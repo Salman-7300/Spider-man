@@ -158,7 +158,7 @@ body.touch #kampfHinweis:not([hidden]) { bottom:28%; font-size:12px; }
 
 /* ---- Filmszenen (film.js) ---- */
 body.filmt #hud, body.filmt #touch { opacity:0 !important; pointer-events:none; }
-#film { position:fixed; inset:0; z-index:35; display:none; overflow:hidden; font-family:inherit; color:#fff; --m:clamp(1px,.111vh,1.9px); }
+#film { position:fixed; inset:0; z-index:35; display:none; overflow:hidden; font-family:inherit; color:#fff; --m:clamp(.6px,.111vh,1.9px); }
 #film.an { display:block; }
 #film > i { position:absolute; left:0; right:0; height:10.5%; background:#000; }
 #film .oben { top:0; animation:filmOben .35s ease-out; } #film .unten { bottom:0; animation:filmUnten .35s ease-out; }
@@ -183,10 +183,10 @@ body.filmt #hud, body.filmt #touch { opacity:0 !important; pointer-events:none; 
 
 /* ---- Vorspann und erste Schritte (intro.js, erste.js) ---- */
 #introBlende { position:fixed; inset:0; background:#000; z-index:34; display:none; pointer-events:none; }
-#introLogo { position:fixed; left:50%; top:46%; width:min(64vw,92vh,940px); transform:translate(-50%,-50%) scale(.93); opacity:0; z-index:36; pointer-events:none; text-align:center; transition:opacity .55s ease-out,transform 1.6s cubic-bezier(.2,.7,.2,1); filter:drop-shadow(0 6px 26px #0009); }
+#introLogo { position:fixed; left:50%; top:35%; width:min(56vw,72vh,860px); transform:translate(-50%,-50%) scale(.93); opacity:0; z-index:36; pointer-events:none; text-align:center; transition:opacity .55s ease-out,transform 1.6s cubic-bezier(.2,.7,.2,1); filter:drop-shadow(0 6px 26px #0009); }
 #introLogo.an { opacity:1; transform:translate(-50%,-50%) scale(1); }
 #introLogo svg { width:100%; height:auto; display:block; overflow:visible; }
-#introLogo p { margin:1.1vw 0 0; font-size:clamp(15px,1.7vw,26px); font-weight:700; letter-spacing:.34em; color:#fff; text-indent:.34em; }
+#introLogo p { margin:1.6vh 0 0; font-size:clamp(11px,2.5vh,26px); font-weight:700; letter-spacing:.26em; color:#fff; text-indent:.26em; white-space:nowrap; }
 #hud.vorspann { visibility:hidden; }
 #erste { position:fixed; left:50%; top:15%; transform:translate(-50%,-14px); width:min(520px,88vw); padding:14px 20px 12px; border-radius:14px; background:rgba(8,11,20,.84); border:1px solid #7fe0ff55; color:#f3f6fc; opacity:0; transition:opacity .25s,transform .25s; pointer-events:none; z-index:32; font-size:17px; line-height:1.45; }
 #erste.an { opacity:1; transform:translate(-50%,0); }

@@ -13897,7 +13897,7 @@ function makeGlbVisual(m) {
         for (const b of [ob, kn, fuss, sch, arm, el, hand]) if (b) m.merke(b); for (const b of [ob, kn, sch, arm, el]) drehZuRuhe(b, 0, 0, 0, 1);
         const z = i > 0 ? P.fl : P.fr, h = i > 0 ? P.hl : P.hr, vb = F0.clone().lerp(F.clone().applyQuaternion(rot), P.b).normalize(), ub = U.clone().lerp(U.clone().applyQuaternion(rot), P.b).normalize(), lb = L0.clone().lerp(L.clone().applyQuaternion(rot), P.b).normalize();
         const huefte = ob.getWorldPosition(V3(0, 0, 0)), mitte = huefte.clone().add(ziel(z)).multiplyScalar(.5); gliedZiel(ob, kn, fuss, ziel(z), mitte.addScaledVector(vb, .9 * g).addScaledVector(lb, i * .16 * g).addScaledVector(ub, .1 * g), 1, null, 0, true);
-        const nf = (z[3] || 0) + (P.natur && fussBasis[s] ? (fussBasis[s].gefaelle || 0) * (1 - Math.min(1, (z[3] || 0))) : 0), co = Math.cos(nf), si = Math.sin(nf); setzeFuss(s, vb.clone().multiplyScalar(co).addScaledVector(ub, -si).addScaledVector(lb, i * .10), vb.clone().multiplyScalar(-si).addScaledVector(ub, -co), 1);
+        const nf = (z[3] || 0) + (P.natur !== false && fussBasis[s] ? (fussBasis[s].gefaelle || 0) * (1 - Math.min(1, (z[3] || 0))) : 0), co = Math.cos(nf), si = Math.sin(nf); setzeFuss(s, vb.clone().multiplyScalar(co).addScaledVector(ub, -si).addScaledVector(lb, i * .10), vb.clone().multiplyScalar(-si).addScaledVector(ub, -co), 1);
         const schulter = arm.getWorldPosition(V3(0, 0, 0)); gliedZiel(arm, el, hand, ziel(h), schulter.clone().lerp(ziel(h), .4).addScaledVector(vb, -.35 * g).addScaledVector(lb, i * .42 * g).addScaledVector(ub, -.34 * g), 1, null, 0, true); drehZuRuhe(hand, 0, 0, 0, 1); faust(s, .75);
       }
       root.updateMatrixWorld(true); return true;
@@ -15948,7 +15948,7 @@ function makeGlbVisual(m) {
         const foot = point(sign * span, floor - hip.y + 0.1, lerp(sign > 0 ? 0.28 : 0.04, 0.12, narrow) * w);
         gliedZiel(upper, knochen[side + 'leg'], knochen[side + 'foot'], foot,
           point(sign * lerp(0.43, 0.12, narrow), sign > 0 ? 0.65 : 0.50, sign > 0 ? 0.63 : 0.90), 1 - (1-w)*(1-w));
-        setzeFuss(side, forward.clone().addScaledVector(right, sign * 0.25), new THREE.Vector3(0, -1, 0), w);
+        { const zehen = forward.clone().addScaledVector(right, sign * 0.25).normalize(); setzeFuss(side, zehen, new THREE.Vector3(0, -1, 0).addScaledVector(zehen, -.41), w); }
         const support = sign < 0 || narrow > 0.5;
         const hand = support ? point(sign * lerp(0.12, 0.12, narrow), floor - hip.y + 0.08, 0.42)
           : knochen[side + 'leg'].getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.06, 0)).addScaledVector(right, -sign * 0.09);
@@ -16335,7 +16335,7 @@ function makeGlbVisual(m) {
       root.updateMatrixWorld(true);
       let tiefster = Infinity;
       for (const b of punkte) { b.getWorldPosition(_vb);
-        tiefster = Math.min(tiefster, _vb.y - (/toebase/i.test(b.name) ? 0.075 : 0.015)); }
+        tiefster = Math.min(tiefster, _vb.y - (/toebase/i.test(b.name) ? 0.018 : 0.015)); }
       const ziel = clamp(bodenKorrektur + (root.position.y - tiefster), -1.1, 0.9);
       bodenKorrektur = lerp(bodenKorrektur, ziel, clamp(k === undefined ? 0.12 : k, 0, 0.5));
       legeY();
@@ -16531,7 +16531,7 @@ function makeGlbVisual(m) {
         gliedZiel(bone, knochen[side + 'leg'], knochen[side + 'foot'],
           fussP, point(sign * 0.2, -0.05, 0.65), w);
         if(fussZiel)sohleAmBoden(side,forward,right,w);
-        else setzeFuss(side, forward, new THREE.Vector3(0, -1, 0), w);
+        else setzeFuss(side, forward, new THREE.Vector3(0, -1, 0).addScaledVector(forward, -.41), w);
         gliedZiel(knochen[side + 'arm'], knochen[side + 'forearm'], knochen[side + 'hand'],
           point(sign * (fahrer ? 0.22 : 0.14), fahrer ? 0.28 : 0.05, fahrer ? 0.43 : 0.37),
           point(sign * 0.32, 0.15, 0.19), w);
@@ -19407,7 +19407,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.54.0 · Fliegender Wechsel';
+const BAU_STAND = '1.55.0 · Fünf Helden';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -57854,7 +57854,7 @@ let RUESTUNG = null;
 /* ======================= Vorspann und erste Schritte (intro.js, introbuch.js, erste.js) =======================
    Neue Spieler sehen den Film nach dem ersten Klick auf „Spielen“, danach kommt der spielbare Einstieg.
    Wer schon laenger spielt, findet den Film im Menue unter „Intro ansehen“. */
-let INTRO = null, ERSTE = null, introWartet = false, ersteMarke = null; const introFig = {}, introLeute = new Map();
+let INTRO = null, ERSTE = null, introWartet = false, ersteMarke = null; let introSpeer = null, introBogen = false; const introFig = {}, introLeute = new Map();
 const INTRO_KEY = 'city_swing_intro';
 function introGesehen(ja) { try { if (ja) localStorage.setItem(INTRO_KEY, '1'); return !!localStorage.getItem(INTRO_KEY); } catch (e) { return true; } }
 function introNeu() { return !!(PROG_INFO && PROG_INFO.neu) && !introGesehen(); }
@@ -57864,13 +57864,19 @@ function introEinrichten() {
   const ganoveEl = (art) => MEGA_ZUFALL.klammer(() => stadtOptik(() => { const g = spawnGang(player.pos.x, player.pos.z, 1, 'story', [art]), e = g.enemies[0]; enemies.splice(enemies.indexOf(e), 1); if (gangs.indexOf(g) >= 0) gangs.splice(gangs.indexOf(g), 1); if (e.hpBar) { e.hpBar.g.visible = false; scene.remove(e.hpBar.g); } if (e.warn) { e.warn.visible = false; scene.remove(e.warn); } e.visual.root.visible = false; introLeute.set(e.visual, e); return e.visual; }));
   window.CITY_INTROBUCH.setzeHaltung(FILM.HALTUNG);
   INTRO = window.CITY_INTRO(THREE, { datei: 'assets/intro.bin?v=1', SFX, szene: scene, linse: REGIE ? REGIE.bild.film : null, film: () => FILM, wackeln: () => camShake,
-    figurenLaden: () => Promise.all([['salto', 'haupt'], ['kobalt', 'kobalt']].map(([n, id]) => introFig[n] || HELDEN.figur(id).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }))), figurenDa: () => !!(introFig.salto && introFig.kobalt), figur: (n) => introFig[n], figurFrei() {},
+    figurenLaden: () => Promise.all([['salto', 'haupt'], ['kobalt', 'kobalt']].map(([n, id]) => introFig[n] || HELDEN.figur(id).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }))), figurenSpaeter: () => { for (const n of ['orkan', 'sehne', 'basalt']) if (!introFig[n] && !introFig['_' + n]) { introFig['_' + n] = true; HELDEN.figur(n).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }).catch(() => {}); } }, figurenDa: () => !!(introFig.salto && introFig.kobalt),
+    /* Was die Helden in der Hand haben und womit sie auftreten */
+    held: {
+      blitz: (q) => { const K = KRAFT.orkan; if (K && K.vomHimmel) MEGA_ZUFALL.klammer(() => K.vomHimmel(q, 0, null)); }, knistert: (v) => { const K = KRAFT.orkan; if (!v || !K || !K.blitz || !introSpeer) return; const s = introSpeer.position, o = V3(s.x, s.y + 1.5, s.z); MEGA_ZUFALL.klammer(() => { for (let i = 0; i < 4; i++) K.blitz(o, V3(s.x + rand(-1.6, 1.6), s.y + rand(-1.4, 2.2), s.z + rand(-1.6, 1.6)), .05, .34, 3, 1.1); K.blitz(V3(s.x + rand(-3, 3), s.y + 22, s.z + rand(-3, 3)), o, .11, .26, 4, 1); }); }, pfeil: (v, z) => { const K = KRAFT.sehne, h = v.knochen.lefthand; if (K && K.helferin && h) K.helferin.pfeil(h.getWorldPosition(new THREE.Vector3()), z, { art: 'meister', dmg: 0, tempo: 60, fall: 0, durch: 9, treffer: () => {} }); },
+      fels: (art, [x, y, z]) => { const F = KRAFT.basalt && KRAFT.basalt.fels; if (!F) return; if (art === 'risse') { F.risse(x, y, z, 4, 0, 3.4); F.risse(x, y, z, 7, .2, 3.2); } else if (art === 'bricht') { F.brocken(V3(x, y + .3, z), 26, 8, .20); F.risse(x, y, z, 9, 0, 2.6); } else for (const [a, b, h, r, w] of [[-1.9, -.7, 1.5, 1, 0], [1.9, -.6, 1.7, 1.05, .05], [-1.1, -2.0, 2.4, 1.1, .1], [1.2, -2.1, 2.7, 1.1, .13], [0, -2.9, 3.3, 1.2, .18], [-3.0, .3, .8, .8, .06], [3.0, .4, .9, .8, .1]]) F.pfeiler(x + a, y, z + b, h, { r, warte: w, dauer: 5 }); },
+      speer: (v, t) => { const K = KRAFT.orkan; if (!introSpeer) { if (!v || !K || !K.speerBauen) return; introSpeer = stadtOptik(() => K.speerBauen()); scene.add(introSpeer); } introSpeer.visible = !!v; if (!v) return; const h = v.knochen.righthand, e = v.knochen.rightforearm; h.getWorldPosition(introSpeer.position); void e; void t; introSpeer.quaternion.setFromUnitVectors(V3(0, 1, 0), V3(.06, 1, -.05).normalize()); },
+      bogen: (dt, v, C) => { const K = KRAFT.sehne; if (!K || !K.helferin || !v) return; if (!C) { if (introBogen) { introBogen = false; K.helferin.bild(dt, v, { aus: true }); } return; } introBogen = true; K.helferin.bild(dt, v, Object.assign({ yaw: v.root.rotation.y, pos: v.root.position, boden: true, tempo: 0, beine: false }, C)); } }, figur: (n) => introFig[n], figurFrei() {},
     ganove: ganoveEl, ganoveWeg: (v) => { v.root.visible = false; scene.remove(v.root); if (FIGUREN) FIGUREN.vergiss(v); introLeute.delete(v); },
     merke: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z, blick: player.facing, zeit: TAG.zeit, regen: REGEN.staerke, an: REGEN.an }), zeit: (z) => { TAG.zeit = z; }, spielerNach: (v) => { player.pos.copy(v); },
     buehne(an) { heroVisual.root.visible = !an; if (an) { REGEN.an = false; REGEN.staerke = 0; clearMovementKeys(); } hud.classList.toggle('vorspann', an); },
     wirkung: { treff: treffEffekt, staub: staubWolke, bruch: bruchStart, faden: (a, b) => flashWebShot(a, b, null), ruck: (k) => { camShake = Math.max(camShake, k); }, wolke: (q, art, gr, v, z) => { if (TRICK) TRICK.wolke(q, art, gr, v, z); }, splitter: (...a) => { if (TRICK) TRICK.splitter(...a); }, ring: (...a) => { if (MANOEVER && MANOEVER.ring) MANOEVER.ring(...a); } }, trick: TRICK, boden: groundY, musik: (a) => { if (!RADIO) return; if (a === 'epos') RADIO.epos(0, true); else if (RADIO.sieg) RADIO.sieg(); },
     dunkel(k) { if (!blende) { if (!(k > 0)) return; blende = el('introBlende'); } blende.style.opacity = k; blende.style.display = k > .004 ? 'block' : 'none'; },
-    logo(t, rest) { if (!logo) { if (t < 0) return; const svg = document.querySelector('#overlay h1'); logo = el('introLogo', (svg ? svg.innerHTML.replace(/sunset/g, 'sunsetIntro') : 'CITY SWING') + '<p>SALTO &amp; KOBALT</p>'); } logo.className = t >= 0 && rest > .5 ? 'an' : ''; } });
+    logo(t, rest) { if (!logo) { if (t < 0) return; const svg = document.querySelector('#overlay h1'); logo = el('introLogo', (svg ? svg.innerHTML.replace(/sunset/g, 'sunsetIntro') : 'CITY SWING') + '<p>FÜNF HELDEN. EINE STADT.</p>'); } logo.className = t >= 0 && rest > .5 ? 'an' : ''; } });
   if (window.CITY_ERSTE) ERSTE = window.CITY_ERSTE({ player, enemies, touch: () => touchAktiv, laeuft: () => !player.dead && !(FILM && FILM.an), beginnt() { ersteMarke = null; }, sprich: (t) => { const n = 'SALTO'; if (HELFER && HELFER.zeige) HELFER.zeige(HELDEN.held('haupt').name, '#7fe0ff', t); if (STIMMEN) STIMMEN.film(HELDEN.held('haupt').name, t); void n; }, bremse: (k) => { ersteBremse = k; }, marke: (q) => { ersteMarke = q; },
     gegner: ersteGegner, geschafft: () => { SFX.tone(660, .16, 'triangle', .10, 1.2); SFX.tone(990, .26, 'triangle', .09, 1.1, { bei: .12 }); }, beendet: (fertig) => { ersteMarke = null; if (fertig) { addScore(150, 'Einstieg geschafft!'); setTimeout(() => popupScreen(touchAktiv ? 'Neue Aufträge stehen auf der Karte.' : 'J nimmt einen Auftrag an · Esc zeigt alle Tasten'), 2600); } progSofort(); } });
   const k = document.getElementById('introKnopf'); if (k) k.addEventListener('click', () => { introWartet = true; INTRO.laden(); document.getElementById('clickmsg').click(); });
@@ -57969,7 +57975,7 @@ function leuteSchreck(b, w) { for (const c of civilians) { if (c.state !== 'walk
 function kraefteEinrichten() {
   if (!HELDEN || !window.CITY_KOBALT) return;
   const mit = (id) => ({
-    player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === id, film: () => FILM,
+    player, enemies, szene: scene, kamera: camera, SFX, tasten: keys, eingabe: inputDir, ist: () => HELDEN.jetzt === id && !(INTRO && INTRO.an), film: () => FILM,
     kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: () => !!keys.KeyQ && !(DROHNE && DROHNE.steuert()),
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => addScore(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },

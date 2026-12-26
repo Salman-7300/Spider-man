@@ -11,7 +11,7 @@
    window.CITY_STIMMEN(o) -> { lade, blase, film, held, sag, takt, spricht } */
 (function () {
   'use strict';
-  const ORT = 'assets/ton/', STAND = '5', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
+  const ORT = 'assets/ton/', STAND = '6', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
   const glatt = (t) => { const r = String(t).toLowerCase().replace(/[^a-zäöüß? ]/g, ' ').replace(/\s+/g, ' ').trim(); return r.replace(/\?/g, '').replace(/\s+/g, ' ').trim() + (/\?$/.test(r) ? '?' : ''); };
   /* Sprechblasen, die anders geschrieben sind als gesprochen */
   const ANDERS = { danke: ['Danke! Das war knapp.', 'Danke! Danke! Danke!'], rueckzug: ['Rückzug!'], buh: ['Schäm dich!', 'Verschwinde!'], 'da ist er': ['Da oben! Siehst du das?'] };
