@@ -133,8 +133,9 @@ test('Das Testfenster hat keine doppelten Schluessel', () => {
      Netze (netzWand, netzPunkt, netzSchwer, naheWand, katapultStart ...)
      und selbst fahren (selbstFahren, handeln, parkWagen) 463.
      Heldenwechsel und Base (uebung, helden, base, kraft, tasten) 484.
-     Straßenleben und Rettung (abstand, rettung, kandidat, dachGreifen) 502. */
-  assert.ok(k.length >= 340 && k.length <= 520,
+     Straßenleben und Rettung (abstand, rettung, kandidat, dachGreifen) 502.
+     Funk, Zeitrennen und Einsatzpause (funk, rennen, setzeEinsatz) 522. */
+  assert.ok(k.length >= 340 && k.length <= 540,
     k.length + ' Eintraege gefunden, erwartet rund 370 - der Parser stimmt nicht');
   const zahl = {};
   for (const n of k) zahl[n] = (zahl[n] || 0) + 1;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.49.0</title>
+<title>City Swing 1.50.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -304,7 +304,7 @@
     .control-tabs button { flex:1 1 40%; }
   }
 </style>
-<link rel="stylesheet" href="city-ui.css?v=1136">
+<link rel="stylesheet" href="city-ui.css?v=1137">
 <style>
 #transit{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:rgba(6,19,32,.96);color:white;padding:10px 17px;border-radius:6px;border-left:4px solid #78e7c2;box-shadow:0 6px 24px #0005;font:650 clamp(12px,1vw,16px)/1.4 system-ui;text-align:center;max-width:85vw;width:max-content;white-space:pre-wrap}
 #transit button{display:none;background:#d8fff2;border:0;border-radius:4px;color:#0b1c21;font-weight:700;padding:10px;margin:6px 3px;pointer-events:auto}
@@ -371,7 +371,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.49.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.50.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -436,7 +436,7 @@
         <div><dt><kbd>O</kbd></dt><dd><strong>Fotomodus</strong> · Stadt anhalten, Kamera frei bewegen, Posen, Filter, Unschärfe, Tageszeit. Enter oder Klick speichert das Bild</dd></div>
         <div><dt><kbd>U</kbd></dt><dd>Einen anderen Helden zu Hilfe rufen · noch einmal U: nächster Held · ist er da, schickt U ihn heim</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>Nächster Musiktitel · gedrückt halten: Musik ganz aus und wieder an</dd></div>
-        <div><dt><kbd>J</kbd></dt><dd>Auftrag annehmen · zweimal J: laufenden Auftrag abbrechen</dd></div>
+        <div><dt><kbd>J</kbd></dt><dd>Auftrag oder Funkspruch annehmen · zweimal J: laufenden Auftrag abbrechen · im Zeitrennen: aufhören</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Handeln, wenn unten in der Mitte ein Hinweis steht: Verletzten helfen · Tür mit Lampe betreten oder verlassen · Person ansprechen</dd></div>
         <div><dt><kbd>P</kbd></dt><dd>Fortschritt, Fertigkeiten und Geschichte ansehen</dd></div>
         <div><dt><kbd>K</kbd></dt><dd><strong>Helden-Level</strong> · Jeder Held sammelt eigene Erfahrung. Jedes Level gibt einen Punkt für seinen Baum. In der Base geht es auch am Podest mit C.</dd></div>
@@ -565,6 +565,12 @@
         <option value="leicht">Leicht – weniger Schaden, längere Vorwarnung</option>
         <option value="normal">Normal</option>
         <option value="schwer">Schwer – härter, dafür mehr Erfahrung</option>
+      </select></div>
+    <div class="zeile"><label for="setEinsatz">Einsätze</label>
+      <select id="setEinsatz">
+        <option value="selten">Selten – zwei bis drei Minuten Ruhe dazwischen</option>
+        <option value="normal">Normal – gut eine Minute Ruhe dazwischen</option>
+        <option value="viel">Viel – fast immer ist etwas los</option>
       </select></div>
     <div class="zeile"><label for="setMaus" id="lblMaus">Mausempfindlichkeit</label>
       <input id="setMaus" type="range" min="30" max="260" step="5"><span class="wert" id="wMaus"></span></div>
@@ -700,6 +706,8 @@
 <script src="foto.js?v=1"></script>
 <script src="reflex.js?v=1"></script>
 <script src="nachrichten.js?v=1"></script>
+<script src="funk.js?v=1"></script>
+<script src="rennen.js?v=1"></script>
 <script src="lift.js?v=1"></script>
 <script src="base.js?v=7"></script>
 <script src="formen.js?v=3"></script>
@@ -756,6 +764,6 @@
 <script src="musik.js?v=3"></script>
 <script src="stimmen.js?v=7"></script>
 <script src="mund.js?v=1"></script>
-<script src="game.js?v=1421"></script>
+<script src="game.js?v=1422"></script>
 </body>
 </html>

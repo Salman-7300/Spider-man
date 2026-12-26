@@ -1714,7 +1714,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null, FILM = null;       // Filmszenen im Bosskampf (film.js)
-let HELDEN = null, WECHSEL = null, FOTO = null, REFLEX = null, NACHRICHT = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let HELDEN = null, WECHSEL = null, FOTO = null, REFLEX = null, NACHRICHT = null, FUNK = null, RENNEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 let MUND = null;                                  // Lippen und Kopf beim Sprechen (mund.js)
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
@@ -19401,7 +19401,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.49.0 · REFLEX schaut zu';
+const BAU_STAND = '1.50.0 · Drei, zwei, los';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19574,6 +19574,7 @@ document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (FOTO && FOTO.an) { FOTO.taste(e.code); e.preventDefault(); return; }
   if (ERSTE && ERSTE.an && ERSTE.taste(e.code)) { e.preventDefault(); return; }
+  if (RENNEN && RENNEN.taste(e.code) || e.code === 'KeyJ' && FUNK && FUNK.taste()) { e.preventDefault(); return; }
   if (DROHNE && DROHNE.steuert()) { if (e.code === 'Digit4' || e.code === 'KeyV' || e.code === 'Enter') DROHNE.zurueck(); e.preventDefault(); return; }      // die Tasten gehoeren gerade der Drohne
   if (imAuto() && FAHREN.taste(e.code)) { e.preventDefault(); return; }
   if (player.kabine && /^(Digit|Numpad)[012]$/.test(e.code)) {liftRuf(player.kabine,+e.code.slice(-1));return;}
@@ -26202,6 +26203,7 @@ function progLeer() {
     meilensteine: [],          // abgeschlossene Meilensteine
     bezirke: {},               // Bezirkskennung -> { poi, marken, her, crime }
     einmalig: [],              // schon einmal belohnte Kennungen (Anti-Farm)
+    rennen: {},                 // je Held und Level: Bestzeit, Medaille, Zwischenzeiten (rennen.js)
     reflex: { treffen: 0, du: 0, sie: 0, ende: false, h: {} },      // die Prueferin und was sie ueber dich weiss (reflex.js)
     /* ---- Kosmetik: vorbereitet, nicht gebaut ----
        Das Asset-Audit hat genau EIN Heldenmodell ergeben (hero.glb plus
@@ -32585,7 +32587,7 @@ function heliLaden(loader) {
   HELI = window.CITY_HELI(THREE, { szene: scene, helis, optik: stadtOptik, kollider: colliders, addCollider, spieler: player, kamera: camera, SFX, pan: (dx, dz) => { camera.getWorldDirection(_klangVor); const h = Math.hypot(_klangVor.x, _klangVor.z) || 1, d = Math.hypot(dx, dz) || 1; return clamp((dx * -_klangVor.z + dz * _klangVor.x) / (d * h), -1, 1) * .7; }, nacht: () => SAUM_NACHT.value,
     linien: { x: Array.from({ length: 11 }, (_, i) => RASTER_X1 - 500 + i * PITCH), z: Array.from({ length: BLOCKS_Z + 1 }, (_, i) => RASTER_Z0 + i * PITCH) },
     boden: (x, z, y) => y === undefined ? groundY(x, z) : groundY(x, z, y), neuer: () => makeHeliMesh(), melde: () => popupScreen('📹 SKYLINE LIVE berichtet über dich'),
-    kampf: () => { if (bossAktiv) return true; let n = 0; for (const e of enemies) if (!e.dead && e.state !== 'patrol' && e.state !== 'idle' && Math.abs(e.pos.x - player.pos.x) < 26 && Math.abs(e.pos.z - player.pos.z) < 26 && ++n > 1) return true; return false; } });
+    kampf: () => { if (bossNah()) return true; let n = 0; for (const e of enemies) if (!e.dead && e.state !== 'patrol' && e.state !== 'idle' && Math.abs(e.pos.x - player.pos.x) < 26 && Math.abs(e.pos.z - player.pos.z) < 26 && ++n > 1) return true; return false; } });
   if (window.__WEBHERO_TEST__) window.__HELI = HELI;
   HELI.lade(loader);
 }
@@ -36219,7 +36221,7 @@ function gangartAnlegen() {
   LEUTE.o.neuerWeg = (c) => { c.knoten = gehNaechster(c.pos.x, c.pos.z, 45); c.route = null; if (c.knoten >= 0) gehNeuesZiel(c); };
   if (LEUTE && !LEUTE.taxi && window.CITY_TAXI) LEUTE.taxi = window.CITY_TAXI(THREE, { leben: LEUTE, cars, leute: civilians, held: () => player.pos, linien: rasterLinien, spuren: spurMitten, platz: (x, z, r) => gehPlatzFrei(x, z, r), boden: (x, z) => groundY(x, z, 2),
     parkt: (x, z, r) => PARK_AUTOS.some((p) => !p.weg && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || unfallHier(x, z, r + 3) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r + 2 && Math.abs(h.mesh.position.z - z) < r + 2)),
-    wegFrei: LEUTE.o.wegFrei, sichtbar: (x, z, w) => STROM.sichtbar(x, z, w), pause: () => MISSION_INTERIOR.active || unterTage() || !!bossAktiv,
+    wegFrei: LEUTE.o.wegFrei, sichtbar: (x, z, w) => STROM.sichtbar(x, z, w), pause: () => MISSION_INTERIOR.active || unterTage() || bossNah(),
     ueberFahrbahn: (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.4); for (let i = 0; i <= n; i++) if (aufAsphalt(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return true; return false; },
     klang: (p) => { if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 26) SFX.autotuer(.05); }, vergiss: (m) => { if (typeof FIGUREN !== 'undefined' && FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); },
     setze: (c, x, z) => { c.pos.set(x, groundY(x, z, 2), z); c.vel.set(0, 0, 0); c.route = null; c.knoten = -1; c.festT = 0; c.visual.root.position.copy(c.pos); ziviErsteHaltung(c); },
@@ -36233,7 +36235,7 @@ function radUndBus() {
   if (!LEUTE) return;
   const gemein = { leben: LEUTE, szene: scene, cars, leute: civilians, held: () => player.pos, linien: rasterLinien, spuren: spurMitten, grenzen: (a) => [rasterO(a), rasterE(a)], ampel: (a) => (AMPEL.t < 1.3 ? 'rot' : ampelFuer(a)), asphalt: aufAsphalt, boden: (x, z) => groundY(x, z, 2), regen: () => REGEN.staerke, tag: () => TAG.zeit,
     parkt: (x, z, r) => PARK_AUTOS.some((p) => !p.weg && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || unfallHier(x, z, r + 3) || !!(FAHREN && FAHREN.wagen.some((h) => Math.abs(h.mesh.position.x - x) < r + .6 && Math.abs(h.mesh.position.z - z) < r + .6)),
-    sichtbar: (x, z, w) => (STROM ? STROM.sichtbar(x, z, w) : true), gesperrt: (x, z) => onBridge(x, z) || inWater(x, z) || Math.abs(groundY(x, z, 2)) > .08, pause: () => MISSION_INTERIOR.active || unterTage() || !!bossAktiv, platz: (x, z, r) => gehPlatzFrei(x, z, r), wegFrei: LEUTE.o.wegFrei,
+    sichtbar: (x, z, w) => (STROM ? STROM.sichtbar(x, z, w) : true), gesperrt: (x, z) => onBridge(x, z) || inWater(x, z) || Math.abs(groundY(x, z, 2)) > .08, pause: () => MISSION_INTERIOR.active || unterTage() || bossNah(), platz: (x, z, r) => gehPlatzFrei(x, z, r), wegFrei: LEUTE.o.wegFrei,
     ueberFahrbahn: (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.4); for (let i = 0; i <= n; i++) if (aufAsphalt(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return true; return false; },
     setze: (c, x, z) => { c.pos.set(x, groundY(x, z, 2), z); c.vel.set(0, 0, 0); c.route = null; c.knoten = -1; c.festT = 0; c.visual.root.position.copy(c.pos); ziviErsteHaltung(c); }, woanders: (c) => GANG.woanders(c), leuteNah: (x, z) => leuteVor(x, z), bringe: (passt, p) => (STROM && STROM.bringe ? STROM.bringe(passt, p.achse, p.linie, p.dir, p.lane, p.s) : null),
     vergiss: (m) => { if (typeof FIGUREN !== 'undefined' && FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(m); }, lage: (x, z, w) => klangLage(x, z, w), SFX };
@@ -42000,7 +42002,7 @@ function updateCivilians(dtBild) {
   if (rufMeldungCd > 0) rufMeldungCd -= dtBild;
   /* Wie viele Verletzte gerade unversorgt herumliegen – davon hängt ab,
      ob der Ruf sinkt oder sich langsam wieder erholt. */
-  let liegen = 0;
+  let liegen = 0, liegenMein = 0;
   for (let ci = 0; ci < civilians.length; ci++) {
     const c = civilians[ci];
     /* Im Missionsinnenraum gibt es genau eine zivile Person: die Geisel.
@@ -42101,12 +42103,13 @@ function updateCivilians(dtBild) {
         c.visual.root.position.y += (stuetzY - tief);
         VALID.liegendGesetzt++;
       }
-      /* Ein Verletzter, dem niemand hilft, kostet weiter Ansehen – aber
-         nur mäßig und nicht pro Person aufaddiert, sonst ist der Ruf nach
+      /* Wen der Held selbst verletzt hat und liegen laesst, der kostet weiter
+         Ansehen. An fremdem Unglueck vorbeizuschwingen kostet nichts mehr,
+         vorher fiel der Ruf dabei um 13 Punkte je Minute. Es ist nur mäßig und nicht pro Person aufaddiert, sonst ist der Ruf nach
          einer einzigen verpatzten Schlägerei dauerhaft ruiniert. */
       if (c.hilfeBar) {
         liegen++;
-        if (liegen === 1) setzeRuf(-0.22 * dt, null, null, 30);
+        if (c.vonMir && liegenMein++ === 0) setzeRuf(-0.22 * dt, null, null, 30);      // nur wer durch den Helden verletzt wurde
         if (!c.kreuz) { c.kreuz = makeHilfeKreuz(); scene.add(c.kreuz); }
         c.kreuz.visible = true;
         c.kreuz.position.set(c.pos.x, c.pos.y + 1.9 + Math.sin(elapsed * 3) * 0.08, c.pos.z);
@@ -42897,11 +42900,11 @@ function hurtCivilian(c, attacker) {
     /* Verletzte stehen nicht mehr von allein auf – sie warten auf Hilfe.
        Erst nach einer langen Weile rappelt sich jemand selbst hoch. */
     c.hurtT = 40;
-    c.hilfeBar = true;
+    c.hilfeBar = true; c.vonMir = !attacker;
     /* Was eine Bande drei Strassen weiter anrichtet, konnte der Held nicht
        verhindern - das kostet nichts. Wer daneben steht und zusieht, verliert
        etwas Ansehen, aber nicht so viel wie fuer eigene Fehler. */
-    const nah = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z) < 45;
+    const nah = Math.hypot(c.pos.x - player.pos.x, c.pos.y - player.pos.y, c.pos.z - player.pos.z) < (attacker ? 16 : 45);
     if (nah) { setzeRuf(attacker ? -2 : -6, attacker ? 'Ruf −2' : 'Ruf −6', c.pos, 25); addScore(attacker ? -15 : -40, 'Zivilist verletzt', c.pos); }
   } else {
     c.state = 'flee'; c.fleeT = 4;
@@ -43834,6 +43837,10 @@ function machBoss(e, name, profil) {
 /* Der gerade laufende Bosskampf - fuer die Leiste im Bild und dafuer,
    dass nie zwei Bosse gleichzeitig herumlaufen. */
 let bossAktiv = null;
+/* Ein ENFORCER, der drei Viertel weiter mit seiner Gang herumsteht, ist zwar der
+   aktive Boss, aber kein Kampf. Vorher hielt er still alles an, was auf das Ende
+   eines Bosskampfs wartet: eigene Auftraege, REFLEX, Taxis und Radfahrer. */
+function bossNah() { const b = bossAktiv; return !!b && !b.dead && (!!b.storyGegner || Math.hypot(b.pos.x - player.pos.x, b.pos.z - player.pos.z) < 60); }
 
 /* ---- Angriffswahl ----
    Kontextabhaengig gewichtet, nicht als perfekte Gegenstrategie: der
@@ -44813,6 +44820,8 @@ const SCHWIERIGKEIT = {
   normal: { name: 'Normal', text: 'So wie bisher', nimmt: 1, warn: 1, gleich: 2, halt: 1, regen: 5, lohn: 1 },
   schwer: { name: 'Schwer', text: 'Härtere Treffer, kurze Vorwarnung, drei zugleich, dafür 30 % mehr Erfahrung', nimmt: 1.5, warn: .85, gleich: 3, halt: 1.25, regen: 7, lohn: 1.3 } };
 function schwer() { return SCHWIERIGKEIT[EINST.schwer] || SCHWIERIGKEIT.normal; }
+/* Wie oft etwas los ist (funk.js) */
+function setzeEinsatz(s) { const M = window.CITY_FUNK && window.CITY_FUNK.MENGE; if (!M || !M[s]) return; EINST.einsatz = s; einstSpeichern(); const w = document.getElementById('setEinsatz'); if (w) w.value = s; if (FUNK) FUNK.neuesSoll(); }
 function setzeSchwer(s, melde) { if (!SCHWIERIGKEIT[s]) return; EINST.schwer = s; einstSpeichern(); const S = SCHWIERIGKEIT[s], w = document.getElementById('setSchwer'), k = document.getElementById('schwerWert'); if (w) w.value = s; if (k) k.textContent = S.name; if (melde) popupScreen(S.name + ': ' + S.text); }
 /* Wer gerade angreifen darf. Die Auswahl wird EINMAL je Bild getroffen und
    nicht von jedem Gegner einzeln erwuerfelt: die naechsten zwei bekommen
@@ -47897,7 +47906,7 @@ function evPruefeFluechtige(e) {
       g.eventRolle = null; g.eventFlucht = false; g.flieht = false;
       EV.statistik.entkommen++;
       popupScreen('💨 Der Täter ist entkommen');
-      setzeRuf(-3);
+      if (e.dabei) setzeRuf(-3);
     }
   }
 }
@@ -48178,6 +48187,9 @@ function updateWeltEreignisse(dt) {
       evPruefeFluechtige(e);
     }
     evPruefeEnde(e);
+    /* Bemerkt, aber nie hingegangen und weit weg: leise aufloesen. */
+    if (dSp < 36) e.dabei = true; e.wegT = e.entdeckt && !e.dabei && dSp > 130 ? (e.wegT || 0) + tdt : 0;
+    if (e.wegT > 9 && (e.zustand === 'AKTIV' || e.zustand === 'ESKALIERT' || e.zustand === 'WARTEN')) { if (FUNK) FUNK.kurz = true; evEnde(e, false, null); continue; }
     /* Auslaufen: kein Ereignis lebt ewig. */
     if (e.lebenszeit > e.maxLeben) {
       evEnde(e, false, e.entdeckt ? '⌛ Die Situation hat sich aufgelöst' : null);
@@ -48199,6 +48211,7 @@ function updateWeltEreignisse(dt) {
      die beide Aufmerksamkeit wollen. Reist der Spieler dagegen nur durch
      die Stadt, lebt die Welt normal weiter. */
   if (EV.ruheCd <= 0 && gesamt < EV_MAX_GESAMT && !player.dead &&
+      (!FUNK || FUNK.bereit('stadt') && !MISSION.art) &&
       !storyKampfPhase() && EV.taktAnteil < EV_ZIEL_AKTIV) {
     const wahl = evWaehleArt(lebendeGegner >= EV_GEGNER_MAX);
     if (wahl) {
@@ -48217,7 +48230,7 @@ function updateWeltEreignisse(dt) {
           EV.statistik.arten[e.art]--;
           EV.ruheCd = 6;
         } else {
-          EV.ruheCd = wahl.schwere >= 3 ? 60 : 30;
+          EV.ruheCd = wahl.schwere >= 3 ? 60 : 30; if (FUNK) FUNK.angelaufen();
         }
       } else {
         EV.ruheCd = 4;             // gleich noch einmal versuchen
@@ -49673,6 +49686,7 @@ function megaInteraktionKandidat() {
   if (HELFER) { const k = HELFER.kandidat(); if (k) return k; }
   if (LAGER && LAGER.an) { const k = LAGER.kandidat(); if (k) return k; }
   if (AUFTRAG && MISSION.art === 'auftrag') { const k = AUFTRAG.kandidat(); if (k) return k; }
+  if (RENNEN) { const k = RENNEN.kandidat(); if (k) return k; }
   if (EIGEN) { const k = MISSION.art === 'eigen' ? EIGEN.kandidat() : eigenAngebotKandidat(); if (k) return k; }
   if (BASE) { const k = BASE.kandidat(); if (k) return k; }
   const ort = megaOrtKandidat();          // M4: Tueren, Ausgang, Gespraeche
@@ -52208,11 +52222,6 @@ function respLeckPruefung() {
    ist das kaum zu steuern. */
 const ringGeoM = new THREE.TorusGeometry(5.0, 0.30, 8, 24);
 const ringMatM = new THREE.MeshBasicMaterial({ color: 0x4fd2ff, transparent: true, opacity: 0.85 });
-const rennRinge = [];
-for (let i = 0; i < 8; i++) {
-  const m = new THREE.Mesh(ringGeoM, ringMatM.clone());
-  m.visible = false; scene.add(m); rennRinge.push(m);
-}
 
 /* ======================= Traversal-Herausforderungen =======================
    Spider-Mans beste Mechanik ist die Bewegung; die Stadt soll sie nutzen.
@@ -52460,7 +52469,9 @@ function herUpdate(dt) {
     }
     return;
   }
-  /* ---- Neues Angebot, aber nur nach Ruhe ---- */
+  /* ---- Neues Angebot, aber nur nach Ruhe ----
+     Mit dem Startplatz (rennen.js) gibt es feste Strecken je Held. */
+  if (RENNEN) return;
   HER.pause -= dt;
   if (HER.pause <= 0 && taktErlaubt()) {
     HER.pause = rand(HER_PAUSE[0], HER_PAUSE[1]);
@@ -52636,7 +52647,7 @@ function missionZiel() {
     case 'flucht': return d.car ? d.car.mesh.position : null;
     case 'geisel': return d.civ ? d.civ.pos : null;
     case 'dieb': return d.dieb && !d.dieb.dead ? d.dieb.pos : null;
-    case 'rennen': return d.rest.length ? d.rest[0].pos : null;
+    case 'rennen': return RENNEN ? RENNEN.ziel() : null;
     case 'auftrag': return AUFTRAG.ziel();
     case 'eigen': return EIGEN.ziel();
     case 'story': {
@@ -52655,6 +52666,8 @@ function missionZiel() {
 }
 
 function missionEnde(erfolg, text, punkte) {
+  if (MISSION.art === 'rennen' && RENNEN && RENNEN.an) { RENNEN.ende('aus'); return; }
+  const dabei = MISSION.dabei; if (!dabei && !erfolg && FUNK) FUNK.kurz = true; MISSION.dabei = false; MISSION.fernT = 0;
   if (MISSION.art === 'auftrag' && AUFTRAG) { AUFTRAG.ende(); MISSION.daten = null; }
   if (MISSION.art === 'eigen' && EIGEN) { eigenAbschluss(erfolg); MISSION.daten = null; }
   const d = MISSION.daten;
@@ -52664,14 +52677,14 @@ function missionEnde(erfolg, text, punkte) {
     if (d.dieb) d.dieb.dieb = false;
     if (d.wachen) for (const e of d.wachen) e.bewacht = null;
   }
-  for (const r of rennRinge) r.visible = false;
   MISSION.art = null; MISSION.daten = null;
   crimeGang = null;
   setzeBeacon(null);
   hideObjective();
   popupScreen(text);
-  /* Ein erledigter Auftrag hebt das Ansehen, ein liegengebliebener senkt es. */
-  setzeRuf(erfolg ? +5 : -4);
+  /* Ein erledigter Auftrag hebt das Ansehen. Es sinkt nur, wenn man dabei
+     war und es verpatzt hat - wer einfach weiterschwingt, verliert nichts. */
+  if (erfolg || dabei) setzeRuf(erfolg ? +5 : -4);
   if (erfolg && punkte) addScore(punkte, '', player.pos); if (erfolg && KOENNEN) KOENNEN.auftrag();
   missionCd = erfolg ? 14 : 22;
 }
@@ -52720,7 +52733,7 @@ function auftragHolen() {
 function starteAuftrag(art) {
   const a = auftragHolen() && AUFTRAG.start(art);
   if (!a) return false;
-  MISSION.art = 'auftrag'; MISSION.zeit = a.zeit; MISSION.daten = a; MISSION.text = a.text;
+  MISSION.art = 'auftrag'; MISSION.dabei = true; MISSION.zeit = a.zeit; MISSION.daten = a; MISSION.text = a.text;
   showObjective(a.text); SFX.score();
   return true;
 }
@@ -52781,13 +52794,13 @@ function eigenStand() { if (!PROG.eigen || typeof PROG.eigen !== 'object') PROG.
 function eigenNaechster(h) { const st = eigenStand(), l = eigenHolen() ? EIGEN.fuer(h) : []; return l.length ? l.slice().sort((a, b) => (st[a] || 0) - (st[b] || 0))[0] : null; }
 function starteEigen(id) {
   if (!eigenHolen() || MISSION.art) return false; const a = EIGEN.start(id); if (!a) return false;
-  MISSION.art = 'eigen'; MISSION.zeit = a.zeit; MISSION.daten = a; MISSION.text = a.text; showObjective(a.text); SFX.score(); popupScreen('⭐ ' + EIGEN.titel(id)); eigenAngebotWeg(); return true;
+  MISSION.art = 'eigen'; MISSION.dabei = true; MISSION.zeit = a.zeit; MISSION.daten = a; MISSION.text = a.text; showObjective(a.text); SFX.score(); popupScreen('⭐ ' + EIGEN.titel(id)); eigenAngebotWeg(); return true;
 }
 function eigenAbschluss(gut) { const a = EIGEN.jetzt(); if (!a) return; EIGEN.ende(gut); if (gut) { const st = eigenStand(); st[a.id] = (st[a.id] || 0) + 1; progSofort(); } EIGEN_ANGEBOT.cd = gut ? 45 : 20; }
 function eigenAngebotWeg() { const E = EIGEN_ANGEBOT; if (E.g) { scene.remove(E.g); E.g.traverse((q) => { if (q.geometry) q.geometry.dispose(); }); } E.g = null; E.id = null; E.ort = null; E.gesagt = false; }
 function eigenAngebotTakt(dt) {
   if (EIGEN) EIGEN.nachher(dt); const E = EIGEN_ANGEBOT; if (!HELDEN) return;
-  if (MISSION.art || STORY.aktiv || player.dead || MISSION_INTERIOR.active || unterTage() || FILM && FILM.an || bossAktiv) { if (E.g) E.g.visible = false; return; }
+  if (MISSION.art || STORY.aktiv || player.dead || MISSION_INTERIOR.active || unterTage() || FILM && FILM.an || bossNah()) { if (E.g) E.g.visible = false; return; }
   if (E.g && (E.held !== HELDEN.jetzt || Math.hypot(E.ort.x - player.pos.x, E.ort.z - player.pos.z) > 330)) { eigenAngebotWeg(); E.cd = 3; }
   if (!E.g) {
     if ((E.cd -= dt) > 0) return; E.cd = 6; const id = eigenNaechster(HELDEN.jetzt); if (!id) return; let ort = null;
@@ -52807,17 +52820,18 @@ function eigenZeichen(h) {
 }
 function eigenAngebotKandidat() { const E = EIGEN_ANGEBOT; if (!E.g || !E.g.visible || MISSION.art || Math.hypot(E.ort.x - player.pos.x, E.ort.z - player.pos.z) > 2.6 || Math.abs(player.pos.y - E.ort.y) > 2.2) return null; return { text: 'Auftrag: ' + EIGEN.titel(E.id), tun: () => { const id = E.id; if (!starteEigen(id)) { popupScreen('Hier geht das gerade nicht – such den nächsten Stern'); eigenAngebotWeg(); E.cd = 4; } return true; } }; }
 function starteMission() {
-  /* Jeder zweite Auftrag gehoert Auto und U-Bahn. */
-  if (!window.__WEBHERO_TEST__ && auftragHolen() && MEGA_ZUFALL.zahl() < 0.5) {
-    const arten = AUFTRAG.arten.filter((a) => a !== starteMission.letzte), art = MEGA_ZUFALL.wahl(arten);
-    if (starteAuftrag(art)) { starteMission.letzte = art; return; }
+  /* Jeder zweite Auftrag gehoert Auto, U-Bahn oder der Rennstrecke. Die
+     kommen nur als Funkspruch: J nimmt an, sonst passiert nichts. */
+  if ((!window.__WEBHERO_TEST__ || window.__FUNK) && auftragHolen() && MEGA_ZUFALL.zahl() < 0.5) {
+    const arten = AUFTRAG.arten.concat(RENNEN ? ['rennen'] : []).filter((a) => a !== starteMission.letzte), art = MEGA_ZUFALL.wahl(arten);
+    if (FUNK ? funkBiete(art) : starteAuftrag(art)) { starteMission.letzte = art; missionCd = 5; return; }
   }
   const moeglich = [];
   const gangKandidaten = gangs.filter((g) => !g.cleared && g.enemies.some((e) => !e.dead));
   if (gangKandidaten.length) { moeglich.push('gang', 'geisel', 'dieb'); }
   /* M1: flieht schon ein Wagen (Autodiebstahl), kein zweites Fluchtauto. */
   if (cars.length && !cars.some((c) => c.flucht && !c.aus)) moeglich.push('flucht');
-  moeglich.push('rennen');
+  if (!moeglich.length) { missionCd = 8; return; }
   const art = pick(moeglich);
 
   if (art === 'gang') {
@@ -52880,34 +52894,7 @@ function starteMission() {
     MISSION.daten = { dieb };
     MISSION.text = '💰 Dieb auf der Flucht! Schnapp ihn dir';
 
-  } else {
-    /* Zeitrennen: eine Kette Ringe durch die Häuserschluchten. */
-    const rest = [];
-    let x = player.pos.x, z = player.pos.z;
-    for (let i = 0; i < 6; i++) {
-      let px, pz, tries = 0;
-      do {
-        /* Kuerzere Abstaende: 38 bis 62 m waren im Bogen kaum zu treffen. */
-        const a = rand(0, Math.PI * 2), r = rand(26, 44);
-        px = clamp(x + Math.cos(a) * r, -160, 160);
-        pz = clamp(z + Math.sin(a) * r, -160, 160);
-      } while (inGebaeude(px, pz) && ++tries < 14);
-      /* Etwas tiefer: auf 46 m kommt man im Gleitflug kaum wieder hoch. */
-      const p = V3(px, rand(20, 38), pz);
-      rest.push({ pos: p });
-      x = px; z = pz;
-    }
-    rest.forEach((r, i) => {
-      const m = rennRinge[i];
-      m.visible = true;
-      m.position.copy(r.pos);
-      m.rotation.set(0, rand(0, Math.PI), Math.PI / 2);
-      r.mesh = m;
-    });
-    MISSION.art = 'rennen'; MISSION.zeit = heldKraft() ? 45 : 85;
-    MISSION.daten = { rest, gesamt: rest.length };
-    MISSION.text = '🏁 Zeitrennen! Flieg durch alle Ringe';
-  }
+  } else { missionCd = 8; return; }
   showObjective(MISSION.text);
   SFX.score();
 }
@@ -52918,13 +52905,20 @@ function updateMission(dt) {
   if (MISSION.art === 'story') return;
   if (!MISSION.art) {
     missionCd -= dt;
-    if (missionCd <= 0) starteMission();
+    if (missionCd <= 0 && (!FUNK || FUNK.bereit('auftrag') && !FUNK.an)) starteMission();
     return;
   }
   const d = MISSION.daten;
+  /* Hingegangen ist, wer nah am Ziel war. Wer sich davon entfernt, will
+     gerade nicht: dann verschwindet der Einsatz leise. */
+  if (!MISSION.dabei && MISSION.art !== 'rennen') {
+    const z = missionZiel(), w = z ? Math.hypot(z.x - player.pos.x, z.z - player.pos.z) : 0;
+    if (z && w < 34) MISSION.dabei = true;
+    else { MISSION.fernT = z && w > 120 ? (MISSION.fernT || 0) + dt : 0; if (MISSION.fernT > 9) { missionEnde(false, '📻 Das übernehmen andere'); return; } }
+  }
   if (MISSION.zeit > 0) {
     MISSION.zeit -= dt;
-    if (MISSION.zeit <= 0) { missionEnde(false, '⏱️ Zeit abgelaufen'); return; }
+    if (MISSION.zeit <= 0) { missionEnde(false, MISSION.dabei ? '⏱️ Zeit abgelaufen' : '📻 Einsatz vorbei'); return; }
   }
 
   switch (MISSION.art) {
@@ -52976,33 +52970,10 @@ function updateMission(dt) {
       if (!d.dieb || d.dieb.dead) missionEnde(true, '✅ Dieb geschnappt!', 220);
       break;
 
-    case 'rennen': {
-      const r = d.rest[0];
-      if (r) {
-        const dx = player.pos.x - r.pos.x, dy = player.pos.y - r.pos.y, dz = player.pos.z - r.pos.z;
-        if (Math.hypot(dx, dy, dz) < 5.6) {
-          r.mesh.visible = false;
-          d.rest.shift();
-          treffEffekt(r.pos, 2.2, 0x4fd2ff);
-          SFX.score();
-          addScore(40, '', r.pos);
-          MISSION.zeit += heldKraft() ? 4 : 9;  // Zeitbonus pro Ring, wer fliegt, bekommt weniger
-          showObjective(`${MISSION.text}  (${d.gesamt - d.rest.length}/${d.gesamt})`);
-        }
-      }
-      /* Der nächste Ring leuchtet, die folgenden bleiben blass. */
-      d.rest.forEach((x, i) => {
-        if (!x.mesh) return;
-        x.mesh.material.opacity = i === 0 ? 0.9 : 0.32;
-        x.mesh.material.color.setHex(i === 0 ? 0x4fd2ff : 0x9fb6c4);
-        x.mesh.rotation.y += dt * (i === 0 ? 0.8 : 0.2);
-      });
-      if (!d.rest.length) { missionEnde(true, '🏁 Rennen geschafft!', 300); return; }
-      break;
-    }
+    case 'rennen': RENNEN.schritt(dt); if (MISSION.art === 'rennen') { const z = RENNEN.ziel(); if (z) { setzeBeacon(z, HELDEN.held(HELDEN.jetzt).farbe); beacon.visible = false; } } return;
   }
 
-  setzeBeacon(missionZiel(), MISSION.art === 'rennen' ? 0x4fd2ff : 0xff2233);
+  setzeBeacon(missionZiel(), 0xff2233);
   if (MISSION.zeit > 0) {
     objectiveEl.textContent = `${heldWort(MISSION.text)}${MISSION.art === 'flucht' && d.treffer !== undefined
       ? `  (${d.treffer}/${d.noetig})` : ''}   ⏱ ${Math.ceil(MISSION.zeit)}s`;
@@ -57099,6 +57070,7 @@ window.WEB_HERO_MENU.setHooks({
   if (typeof KLAR !== 'undefined' && KLAR) KLAR.anzeige(EINST.anzeige || 'auto');
   if (akam) akam.value = EINST.autokam;
   if (typeof SCHWIERIGKEIT !== 'undefined') { const s = document.getElementById('setSchwer'), k = document.getElementById('schwerKnopf'), folge = Object.keys(SCHWIERIGKEIT); setzeSchwer(SCHWIERIGKEIT[EINST.schwer] ? EINST.schwer : 'normal'); if (s) s.addEventListener('change', () => setzeSchwer(s.value)); if (k) k.addEventListener('click', () => setzeSchwer(folge[(folge.indexOf(EINST.schwer) + 1) % folge.length], true)); }
+  { const s = document.getElementById('setEinsatz'); if (s) { s.value = EINST.einsatz || 'normal'; s.addEventListener('change', () => setzeEinsatz(s.value)); } }
   /* Auf dem Handy heißt der Regler nach dem, was man dort tut. */
   const lbl = document.getElementById('lblMaus');
   if (lbl && istTouch) lbl.textContent = 'Wischempfindlichkeit';
@@ -57390,6 +57362,11 @@ function updateKarte() {
     g.beginPath(); g.arc(ax, ay, 6 + Math.sin(elapsed * 5) * 1.5, 0, TAU); g.stroke();
   }
 
+  /* Startplatz der Zeitrennen: Zielflagge, nur wenn er auf der Karte liegt oder gerufen wurde */
+  if (RENNEN && !RENNEN.an) {
+    const z = RENNEN.platz(), dx = (z.x - player.pos.x) * mp, dy = (z.z - player.pos.z) * mp, l = Math.hypot(dx, dy), kl = l > cx - 12 ? (cx - 12) / l : 1;
+    if (kl === 1 || RENNEN.ruft > 0) { g.save(); g.translate(cx + dx * kl, cy + dy * kl); g.fillStyle = '#0a1424'; g.fillRect(-9, -8, 18, 15); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { g.fillStyle = (i + j) % 2 ? '#11151d' : '#f6f8fa'; g.fillRect(-7 + i * 3.6, -6 + j * 3.8, 3.6, 3.8); } g.restore(); }
+  }
   /* Stern des eigenen Auftrags */
   if (EIGEN_ANGEBOT.g && EIGEN_ANGEBOT.g.visible && HELDEN) {
     const dx = EIGEN_ANGEBOT.ort.x - player.pos.x, dz = EIGEN_ANGEBOT.ort.z - player.pos.z, kl = Math.min(1, (cx - 10) / Math.max(1, Math.hypot(dx, dz) * mp)), m = [cx + dx * mp * kl, cy + dz * mp * kl]; g.save(); g.translate(m[0], m[1]); g.fillStyle = '#' + HELDEN.held(EIGEN_ANGEBOT.held).farbe.toString(16).padStart(6, '0'); g.strokeStyle = '#0a1424'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i < 10; i++) { const w = i * Math.PI / 5, q = i % 2 ? 4 : 9; g[i ? 'lineTo' : 'moveTo'](Math.sin(w) * q, -Math.cos(w) * q); } g.closePath(); g.stroke(); g.fill(); g.restore();
@@ -57650,13 +57627,14 @@ let wegEl = null, wegPfeil = null, wegText = null, wegAn = false; const _weg = n
 function wegzeichenTakt() {
   if (typeof document === 'undefined') return; let p = null, name = '', farbe = '#ffc15e';
   if (ersteMarke) { p = _weg.set(ersteMarke.x, ersteMarke.y + 2.1, ersteMarke.z); name = 'Hier'; farbe = '#7fe0ff'; }
+  else if (RENNEN && RENNEN.ruft > 0 && !MISSION.art) { const z = RENNEN.platz(); p = _weg.set(z.x, z.y + 2, z.z); name = 'Zeitrennen'; farbe = '#ffd24a'; }
   else if (wegPos) { p = _weg.set(wegPos.x, wegPos.y + 2, wegPos.z); farbe = '#' + wegPos.f.toString(16).padStart(6, '0'); }
   else if (LEUTE && LEUTE.ziel) { const z = LEUTE.ziel(); if (z) { p = _weg.copy(z.p); name = z.name; farbe = z.farbe || '#6cc0ff'; } }
   const d = p ? Math.hypot(p.x - player.pos.x, p.z - player.pos.z) : 0, hoch = p ? p.y - player.pos.y : 0;
   if (!p || (d < (MISSION_INTERIOR.active ? 7 : 16) && !name) || (d < 2.5 && Math.abs(hoch) < 4) || player.dead) { if (wegAn) { wegAn = false; wegEl.style.display = 'none'; } return; }
   if (!wegEl) { wegEl = document.createElement('div'); wegEl.id = 'wegziel'; wegPfeil = document.createElement('i'); wegText = document.createElement('b'); wegEl.appendChild(wegPfeil); wegEl.appendChild(wegText); hud.appendChild(wegEl); }
   p.project(camera); const W = window.innerWidth, H = window.innerHeight, hinten = p.z > 1; let x = p.x * W / 2, y = -p.y * H / 2; if (hinten) { x = -x; y = Math.abs(y) + H; }
-  const rx = W / 2 - 64, ro = H / 2 - 84, ru = H / 2 - 150, ry = y < 0 ? ro : ru, k = Math.max(Math.abs(x) / rx, Math.abs(y) / ry), rand = hinten || k > 1; if (rand) { x /= k; y /= k; }
+  const rx = W / 2 - 64, ro = H / 2 - 84, ru = H / 2 - 150, ry = y < 0 ? ro : ru, k = Math.max(Math.abs(x) / rx, Math.abs(y) / ry), rand = hinten || k > 1; if (rand) { x /= k; y /= k; } if (RENNEN && RENNEN.an && !rand) { if (wegAn) { wegAn = false; wegEl.style.display = 'none'; } return; }      // den Ring sieht man selbst
   wegEl.style.transform = 'translate(' + (W / 2 + x).toFixed(1) + 'px,' + (H / 2 + y).toFixed(1) + 'px)'; wegPfeil.style.transform = 'rotate(' + (rand ? Math.atan2(y, x) * 57.2958 - 90 : 0).toFixed(0) + 'deg)';
   const t = (name ? name + ' · ' : '') + Math.round(Math.hypot(d, hoch > 6 ? hoch : 0)) + ' m' + (hoch > 7 ? ' ↑' : hoch < -7 ? ' ↓' : ''); if (wegText.textContent !== t) wegText.textContent = t; if (wegEl.farbe !== farbe) { wegEl.farbe = farbe; wegEl.style.setProperty('--ton', farbe); }
   if (!wegAn) { wegAn = true; wegEl.style.display = 'block'; }
@@ -57993,7 +57971,7 @@ function kraefteEinrichten() {
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
     ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
-  filmEinrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); wechselEinrichten(); fotoEinrichten(); reflexEinrichten(); nachrichtEinrichten(); rettungEinrichten(); unfallEinrichten();
+  filmEinrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); wechselEinrichten(); fotoEinrichten(); reflexEinrichten(); nachrichtEinrichten(); funkEinrichten(); rennenEinrichten(); rettungEinrichten(); unfallEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { SFX, szene: scene, optik: stadtOptik, netz: (e) => { if (!e.dead) applyWeb(e); }, faden: (a, b) => flashWebShot(a, b, null), wer: (id) => ({ name: HELDEN.held(id).name, farbe: '#' + new THREE.Color(HELDEN.held(id).farbe).lerp(new THREE.Color(0xffffff), .28).getHexString() }),
     drin: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), freiWeg: (id) => { if (RUFRAD) RUFRAD.gegangen(id); },
     kraftWerkzeug: { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen() {} }, sprich: (n, t) => (STIMMEN ? STIMMEN.helfer(n, t) : 0), film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
@@ -58048,6 +58026,41 @@ function nachrichtEinrichten() {
   let alt = null; try { alt = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ohne Speicher */ } stadtOptik(() => N.start(alt));
   const takt = N.takt; N.takt = (dt) => { takt(dt); if ((t -= dt) > 0) return; t = .5; if (GEWISSEN) { if (GEWISSEN.schuld > schuld + .9) N.melde('angefahren'); schuld = GEWISSEN.schuld; } if (UNFALL) { const z = UNFALL.zaehler.geloescht; if (z > feuer) N.melde('feuer'); feuer = z; } };
 }
+/* ---- Funk und Ruhe zwischen den Einsaetzen (funk.js) ---- */
+const FUNK_TEXT = {
+  zeuge: ['🧍', 'Zeugin in Gefahr', 'Bring sie sicher durch die Stadt'], rtw: ['🚑', 'Rettungswagen braucht Geleit', 'Räum die Sperren der Gangs weg'],
+  kuehl: ['🩸', 'Blutkonserve muss zur Klinik', 'Ruhig transportieren, am besten mit der Bahn'], lager: ['📡', 'Gang-Lager gemeldet', 'Ausspähen, dann räumen'],
+  rennen: ['🏁', 'Zeitrennen an der Neonkreuzung', 'Drei Level, Bronze bis Gold'] };
+function funkBiete(art) { const t = FUNK_TEXT[art]; return !!t && FUNK.biete({ art, zeichen: t[0], titel: t[1], text: t[2], tun: () => { if (art === 'rennen') { RENNEN.ruft = 150; popupScreen('🏁 Der Startplatz ist markiert'); return true; } return !MISSION.art && !STORY.aktiv && starteAuftrag(art); } }); }
+function funkEinrichten() {
+  if (!window.CITY_FUNK || /[?&]funk=alt/.test(window.location ? window.location.search : '')) return;
+  let prueg = 0; const drinnen = () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt());
+  FUNK = window.CITY_FUNK({ zufall: MEGA_ZUFALL.zahl, menge: () => EINST.einsatz || 'normal', hud: () => hud, touch: () => touchAktiv, melde: popupScreen, klang: () => { SFX.tone(880, .07, 'sine', .07, 1); setTimeout(() => SFX.tone(1175, .10, 'sine', .07, 1), 90); },
+    nein: () => player.dead || !!MISSION.art || !!STORY.aktiv || drinnen() || !!(FILM && FILM.an) || !!(INTRO && INTRO.an) || !!(ERSTE && ERSTE.an) || !!(FOTO && FOTO.an),
+    pausiert: () => player.dead || drinnen() || !!(FILM && FILM.an) || !!(INTRO && INTRO.an) || !!(ERSTE && ERSTE.an) || !!(FOTO && FOTO.an) || !!(UEBUNG && UEBUNG.an),
+    betrieb: () => { if (MISSION.art || STORY.aktiv || REFLEX && REFLEX.an || bossNah()) return true; for (const e of EV.liste) if (e.entdeckt && (e.zustand === 'AKTIV' || e.zustand === 'ESKALIERT' || e.zustand === 'WARTEN')) return true; return false; },
+    /* Bleibt ein Gegner nur haengen, sperrt er die Stadt hoechstens anderthalb Minuten. */
+    kampf: () => { for (const e of enemies) if (!e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceToSquared(player.pos) < 484) { if (!prueg) prueg = elapsed; return elapsed - prueg < 90; } prueg = 0; return false; } });
+}
+/* ---- Zeitrennen (rennen.js): ein Startplatz, je Held eigene Strecken ---- */
+let rennWagen = null;
+function rennenEinrichten() {
+  if (!window.CITY_RENNEN || !HELDEN || !auftragHolen()) return;
+  const stelle = (s, gier) => { player.pos.set(s.x, s.y, s.z); player.vel.set(0, 0, 0); player.platform = null; player.facing = gier; camYaw = gier + Math.PI; Object.assign(player, { state: 'ground', onGround: true, attack: null, zip: null, swing: null, wallInfo: null, jumps: 0 }); };
+  RENNEN = window.CITY_RENNEN(THREE, { player, szene: scene, optik: stadtOptik, linien: rasterLinien, boden: groundY, dach: (x, z) => megaOberkante(x, z, 300), gehweg: AUFTRAG.o.gehweg, held: () => HELDEN.held(HELDEN.jetzt), stand: () => (PROG.rennen && typeof PROG.rennen === 'object' ? PROG.rennen : PROG.rennen = {}), merken: () => progSofort(), melde: popupScreen, hud: () => hud, stelle, faehrt: () => imAuto(), raus: () => {}, lade: (h) => { if (h === 'orkan' && KRAFT.orkan) KRAFT.orkan.boeen = 0; },
+    drinnen: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), versteckt: () => !!(MISSION.art || STORY.aktiv || FILM && FILM.an || INTRO && INTRO.an || player.pos.y < -3),
+    nein: () => player.dead || !!MISSION.art || !!STORY.aktiv || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || FILM && FILM.an || FINISHER && FINISHER.an || HELDEN.laedt || WECHSEL && (WECHSEL.D || WECHSEL.E) || RUESTUNG && RUESTUNG.an() || player.symAn || DROHNE && DROHNE.steuert() || !!(BASE && BASE.beschaeftigt()) || bossNah(),
+    begonnen: () => { if (FUNK) FUNK.weg(); eigenAngebotWeg(); MISSION.art = 'rennen'; MISSION.daten = {}; MISSION.zeit = 0; MISSION.text = ''; hideObjective(); },
+    fertig: (gut, A, e) => { MISSION.art = null; MISSION.daten = null; MISSION.dabei = false; missionCd = 14; setzeBeacon(null); hideObjective(); if (!gut) return; PROG.statistik.herausforderungen++; addScore(Math.round(e.lohn * skillWert('schwungkunst')), '', player.pos); if (e.m) { SFX.boss(2); if (RADIO) RADIO.sieg(); if (KOENNEN && (e.neu || e.auf)) KOENNEN.auftrag(); } else SFX.score(); progSofort(); },
+    /* Der Rennwagen: einmal gebaut, bei jedem Start zurueck an die Linie */
+    wagen: (s, gier) => {
+      if (!FAHREN) return false; let c = rennWagen; if (c && (c.kaputt || c.aus || cars.indexOf(c) < 0)) c = null; const drin = c && FAHREN.auto === c; if (FAHREN.auto && !drin) FAHREN.aus(true);
+      if (!c) { const mesh = stadtOptik(() => makeCarMesh(0x9be25a, false, { variante: 3 })); scene.add(mesh); mesh.position.set(s.x, s.y, s.z); c = FAHREN.nimm({ axis: 'z', lane: s.x, s: s.z, dir: 1, sMin: -1e4, sMax: 1e4, speed: 9, tempoJetzt: 0, hupCd: 0, typ: { art: 'pkw', laenge: 4.5, breite: 1.9, hoehe: 1.4 }, mesh, hitCd: 0, nr: 1e6, wegwerf: true, leer: true }, gier); rennWagen = c; }
+      const sp = spurMitten('x', s.x, Math.cos(gier) >= 0 ? 1 : -1), l = sp && sp.length ? sp[0] : s.x; for (const a of cars) if (a !== c && !a.held && a.mesh && Math.hypot(a.mesh.position.x - l, a.mesh.position.z - s.z) < 12) AUFTRAG.o.platzMachen(a);
+      c.mesh.position.set(l, groundY(l, s.z, 2), s.z); c.mesh.rotation.set(0, gier, 0); Object.assign(c.held, { v: 0, vq: 0, lenk: 0, gier, dGier: 0, y: c.mesh.position.y, vy: 0, nick: 0, roll: 0, schaden: 0, rauch: 0 }); c.vx = c.vz = 0; camYaw = gier + Math.PI;
+      if (!drin) { const r = [-Math.cos(gier), Math.sin(gier)]; stelle({ x: l - r[0] * 2.1, y: groundY(l, s.z, 2), z: s.z - r[1] * 2.1 }, gier); FAHREN.ein({ c }, 'normal'); } return true; },
+    funken: (p, f) => treffEffekt(p, 2.2, f), klang: (art, u) => { const t = SFX.tone; if (art === 'punkt') { const f = 520 * Math.pow(2, (u || 0) * 1.0); t(f, .10, 'triangle', .16, 1); setTimeout(() => t(f * 1.5, .16, 'sine', .12, 1), 55); } else if (art === 'los') { t(392, .10, 'triangle', .14, 1); setTimeout(() => t(784, .22, 'triangle', .16, 1), 120); } else if (art === 'auf') t(660, .06, 'sine', .08, 1); else t(196, .14, 'triangle', .10, .8); } });
+}
 /* ---- REFLEX (reflex.js): kommt nach einem Kampf in der freien Stadt und kennt deine Gewohnheiten ---- */
 function reflexEinrichten() {
   if (!window.CITY_REFLEX || !HELDEN) return; let da = false;
@@ -58055,7 +58068,7 @@ function reflexEinrichten() {
     kraft: () => window.CITY_KRAFT(THREE, { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen() {} }, { name: 'Reflex', hell: 0xffa4b2, tief: 0xd01038, teilchen: 180 }),
     duo: () => !!(WECHSEL && WECHSEL.duoSchlag), hilfe: () => !!(HELFER && HELFER.schlaegt || WECHSEL && WECHSEL.kette), sprich: (t) => { if (HELFER) HELFER.sage('REFLEX', '#ff9aa8', '„' + t + '“'); },
     platzFrei: (x, z, y) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && versteckFrei(x, z, y, .8), kampf: () => enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 24), reif: () => PROG.statistik.crimes > 0 || koZahl >= 6 || PROG.reflex.treffen > 0,
-    nein: (laeuft) => { if (!da && BOSS && !laeuft && !player.dead) BOSS.hol('REFLEX').then((g) => { da = !!g; }); return player.dead || !da || !!MISSION.art || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || imAuto() || !laeuft && bossAktiv && !bossAktiv.dead || FILM && FILM.an || INTRO && INTRO.an || ERSTE && ERSTE.an || UEBUNG && UEBUNG.an || DROHNE && DROHNE.steuert() || !!(BASE && BASE.beschaeftigt()) || !laeuft && (!player.onGround || player.pos.y > 7 || inGebaeude(player.pos.x, player.pos.z)) || HELFER && HELFER.an && !HELFER.frei(); },
+    nein: (laeuft) => { if (!da && BOSS && !laeuft && !player.dead) BOSS.hol('REFLEX').then((g) => { da = !!g; }); return player.dead || !da || !!MISSION.art || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || imAuto() || !laeuft && bossNah() || FILM && FILM.an || INTRO && INTRO.an || ERSTE && ERSTE.an || UEBUNG && UEBUNG.an || DROHNE && DROHNE.steuert() || !!(BASE && BASE.beschaeftigt()) || !laeuft && (!player.onGround || player.pos.y > 7 || inGebaeude(player.pos.x, player.pos.z)) || HELFER && HELFER.an && !HELFER.frei(); },
     baue: (ort, profil) => MEGA_ZUFALL.klammer(() => stadtOptik(() => { const g = spawnGang(ort.x, ort.z, 1, 'reflex', ['flink']), e = g && g.enemies[0]; if (!e) return null; e.pos.copy(ort); if (e.visual) e.visual.root.position.copy(ort); return machBoss(e, 'REFLEX', profil); })), weg: (e) => e.dead || enemies.indexOf(e) < 0,
     entferne: (e) => { const i = enemies.indexOf(e); if (player.ziel === e) player.ziel = null; if (i >= 0) bossEntfernen(e, i); if (bossAktiv === e) { bossAktiv = null; zeigeBossLeiste(null); } },
     sieg: (g, ende) => { addScore(260 + 60 * Math.min(g.treffen, 6) + (ende ? 700 : 0), 'REFLEX geschlagen', player.pos); setzeRuf(ende ? 12 : 4); SFX.boss(2); if (RADIO) RADIO.sieg(); if (ende) setTimeout(() => popupScreen('REFLEX ist überzeugt: Dein Duo-Balken füllt sich ab jetzt schneller'), 1200); progSofort(); },
@@ -58080,7 +58093,7 @@ function wechselEinrichten() {
     hochladen: (l) => { for (const m of l) for (const k of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'aoMap']) if (m.material[k] && wechselBilder.indexOf(m.material[k]) < 0) wechselBilder.push(m.material[k]); },
     faden: (a, b) => flashWebShot(a, b, null), netz: (e) => { if (!e.dead) applyWeb(e); }, staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, ruck: (s) => { camShake = Math.max(camShake, s); }, halt: hitstop, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, heldSchlag: heldBewegung, kraft2: regieKraft, punkte: (n, t) => addScore(n, t), nachricht: (id) => { if (NACHRICHT) NACHRICHT.melde('duo', { P: HELDEN.held(id).name }); }, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(), leute: () => civilians, wagen: () => { const l = []; for (const c of cars) if (c.mesh && c.mesh.visible && Math.abs(c.mesh.position.x - player.pos.x) < 14 && Math.abs(c.mesh.position.z - player.pos.z) < 14) l.push(c.mesh); return l; },
     sprich: (id, t) => { const h = HELDEN.held(id), f = '#' + new THREE.Color(h.farbe).lerp(new THREE.Color(0xffffff), .28).getHexString(); if (HELFER) HELFER.zeige(h.name, f, t); if (STIMMEN) STIMMEN.film(h.name, t); },
-    schneller: () => (PROG.reflex.ende ? 1.25 : 1), kampf: () => !!(bossAktiv && !bossAktiv.dead) || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 26),
+    schneller: () => (PROG.reflex.ende ? 1.25 : 1), kampf: () => bossNah() || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 26),
     ruhig: () => player.dead || FILM && FILM.an || imAuto() || DROHNE && DROHNE.steuert() || drinnen() || ERSTE && ERSTE.an || INTRO && INTRO.an,
     nein: () => player.dead || FILM && FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || RUESTUNG && RUESTUNG.an() || KAT.aktiv || HELFER && HELFER.beschaeftigt() ? 'Gerade nicht' : player.symAn ? 'Erst zurückverwandeln (T)' : drinnen() || player.kabine ? 'Hier drinnen ist dafür kein Platz' : imAuto() ? 'Steig erst aus' : DROHNE && DROHNE.steuert() ? 'Erst die Drohne zurückholen' : player.haeltGegner || player.haeltObjekt ? 'Erst loslassen' : MISSION.art === 'eigen' ? 'Diesen Auftrag macht ' + HELDEN.held(HELDEN.jetzt).name + ' allein' : ERSTE && ERSTE.an ? 'Erst der Einstieg (Enter beendet ihn)' : null });
 }
@@ -59038,7 +59051,7 @@ function simuliere(dt) {
   if (ERSTE) { ersteBremse = 1; ERSTE.takt(dt); }
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
-  if (HELFER) HELFER.takt(dt); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
+  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (HELFER) HELFER.takt(dt); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
   if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   eigenAngebotTakt(dt);
   if (LAGER) LAGER.takt(dt);
@@ -59359,7 +59372,7 @@ if (window.__WEBHERO_TEST__ === true) {
     player, enemies, civilians, cars, glbModels, camera, gangs, szene: scene,
     gewissen: () => GEWISSEN, leute: () => LEUTE, koennen: () => KOENNEN, drohne: () => DROHNE, stand: () => PROG, erste: () => ersteHilfe(), rufWert: () => ruf,
     get actorsReady() { return actorsReady; },
-    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF, hk: () => HELDENKAMPF, intro: () => INTRO, einstieg: () => ERSTE, wechsel: () => WECHSEL, foto: () => FOTO, reflex: () => REFLEX, nachricht: () => NACHRICHT, schwer, setzeSchwer, introEnde: (r, neu) => introEnde(r, neu),
+    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF, hk: () => HELDENKAMPF, intro: () => INTRO, einstieg: () => ERSTE, wechsel: () => WECHSEL, foto: () => FOTO, reflex: () => REFLEX, nachricht: () => NACHRICHT, funk: () => FUNK, rennen: () => RENNEN, funkBiete, setzeEinsatz,  oberkante: (x, z, y) => megaOberkante(x, z, y), schwer, setzeSchwer, introEnde: (r, neu) => introEnde(r, neu),
     colliders,
     /* Phase 10 liest die Welt, statt Orte zu erfinden. */
     /* 'ubahnen' gibt es weiter unten schon als Funktion - der zweite

@@ -202,3 +202,31 @@ body.filmt #erste { opacity:0; }
 /* Bosskampf: Hinweis und Sprechzeile stehen ueber der Lebensleiste, nicht darin */
 #hud:has(#bosswrap[style*="block"]) #kampfHinweis:not([hidden]) { bottom:calc(9% + 98px); }
 #hud:has(#bosswrap[style*="block"]) #heldRede { bottom:max(25%,calc(9% + 152px)); }
+
+/* ---- Funkspruch (funk.js) ---- */
+#funk { position:absolute; right:18px; top:50%; transform:translate(calc(100% + 30px),-50%); display:flex; align-items:center; gap:12px; width:max-content; max-width:min(400px,84vw); padding:11px 15px 13px 12px; border-radius:13px; background:rgba(8,12,22,.86); border:1px solid #ffffff22; color:#f3f6fc; overflow:hidden; opacity:0; transition:transform .32s cubic-bezier(.2,.9,.3,1),opacity .25s; pointer-events:none; z-index:9; }
+#funk.da { transform:translate(0,-50%); opacity:1; pointer-events:auto; }
+#funk .bild { font-size:29px; line-height:1; } #funk .wort { display:flex; flex-direction:column; min-width:0; }
+#funk small { font-size:12px; opacity:.6; } #funk .wort b { font-size:17px; line-height:1.2; } #funk .wort span { font-size:14px; opacity:.8; }
+#funk .nimm { font-size:14px; white-space:nowrap; padding-left:12px; border-left:1px solid #ffffff22; } #funk .nimm b { display:block; padding:9px 12px; border-radius:9px; background:#ffc15e; color:#1a1206; }
+#funk i { position:absolute; left:0; bottom:0; height:3px; width:100%; background:#ffc15e; transform-origin:left; transform:scaleX(var(--u,1)); }
+#funk kbd, #rennTafel kbd, #rennKarte kbd { display:inline-block; min-width:1.5em; padding:0 .42em; border-radius:5px; background:#eef4ff; color:#10141f; font:inherit; font-weight:800; text-align:center; line-height:1.55; }
+/* ---- Zeitrennen (rennen.js) ---- */
+.med { display:inline-block; width:14px; height:14px; border-radius:50%; margin-right:6px; vertical-align:-2px; background:#8fa2b4; box-shadow:inset 0 0 0 2px #0003; }
+.med.m3 { background:linear-gradient(140deg,#fff0a8,#f0b52a 55%,#b97a10); } .med.m2 { background:linear-gradient(140deg,#fff,#b9c6d2 55%,#7f8d9b); } .med.m1 { background:linear-gradient(140deg,#ffd3ab,#cf7d42 55%,#8c4a1e); } .med.leer { background:none; box-shadow:inset 0 0 0 2px #ffffff40; } .med.gross { width:30px; height:30px; margin:0; }
+#rennTafel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:none; width:min(610px,92vw); border-radius:16px; background:rgba(8,12,22,.92); color:#f3f6fc; border-top:4px solid var(--f,#fff); padding:16px 18px 12px; pointer-events:auto; z-index:12; }
+#rennTafel .kopf { display:flex; justify-content:space-between; align-items:baseline; margin:0 4px 10px; } #rennTafel .kopf b { font-size:25px; } #rennTafel .kopf span { color:var(--f); font-weight:800; }
+#rennTafel .zeile { display:flex; align-items:center; gap:13px; padding:10px 12px; margin-bottom:7px; border-radius:11px; background:#ffffff12; cursor:pointer; } #rennTafel .zeile:hover { background:#ffffff22; } #rennTafel .zeile.zu { opacity:.45; cursor:default; }
+#rennTafel .wort { flex:1; display:flex; flex-direction:column; line-height:1.25; } #rennTafel .wort b { font-size:18px; } #rennTafel .wort span { font-size:14px; opacity:.75; }
+#rennTafel .ziele { display:flex; gap:12px; font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap; } #rennTafel .fuss { font-size:14px; opacity:.75; text-align:center; padding-top:4px; }
+#rennHud { position:absolute; left:50%; top:20px; transform:translateX(-50%); display:none; flex-direction:column; align-items:center; pointer-events:none; color:#fff; text-shadow:0 2px 10px #000b; font-variant-numeric:tabular-nums; }
+#rennHud .uhr { font-size:50px; font-weight:800; line-height:1; } #rennHud .med-z { font-size:18px; font-weight:700; margin-top:5px; } #rennHud .tor { font-size:14px; opacity:.85; margin-top:3px; }
+#rennHud .ab { font-size:23px; font-weight:800; min-height:28px; margin-top:4px; } #rennHud .ab.gut { color:#7dffb0; } #rennHud .ab.schlecht { color:#ff9d8a; }
+#rennKarte { position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); display:none; align-items:center; gap:20px; padding:18px 28px 18px 20px; border-radius:18px; background:rgba(8,12,22,.90); color:#f3f6fc; border:1px solid var(--m,#fff); pointer-events:none; z-index:11; }
+#rennKarte .scheibe { width:92px; height:92px; border-radius:50%; display:grid; place-items:center; background:#8fa2b4; box-shadow:inset 0 0 0 7px #0002, inset 0 0 0 9px #ffffff38; color:#1a1206; } #rennKarte .scheibe em { font-style:normal; font-weight:900; font-size:45px; }
+#rennKarte .scheibe.m3 { background:linear-gradient(140deg,#fff0a8,#f0b52a 55%,#b97a10); } #rennKarte .scheibe.m2 { background:linear-gradient(140deg,#fff,#b9c6d2 55%,#7f8d9b); } #rennKarte .scheibe.m1 { background:linear-gradient(140deg,#ffd3ab,#cf7d42 55%,#8c4a1e); }
+#rennKarte .wort { display:flex; flex-direction:column; line-height:1.3; } #rennKarte .wort b { font-size:21px; color:var(--m); } #rennKarte strong { font-size:41px; line-height:1.05; font-variant-numeric:tabular-nums; } #rennKarte span { font-size:15px; } #rennKarte small { font-size:14px; opacity:.75; margin-top:5px; }
+#rennKarte.rein { animation:rennRein .45s cubic-bezier(.2,1.3,.4,1); } @keyframes rennRein { from { transform:translate(-50%,-50%) scale(.6); opacity:0; } }
+.touch #rennHud .uhr { font-size:34px; } .touch #rennTafel .ziele { display:none; } .touch #funk { top:38%; }
+body.filmt #funk, body.filmt #rennTafel, body.filmt #rennKarte { visibility:hidden; }
+@media (prefers-reduced-motion:reduce) { #funk { transition:none; } #rennKarte.rein { animation:none; } }

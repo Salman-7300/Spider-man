@@ -247,6 +247,22 @@ Neonkreuzung, mit einem Bild vom Einsatz. Passanten sprechen dich danach darauf 
 wehrt es ab und kontert. Wechselst du zwischen Schlägen, Tritten, Fernangriffen und dem Rest ab, ist sie kurz offen. Sie kommt
 wieder und wird jedes Mal besser. Nach fünf Siegen gibt sie auf, dann füllt sich dein Duo-Balken schneller.
 
+## 🏁 Zeitrennen und ruhigere Stadt
+
+Der Startplatz mit der Zielflagge steht an der Neonkreuzung. **C** öffnet die Tafel mit drei Leveln. Es gibt Bronze, Silber und
+Gold nach Zeit, ab Bronze ist das nächste Level offen. Jeder Held rennt auf seine Art:
+
+| Held | Strecke |
+|---|---|
+| SALTO | Netz-Parcours: durch Ringe schwingen |
+| KOBALT | Flugstrecke: weite Ringe, hoch und tief |
+| ORKAN | Sturmflug: auf dem Wind reiten, jeder Ring gibt die Windstöße zurück |
+| SEHNE | Straßenrennen im Sportwagen durch Lichttore |
+| BASALT | Sprungbahn: auf jeder Fläche landen, auch auf Dächern |
+
+Zwischen zwei Einsätzen liegen 60 bis 90 Sekunden Ruhe. Fahraufträge und Rennen kommen als Funkspruch, **J** nimmt an. Wer
+weiterschwingt, verliert kein Ansehen. Unter Einstellungen → Einsätze lässt sich „Selten“, „Normal“ oder „Viel“ wählen.
+
 ## ⚖️ Hinweis
 
 Dies ist ein nicht-kommerzielles Projekt mit eigenen Helden. Der Hauptheld heißt
