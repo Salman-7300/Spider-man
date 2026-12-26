@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.46.0</title>
+<title>City Swing 1.47.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -367,7 +367,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.46.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.47.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -426,6 +426,9 @@
       <dl class="key-list">
         <div><dt><kbd>C</kbd></dt><dd><strong>Selbst fahren</strong> · An einem geparkten Wagen oder vor einem langsamen Auto einsteigen. <kbd>W</kbd> Gas, <kbd>S</kbd> Bremse und Rückwärtsgang, <kbd>A</kbd> / <kbd>D</kbd> lenken, <kbd>Leertaste</kbd> Handbremse, <kbd>E</kbd> Hupe, <kbd>Q</kbd> Blaulicht im Streifenwagen, <kbd>R</kbd> zurück auf die Straße, <kbd>C</kbd> aussteigen. In voller Fahrt springst du nach oben heraus.</dd></div>
         <div><dt><kbd>C</kbd> · vier Arten</dt><dd><strong>Tür öffnen</strong> mit kurzem Druck · <strong>Tür abreißen</strong>: <kbd>C</kbd> halten · <strong>Durchs Fenster</strong>: im Sprint <kbd>C</kbd> · <strong>Mit dem Netz</strong>: aus 3 bis 9 Metern vor dem Wagen <kbd>C</kbd>.</dd></div>
+        <div><dt><kbd>X</kbd></dt><dd><strong>Heldenwechsel</strong> · Der Partner springt für dich ein, wer eben gekämpft hat, hilft noch kurz mit. Halten: anderen Partner wählen</dd></div>
+        <div><dt><kbd>Y</kbd></dt><dd><strong>Duo-Angriff</strong> · Bei vollem Balken schlagt ihr gemeinsam zu. Jeder Treffer füllt ihn, jedes Paar hat seinen eigenen Angriff</dd></div>
+        <div><dt>Stärken</dt><dd>SALTO in der Luft · KOBALT auf Abstand · ORKAN gegen Gruppen · SEHNE gegen Ahnungslose · BASALT gegen Schwere</dd></div>
         <div><dt><kbd>U</kbd></dt><dd>Einen anderen Helden zu Hilfe rufen · noch einmal U: nächster Held · ist er da, schickt U ihn heim</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>Nächster Musiktitel · gedrückt halten: Musik ganz aus und wieder an</dd></div>
         <div><dt><kbd>J</kbd></dt><dd>Auftrag annehmen · zweimal J: laufenden Auftrag abbrechen</dd></div>
@@ -527,7 +530,7 @@
   <!-- Spinnensinn: Zeiger in Richtung der Gefahr, auch wenn sie im Ruecken liegt -->
   <div id="sinn"></div>
   <div id="crosshair"></div>
-  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>U</kbd> Held rufen <kbd>N</kbd> Musik <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
+  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>X</kbd> Heldenwechsel <kbd>U</kbd> Held rufen <kbd>N</kbd> Musik <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
   <div id="help">H öffnet die Steuerung. Esc öffnet das Menü.</div>
   <div id="vignette"></div>
 </div>
@@ -659,7 +662,7 @@
 <script src="feinbild.js?v=2"></script>
 <script src="glanz.js?v=8"></script>
 <script src="klar.js?v=2"></script>
-<script src="helden.js?v=14"></script>
+<script src="helden.js?v=15"></script>
 <script src="boss.js?v=4"></script>
 <script src="schatten.js?v=2"></script>
 <script src="kraft.js?v=5"></script>
@@ -681,7 +684,8 @@
 <script src="unfall.js?v=2"></script>
 <script src="heldenauftrag.js?v=2"></script>
 <script src="gefaehrte.js?v=1"></script>
-<script src="helfer.js?v=8"></script>
+<script src="helfer.js?v=9"></script>
+<script src="wechsel.js?v=1"></script>
 <script src="lift.js?v=1"></script>
 <script src="base.js?v=7"></script>
 <script src="formen.js?v=3"></script>
@@ -738,6 +742,6 @@
 <script src="musik.js?v=3"></script>
 <script src="stimmen.js?v=6"></script>
 <script src="mund.js?v=1"></script>
-<script src="game.js?v=1418"></script>
+<script src="game.js?v=1419"></script>
 </body>
 </html>

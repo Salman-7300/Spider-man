@@ -111,6 +111,9 @@
       const h = held(id), r = h.ruestungen && h.ruestungen.find((q) => q.id === (anzug || H.ruestung)); return r && r.datei ? [r.id, r.datei] : [h.id, h.datei];
     }
 
+    /* Fuer den schnellen Wechsel: die Haut schon annaehen, ohne sie zu zeigen */
+    H.vorbereiten = (id) => { const [k, d] = kleidFuer(id, held(id).ruestungen ? H.ruestung : H.anzug); return k ? H.naehe(k, d) : Promise.resolve(null); };
+
     /* ---- Waehlen ----
        Gibt ein Versprechen zurueck: true, sobald die Figur getragen wird. */
     H.waehle = function (id, anzug, warte) {

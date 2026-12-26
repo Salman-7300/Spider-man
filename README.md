@@ -90,6 +90,9 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **C aus dem Lauf** am Auto | durchs Fenster hineinspringen |
 | **C aus 3 bis 9 m** auf ein Auto | Tür mit dem Netz aufreißen |
 | **G** | Gegner packen und werfen (ab Stufe 3) · in der Verwandlung: bis zu drei Gegner mit den Armen greifen, noch einmal G schleudert sie |
+| **X** | **Heldenwechsel** mitten im Kampf, halten: anderer Partner |
+| **Y** | **Duo-Angriff** bei vollem Balken, jedes Heldenpaar hat seinen eigenen |
+| **U** | anderen Helden zu Hilfe rufen |
 | **J** | Auftrag |
 | **T** | Verwandlung bei vollem Balken |
 | **Strg** | Ausweichrolle (kurz unverwundbar) |

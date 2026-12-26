@@ -1714,7 +1714,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null, FILM = null;       // Filmszenen im Bosskampf (film.js)
-let HELDEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let HELDEN = null, WECHSEL = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 let MUND = null;                                  // Lippen und Kopf beim Sprechen (mund.js)
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
@@ -19401,7 +19401,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.46.0 · SALTO und der Vorspann';
+const BAU_STAND = '1.47.0 · Zwei Helden, ein Kampf';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -19582,6 +19582,8 @@ document.addEventListener('keydown', (e) => {
     case 'ControlLeft': case 'ControlRight': dodge(); e.preventDefault(); break;
     /* H zeigt erst die Tasten des gespielten Helden, noch einmal H die ganze Steuerung */
     case 'KeyH': if (heldKraft() && heldHilfeT <= 0) { heldHilfe(HELDEN.held(HELDEN.jetzt)); break; } window.WEB_HERO_MENU.open('controls'); break;
+    case 'KeyX': if (WECHSEL) WECHSEL.taste(true); break;      // Partner springt ein, halten = anderer Partner
+    case 'KeyZ': case 'KeyY': if (WECHSEL) WECHSEL.duo(); break;      // auf deutscher Tastatur liegt Y dort, wo sonst Z ist
     case 'KeyU': if (RUFRAD) RUFRAD.taste(); break;      // anderen Helden zu Hilfe rufen
     case 'KeyN': radioTaste(true); break;      // Radio: antippen = naechster Titel, halten = Musik aus und wieder an
     case 'KeyM': { const m = SFX.toggleMute(); popupScreen(m ? '🔇 Ton aus' : '🔊 Ton an'); break; }
@@ -19616,6 +19618,7 @@ document.addEventListener('keyup', (e) => {
   if (e.code==='Space' && warAktiv) netzLoslassen();
   if (e.code === 'KeyV') katapultLos();
   if (e.code === 'KeyN') radioTaste(false);
+  if (e.code === 'KeyX' && WECHSEL) WECHSEL.taste(false);
 });
 let radioHalt = 0;
 function radioTaste(ab) {
@@ -19874,6 +19877,8 @@ function baueTouch() {
 
     { id: 'tRuestung', sym: '⬢', bez: 'Bollwerk', reihe: 2, art: 'tipp', hilfe: 'KOBALT: die schwere Rüstung fliegt aus der Base zu dir. Noch einmal: ausziehen.', zeig: () => !!RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt', tun: () => ruestungRuf() },
 
+    { id: 'tWechsel', sym: '⇄', bez: 'Wechsel', reihe: 4, art: 'tipp', hilfe: 'Der Partner springt für dich ein. Wer eben gekämpft hat, hilft noch kurz mit.', zeig: () => !!WECHSEL && !!WECHSEL.partner() && !WECHSEL.D, tun: () => WECHSEL && WECHSEL.wechsle() },
+    { id: 'tDuo', sym: '✦✦', bez: 'Duo', reihe: 4, art: 'tipp', hilfe: 'Voller Duo-Balken: beide Helden schlagen gemeinsam zu', zeig: () => !!WECHSEL && WECHSEL.bereit(), tun: () => WECHSEL && WECHSEL.duo() },
     { id: 'tFokusHeil', sym: '✚1', bez: 'Heilen', reihe: 4, art: 'tipp', hilfe: 'Ein Fokus-Feld gegen 40 Leben tauschen',
       zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= .999 && player.hp < CFG.playerHP - 5, tun: () => fokusTaste(0) },
     { id: 'tFokusEnde', sym: '✦', bez: 'Abschluss', reihe: 4, art: 'tipp', hilfe: 'Ein Fokus-Feld: Spezialabschluss auf den nächsten Gegner',
@@ -26958,6 +26963,7 @@ function updatePlayer(dt) {
   }
 
   if (DROHNE && DROHNE.steuert()) { player.vel.set(0, player.onGround ? 0 : player.vel.y * .9, 0); player.anim = 'idle'; if (player.hurtCd > 0) player.hurtCd -= dt; if (player.iFrames > 0) player.iFrames -= dt; updateHeroVisual(dt); return; }      // schaut auf das Display
+  if (WECHSEL && WECHSEL.fuehrt(dt)) { updateHeroVisual(dt); WECHSEL.nachBild(heroVisual); return; }      // Auftritt nach dem Wechsel, Duo-Angriff
   if (LEUTE && LEUTE.heldFuehrt(dt)) { updateHeroVisual(dt); LEUTE.heldPose(heroVisual); return; }      // kurze Szene mit einem Passanten
   if (typeof BASE !== 'undefined' && BASE && BASE.fuehrt(dt)) { updateHeroVisual(dt); return; }   // im Panoramalift, siehe lift.js
   if (typeof heldFlug === 'function' && heldFlug(dt)) return;           // KOBALT fliegt, siehe kobalt.js
@@ -30265,6 +30271,7 @@ function updateHeroVisual(dt) {
     } else if (player.dreiPunktT > 0) {
       /* Ein- und wieder ausblenden, damit die Pose nicht umspringt. */
       const p = player.dreiPunktT / 0.62;
+      player.nachLandung = .55;
       heroVisual.poseDreiPunkt(clamp(Math.min(1, (1 - p) * 6) * Math.min(1, p * 3.2), 0, 1),
                                player.dreiPunktSeite || 'R');
       /* Kräftig nachführen, damit Fuß und Faust wirklich aufsetzen. */
@@ -30397,7 +30404,10 @@ function updateHeroVisual(dt) {
         // und die Kollisionshöhe bleiben unverändert.
         r.position.y-=.019*ruhe;
       }
-      const zaeh = player.aufrichtT > 0 ? 18 : (player.gang === 'kriechen' || player.duckt) ? 9
+      /* Aus der Landung in den Stand: der Ausgleich der tiefen Haltung muss
+         genauso schnell wieder weg, sonst stehen die Fuesse kurz im Asphalt. */
+      player.nachLandung = player.anim === 'land' ? .55 : Math.max(0, (player.nachLandung || 0) - dt);
+      const zaeh = player.aufrichtT > 0 || player.nachLandung > 0 && player.anim !== 'land' ? 20 : (player.gang === 'kriechen' || player.duckt) ? 9
                  : (player.anim === 'run' || player.anim === 'walk') ? 0.6
                  : (player.anim === 'land' || player.anim === 'roll') ? 12 : 5;
       heroVisual.bodenAusgleich(Math.min(0.35, dt * zaeh));
@@ -44252,6 +44262,7 @@ function damageEnemy(e, dmg, kind) {
   /* Im Symbiontenanzug schlaegt es deutlich haerter zu. */
   if (player.symAn) dmg *= 1.7;
   if (typeof KOENNEN !== 'undefined' && KOENNEN) dmg *= KOENNEN.gibt(e, kind);
+  let lautlos = false; if (typeof WECHSEL !== 'undefined' && WECHSEL && !(UEBUNG && UEBUNG.an)) { dmg *= WECHSEL.staerke(e, dmg, kind, KRAFT.sehne && KRAFT.sehne.A.eigen > 0); lautlos = WECHSEL.leise; }
   /* Wer gerade zur Seite gesprungen ist, ist für einen Moment nicht zu
      treffen – sonst wäre das Ausweichen reine Kosmetik. */
   if (e.iFrames > 0 || e.unsichtbar) return;
@@ -44275,7 +44286,8 @@ function damageEnemy(e, dmg, kind) {
   if (!player.symAn) player.symEnergie = clamp(player.symEnergie + dmg * 0.0028, 0, 1);
   e.target = 'player';
   e.state = 'chase';
-  alarmiereGang(e, 20);
+  if (!(lautlos && e.hp <= 0)) alarmiereGang(e, 20);      // SEHNE schaltet Ahnungslose aus, ohne dass es jemand merkt
+  if (typeof WECHSEL !== 'undefined' && WECHSEL) WECHSEL.treffer(dmg, e.hp <= 0);
   if (e.hp <= 0) {
     e.dead = true; e.deadT = 2.5;
     e.webT = 0; e.cocoon.visible = false;
@@ -57860,11 +57872,11 @@ function ruestungEinrichten() {
     darf: () => HELDEN.jetzt !== 'kobalt' ? 'Nur KOBALT hat eine zweite Rüstung' : player.dead || FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || DROHNE && DROHNE.steuert() ? 'Gerade nicht' : MISSION_INTERIOR.active || unterTage() || inGebaeude(player.pos.x, player.pos.z) && player.pos.y < 6 || player.kabine ? 'Hier drin kommt die Rüstung nicht durch' : typeof imAuto === 'function' && imAuto() || metroBesetzt() ? 'Erst aussteigen' : BASE && (BASE.beschaeftigt() || BASE.innen) ? 'In der Base wechselst du am Podest' : HELFER && HELFER.beschaeftigt() || player.haeltGegner || LEUTE && LEUTE.szene || KRAFT.kobalt.brenn || KRAFT.kobalt.kern ? 'Gerade nicht' : KRAFT.kobalt.flug || !player.onGround || player.state !== 'ground' || inWater(player.pos.x, player.pos.z) ? 'Erst landen, dann kommt die Rüstung' : null });
 }
 function heldGewechselt(h, vorher) {
-  if (HELFER && HELFER.frei() && HELFER.an.id === h.id) HELFER.geh(true); if (HELFER && HELFER.vergissFigur) HELFER.vergissFigur('haupt');      // wer kaempft, kann nicht zugleich helfen
+  if (HELFER && HELFER.frei() && HELFER.an.id === h.id) HELFER.geh(true);      // wer kaempft, kann nicht zugleich helfen
   if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
   if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
   if (vorher !== h.id) { stopSwing(false); player.zip = null; player.attack = null; if (player.state !== 'ground') player.state = 'air'; }
-  heldKnoepfe(); if (h.id === 'kobalt' && RUESTUNG && !RUESTUNG.an()) setTimeout(() => { if (HELDEN.jetzt === 'kobalt') RUESTUNG.bereite().catch(() => {}); }, 2500); if (KRAFT[h.id] && !(RUESTUNG && RUESTUNG.an())) heldHilfe(h); const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
+  heldKnoepfe(); if (h.id === 'kobalt' && RUESTUNG && !RUESTUNG.an()) setTimeout(() => { if (HELDEN.jetzt === 'kobalt') RUESTUNG.bereite().catch(() => {}); }, 2500); if (KRAFT[h.id] && !(RUESTUNG && RUESTUNG.an()) && !(WECHSEL && WECHSEL.laeuft && WECHSEL.gesehen.has(h.id))) heldHilfe(h); const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
   if (MISSION.art && MISSION.text && MISSION.art !== 'story') showObjective(MISSION.text);
 }
 /* ---- Die Kraefte des gespielten Helden ----
@@ -57959,7 +57971,7 @@ function kraefteEinrichten() {
     markiere: (e) => !!(KOENNEN && KOENNEN.markiere(e, 50)), hat: (id) => (KOENNEN ? KOENNEN.hat(id, 'kobalt') : 0), popup: popupScreen, puls: (p, w) => { if (KOENNEN) KOENNEN.puls(p, w, 0xffb45c, 1.1); }, funken: (p) => treffEffekt(p, .4, 0xffc070), schaden: (e, d) => { brichAngriffAb(e); damageEnemy(e, d, 'punch'); },
     ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
-  filmEinrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); rettungEinrichten(); unfallEinrichten();
+  filmEinrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); wechselEinrichten(); rettungEinrichten(); unfallEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { SFX, szene: scene, optik: stadtOptik, netz: (e) => { if (!e.dead) applyWeb(e); }, faden: (a, b) => flashWebShot(a, b, null), wer: (id) => ({ name: HELDEN.held(id).name, farbe: '#' + new THREE.Color(HELDEN.held(id).farbe).lerp(new THREE.Color(0xffffff), .28).getHexString() }),
     drin: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), freiWeg: (id) => { if (RUFRAD) RUFRAD.gegangen(id); },
     kraftWerkzeug: { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen() {} }, sprich: (n, t) => (STIMMEN ? STIMMEN.helfer(n, t) : 0), film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
@@ -58004,6 +58016,18 @@ function rettungEinrichten() {
 }
 /* ---- Einen anderen Helden zu Hilfe rufen: Taste U (gefaehrte.js) ---- */
 let RUFRAD = null;
+/* ---- Heldenwechsel im Kampf, Duo-Angriff und die Staerke je Held (wechsel.js) ---- */
+const wechselBilder = [];
+function wechselEinrichten() {
+  if (!window.CITY_WECHSEL || !HELDEN) return; const drinnen = () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt());
+  WECHSEL = window.CITY_WECHSEL(THREE, { player, enemies, SFX, helden: HELDEN, helfer: () => HELFER, visual: () => heroVisual, einst: EINST, speichern: einstSpeichern, melde: popupScreen, boden: groundY, frei: freieSicht, brichAb: brichAngriffAb, schaden: damageEnemy, naehe: (id) => HELDEN.vorbereiten(id),
+    hochladen: (l) => { for (const m of l) for (const k of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'aoMap']) if (m.material[k] && wechselBilder.indexOf(m.material[k]) < 0) wechselBilder.push(m.material[k]); },
+    faden: (a, b) => flashWebShot(a, b, null), netz: (e) => { if (!e.dead) applyWeb(e); }, staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, ruck: (s) => { camShake = Math.max(camShake, s); }, halt: hitstop, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, heldSchlag: heldBewegung, kraft2: regieKraft, punkte: (n, t) => addScore(n, t), versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(), leute: () => civilians, wagen: () => { const l = []; for (const c of cars) if (c.mesh && c.mesh.visible && Math.abs(c.mesh.position.x - player.pos.x) < 14 && Math.abs(c.mesh.position.z - player.pos.z) < 14) l.push(c.mesh); return l; },
+    sprich: (id, t) => { const h = HELDEN.held(id), f = '#' + new THREE.Color(h.farbe).lerp(new THREE.Color(0xffffff), .28).getHexString(); if (HELFER) HELFER.zeige(h.name, f, t); if (STIMMEN) STIMMEN.film(h.name, t); },
+    kampf: () => !!(bossAktiv && !bossAktiv.dead) || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 26),
+    ruhig: () => player.dead || FILM && FILM.an || imAuto() || DROHNE && DROHNE.steuert() || drinnen() || ERSTE && ERSTE.an || INTRO && INTRO.an,
+    nein: () => player.dead || FILM && FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || RUESTUNG && RUESTUNG.an() || KAT.aktiv || HELFER && HELFER.beschaeftigt() ? 'Gerade nicht' : player.symAn ? 'Erst zurückverwandeln (T)' : drinnen() || player.kabine ? 'Hier drinnen ist dafür kein Platz' : imAuto() ? 'Steig erst aus' : DROHNE && DROHNE.steuert() ? 'Erst die Drohne zurückholen' : player.haeltGegner || player.haeltObjekt ? 'Erst loslassen' : MISSION.art === 'eigen' ? 'Diesen Auftrag macht ' + HELDEN.held(HELDEN.jetzt).name + ' allein' : ERSTE && ERSTE.an ? 'Erst der Einstieg (Enter beendet ihn)' : null });
+}
 function rufradEinrichten() {
   if (!window.CITY_RUFRAD || !HELDEN) return;
   RUFRAD = window.CITY_RUFRAD({ dauer: 70, melde: popupScreen, da: () => !!(HELFER && HELFER.frei()), wegschicken: () => HELFER.verabschiede(), rufe: (id) => HELFER.rufeFrei(id),
@@ -58957,7 +58981,7 @@ function simuliere(dt) {
   if (ERSTE) { ersteBremse = 1; ERSTE.takt(dt); }
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
-  if (HELFER) HELFER.takt(dt); if (RUFRAD) RUFRAD.takt(bildZeit);
+  if (HELFER) HELFER.takt(dt); if (RUFRAD) RUFRAD.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
   if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   eigenAngebotTakt(dt);
   if (LAGER) LAGER.takt(dt);
@@ -58997,7 +59021,7 @@ function simuliere(dt) {
   megaKamNach(dt);
   if (REGIE) REGIE.takt(bildZeit, begrenzeKamera);
   if (FINISHER) FINISHER.kamera(camera, begrenzeKamera, bildZeit);
-  if (HELFER) HELFER.kamera(camera, begrenzeKamera, bildZeit);
+  if (HELFER) HELFER.kamera(camera, begrenzeKamera, bildZeit); if (WECHSEL) WECHSEL.kamera(camera, begrenzeKamera, bildZeit);
   if (FILM) FILM.kamera(camera, begrenzeKamera, bildZeit);
   if (BASE) BASE.kamera(camera, bildZeit);
   if (PARKEN) PARKEN.takt(dt);
@@ -59278,7 +59302,7 @@ if (window.__WEBHERO_TEST__ === true) {
     player, enemies, civilians, cars, glbModels, camera, gangs, szene: scene,
     gewissen: () => GEWISSEN, leute: () => LEUTE, koennen: () => KOENNEN, drohne: () => DROHNE, stand: () => PROG, erste: () => ersteHilfe(), rufWert: () => ruf,
     get actorsReady() { return actorsReady; },
-    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF, hk: () => HELDENKAMPF, intro: () => INTRO, einstieg: () => ERSTE, introEnde: (r, neu) => introEnde(r, neu),
+    get heroVisual() { return heroVisual; }, gk: () => GANGKAMPF, hk: () => HELDENKAMPF, intro: () => INTRO, einstieg: () => ERSTE, wechsel: () => WECHSEL, introEnde: (r, neu) => introEnde(r, neu),
     colliders,
     /* Phase 10 liest die Welt, statt Orte zu erfinden. */
     /* 'ubahnen' gibt es weiter unten schon als Funktion - der zweite
