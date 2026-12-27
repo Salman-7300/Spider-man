@@ -1,0 +1,485 @@
+/* City Swing 1.63 · Nahaufnahmen
+   Farbauftrag, Gewebe, Masken und die Abnutzung liegen in den lokalen
+   Koordinaten der Ruhepose. So haften sie auch beim Verdrehen an der Figur.
+   Die Fernmodelle und die Spielphysik bleiben unabhängig davon. */
+(function (global) {
+  'use strict';
+  function facetten(T) {
+    const uhr = { value: 0 }, hoch = { value: 1 };
+    const vorTon = '#include <tonemapping_fragment>', anfang = '#include <begin_vertex>';
+    const palette = {
+      haupt: [0x32e5ef, 0], kobalt: [0xffab49, 1], bollwerk: [0xff872b, 1],
+      orkan: [0xbb9aff, 2], sehne: [0xabdc58, 3], basalt: [0xff7629, 4]
+    };
+    function auftrag(sh, phase, ausdruck) {
+      sh.fragmentShader = sh.fragmentShader.replace(phase, ausdruck + '\n' + phase);
+    }
+    function einbinden(m, name, weiter) {
+      const alt = m.onBeforeCompile, key = m.customProgramCacheKey();
+      m.onBeforeCompile = function (sh, r) { alt.call(this, sh, r); weiter(sh); };
+      m.customProgramCacheKey = () => key + '|facetten-' + name;
+      m.needsUpdate = true;
+    }
+
+    /* Die Sonne trifft Metall hart, auf einem Stoff verteilt sich das
+       Licht breiter. Das Spiegelband folgt der Blickrichtung zur Welt. */
+    const glanz = `
+      vec3 csBlick = normalize(vViewPosition);
+      vec3 csN = normalize(normal);
+      float csRand = 1. - clamp(dot(csN,csBlick),0.,1.);
+      vec3 csR = inverseTransformDirection(reflect(-csBlick,csN),viewMatrix);
+      float csHimmel = smoothstep(-.05,.26,csR.y);
+      float csStreifen = 1.-smoothstep(.035,.105,abs(csR.y-.26+.13*csR.x));
+      float csLicht = pow(max(0.,dot(csR,normalize(vec3(-.44,.65,-.61)))),18.);
+      vec3 csSpiegel = mix(vec3(.33,.21,.13),vec3(.39,.65,.95),csHimmel) *
+        (.08+.32*csStreifen+.34*csRand*csRand+.55*csLicht);
+    `;
+    // Abstände von der Fingerachse im gemeinsamen Rig der fünf Anzüge.
+    // In der Nahaufnahme laufen die gelenknahen Protektoren mit jedem Glied.
+    const handschuh=`
+      vec2 csPolster(vec3 p, vec3 a,vec3 b,vec3 c) {
+        vec3 achse=normalize(c-a);
+        float s=dot(p-a,achse), l=length(c-a), m=length(b-a);
+        float rad=length(p-a-s*achse);
+        float maske=(1.-smoothstep(.017,.025,rad))*smoothstep(-.013,.003,s)*(1.-smoothstep(l,l+.018,s));
+        float rille=min(abs(s-m),abs(s-l));
+        float spalt=1.-smoothstep(.002,.006,rille);
+        float ruecken=smoothstep(.001,.012,dot(p-a,vec3(.69,.7,-.12)));
+        return vec2(maske*spalt,maske*ruecken*(1.-spalt));
+      }
+    `;
+    function anzug(sh, m) {
+      const [ton, art] = palette[m.userData?.montur] || palette.haupt;
+      const farbe = new T.Color(ton);
+      sh.uniforms.csTon = { value: new T.Vector4(farbe.r, farbe.g, farbe.b, art) };
+      sh.uniforms.csFein = hoch;
+      sh.fragmentShader = 'uniform vec4 csTon; uniform float csFein;\n' + sh.fragmentShader;
+      if (/Material005/.test(m.name)) {
+        auftrag(sh, vorTon, `{
+          ${glanz}
+          float k = smoothstep(-.16,.24,csR.y);
+          vec3 glas = gl_FragColor.rgb;
+          float bogen = dot(csR,vec3(-.21,.95,.08));
+          float reflex = 1.-smoothstep(.018,.075,abs(bogen-.39));
+          gl_FragColor.rgb = glas * (.48+.54*k) + csSpiegel*.76 +
+            vec3(.70,.94,1.)*reflex*.36 + csTon.rgb*(.15+.28*csRand);
+        }`);
+        return;
+      }
+      sh.fragmentShader=handschuh+sh.fragmentShader;
+      auftrag(sh, vorTon, `{
+        ${glanz}
+        float x=abs(vAnzug.x), h=vAnzug.y, z=vAnzug.z;
+        float id=csTon.w;
+        float kobalt=1.-step(.4,abs(id-1.));
+        float stein=step(3.5,id);
+        float sehne=1.-step(.4,abs(id-3.));
+        float blitz=1.-step(.4,abs(id-2.));
+        float maskiert=1.-max(stein,sehne);
+        float haut=max(1.-smoothstep(2.07,2.14,h),maskiert);
+        // Freie Oberarme und Basalts Gesicht bleiben frei von Gewebe und Lack.
+        float oberarm=smoothstep(.30,.38,x)*(1.-smoothstep(.525,.563,x));
+        haut*=1.-max(sehne,stein)*oberarm;
+        float kupfer=stein*smoothstep(.035,.22,diffuseColor.r-diffuseColor.b);
+        float arm=smoothstep(.285,.37,x);
+        float hand=smoothstep(.70,.77,x);
+        float satt=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));
+        float grau=dot(diffuseColor.rgb, vec3(.25,.58,.17));
+        float leuchtet=smoothstep(.11,.42,satt)*smoothstep(.12,.47,grau);
+        float nah=(1.-smoothstep(3.5,9.,length(vViewPosition)))*csFein;
+        float platte=smoothstep(.03,.24,grau);
+        float metall=mix(.14,.83,platte)*(1.-sehne*.75)+kobalt*.32+stein*.10;
+        vec3 basis=gl_FragColor.rgb;
+        vec3 linie=csTon.rgb;
+        // Technische Doppelnaht, durchgehende Ringe am Handschuh.
+        float brust = smoothstep(1.48,1.58,h)*(1.-smoothstep(2.03,2.09,h))*(1.-arm);
+        float laenge = h-(1.592+.44*x+.04*smoothstep(.16,.18,x));
+        float manschette = x-.702+.23*(1.55-h);
+        float naht=mix(abs(laenge),abs(manschette),arm);
+        float breit=max(.001,fwidth(naht)*.65);
+        float rand=1.-smoothstep(.007,.009+breit,naht);
+        float steg=1.-smoothstep(.002,.003+breit,abs(naht-.005));
+        float maske = max(brust,arm)*nah*(1.-smoothstep(.01,.033,breit));
+        // Die Schuppen werden kleiner als ein Pixel und blenden stufenlos aus.
+        if(nah>.001 && haut>.01) {
+          vec2 uv=vec2(x + arm*.65*z,h+.32*z);
+          vec2 w=uv*vec2(56.,64.);
+          vec2 fw=fwidth(w);
+          float sichtbar = 1.-smoothstep(.27,.58,max(fw.x,fw.y));
+          vec2 q=vec2(w.x+.5*mod(floor(w.y),2.),w.y);
+          vec2 zelle=abs(fract(q)-.5);
+          float ecke=max(zelle.x, zelle.y*.93+zelle.x*.44);
+          float wabe=smoothstep(.31,.49,ecke)-.40;
+          float koeper=sin(160.*(uv.y+uv.x))*sin(137.*(uv.y-uv.x));
+          float gewebe=mix(koeper*.10,wabe*.18,clamp(1.-sehne-blitz*.68,0.,1.));
+          // Gebürstete Panzerplatten und glatter Lack auf Kobalts Rüstung.
+          float riefen=sin((uv.y+.31*uv.x)*304.)*.039;
+          gewebe=mix(gewebe,riefen,max(kobalt,max(stein,.61*platte)));
+          float zone = max(arm,1.-smoothstep(2.02,2.14,h));
+          float stoff=zone*sichtbar*nah*(1.-leuchtet);
+          basis=(basis+.035*zone)*(1.+gewebe*stoff)-.035*zone;
+          basis*=1.-.46*rand*maske;
+          basis+=linie*steg*maske*(.08+.27*csRand);
+        }
+        // Gelenkzonen mit weichem Streiflicht an den einzelnen Fingerkanten.
+        float velours=pow(csRand,1.75)*(.045+.085*hand);
+        float licht=.23+.77*(1.-nacht);
+        vec3 reflex=mix(csSpiegel,csSpiegel*vec3(1.7,.76,.26),kupfer);
+        basis+=haut*(metall*reflex*licht + vec3(.49,.67,.95)*velours);
+        basis+=kupfer*linie*.055;
+        // Lichtkante an den gekrümmten Platten, bei Gegenlicht kühl.
+        basis+=metall*vec3(.22,.41,.61)*csRand*csRand*licht*(1.-stein*.71);
+        basis+=kobalt*vec3(.25,.55,.95)*max(0.,csN.y)*csRand*.17;
+        basis+=hand*(.023+.024*max(0.,csN.y))*vec3(.59,.78,1.);
+        if(x>.69 && nah>.01 && h<1.65) {
+          vec3 p=vec3(x,h,z);
+          vec2 kn=csPolster(p,vec3(.815,1.489,.277),vec3(.836,1.468,.304),vec3(.852,1.447,.327))
+            +csPolster(p,vec3(.826,1.479,.247),vec3(.856,1.455,.272),vec3(.878,1.425,.297))
+            +csPolster(p,vec3(.837,1.468,.216),vec3(.866,1.443,.235),vec3(.89,1.415,.254))
+            +csPolster(p,vec3(.832,1.47,.180),vec3(.86,1.443,.193),vec3(.883,1.417,.203))
+            +csPolster(p,vec3(.747,1.543,.204),vec3(.743,1.522,.251),vec3(.729,1.508,.297));
+          kn=clamp(kn,0.,1.)*(1.-smoothstep(.9,2.4,length(vViewPosition)))*nah;
+          basis*=1.-.52*kn.x;
+          basis+=kn.y*(.033*linie+.21*csSpiegel+.024);
+        }
+        basis+=linie*(.085+.15*csRand)*leuchtet*haut;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,basis,haut);
+      }`);
+    }
+
+    // Stabile Zuordnung. Kein Ziehen aus dem Zufallsstrom für die Spielwelt.
+    function wahl(n, kanal) {
+      let x=Math.imul(n+47, 747796405)+Math.imul(kanal+3, 2891336453);
+      x=Math.imul(x^(x>>>16), 2246822519);
+      return ((x^(x>>>13))>>>0)/4294967296;
+    }
+    function kopie(m) {
+      const c=m.clone();
+      c.defines=Object.assign({},m.defines);
+      if(Object.prototype.hasOwnProperty.call(m,'onBeforeCompile')) c.onBeforeCompile=m.onBeforeCompile;
+      if(Object.prototype.hasOwnProperty.call(m,'customProgramCacheKey')) c.customProgramCacheKey=m.customProgramCacheKey;
+      if(m.userData.passantU) Object.defineProperty(c.userData,'passantU',{value:m.userData.passantU});
+      return c;
+    }
+    function augenhoehe(augen) {
+      const g=augen.geometry;
+      if(!g.boundingBox) g.computeBoundingBox();
+      return (g.boundingBox.min.y+g.boundingBox.max.y)*.5;
+    }
+    /* Jede der acht Gesichtsformen hat die Augen auf einer anderen Höhe.
+       Die Mitte des jeweiligen Augenpaars ist der Bezugspunkt für Lider,
+       Wangen und Kiefer. Dieselbe Zeit für Augapfel, Wimpern und Lider. */
+    function gesicht(teile, nr, grimmig, bedeckt=false) {
+      const augen=teile.find(m=>/^eyes$/i.test(m.name));
+      if(!augen) return;
+      const y=augenhoehe(augen);
+      if(y<1.38 || y>1.82) return;
+      const merkmale=new T.Vector4(y, wahl(nr,0)*2-1, wahl(nr,1)*2-1,wahl(nr,2)*29);
+      const spiel=new T.Vector4(wahl(nr,3)*2-1, wahl(nr,4),grimmig?-1:wahl(nr,6),wahl(nr,7));
+      for(const o of teile) {
+        const klasse=/hair/i.test(o.name)?'haar':/eyes/i.test(o.name)?'auge':/lash/i.test(o.name)?'wimper':'haut';
+        if(!o.material?.isMeshStandardMaterial) continue;
+        const m=o.material=kopie(o.material);
+        if(klasse==='auge') m.roughness=.29;
+        einbinden(m,klasse,sh=>{
+          sh.uniforms.csGesicht={value:merkmale};
+          sh.uniforms.csSpiel={value:spiel};
+          sh.uniforms.csHut={value:bedeckt?1:0};
+          sh.uniforms.csZeit=uhr;
+          sh.vertexShader='uniform vec4 csGesicht,csSpiel; uniform float csZeit,csHut; varying vec3 csOrt;\n'+
+            sh.vertexShader.replace(anfang,anfang+`
+            {
+              vec3 f=position-vec3(0.,csGesicht.x,0.);
+              csOrt=f;
+              float breite=csGesicht.y, kinn=csGesicht.z, u=csZeit+csGesicht.w;
+              float oben=smoothstep(-.153,-.088,f.y)*(1.-csHut*.86);
+              float kiefer=1.-smoothstep(-.082,-.019,f.y);
+              transformed.x*=1.+oben*(.067*breite+.078*kiefer*kinn);
+              transformed.y-=.008*kinn*kiefer*oben;
+              transformed.z+=.006*kiefer*oben*breite;
+              ${klasse==='haar' ? `
+                float strich=smoothstep(.014,.126,f.y);
+                float knick=strich*(1.-csHut);
+                transformed.y+=knick*(.009+.026*csSpiel.x+f.x*csSpiel.y*.23);
+                transformed.z+=knick*(.011*csSpiel.x-.019*csSpiel.w);
+                transformed.x+=.021*knick*csSpiel.x;
+                float druck=csHut*smoothstep(.016,.09,f.y);
+                transformed.y-=.019*druck;
+                transformed.xz=mix(transformed.xz,vec2(0.,.04),.21*druck);
+              ` : `
+                float phase=mod(u,3.4+csSpiel.y*2.7);
+                float blinzeln=smoothstep(0.,.062,phase)*(1.-smoothstep(.067,.162,phase));
+                float a=abs(f.x);
+                float vorne=smoothstep(.063,.107,f.z);
+                ${klasse==='auge' ? `
+                  transformed.y-=blinzeln*(f.y*.96+.002);
+                  transformed.z-=.007*blinzeln;
+                ` : `
+                  float lid=(1.-smoothstep(.012,.026,abs(a-.032)))*(1.-smoothstep(.010,.027,abs(f.y)))*vorne;
+                  transformed.y-=blinzeln*lid*(f.y*.96+.002);
+                  transformed.z+=blinzeln*lid*.004;
+                  float mund=vorne*(1.-smoothstep(.024,.043,abs(f.y+.065)))*(1.-smoothstep(.042,.062,a));
+                  float wange=smoothstep(.009,.032,a);
+                  float laecheln=csSpiel.z<0.?-.51:.14+csSpiel.z*.6+.32*sin(u*1.35);
+                  transformed.y+=.0075*mund*wange*laecheln;
+                  transformed.x+=.0025*sign(f.x)*mund*wange*laecheln;
+                  float braue=vorne*(1.-smoothstep(.004,.019,abs(f.y-.027)))*(1.-smoothstep(.045,.065,a));
+                  transformed.y+=braue*(csSpiel.z<0.?((a-.032)*.27):.003*sin(.87*u+f.x*19.));
+                  transformed.z+=.008*csSpiel.x*vorne*(1.-smoothstep(.008,.028,a))*(1.-smoothstep(.012,.04,abs(f.y+.03)));
+                `}
+              `}
+            }`);
+          sh.fragmentShader='varying vec3 csOrt; uniform vec4 csSpiel;\n'+sh.fragmentShader;
+          if(klasse==='haut') auftrag(sh,vorTon,`{
+            float a=abs(csOrt.x), y=csOrt.y;
+            float vorn=smoothstep(.068,.118,csOrt.z);
+            float wange=(1.-smoothstep(.0,.038,length(vec2(a-.051,y+.036))))*vorn;
+            float lid=(1.-smoothstep(.0,.031,length(vec2(a-.032,y-.006))))*vorn;
+            gl_FragColor.rgb*=1.-.23*lid;
+            gl_FragColor.rgb*=vec3(1.+.009*wange,1.-.037*wange,1.-.026*wange);
+            float stoppeln=step(csSpiel.z,-.5)*smoothstep(.54,.91,csSpiel.y+abs(csOrt.x)*4.);
+            float bart=(1.-smoothstep(-.079,-.048,y-a*.43))*(1.-smoothstep(.088,.125,-y))*vorn;
+            gl_FragColor.rgb*=1.-.38*stoppeln*bart;
+          }`);
+          if(klasse==='auge') auftrag(sh,vorTon,`{
+            float punkt=length(vec2(abs(csOrt.x-.002)-.031,csOrt.y-.0025));
+            gl_FragColor.rgb=gl_FragColor.rgb*.84+.68*(1.-smoothstep(.0008,.0021,punkt));
+          }`);
+        });
+      }
+      return { versatz:merkmale.w, tempo:.79+spiel.y*.4, seite:spiel.x };
+    }
+    function passant(v,nr) {
+      if(!v || v.procedural || v.mimik || !/^civilian[2-8]?$/.test(v.modell)) return;
+      const teile=[];
+      v.root.traverse(m=>{if(m.isSkinnedMesh && /^(body|hair|eyes|.*lash.*)$/i.test(m.name))teile.push(m);});
+      const hut=v.knochen?.head?.children?.find(o=>/Street_(cap|knit)|Hut|Sonnenhut|Helm/i.test(o.name));
+      if(hut?.name==='Street_cap') {
+        // Schirm über den Brauen. Die Zentimeter gelten im Maß des Kopfknochens.
+        const s=new T.Vector3();
+        hut.parent.updateWorldMatrix(true,false);
+        hut.parent.getWorldScale(s);
+        if(s.y>.0001) hut.position.y+=.018/s.y;
+      }
+      v.mimik=gesicht(teile,nr,false,!!hut);
+    }
+
+    /* Der Mischer kann die letzte Pose behalten. Nur die tatsächlich
+       unveränderte Zusatzdrehung vor dem nächsten Takt zurücknehmen. */
+    const drehung=new T.Euler();
+    function zurueck(v) {
+      if(!v?.mimik?.basisAktiv) return;
+      for(const [b,q,neu] of v.mimik.basis) if(b.quaternion.equals(neu)) b.quaternion.copy(q);
+      v.mimik.basisAktiv=false;
+    }
+    function alltag(v,t,key) {
+      const a=v.mimik;
+      if(!a || !['idle','walk','warten','sitzen'].includes(key))return;
+      if(!a.basis) a.basis=['neck','head','spine2'].map(n=>v.knochen[n]).filter(Boolean)
+        .map(b=>[b,new T.Quaternion(),new T.Quaternion()]);
+      const u=t*a.tempo+a.versatz;
+      const schauen=Math.sin(.94*u)*Math.max(0,Math.sin(.61*u))**2;
+      const ruhe=key==='walk'?.45:1;
+      for(const [b,q,neu] of a.basis) {
+        q.copy(b.quaternion);
+        if(b===v.knochen.spine2) drehung.set(.012*Math.sin(2.07*u),.019*schauen,0);
+        else drehung.set(.024*Math.sin(1.33*u)-.015,.128*schauen*ruhe,.023*ruhe*Math.sin(.82*u+a.seite));
+        b.quaternion.multiply(neu.setFromEuler(drehung));
+        neu.copy(b.quaternion);
+      }
+      a.basisAktiv=true;
+    }
+
+    // Für zwei leichte Rollen gibt es auch offene Gesichter. Die Indexlisten
+    // werden einmal gebaut, die Vertexdaten der gelieferten GLBs bleiben geteilt.
+    const schnitte=new WeakMap();
+    function schnitt(geo, behalten) {
+      if(schnitte.has(geo))return schnitte.get(geo);
+      const ix=geo.index?.array, p=geo.attributes.position;
+      if(!ix || !p)return null;
+      const liste=[];
+      for(let i=0;i<ix.length;i+=3) {
+        const a=ix[i],b=ix[i+1],c=ix[i+2];
+        if(behalten(p,a) && behalten(p,b) && behalten(p,c)) liste.push(a,b,c);
+      }
+      if(!liste.length || liste.length===ix.length)return null;
+      const g=new T.BufferGeometry();
+      for(const name in geo.attributes)g.setAttribute(name,geo.attributes[name]);
+      g.setIndex(liste);
+      g.boundingBox=geo.boundingBox;
+      g.boundingSphere=geo.boundingSphere;
+      schnitte.set(geo,g);
+      return g;
+    }
+    const kraegen=new Map();
+    function kragen(v,m,basis) {
+      const hals=v.knochen.neck, j=m.skeleton.bones.indexOf(hals);
+      if(j<0)return;
+      const dunkel=v.modell==='g_schlaeger';
+      if(!kraegen.has(v.modell)) {
+        const farbe=new T.Color(dunkel?0x29252e:0x143740), rand=new T.Color(dunkel?0x922a23:0x917952);
+        const profil=[[.07,1.996],[.171,2.018],[.19,2.053],[.17,2.068],[.182,2.096],[.175,2.114],
+          [.165,2.119],[.172,2.139],[.165,2.151],[.159,2.158],[.15,2.177],[.136,2.18],[.106,2.152],[.08,2.10]];
+        const g=new T.LatheGeometry(profil.map(([r,y])=>new T.Vector2(r,y)),28);
+        const p=g.attributes.position, farben=[];
+        for(let l=0;l<p.count;l++) {
+          const i=l%profil.length;
+          const f=(i===7 || i===8 ? rand : farbe).clone().multiplyScalar(i%3===0?.73:1);
+          farben.push(f.r,f.g,f.b);
+          const x=p.getX(l), z=p.getZ(l);
+          p.setXYZ(l,x*.872,2.083+(p.getY(l)-2.09)*.89+.017*Math.sin(x*12.)-.051*z,z*.90);
+        }
+        g.setAttribute('color',new T.Float32BufferAttribute(farben,3));
+        g.computeVertexNormals();
+        kraegen.set(v.modell,[g,new T.MeshStandardMaterial({vertexColors:true,roughness:.82})]);
+      }
+      const netz=new T.Mesh(...kraegen.get(v.modell));
+      const mat=m.skeleton.boneInverses[j].clone().multiply(basis)
+        .multiply(new T.Matrix4().makeTranslation(0,0,-.021));
+      mat.decompose(netz.position,netz.quaternion,netz.scale);
+      netz.name='Gegner · Kragen';
+      netz.frustumCulled=false;
+      hals.add(netz);
+    }
+    function kopf(v,m,nr,modelle) {
+      const b=v.knochen?.head, i=m.skeleton.bones.indexOf(b);
+      if(i<0) return false;
+      const vorlage=['civilian','civilian5','civilian7','civilian3'][nr%4];
+      const modell=modelle[vorlage]?.scene;
+      if(!modell)return false;
+      const obj={};
+      modell.traverse(o=>{if(o.isSkinnedMesh)obj[o.name.toLowerCase()]=o;});
+      if(!obj.body || !obj.eyes || !obj.hair)return false;
+      const y=augenhoehe(obj.eyes);
+      const haut=schnitt(obj.body.geometry,(p,a)=>p.getY(a)>y-.193 && Math.abs(p.getX(a))<.122);
+      const weste=schnitt(m.geometry,(p,a)=>-p.getZ(a)<2.132 || Math.abs(p.getX(a))>.201);
+      if(!haut || !weste)return false;
+      const basis=new T.Matrix4().set(1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1);
+      const s=1.348;
+      const matrix=m.skeleton.boneInverses[i].clone().multiply(basis)
+        .multiply(new T.Matrix4().makeTranslation(0,2.325-y*s,-.051))
+        .multiply(new T.Matrix4().makeScale(s,s,s));
+      const teile=[];
+      for(const o of [obj.body,obj.eyes,obj.hair]) {
+        const teil=new T.Mesh(o===obj.body?haut:o.geometry,o.material);
+        matrix.decompose(teil.position,teil.quaternion,teil.scale);
+        teil.name=o.name;
+        teil.castShadow=true;
+        teil.frustumCulled=false;
+        teile.push(teil);
+      }
+      gesicht(teile,nr,true);
+      for(const q of teile) {
+        q.material.skinning=false;
+        q.material.color.multiplyScalar(.97);
+        if(q.name==='Hair')q.material.color.multiply(new T.Color([0x473233,0x211c23,0x8f6954,0x403634][nr%4]));
+        q.name='Gegner · '+q.name;
+        b.add(q);
+      }
+      kragen(v,m,basis);
+      m.geometry=weste;
+      return true;
+    }
+
+    // Frische Kratzer zeigen einen hellen Bruchrand und einen dunklen Kern.
+    // Die Lage ist fest. Weniger Leben blendet weitere Spuren ein.
+    const schramme=`
+      float csRiss(vec2 p,float a,float l) {
+        float t=p.y+p.x*a+.004*sin(p.x*95.);
+        float d=abs(t)+max(0.,abs(p.x)-l)*.35;
+        float kant=max(.001,fwidth(t)*.58);
+        float linie=1.-smoothstep(.004,.006+kant,d);
+        return (smoothstep(-.002,.002,t)-.43)*linie*(1.-smoothstep(.009,.036,kant));
+      }
+    `;
+    const nummer=Object.create(null);
+    function gegner(v,modelle) {
+      if(!v || v.profil || v.eigenerKoerper!=='rolle')return;
+      let mesh;
+      v.root.traverse(o=>{if(o.isSkinnedMesh && o.name==='Anzug' && o.material?.isMeshStandardMaterial)mesh=o;});
+      if(!mesh)return;
+      const art=v.modell, n=nummer[art]||0;
+      nummer[art]=n+1;
+      const nr=art.length*11+n+art.charCodeAt(3)+(art==='g_schlaeger'?1:0);
+      const frei=(art==='g_schlaeger' && n%3!==2 || art==='g_duellant' && n%3===1) && kopf(v,mesh,nr,modelle);
+      const breit=/brecher|waechter|stuermer/.test(art);
+      const groesse=(breit?.114:-.022)+(.5-wahl(nr,2))*.147;
+      const daten=new T.Vector4(groesse,wahl(nr,3)-.5,n%4,0);
+      v.profil={daten, frei, nr};
+      const m=mesh.material=kopie(mesh.material);
+      einbinden(m,'trupp',sh=>{
+        sh.uniforms.csProfil={value:daten};
+        sh.uniforms.csFein=hoch;
+        const kopfzeile='varying vec3 csLeib; uniform vec4 csProfil;\n';
+        sh.vertexShader=kopfzeile+sh.vertexShader.replace(anfang,anfang+`
+          csLeib=vec3(position.x,-position.z,position.y);
+          {
+            float x=abs(csLeib.x), h=csLeib.y;
+            float brust=smoothstep(1.25,1.85,h)*(1.-smoothstep(2.02,2.19,h));
+            float mitte=1.-smoothstep(.33,.64,x);
+            float kopf=smoothstep(2.10,2.27,h);
+            transformed.x*=1.+brust*mitte*csProfil.x+kopf*csProfil.y*.16;
+            transformed.y*=1.+brust*csProfil.x*1.35+kopf*csProfil.y*.15;
+            transformed.z-=.054*kopf*csProfil.y;
+          }`);
+        sh.fragmentShader=kopfzeile+'uniform float csFein;\n'+schramme+sh.fragmentShader;
+        auftrag(sh,vorTon,`{
+          ${glanz}
+          float h=csLeib.y,x=abs(csLeib.x);
+          float variante=csProfil.z;
+          vec3 a=gl_FragColor.rgb;
+          vec3 grund=diffuseColor.rgb;
+          float schuetzen=smoothstep(.04,.185,max(max(grund.r,grund.g),grund.b)-min(min(grund.r,grund.g),grund.b));
+          float grau=dot(grund,vec3(.27,.57,.16));
+          vec3 leder=variante<.5 ? vec3(.73,.82,1.) : variante<1.5 ? vec3(.53,.37,.31) :
+            variante<2.5?vec3(.37,.52,.62):vec3(.62,.67,.47);
+          float schulter=smoothstep(.23,.36,x)*(1.-smoothstep(.47,.52,x));
+          float passe=smoothstep(1.75,1.77,h-.56*x)*(1.-smoothstep(2.04,2.08,h));
+          float farbe=max(schulter,passe);
+          a*=mix(leder*1.18,vec3(1.),max(max(schuetzen,farbe*.93),smoothstep(.41,.72,grau)));
+          float deckel=smoothstep(2.32,2.38,h);
+          float detail=(1.-smoothstep(7.,16.,length(vViewPosition)))*csFein;
+          float maske=smoothstep(2.14,2.21,h);
+          float gewicht=.14+.36*schulter+.25*maske+.21*schuetzen;
+          a+=csSpiegel*gewicht*clamp(grau*3.6,.18,.88);
+          if(detail>.001){
+            float schild=step(0.,csLeib.x)*schulter;
+            float code=mod((h+.48*x)*25.,1.);
+            float streifen=(1.-smoothstep(.12,.30,abs(code-.5)))*schild;
+            float band=h+.48*x-1.998;
+            streifen*=smoothstep(.0,.012,band)*(1.-smoothstep(.03+.04*variante,.045+.04*variante,band));
+            a=mix(a,vec3(.76,.80,.83),streifen*detail*.72);
+            float schnitt=length(csLeib.xz*vec2(1.,.51));
+            float kante=(1.-smoothstep(.004,.011,abs(schnitt-.071)))*deckel;
+            a*=1.-.52*kante*detail;
+            float w=csProfil.w;
+            vec2 p=csLeib.xy;
+            p.x*=csProfil.y<0.?-1.:1.;
+            float r=smoothstep(.03,.20,w)*(csRiss(p-vec2(.124,1.903),-.73,.078)+
+                  .81*csRiss(p-vec2(.102,1.895),-.75,.054));
+            r+=smoothstep(.23,.47,w)*(csRiss(p-vec2(-.099,1.678),.78,.114)+
+                  csRiss(p-vec2(-.348,2.026),-.46,.08));
+            r+=smoothstep(.46,.79,w)*(csRiss(p-vec2(-.114,1.87),.41,.148)+
+                  csRiss(p-vec2(-.076,1.816),.34,.084)+.87*csRiss(p-vec2(.19,.872),.56,.126));
+            float staub=sin(93.*p.x+sin(62.*p.y))*sin(88.*p.y);
+            float fleck=(1.-smoothstep(.02,.245,length(p-vec2(-.114,1.80))+.023*staub))*smoothstep(.2,.82,w);
+            a=mix(a,vec3(.087,.068,.058),fleck*.69*detail);
+            a+=vec3(.75,.72,.69)*r*detail;
+          }
+          gl_FragColor.rgb=max(vec3(.0),a);
+        }`);
+      });
+    }
+    function bild(t,stufe,feinde) {
+      uhr.value=t;
+      hoch.value=stufe==='niedrig' ? 0 : 1;
+      for(const e of feinde) {
+        const a=e.visual?.profil;
+        if(a && e.hpMax>0) a.daten.w=Math.min(1,Math.max(0,1-e.hp/e.hpMax));
+      }
+    }
+    return { anzug,passant,gegner,bild,zurueck,alltag };
+  }
+  global.CITY_FACETTEN=facetten;
+})(typeof window==='undefined'?globalThis:window);
+

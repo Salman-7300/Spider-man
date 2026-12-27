@@ -164,7 +164,7 @@
         if (garderobe[schluessel]) return garderobe[schluessel]; const v = o.visual(), a = originale(); if (!a.length) return null;
         o.optik(() => {
           const teile = haut(g, v.root, a[0]), tuch = new T.Group();
-          for (const m of teile) tuch.add(m);
+          for (const m of teile) { m.material.userData.montur = schluessel; tuch.add(m); }
           o.saum(tuch);
           for (const m of teile) { m.visible = false; a[0].parent.add(m); }
           garderobe[schluessel] = teile;

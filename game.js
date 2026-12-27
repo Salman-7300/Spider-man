@@ -1684,6 +1684,7 @@ renderer.shadowMap.enabled = true;
    er sichtbar Bildrate, ohne dass man den Unterschied im Spiel bemerkt. */
 renderer.shadowMap.type = THREE.PCFShadowMap;
 /* ---- GLANZ: Stadtschatten, Himmelslicht, Naesse (glanz.js) ---- */
+const FACETTEN = typeof window !== 'undefined' && window.CITY_FACETTEN ? window.CITY_FACETTEN(THREE) : null;
 const GLANZ = typeof window !== 'undefined' && window.CITY_GLANZ || null;
 if (GLANZ) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1; }
 document.body.appendChild(renderer.domElement);
@@ -1846,6 +1847,7 @@ function zeichneBild() {
   const kette = REGIE && REGIE.bild.moeglich() && (EINST.grafik === 'ultra' || EINST.grafik === 'hoch' && !!(FILM && FILM.an || FOTO && FOTO.an)); if (REGIE && !(FILM && FILM.an) && !(FOTO && FOTO.an)) REGIE.bild.film.an = REGIE.bild.film.staerke = 0;
   if (GLANZ) renderer.toneMappingExposure = kette ? -1 : 1.06;
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
+  if (FACETTEN && actorsReady) FACETTEN.bild(elapsed, EINST.grafik, enemies);
   const aus = figurenAusblenden();
   if (GLANZ && actorsReady && heroVisual && taktBild % 15 === 0) GLANZ.figur(heroVisual.root);
   if (KLAR && actorsReady) {
@@ -12773,9 +12775,16 @@ function makeGlbVisual(m) {
      Wird die Hand gebraucht (Klettern, Faust, Netzschuss), setzen die
      dortigen Funktionen ihre eigenen Werte - sie rechnen alle gegen die
      Ruhehaltung und ueberschreiben diese hier einfach. */
-  function ruheHand(seite, k) {
+  function ruheHand(seite, k, zeit = null) {
     const kk = k === undefined ? 1 : k;
+    // Leicht verzögertes Schließen zum kleinen Finger hin, jeweils aus
+    // der Ruhehaltung. Wandkontakt und Netzgriff haben eigene Ziele.
+    let reihe = -1;
+    const spiegel = seite === 'left' ? 1 : -1;
     for (const f of ['index', 'middle', 'ring', 'pinky']) {
+      reihe++;
+      const welle = zeit === null ? 0 : .11 * Math.sin(2.17 * zeit - reihe * .38)
+        + .15 * Math.max(0, Math.sin(1.31 * zeit - reihe * .25)) ** 4;
       for (let g = 1; g <= 3; g++) {
         const b = knochen[seite + 'hand' + f + g];
         if (!b) continue;
@@ -12784,7 +12793,8 @@ function makeGlbVisual(m) {
         const rand = f === 'pinky' ? 1.18 : f === 'ring' ? 1.10 : f === 'middle' ? 1.0 : 0.9;
         /* Seit drehZuRuhe richtig mischt, ist k ein echtes Gewicht - mit
            0,55 blieben die Finger halb offen stehen. */
-        drehZuRuhe(b, (g === 1 ? 0.30 : g === 2 ? 0.46 : 0.36) * rand * kk, 0, 0, 0.85);
+        const faecher = g === 1 && zeit !== null ? spiegel * (.033 - .022 * reihe) : 0;
+        drehZuRuhe(b, (g === 1 ? .28 : g === 2 ? .46 : .31) * rand * kk * (1 + welle), 0, faecher, .9);
       }
     }
     /* ---- Daumen ----
@@ -12799,7 +12809,7 @@ function makeGlbVisual(m) {
     for (let g = 1; g <= 3; g++) {
       const b = knochen[seite + 'handthumb' + g];
       if (!b) continue;
-      drehZuRuhe(b, 0.20 * kk * (g === 1 ? 1 : 0.7),
+      drehZuRuhe(b, (.2 + (zeit === null ? 0 : .043 * Math.sin(zeit * 2.17 + .51))) * kk * (g === 1 ? 1 : .7),
                  g === 1 ? (seite==='left'?.30:-.30)*kk : 0,
                  (seite==='left'?-1:1)*(g === 1 ? 0.30 : 0.20) * kk, 0.8);
     }
@@ -12816,7 +12826,8 @@ function makeGlbVisual(m) {
         const b = knochen[seite + 'hand' + f + g];
         if (!b) continue;
         /* Das erste Glied klappt am weitesten, die Spitzen legen sich an. */
-        drehZuRuhe(b, (g === 1 ? 1.15 : g === 2 ? 1.35 : 1.0) * k, 0, 0, 0.9);
+        const druck = f === 'index' ? .94 : f === 'pinky' ? .965 : f === 'ring' ? 1.018 : 1;
+        drehZuRuhe(b, (g === 1 ? 1.15 : g === 2 ? 1.35 : 1.0) * k * druck, 0, 0, 0.9);
       }
     }
     for (let g = 1; g <= 3; g++) {
@@ -17277,6 +17288,7 @@ function makeGlbVisual(m) {
        Wenn ja, hat sie Vorrang vor allen selbstgebauten Posen. */
     hatClip(key) { return !!findClip(m.clips, key); },
     play(key, p, dt) {
+      if (this?.mimik?.basisAktiv) FACETTEN.zurueck(this);
       // THREE schreibt bei unveränderter Clipzeit nicht erneut in die
       // Knochen. Vor einem Halt dieselbe unverfälschte Pose herstellen.
       if (climbMotion.gesichert) {
@@ -17648,7 +17660,13 @@ function makeGlbVisual(m) {
       }
       /* Nach dem Mischer, vor allen Haltungen: so hat jede Figur eine
          natuerliche Hand, solange nichts anderes damit vorhat. */
-      if (typeof figurSpar === 'undefined' || !figurSpar || dist2 < 196) { ruheHand('left', 1); ruheHand('right', 1); }
+      if (typeof figurSpar === 'undefined' || !figurSpar || dist2 < 196) {
+        const locker = want === 'idle' || want === 'warten' || want === 'walk';
+        const u = locker && dist2 < 81 ? mixer.time : null;
+        ruheHand('left', 1, u);
+        ruheHand('right', 1, u === null ? null : u + 2.37);
+        if (dist2 < 100 && this?.mimik) FACETTEN.alltag(this, elapsed, want);
+      }
     },
     /* art: 'punch' oder 'kick' – damit ein Tritt auch wie ein Tritt
        aussieht und nicht wie derselbe Schlag. Fehlt die passende Datei,
@@ -18011,6 +18029,7 @@ function makeCharacterVisual(kind, cfg) {
            : (m ? (Object.keys(glbModels).find((k) => glbModels[k] === m) || kind) : null);
   v.quelle = m ? (m.__quelle || null) : 'prozedural';
   if (/^g_/.test(v.modell || '')) v.eigenerKoerper = 'rolle';
+  if (v.eigenerKoerper === 'rolle' && FACETTEN) stadtOptik(() => FACETTEN.gegner(v, glbModels));
   if (kind !== 'hero' && typeof KLAR !== 'undefined' && KLAR) KLAR.figur(v.root);
   if (v.eigenerKoerper && typeof GLANZ !== 'undefined' && GLANZ && GLANZ.figur) GLANZ.figur(v.root);
   scene.add(v.root);
@@ -19415,7 +19434,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.62.1 · Nachtlinie';
+const BAU_STAND = '1.63.0 · Gesichter der Stadt';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -32178,7 +32197,9 @@ function updateInnenLeute(dt) {
    und er verblasst mit der Hoehe ueber dem Boden - dadurch sieht man beim
    Springen und Schwingen auch, wie hoch man ist. */
 let fleckMesh = null;
-const FLECK_MAX = 48;             // so viele Figuren bekommen einen Fleck
+const FLECK_MAX = 96; // gemeinsamer Puffer für Umgebung und einzelne Fußkontakte
+const _flFuss = new THREE.Vector3(), _flZeh = new THREE.Vector3();
+const _flSeiten = ['left','right'];
 const _flM = new THREE.Matrix4(), _flP = new THREE.Vector3();
 const _flQ = new THREE.Quaternion(), _flS = new THREE.Vector3();
 
@@ -32196,6 +32217,14 @@ function baueFlecken() {
   fleckMesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({
     map: tex, transparent: true, depthWrite: false, opacity: 1,
   }), FLECK_MAX);
+  const deckung = new THREE.InstancedBufferAttribute(new Float32Array(FLECK_MAX), 1);
+  geo.setAttribute('csDeckung', deckung.setUsage(THREE.DynamicDrawUsage));
+  fleckMesh.material.onBeforeCompile = sh => {
+    sh.vertexShader = 'attribute float csDeckung; varying float csDichte;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n csDichte = csDeckung;');
+    sh.fragmentShader = 'varying float csDichte;\n' +
+      sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= csDichte;');
+  };
   fleckMesh.renderOrder = 2;
   fleckMesh.frustumCulled = false;
   fleckMesh.count = 0;
@@ -32233,35 +32262,69 @@ function updateFlecken() {
   if (fleckKraft < .03) { fleckMesh.count = 0; return; }
   fleckMesh.material.opacity = fleckKraft;
   let n = 0;
-  const setze = (pos, breite) => {
-    if (n >= FLECK_MAX) return;
-    const boden = groundY(pos.x, pos.z, pos.y);
-    const hoch = pos.y - boden;
-    if (hoch < -0.5 || hoch > 12) return;          // zu tief oder zu hoch
-    /* Je hoeher, desto groesser und blasser - wie ein echter Schatten. */
-    const t = clamp(hoch / 12, 0, 1);
-    const gr = breite * (1 + t * 1.6);
-    _flP.set(pos.x, boden + 0.03, pos.z);
-    _flQ.set(0, 0, 0, 1);
-    _flS.set(gr, 1, gr * 0.78);
+  const deckung = fleckMesh.geometry.attributes.csDeckung;
+  function fleck(x,y,z,breite,laenge,winkel,staerke) {
+    if (n >= FLECK_MAX || staerke < .016) return;
+    _flP.set(x, y + .021, z);
+    _flQ.setFromAxisAngle(THREE.Object3D.DefaultUp, winkel);
+    _flS.set(breite, 1, laenge);
     _flM.compose(_flP, _flQ, _flS);
-    fleckMesh.setMatrixAt(n, _flM);
-    n++;
-  };
-  /* Die Stelle kommt aus der FIGUR, nicht aus dem Spielerpunkt: die
-     Darstellung sitzt nicht immer genau darauf (Wandpose, Versatz beim
-     Angriff), und ein Fleck neben den Fuessen ist schlimmer als keiner. */
-  setze(heroVisual && heroVisual.root ? heroVisual.root.position : player.pos, 1.3);
+    deckung.setX(n, staerke);
+    fleckMesh.setMatrixAt(n++, _flM);
+  }
+  function setze(v, pos, breite, spieler) {
+    if (n >= FLECK_MAX || v?.root?.visible === false) return;
+    const r = v?.root?.position || pos;
+    const nah = spieler || r.distanceToSquared(camera.position) < 121;
+    const y = nah || r.y > 1 ? wechselBoden(r.x, r.z, r.y + .18) : groundY(r.x, r.z, r.y);
+    if (!Number.isFinite(y)) return;
+    const hoch = r.y-y;
+    if (hoch < -.35 || hoch > 12) return;
+    const t = clamp(hoch / 12, 0, 1), gr = breite*(1+t*1.25);
+    fleck(r.x,y,r.z,gr,gr*.79,0,(nah?.54:.75)*(1-t)*(1-t));
+    if (!nah || hoch > .61 || !v?.knochen) return;
+
+    // Auch beim Abstützen nach der Landung bleibt die Hand am Boden lesbar.
+    if (spieler && hoch < .2) for (const seite of _flSeiten) {
+      const finger=v.knochen[seite+'handmiddle1'];
+      if (!finger) continue;
+      finger.updateWorldMatrix(true,false);
+      _flFuss.setFromMatrixPosition(finger.matrixWorld);
+      if (Math.abs(_flFuss.y-y) > .21) continue;
+      const boden=wechselBoden(_flFuss.x,_flFuss.z,r.y+.19);
+      const kraft=1-clamp((_flFuss.y-boden-.024)/.18,0,1);
+      if (Number.isFinite(boden) && _flFuss.y>boden-.06)
+        fleck(_flFuss.x,boden,_flFuss.z,.27,.25,0,.79*kraft);
+    }
+    // Die Längsachse kommt vom Fuß zum Zehenballen. Eine hochgezogene
+    // Ferse oder ein Schritt über die Dachkante löst den Kontakt einzeln.
+    for (const seite of _flSeiten) {
+      const fuss=v.knochen[seite+'foot'], zeh=v.knochen[seite+'toebase'];
+      if (!fuss || !zeh) continue;
+      zeh.updateWorldMatrix(true, false);
+      _flFuss.setFromMatrixPosition(fuss.matrixWorld);
+      _flZeh.setFromMatrixPosition(zeh.matrixWorld);
+      const x=lerp(_flFuss.x,_flZeh.x,.51), z=lerp(_flFuss.z,_flZeh.z,.51);
+      const boden=wechselBoden(x,z,r.y+.19);
+      if (!Number.isFinite(boden)) continue;
+      const abstand=Math.min(_flFuss.y-.079,_flZeh.y-.029)-boden;
+      if (abstand < -.14 || abstand > .31) continue;
+      const luft=clamp(abstand/.31,0,1);
+      const winkel=Math.atan2(_flZeh.x-_flFuss.x,_flZeh.z-_flFuss.z);
+      const s=clamp(_flZeh.distanceTo(_flFuss)/.155,.76,1.26);
+      fleck(x,boden,z,(.275+.19*luft)*s,(.495+.14*luft)*s,winkel,.97*(1-luft)*(1-luft));
+    }
+  }
+  setze(heroVisual,player.pos,1.38,true);
   for (const e of enemies) {
-    if (e.dead) continue;
-    if (Math.abs(e.pos.x - player.pos.x) + Math.abs(e.pos.z - player.pos.z) > 55) continue;
-    setze(e.visual && e.visual.root ? e.visual.root.position : e.pos, 1.2);
+    if (e.dead || Math.abs(e.pos.x-player.pos.x)+Math.abs(e.pos.z-player.pos.z)>55) continue;
+    setze(e.visual,e.pos,1.2,false);
   }
   for (const c of civilians) {
-    if (c.eingestiegen > 0) continue;
-    if (Math.abs(c.pos.x - player.pos.x) + Math.abs(c.pos.z - player.pos.z) > 45) continue;
-    setze(c.visual && c.visual.root ? c.visual.root.position : c.pos, 1.05);
+    if (c.eingestiegen>0 || Math.abs(c.pos.x-player.pos.x)+Math.abs(c.pos.z-player.pos.z)>45) continue;
+    setze(c.visual,c.pos,1.05,false);
   }
+  deckung.needsUpdate = true;
   fleckMesh.count = n;
   fleckMesh.instanceMatrix.needsUpdate = true;
 }
@@ -38947,7 +39010,7 @@ function ziviLookSchluessel(l) {
 let PASSANTEN = null;
 function passantKleiden(visual, nr, sitzt) {
   if (typeof window === 'undefined' || !window.CITY_PASSANTEN || /[?&]passanten=alt(?:&|$)/.test(window.location ? window.location.search : '')) return;
-  try { stadtOptik(() => { if (!PASSANTEN) PASSANTEN = window.CITY_PASSANTEN(THREE); PASSANTEN.kleide(visual, nr, sitzt); }); if (typeof KLAR !== 'undefined' && KLAR) KLAR.figur(visual.root); }
+  try { stadtOptik(() => { if (!PASSANTEN) PASSANTEN = window.CITY_PASSANTEN(THREE); PASSANTEN.kleide(visual, nr, sitzt); FACETTEN?.passant(visual, nr); }); if (typeof KLAR !== 'undefined' && KLAR) KLAR.figur(visual.root); }
   catch (e) { window.__passantFehler = String(e && e.stack || e); }
 }
 function ziviEinkleiden(c, nr) {
@@ -45816,6 +45879,9 @@ function updateEnemies(dtBild) {
             for (const m of war) {
               if (!m) { neu2.push(m); continue; }
               const k = /^Gegner ·/.test(o.name) ? stadtOptik(() => m.clone()) : m.clone();
+              if (Object.prototype.hasOwnProperty.call(m,'onBeforeCompile')) {
+                k.onBeforeCompile=m.onBeforeCompile; k.customProgramCacheKey=m.customProgramCacheKey;
+              }
               k.transparent = true;
               neu2.push(k);
               e.blendMats.push(k);
@@ -57933,6 +57999,7 @@ function lichtsaum(root) {
     clone.onBeforeCompile=sh=>{
       sh.uniforms.nacht=SAUM_NACHT;
       if(anzug) {
+        if(clone.isMeshStandardMaterial && /Model001_Material00[15]/.test(m.name)) FACETTEN?.anzug(sh, m);
         sh.uniforms.symPhase=SYM_PHASE;
         sh.uniforms.symPuls=SYM_PULS;
         sh.vertexShader='varying vec3 vAnzug;\n'+sh.vertexShader.replace('#include <begin_vertex>', `
@@ -57988,7 +58055,7 @@ function lichtsaum(root) {
         }
         #include <tonemapping_fragment>`);
     };
-    clone.customProgramCacheKey=()=>'cs-saum-111-'+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
+    clone.customProgramCacheKey=()=>'cs-saum-163-'+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
     mats.set(m,clone);return clone;
   }
   root.traverse(k=>{if(k.isMesh)k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});
