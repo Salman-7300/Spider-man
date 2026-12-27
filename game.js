@@ -19415,7 +19415,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.62.0 · Nachtlinie';
+const BAU_STAND = '1.62.1 · Nachtlinie';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -21837,6 +21837,30 @@ function kanteStandBlockiert(x, y, z) {
     return c;
   }
   return null;
+}
+// groundY liefert das Straßenniveau. Für einen Heldenwechsel zählt
+// auch die begehbare Oberkante von Dächern und Aufbauten.
+function wechselBoden(x,z,grenze) {
+  let y=groundY(x,z,grenze);
+  for(const c of collidersNear(x,z)){
+    if(c.h<=y||c.h>grenze||x<c.x0||x>c.x1||z<c.z0||z>c.z1)continue;
+    if(Number.isFinite(c.h))y=c.h;
+  }
+  return y;
+}
+function wechselStandFrei(x,y,z) {
+  if(kanteStandBlockiert(x,y,z))return false;
+  // Nur beim Wechsel prüfen. Bis zur Landung kann ein Wagen weiterrollen.
+  for(const c of autosNah(x,z)){
+    if(!c.mesh||c.aus||c.held||Math.abs(c.mesh.position.y-y)>3)continue;
+    const b=carAABB(c);
+    if(y>=b.top-.05||y+1.75<c.mesh.position.y)continue;
+    const f=Math.min(13,Math.max(0,c.tempoJetzt||0)*.8);
+    const dx=Math.sin(c.mesh.rotation.y)*f,dz=Math.cos(c.mesh.rotation.y)*f;
+    if(x>b.x0+Math.min(0,dx)-.45&&x<b.x1+Math.max(0,dx)+.45&&
+       z>b.z0+Math.min(0,dz)-.45&&z<b.z1+Math.max(0,dz)+.45)return false;
+  }
+  return true;
 }
 function kanteStandHoehe(x, y, z) {
   let oben = null;
@@ -58347,7 +58371,7 @@ function wechselEinrichten() {
       placeStrand(swingStrand,a,b,.002,1.05*w);
       return true;
     },
-     fels:()=>KRAFT.basalt?.fels, helden: HELDEN, helfer: () => HELFER, visual: () => heroVisual, einst: EINST, speichern: einstSpeichern, melde: popupScreen, boden: groundY, frei: freieSicht, brichAb: brichAngriffAb, schaden: damageEnemy, naehe: (id) => HELDEN.vorbereiten(id),
+     fels:()=>KRAFT.basalt?.fels, helden: HELDEN, helfer: () => HELFER, visual: () => heroVisual, einst: EINST, speichern: einstSpeichern, melde: popupScreen, boden: wechselBoden, standFrei: wechselStandFrei, frei: freieSicht, brichAb: brichAngriffAb, schaden: damageEnemy, naehe: (id) => HELDEN.vorbereiten(id),
     hochladen: (l) => { for (const m of l) for (const k of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'aoMap']) if (m.material[k] && wechselBilder.indexOf(m.material[k]) < 0) wechselBilder.push(m.material[k]); },
     faden: (a, b) => flashWebShot(a, b, null), netz: (e) => { if (!e.dead) applyWeb(e); }, staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, ruck: (s) => { camShake = Math.max(camShake, s); }, halt: hitstop, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, heldSchlag: heldBewegung, kraft2: regieKraft, punkte: (n, t) => lerne(n, t), nachricht: (id) => { if (NACHRICHT) NACHRICHT.melde('duo', { P: HELDEN.held(id).name }); }, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(), leute: () => civilians, wagen: () => { const l = []; for (const c of cars) if (c.mesh && c.mesh.visible && Math.abs(c.mesh.position.x - player.pos.x) < 14 && Math.abs(c.mesh.position.z - player.pos.z) < 14) l.push(c.mesh); return l; },
     sprich: (id, t) => { const h = HELDEN.held(id), f = '#' + new THREE.Color(h.farbe).lerp(new THREE.Color(0xffffff), .28).getHexString(); if (HELFER) HELFER.zeige(h.name, f, t); if (STIMMEN) STIMMEN.film(h.name, t); },

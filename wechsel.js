@@ -94,7 +94,27 @@
         return;
       }
       const a = war.y, zx = e ? e.pos.x - war.p.x : Math.sin(a), zz = e ? e.pos.z - war.p.z : Math.cos(a), l = Math.hypot(zx, zz) || 1, dx = zx / l, dz = zz / l, weit = e ? Math.max(0, l - 1.45) : 2.2; let x = war.p.x + dx * weit, z = war.p.z + dz * weit; if (e && l < 1.9) { x = e.pos.x + dz * 1.5; z = e.pos.z - dx * 1.5; }
-      let y = boden(x, z, war.p.y + 1); if (Math.abs(y - war.p.y) > 1.3 || !o.frei(war.p.x, war.p.y + 1, war.p.z, x, y + 1, z)) { x = war.p.x + .9 * dz; z = war.p.z - .9 * dx; y = boden(x, z, war.p.y + 1); }
+      // Jeder Ersatzpunkt braucht dieselbe Auflage wie das eigentliche Ziel.
+      // Bei einem schmalen Vorsprung ist der alte Stand der sichere Rückfall.
+      let y = war.p.y;
+      const passt = (X,Z) => {
+        const Y=boden(X,Z,war.p.y+1);
+        if(!Number.isFinite(Y)||Math.abs(Y-war.p.y)>1.05||
+           !o.frei(war.p.x,war.p.y+1,war.p.z,X,Y+1,Z)||
+           (o.standFrei && !o.standFrei(X,Y,Z)))return false;
+        for(const [fx,fz] of [[.28,0],[-.28,0],[0,.28],[0,-.28]]){
+          const h=boden(X+fx,Z+fz,Y+.55);
+          if(!Number.isFinite(h)||Math.abs(h-Y)>.56)return false;
+        }
+        x=X;y=Y;z=Z;
+        return true;
+      };
+      if(!passt(x,z)){
+        x=war.p.x;z=war.p.z;
+        for(const [q,v] of [[.9,0],[-.9,0],[0,1.05],[0,-1.2],[1.6,-.6],[-1.6,-.6]]){
+          if(passt(war.p.x+q*dz+v*dx,war.p.z-q*dx+v*dz))break;
+        }
+      }
       /* Abgang: Der Alte gibt dem Ziel noch einen mit und springt zur Seite weg,
          damit er dem Neuen nicht im Bild steht. Danach kaempft er mit. */
       let F = null, ab = null, seite = 1; if (HF && HF.figur(von) && (!HF.an || HF.frei())) { const a0 = Math.atan2(dx, dz); HF.uebernimmFrei(von, war.p, a0, kampf ? 9 : 1.2); F = HF.an; for (const [q, v] of [[1, .4], [-1, .4], [1, -1.4], [-1, -1.4], [0, -3.2]]) { const w = q ? 3.5 : 0, X = war.p.x + dz * q * w + dx * v, Z = war.p.z - dx * q * w + dz * v, Y = boden(X, Z, war.p.y + 1); if (Math.abs(Y - war.p.y) < 1.1 && o.frei(war.p.x, war.p.y + 1, war.p.z, X, Y + 1, Z)) { ab = V(X, Y, Z); seite = q || 1; break; } } if (F) { F.ry = a0; F.naechster = 1.4; if (e && F.v && !F.v.handAn && F.v.attackOneShot) F.v.attackOneShot(0, 'kick', .5); } }

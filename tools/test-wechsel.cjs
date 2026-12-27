@@ -76,3 +76,23 @@ test('Netzfasern folgen dem Durchhang, bleiben endlich und verwenden den Puffer 
   fach.stelle(unten,unten);assert.ok(!fach.m.visible);
   fach.stelle(unten,oben);assert.equal(g.children.length,1);assert.equal(geo.attributes.position,pos);
 });
+
+test('X am Dachrand prueft auch den Ersatzplatz und bleibt oben', async () => {
+  for (const id of ['haupt','kobalt','orkan','basalt','sehne']) {
+    const B = baue([id==='haupt'?'basalt':'haupt',id], {
+      boden: (x,z) => z > .45 || x > .45 ? .25 : 32.37
+    });
+    B.p.pos.y=32.37;
+    assert.ok(B.S.wechsle()); await ruhe();
+    assert.equal(B.S.E.nach.y,32.37,id);
+    B.lauf(1); assert.equal(B.p.pos.y,32.37,id);
+  }
+});
+test('X weicht Verkehr aus und bleibt bei ganz belegtem Platz am Start', async () => {
+  for(const gesperrt of [false,true]) {
+    const B=baue(['haupt','kobalt'],{standFrei:(x,y,z)=>!gesperrt && x<-.55});
+    assert.ok(B.S.wechsle()); await ruhe();
+    B.lauf(1);
+    assert.ok(gesperrt ? B.p.pos.length()===0 : B.p.pos.x<-.55);
+  }
+});
