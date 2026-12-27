@@ -222,7 +222,7 @@ if (R.ort) return R.ort; const x = linie('x', 4) - 9.4, z = linie('z', 5.72), q 
     R.ende = ende;
     function zeigeKarte(A, m, neu, alt, auf, lohn) {
       if (!karte) karte = el('rennKarte'); const z = ZEITEN[A.held][A.level - 1], fehlt = m < 3 ? 'Bis ' + MEDAILLE[m === 0 ? 2 : m === 1 ? 1 : 0] + ' fehlen ' + (A.t - z[m === 0 ? 2 : m === 1 ? 1 : 0]).toFixed(1).replace('.', ',') + ' s' : 'Schneller geht es nur noch gegen dich selbst';
-      karte.innerHTML = '<div class="scheibe m' + m + '"><em>' + (m ? 4 - m : '–') + '</em></div><div class="wort"><b>' + (m ? MEDAILLE[3 - m] : 'Im Ziel') + '</b><strong>' + uhr(A.t) + '</strong><span>' + (neu ? alt && alt.t ? 'Neue Bestzeit, vorher ' + uhr(alt.t) : 'Erste Bestzeit' : 'Bestzeit ' + uhr(alt.t)) + '</span><span>' + (auf ? 'Level ' + (A.level + 1) + ' ist jetzt offen' : fehlt) + '</span><small>+' + lohn + ' Punkte · <kbd>C</kbd> ' + (auf ? 'weiter' : 'noch einmal') + '</small></div>';
+      karte.innerHTML = '<div class="scheibe m' + m + '"><em>' + (m ? 4 - m : '–') + '</em></div><div class="wort"><b>' + (m ? MEDAILLE[3 - m] : 'Im Ziel') + '</b><strong>' + uhr(A.t) + '</strong><span>' + (neu ? alt && alt.t ? 'Neue Bestzeit, vorher ' + uhr(alt.t) : 'Erste Bestzeit' : 'Bestzeit ' + uhr(alt.t)) + '</span><span>' + (auf ? 'Level ' + (A.level + 1) + ' ist jetzt offen' : fehlt) + '</span><small><kbd>C</kbd> ' + (auf ? 'weiter' : 'noch einmal') + '</small></div>';
       karte.style.setProperty('--m', m ? FARBE[3 - m] : '#8fa2b4'); karte.style.display = 'flex'; karte.classList.remove('rein'); void karte.offsetWidth; karte.classList.add('rein'); karteT = 7;
     }
 

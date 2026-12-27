@@ -31,7 +31,78 @@
     // Zusatzpaket mit eigenen Takes. Die alten Namen bleiben als Schlüssel für
     // Film, Replay und vorhandene Spielstände gültig. Defekter Download: Original.
     const takes = {"enforcer": {"du stehst mir im weg": [0, 17180, 2.8, "Die Straße gehört heute mir."], "zeit zu schlafen kleiner": [17180, 17180, 2.8, "Deine Deckung. Viel zu tief."], "ist das alles?": [34360, 17180, 2.8, "War das dein bester Schlag?"], "bleib liegen": [51540, 17180, 2.8, "Bleib unten. Letzte Warnung."], "ich breche dich in zwei hälften": [68720, 17180, 2.8, "Jetzt geh ich durch deine Deckung!"], "mich hält keiner auf": [85900, 17180, 2.8, "Aus dem Weg!"], "das wirst du bereuen": [103080, 17180, 2.8, "Den hab ich gespürt."], "das ist noch nicht vorbei": [120260, 17180, 2.8, "Nächstes Mal kenn ich deine Tricks."]}, "schatten": {"du hättest wegsehen sollen": [137440, 17180, 2.8, "Du hast den falschen Schatten verfolgt."], "ganz still jetzt": [154620, 17180, 2.8, "Still. Da war was."], "hinter dir": [171800, 17180, 2.8, "Dreh dich mal um."], "du schlägst ins leere": [188980, 17180, 2.8, "Knapp daneben."], "hörst du mich atmen?": [206160, 17180, 2.8, "Wo schaust du denn hin?"], "die dunkelheit gehört mir": [223340, 17180, 2.8, "Und jetzt geht das Licht aus."], "nicht das licht": [240520, 17180, 2.8, "Ah! Meine Augen!"], "schatten sterben nicht": [257700, 17180, 2.8, "Bei Sonnenuntergang sehen wir uns."]}, "abriss": {"dieses viertel steht mir im weg": [274880, 11852, 1.91, null], "alles fällt irgendwann um": [286732, 9692, 1.54, null], "ich mache alles platt": [296424, 10124, 1.61, null], "weg mit dem alten kram": [306548, 12572, 2.04, null], "stahl bricht jeden knochen": [319120, 12860, 2.08, null], "du bist der nächste": [331980, 8972, 1.44, null], "meine hydraulik": [340952, 7964, 1.26, null], "die bagger kommen trotzdem": [348916, 10700, 1.71, null]}};
-    let dialog = null;
+    let dialog = null, ensemble = null;
+    const neuerTon = new Set();
+    const texte = {"haupt":[[0,14040,3.052,"Meine Schwester fährt die letzte Bahn. Jede Nacht, halb zwei."],
+      [14040,5736,1.199,"Das ist ihre Strecke."],
+      [19776,5194,1.105,"Komm schon, geh ran."],
+      [24970,11389,2.534,"Weg von der Tür! Da sind noch Leute drin!"],
+      [36359,7005,1.574,"Kobalt? Ich brauch dich hier."],
+      [43364,6713,1.441,"Hast du die Bahn gesehen?"],
+      [50077,4561,0.973,"Und die Fahrerin?"],
+      [54638,8670,1.985,"Gut. Dann holen wir sie da raus."],
+      [63308,4032,0.866,"Kopf einziehen!"],
+      [67340,5097,1.076,"Ich bin über dir."],
+      [72437,5344,1.172,"Zieh ihn zu mir!"],
+      [77781,2435,0.49,"Hab dich!"]],"kobalt":[[80216,8695,1.897,"Der Zug steht. Kurz vorm Tunnel."],
+      [88911,6083,1.264,"Sie hat alle rausgeholt."],
+      [94994,6971,1.478,"Sie selbst sitzt noch fest."],
+      [101965,7339,1.614,"Hör mal, wer noch da ist."],
+      [109304,4443,0.958,"Ich geh tiefer."],
+      [113747,4811,1.017,"Bleib unter mir."],
+      [118558,5476,1.168,"Halt ihn da fest!"],
+      [124034,3866,0.824,"Hab ihn."],
+      [127900,5169,1.105,"Keine Lücke lassen."],
+      [133069,5056,1.078,"Antrieb läuft wieder."],
+      [138125,3481,0.738,"Ziel erfasst."]],"sehne":[[141606,9968,2.148,"Ich seh sie. Vorn links, hinterm Glas."],
+      [151574,6066,1.32,"Geh einen Schritt zurück."],
+      [157640,4085,0.895,"Ich deck dich."],
+      [161725,5483,1.195,"Dreh ihn zu mir!"],
+      [167208,3618,0.793,"Bleib unten."],
+      [170826,3880,0.836,"Zu langsam."],
+      [174706,6912,1.49,"Genau da wollte ich dich."],
+      [181618,3769,0.805,"Ganz ruhig."],
+      [185387,6429,1.409,"Du hast da was verloren."],
+      [191816,5999,1.288,"Ihr könnt jetzt rauskommen."]],"orkan":[[197815,11965,2.589,"Ich nehm die Spannung von den Gleisen."],
+      [209780,8433,1.877,"Na, vermisst du mich?"],
+      [218213,8094,1.691,"Aus der Bahn!"],
+      [226307,9826,2.158,"Halt dich fest, jetzt kracht's!"],
+      [236133,7517,1.53,"Komm näher!"],
+      [243650,7028,1.522,"Der saß."],
+      [250678,8212,1.572,"Noch mal!"],
+      [258890,8025,1.521,"Spürst du das auch?"],
+      [266915,9610,2.071,"Jetzt geht's erst richtig los."],
+      [276525,9154,2.064,"Durchatmen. Ich bin ja da."]],"basalt":[[285679,12218,2.731,"Sag ihr, sie soll vom Fenster weg. Ich heb den Wagen an."],
+      [297897,8618,1.872,"Hinter mich."],
+      [306515,8591,1.872,"Ich halt das aus."],
+      [315106,8051,1.821,"Jetzt! Gib alles!"],
+      [323157,8380,1.683,"Das war's schon?"],
+      [331537,6540,1.403,"Steh auf."],
+      [338077,9668,1.985,"Keinen Schritt weiter."],
+      [347745,9073,1.965,"Hier kommt keiner durch."],
+      [356818,7300,1.661,"Ich hab dich. Ganz ruhig."]]};
+    function besetzen(datei){
+      if(!datei || datei.byteLength!==364118)return;
+      ensemble=datei;
+      for(const [id,liste] of Object.entries(texte)){
+        for(const e of liste){
+          neuerTon.add(e);
+          J.stimmen[id][glatt(e[3])]=e;
+        }
+        // Weitere spontane Zeilen nur dort austauschen, wo sie zur Aktion passen.
+        const rolle=J.held[id], t=i=>liste[i][3];
+        if(id==='haupt')rolle.rettung=[t(11),...rolle.rettung.slice(1)];
+        else {
+          const index={kobalt:[7,8],orkan:[4,5,6],sehne:[4,5,6],basalt:[4,6,7]}[id];
+          rolle.kampf=index.map(t);
+          if(id==='kobalt')rolle.raketen=[t(10)];
+          if(id==='orkan')rolle.kombo=[t(3),t(8)];
+          if(id==='sehne')rolle.kombo=[t(8),t(6)];
+          if(id==='basalt')rolle.kombo=[t(5),t(7)];
+        }
+      }
+      K.ensemble=neuerTon.size;
+    }
     const ersetzt = new Map();
     function stimmenErgaenzen(bytes) {
       if (bytes.byteLength !== 359616) return;
@@ -48,13 +119,13 @@
     }
     K.lade = async function () {
       if (laedt || typeof fetch !== 'function') return; const c = S.kontext(); if (!c || !c.decodeAudioData) return; laedt = true;
-      try { const h = async (n) => { const r = await fetch(ORT + n + '?v=' + STAND); if (!r.ok) throw new Error(n + ' ' + r.status); return r; }; const [j, b] = await Promise.all([h('stimmen.json').then((r) => r.json()), h('stimmen.bin').then((r) => r.arrayBuffer())]); J = j; B = b; K.da = true;
+      try { const h = async (n) => { const r = await fetch(ORT + n + '?v=' + STAND); if (!r.ok) throw new Error(n + ' ' + r.status); return r; }; const [j, b, clips] = await Promise.all([h('stimmen.json').then((r) => r.json()), h('stimmen.bin').then((r) => r.arrayBuffer()), h('ensemble162.bin').then(r=>r.arrayBuffer()).catch(()=>null)]); J = j; B = b; K.da = true; besetzen(clips);
         h('dialog160.bin').then(r => r.arrayBuffer()).then(stimmenErgaenzen).catch(() => {}); if (S) { S.rufAlt = S.ruf; S.schreiAlt = S.schrei; S.ruf = (v, pan) => ruf(v, pan) || S.rufAlt(v, pan); S.schrei = (v, pan) => typeof v === 'number' && ruf(v * 1.6, pan) || typeof v === 'number' && S.schreiAlt(v, pan); } }
       catch (e) { K.fehler = String(e && e.message || e); }
     };
     /* ---- Entpacken bei Bedarf, die letzten 48 bleiben liegen ---- */
     const fertig = new Map();
-    function hole(e) { let p = fertig.get(e); if (p) { fertig.delete(e); fertig.set(e, p); return p; } p = S.kontext().decodeAudioData((ersetzt.has(e) ? dialog : B).slice(e[0], e[0] + e[1])).catch(() => ersetzt.get(e) ? hole(ersetzt.get(e)) : null); fertig.set(e, p); if (fertig.size > 48) fertig.delete(fertig.keys().next().value); return p; }
+    function hole(e) { let p = fertig.get(e); if (p) { fertig.delete(e); fertig.set(e, p); return p; } p = S.kontext().decodeAudioData((neuerTon.has(e) ? ensemble : ersetzt.has(e) ? dialog : B).slice(e[0], e[0] + e[1])).catch(() => ersetzt.get(e) ? hole(ersetzt.get(e)) : null); fertig.set(e, p); if (fertig.size > 48) fertig.delete(fertig.keys().next().value); return p; }
     const zeile = (stimme, text) => { const L = J && J.stimmen[stimme];
       if (!L) return null;
       if (L[text]) return L[text];
@@ -115,8 +186,8 @@
       x = x || {}; if (!K.da || S.stumm() || !an(x.art)) return 0; const e = zeile(stimme, text); if (!e) { K.zaehler.fehlt++; return 0; } const c = S.kontext(); if (!c) return 0; const N = x.pos ? nahe(x.pos) : { v: 1, pan: x.pan || 0, d: 0 }; if (N.d > 34) return 0; const v0 = x.v === undefined ? .8 : x.v;
       const L = { e, stimme, text, art: x.art, pos: x.pos || null, v: v0, bis: uhr + e[2] + .25, vorn: !!x.vorn, wer: x.wer || null, vis: x.vis || null, g: null, p: null, q: null }; laufend.push(L); if (L.vorn) vorn++; K.zaehler.gesagt++; K.zaehler[x.art] = (K.zaehler[x.art] || 0) + 1; K.zuletzt = { stimme, text, art: x.art };
       hole(e).then((b) => { if (!b || L.aus) return; const q = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; const profil=stimmenFarbe[stimme];
-        if(profil && x.art==='held') b=sprechpausen(c,b);
-        q.buffer=b; q.playbackRate.value=x.rate || (profil && x.art==='held' ? profil[3] : 1); g.gain.value = v0 * N.v * S.pegel('stimmen'); farbe(c,q,g,stimme); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate=q.playbackRate.value; if(profil && b.duration) L.bis=uhr+(x.bei||0)+b.duration/L.rate+.17; q.start(L.ab); }).catch(() => {});
+        if(!neuerTon.has(e) && profil && x.art==='held') b=sprechpausen(c,b);
+        q.buffer=b; q.playbackRate.value=x.rate || (!neuerTon.has(e) && profil && x.art==='held' ? profil[3] : 1); g.gain.value = v0 * N.v * S.pegel('stimmen'); farbe(c,q,g,stimme); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate=q.playbackRate.value; if(profil && b.duration) L.bis=uhr+(x.bei||0)+b.duration/L.rate+.17; q.start(L.ab); }).catch(() => {});
       if (x.bei) L.bis += x.bei; return e[2];
     }
     function stopp(L) { L.aus = true; L.bis = 0; if (L.g && L.q) { const t = S.kontext().currentTime; L.g.gain.setTargetAtTime(0, t, .04); try { L.q.stop(t + .2); } catch (e) { /* schon zu Ende */ } } }
@@ -163,7 +234,7 @@
     K.helfer = function (name, text) { const s = vonWem(name); return s && K.da ? sprich(s, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(s) }) : 0; };
 
     /* Feste Zeile einer Figur, etwa in einem Heldenauftrag */
-    K.sprich = function (stimme, text) { if (!K.da || !an('held')) return 0; for (const L of laufend) if (L.vorn && L.art === 'held') stopp(L); const d = sprich(stimme, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(stimme) }); if (d) heldRuhe = uhr + d + (eilig ? 4.5 : 6.8); return d; };
+    K.sprich = function (stimme, text) { if (!K.da || !an('held')) return 0; for (const L of laufend) if (L.vorn && L.art === 'held') stopp(L); const d = sprich(stimme, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(stimme) }); if (d) heldRuhe = uhr + d + 6.8; return d; };
     /* ---- Sprueche des gespielten Helden ---- */
     const pause = {}, reihum = {}; let heldRuhe = 0;
     K.held = function (anlass, x) {

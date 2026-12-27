@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.61.0</title>
+<title>City Swing 1.62.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -98,8 +98,8 @@
     border-radius:9px; overflow:hidden; }
   #hpbar { height:100%; width:100%; background:linear-gradient(90deg,#e3212d,#ff6b4a);
     transition:width .15s ease; }
-  #score { margin-top:8px; font-size:20px; font-weight:700; text-shadow:0 2px 6px #000; }
-  #best { font-size:13px; opacity:.75; text-shadow:0 1px 4px #000; }
+
+
   #ruf { margin-top:6px; font-size:13px; opacity:.9; text-shadow:0 1px 4px #000; }
 
   /* ---- Minikarte ---- */
@@ -304,8 +304,8 @@
     .control-tabs button { flex:1 1 40%; }
   }
 </style>
-<link rel="stylesheet" href="city-ui.css?v=1139">
-<link rel="stylesheet" href="puls.css?v=160">
+<link rel="stylesheet" href="city-ui.css?v=1140">
+<link rel="stylesheet" href="puls.css?v=161">
 <style>
 #transit{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:rgba(6,19,32,.96);color:white;padding:10px 17px;border-radius:6px;border-left:4px solid #78e7c2;box-shadow:0 6px 24px #0005;font:650 clamp(12px,1vw,16px)/1.4 system-ui;text-align:center;max-width:85vw;width:max-content;white-space:pre-wrap}
 #transit button{display:none;background:#d8fff2;border:0;border-radius:4px;color:#0b1c21;font-weight:700;padding:10px;margin:6px 3px;pointer-events:auto}
@@ -387,7 +387,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.61.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.62.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -529,8 +529,6 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
   <div id="viertel"></div>
   <div id="topleft">
     <div class="life"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6Z"/></svg><strong id="lebenspunkte">100</strong><div id="hpwrap"><div id="hpbar"></div></div></div>
-    <div id="score">Punkte: 0</div>
-    <div id="best"></div>
     <div id="ruf"></div>
     <div id="symb"></div>
   </div>
@@ -696,13 +694,13 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="schatten.js?v=3"></script>
 <script src="kraft.js?v=6"></script>
 <script src="bollwerk.js?v=1"></script>
-<script src="kobalt.js?v=12"></script>
+<script src="kobalt.js?v=13"></script>
 <script src="filmtrick.js?v=2"></script>
 <script src="bossfilm.js?v=1"></script>
 <script src="kapitel3.js?v=1"></script>
 <script src="film.js?v=9"></script>
 <script src="ruestung.js?v=1"></script>
-<script src="orkan.js?v=11"></script>
+<script src="orkan.js?v=12"></script>
 <script src="bogen.js?v=2"></script>
 <script src="sehne.js?v=8"></script>
 <script src="fels.js?v=1"></script>
@@ -721,12 +719,12 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="heldenauftrag.js?v=2"></script>
 <script src="gefaehrte.js?v=1"></script>
 <script src="helfer.js?v=10"></script>
-<script src="wechsel.js?v=5"></script>
+<script src="wechsel.js?v=6"></script>
 <script src="foto.js?v=1"></script>
 <script src="reflex.js?v=1"></script>
 <script src="nachrichten.js?v=1"></script>
 <script src="funk.js?v=1"></script>
-<script src="rennen.js?v=2"></script>
+<script src="rennen.js?v=3"></script>
 <script src="lift.js?v=1"></script>
 <script src="base.js?v=7"></script>
 <script src="formen.js?v=3"></script>
@@ -736,7 +734,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="figuren.js?v=7"></script>
 <script src="sicht.js?v=7"></script>
 <script src="zubehoer.js?v=4"></script>
-<script src="karosse.js?v=1"></script>
+<script src="karosse.js?v=2"></script>
 <script src="city-visuals.js?v=1245"></script>
 <script src="midtown.js?v=1131"></script>
 <script src="quartiere.js?v=1201"></script>
@@ -745,11 +743,11 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="schutz.js?v=2"></script>
 <script src="newyork.js?v=11"></script>
 <script src="westufer.js?v=3"></script>
-<script src="uebung.js?v=3"></script>
+<script src="uebung.js?v=4"></script>
 <script src="innen.js?v=2"></script>
-<script src="netz.js?v=3"></script>
+<script src="netz.js?v=4"></script>
 <script src="wasser.js?v=1"></script>
-<script src="wagen.js?v=3"></script>
+<script src="wagen.js?v=4"></script>
 <script src="kippen.js?v=2"></script>
 <script src="abstand.js?v=1"></script>
 <script src="verkehr.js?v=5"></script>
@@ -761,10 +759,10 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="parken.js?v=3"></script>
 <script src="taxi.js?v=4"></script>
 <script src="einstieg.js?v=1"></script>
-<script src="auto.js?v=7"></script>
+<script src="auto.js?v=8"></script>
 <script src="passanten.js?v=11"></script>
 <script src="sturz.js?v=2"></script>
-<script src="gewissen.js?v=1"></script>
+<script src="gewissen.js?v=2"></script>
 <script src="haende.js?v=1"></script>
 <script src="leute.js?v=12"></script>
 <script src="auftrag.js?v=4"></script>
@@ -773,8 +771,8 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="gangkampf.js?v=2"></script>
 <script src="nieder.js?v=1"></script>
 <script src="heldenkampf.js?v=1"></script>
-<script src="intro.js?v=4"></script>
-<script src="introbuch.js?v=4"></script>
+<script src="intro.js?v=5"></script>
+<script src="introbuch.js?v=5"></script>
 <script src="erste.js?v=1"></script>
 <script src="symbiont.js?v=4"></script>
 <script src="regie.js?v=7"></script>
@@ -782,8 +780,8 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="finisher.js?v=2"></script>
 <script src="klang.js?v=1"></script>
 <script src="musik.js?v=3"></script>
-<script src="stimmen.js?v=10"></script>
+<script src="stimmen.js?v=11"></script>
 <script src="mund.js?v=1"></script>
-<script src="game.js?v=1430"></script>
+<script src="game.js?v=1431"></script>
 </body>
 </html>

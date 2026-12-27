@@ -16,6 +16,9 @@
     9: { name: 'Riviera', hl: 2.22, rad: .35, rz: [1.36, -1.32], roof: 1.60, hip: .70, belt: .98, nose: .80, a: .44, c: -.9, tail: -.95, width: .74, foot: .98, leather: 0xa8552e, seatZ: -.05, art: 'cabrio', offen: true },
     10: { name: 'Monarch', hl: 2.58, rad: .36, rz: [1.56, -1.50], roof: 1.74, hip: .80, belt: 1.05, nose: .90, a: .46, c: -1.02, tail: -1.42, width: .74, foot: .98, leather: 0xc2a27a, seatZ: .0, art: 'klassiker' },
     11: { name: 'Bison', hl: 2.44, rad: .37, rz: [1.48, -1.36], roof: 1.62, hip: .68, belt: 1.00, nose: .86, a: .30, c: -.92, tail: -1.62, width: .72, foot: .98, leather: 0x24272c, seatZ: -.12, art: 'muscle', sport: true },
+    12: { name: 'Strada GT', hl: 2.36, rad: .35, rz: [1.43,-1.4], roof: 1.57, hip:.655, belt:.96, nose:.79, a:.41,c:-.69,tail:-1.71,width:.695,foot:1.14,leather:0x863729,seatZ:-.12,art:'sport',sport:true,zweisitzer:true,serie:'gt' },
+    13: { name: 'Nordkap', hl: 2.48, rad:.405, rz:[1.49,-1.48],roof:2.025,hip:.97,belt:1.21,nose:1.08,a:.635,c:-1.9,tail:-2.265,width:.825,foot:1.085,leather:0x463c32,seatZ:.105,art:'suv',suv:true,serie:'trail' },
+    14: { name: 'Sillage', hl:2.49,rad:.375,rz:[1.53,-1.49],roof:1.74,hip:.785,belt:1.075,nose:.92,a:.57,c:-1.23,tail:-1.98,width:.754,foot:1.145,leather:0xcfa777,seatZ:.04,art:'limo',premium:true,serie:'ev' },
   };
   const NACHB = 0x151e2a, CHROM = 0xc6ced3;
 
@@ -230,11 +233,17 @@
       const A = k.geometry.attributes.position, P = A.array, O = k.userData.beult; let n = 0;
       for (let i = 0; i < P.length; i += 3) {
         const dx = P[i] - p.x, dy = (P[i + 1] - p.y) * .8, dz = P[i + 2] - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R) continue;
-        const h = Math.sin(O[i] * 23.1 + O[i + 1] * 41.7 + O[i + 2] * 17.3) * .5 + .5, f = tief * Math.pow(1 - d / R, 1.35) * (.55 + .75 * h);
-        let x = P[i] + r.x * f, y = P[i + 1] + r.y * f - f * .10, z = P[i + 2] + r.z * f; const ox = x - O[i], oy = y - O[i + 1], oz = z - O[i + 2], w = Math.sqrt(ox * ox + oy * oy + oz * oz), q = w > .36 ? .36 / w : 1;
+        const h = Math.sin(O[i] * 12.1 + O[i + 1] * 17.7 + O[i + 2] * 8.3) * .5 + .5;
+        const f = tief * (1 - d / R) ** 2 * (1 + 1.5*d/R) * (.85 + .25*h);
+        // Verformte Stellen werden matt und dunkel, tiefe Schrammen legen Metall frei.
+        if (k.name === 'Body' && k.geometry.attributes.color) {
+          const C = k.geometry.attributes.color.array, q = Math.min(.85, f * 3.9);
+          for (let j = 0; j < 3; j++) C[i+j] = C[i+j] * (1-q) + q * (h > .91 ? .29 : .026);
+        }
+        let x = P[i] + r.x * f, y = P[i + 1] + r.y * f + f * (dy > 0 ? .50 * Math.min(1,dy*4) : -.12), z = P[i + 2] + r.z * f; const ox = x - O[i], oy = y - O[i + 1], oz = z - O[i + 2], w = Math.sqrt(ox * ox + oy * oy + oz * oz), q = w > .36 ? .36 / w : 1;
         P[i] = O[i] + ox * q; P[i + 1] = O[i + 1] + oy * q; P[i + 2] = O[i + 2] + oz * q; n++;
       }
-      if (n) { A.needsUpdate = true; if (!k.userData.glatt) k.geometry.computeVertexNormals(); }
+      if (n) { A.needsUpdate = true; if (k.name === 'Body' && k.geometry.attributes.color) k.geometry.attributes.color.needsUpdate = true; if (!k.userData.glatt) k.geometry.computeVertexNormals(); }
     }
   }
 

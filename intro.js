@@ -147,6 +147,51 @@
     // Einmal pro Take den echten Gegner am eingetragenen Treffpunkt finden.
     // Bis zum Kontakt den Ausfallschritt ergänzen, danach wieder lösen.
     function kontakt(A,s,N,t) {
+      if(s.nimm==='T6' && s.fig.includes('kobalt')){
+        // Während Salto sie bündelt, dreht Kobalt in der Luft ein.
+        // Erst die Schultern, dann folgen beide Handflächen den Zielen.
+        const r=A.figs.kobalt, root=r.root;
+        const wende=weich((t-.53)/.70)*weich((2.12-t)/.62);
+        if(wende>0){
+          const ziel=V(); let n=0;
+          for(const [,art,args] of N.ev)if(art==='treff'){ziel.add(V(...args[0].v));n++;}
+          if(n){
+            ziel.multiplyScalar(1/n);
+            const z=ziel.clone().sub(root.position);
+            const d=Math.atan2(z.x,z.z)-root.rotation.y;
+            root.rotation.y+=Math.atan2(Math.sin(d),Math.cos(d))*wende;
+            root.rotation.x+=.22*wende;
+            root.updateMatrixWorld(true);
+            const k=weich((t-.86)/.40)*weich((1.83-t)/.38);
+            for(const seite of ['L','R']){
+              const s=kn(r,seite==='L'?'leftarm':'rightarm');
+              const punkt=s.clone().add(ziel.clone().sub(s).setLength(.57));
+              r.handAn?.(seite,punkt,k,.24);
+            }
+            root.updateMatrixWorld(true);
+          }
+        }
+        for(const [zeit,art,args] of N.ev){
+          const d=t-zeit;if(art!=='treff'||d<-.095||d>.27)continue;
+          const z=V(...args[0].v);let v,best=1.15;
+          for(const n of s.fig)if(n.startsWith('m')){
+            const q=ort(N,N.figs[n],zeit,V()),r=Math.hypot(q.x-z.x,q.z-z.z);
+            if(r<best){best=r;v=A.figs[s.als[n]];}
+          }
+          if(!v?.root.visible)continue;
+          const k=v.knochen,ortZiel=(k.spine2||k.hips).getWorldPosition(V());
+          if(d<.055){
+            const l=kn(r,'lefthand'),h=kn(r,'righthand');
+            // Jeder Strahl behält bis zum Ausblenden dieselbe Hand.
+            const hand = (z.x-root.position.x)*Math.cos(root.rotation.y) -
+                         (z.z-root.position.z)*Math.sin(root.rotation.y)>0 ? l : h;
+            S.strahl(hand,ortZiel,.019);
+          }
+          const w=weich(d/.085)*weich((.27-d)/.16);
+          k.spine2?.rotateX(-.21*w); k.neck?.rotateX(-.12*w);v.root.updateMatrixWorld(true);
+        }
+        return;
+      }
       if(s.nimm!=='T3')return;
       const r=A.figs.salto; if(!r || !r.root.visible)return;
       for (const [zeit,art,args] of N.ev) {
@@ -168,18 +213,40 @@
             const diff=z.clone().sub(b.getWorldPosition(V()));
             if(diff.length()<nah){nah=diff.length();fix.copy(diff);fix.arm=name.endsWith("hand")?(name.startsWith("l")?"L":"R"):null;fix.gegner=v}
           }
-          fix.y=0;fix.setLength(klemm(fix.length()-.23,0,.58));
+          fix.y=0;fix.setLength(klemm(fix.length()-.215,0,.34));
           A.kontakt.set(zeit,fix);setze(r,N,N.figs.salto,t);setze(v,N,N.figs[ziel],t);
         }
-        const w=weich(1-Math.abs(d)/.27);
+        const w=weich(1-Math.abs(d)/(d<0?.215:.27));
+        const seite=fix.arm==='L'?1:-1;
+        const spann=weich(1-Math.abs(d+.14)/.13);
+        const rueck=weich(d/.064)*weich((.27-d)/.206);
+        // Schultern führen den Haken, der freie Arm deckt. Die Reaktion
+        // folgt dem Kontakt. Das Becken bleibt über dem Standbein.
+        if(fix.arm){
+          r.knochen.spine1?.rotateY(seite*(.15*spann-.13*w));
+          r.knochen.spine2?.rotateY(seite*(.11*spann-.16*w));
+          r.knochen.neck?.rotateY(seite*(.16*w-.12*spann));
+        }
+        const getroffen=fix.gegner;
+        if(getroffen?.root.visible){
+          const kn=getroffen.knochen;
+          kn.spine2?.rotateX(-.24*rueck);
+          kn.spine1?.rotateY(-.24*rueck*seite);
+          kn.neck?.rotateY(-.21*seite*weich((d-.026)/.07)*weich((.27-d)/.15));
+          getroffen.root.updateMatrixWorld(true);
+        }
         r.root.position.addScaledVector(fix,w);r.root.updateMatrixWorld(true);
         if(fix.arm && fix.gegner?.root.visible){
           const k=fix.gegner.knochen, z=(k.spine2||k.hips).getWorldPosition(V());
           const hand=r.knochen[fix.arm==='L'?'lefthand':'righthand'];
-          const kontakt=weich(klemm(1-Math.abs(d)/(d<0?.17:.21),0,1));
+          const kontakt=weich(klemm(1-Math.abs(d)/(d<0?.115:.148),0,1));
           if(hand && hand.getWorldPosition(V()).distanceTo(z)<1.02){
             z.addScaledVector(r.root.position.clone().sub(z).setY(0).normalize(),.21);
-            r.handAn?.(fix.arm,z,kontakt,.19);
+            r.handAn?.(fix.arm,z,kontakt,.20);
+            const deck=fix.arm==='L'?'R':'L';
+            const garde=r.knochen.neck.getWorldPosition(V()).add(
+              V(-seite*.195,-.11,.195).applyQuaternion(r.root.quaternion));
+            r.handAn?.(deck,garde,.63*w,.15);
           }
           r.handForm?.(fix.arm,'faust',null,null,w);
           r.handForm?.(fix.arm==='L'?'R':'L','faust',null,null,.72*w);
@@ -196,7 +263,94 @@
       const ok = o.film().fremd({ dauer: B.dauer, weich: false, text: B.text, titel: B.titel || [], schritt, pose(v) { v.root.visible = false; }, takt, kamera, ende }); if (!ok) { raeum(); return false; } return true;
     };
     const jetzt = () => { const B = S.an.B; let i = Math.max(0, S.an.i); while (i < B.szenen.length - 1 && S.an.t >= B.szenen[i + 1].ab) i++; return i; };
-    function schritt(dt, F) { const A = S.an; if (!A) return; A.t = F.t; const i = jetzt(), Z = A.B.szenen[i]; if (i !== A.i) { A.i = i; A.Z = Z; A.schnitt = true; A.evZeiger.clear(); } filmDach(A,Z); const u = subjekt(A, Z); if (u) o.spielerNach(u.add(A.delta)); if (A.B.uhrTakt) o.zeit(A.B.uhrTakt(A.t)); }
+    // Schnittbild unterhalb der Spielwelt. Die Wagengeometrie gehört weiterhin
+    // der Linie. Fahrplan, Türen und Fahrgäste bleiben während der Szene unberührt.
+    function tunnelBauen(zug) {
+      const gruppe=new T.Group(); gruppe.name='Nachtlinie'; gruppe.position.y=-64;
+      const front=new T.Group(); gruppe.add(front); front.position.x=-27.15;
+      const teile=[], box=new T.BoxGeometry(1,1,1), basic=new T.MeshBasicMaterial({fog:false});
+      if(zug)zug.traverse(m=>{
+        if(!m.isMesh || m.isSkinnedMesh)return;
+        // Stationäre Räder und geschlossene Türen, keine Animation aus dem Linienbetrieb.
+        const k=m.isInstancedMesh ? new T.InstancedMesh(m.geometry,m.material,m.count) : new T.Mesh(m.geometry,m.material);
+        if(m.isInstancedMesh)k.instanceMatrix=m.instanceMatrix;
+        k.position.copy(m.position); k.quaternion.copy(m.quaternion); k.scale.copy(m.scale); front.add(k);
+      });
+      const block=(x,y,z,s,h,b,f)=>teile.push([x,y,z,s,h,b,f]);
+      block(-20,-.26,0,85,.42,12,0x151b26);
+      block(-20,5.87,0,85,.45,11,0x172231);
+      block(-56,2,0,1,11,12,0x060b14);
+      for(const s of [-1,1]){
+        block(-20,2.7,s*4.85,85,6,.45,0x263344);
+        block(-20,1.08,s*4.57,85,.15,.1,0x0d1523);
+        block(-20,1.34,s*4.57,85,.06,.1,0xb5723d);
+        block(-20,.125,s*.81,85,.23,.18,0x414657);
+        block(-20,.25,s*.81,85,.045,.138,0x98aeb4);
+        for(let i=0;i<16;++i){
+          const x=12-4.3*i;
+          block(x,2.67,s*4.57,.26,6,.4,0x111d2b);
+          block(x,5.42,s*2.35,.24,.46,4.7,0x101928);
+          block(x+1.6,3.8,s*4.48,1.53,.125,.11,i%3?0xb7e6ff:0xf7a852);
+          block(x+1.6,3.66,s*4.49,1.72,.085,.1,0x4c5d6e);
+        }
+      }
+      for(let i=0;i<80;i++)block(13-i*.82,.027,0,.24,.105,2.32,0x283345);
+      // Führerstand mit dunklem Fensterband und geteilten Scheinwerfern.
+      block(.087,3.45,0,.04,1.44,2.42,0x0c1721);
+      for(const s of [-1,1]){
+        block(.118,3.42,s*.57,.025,1.03,1.03,0x21394b);
+        block(.137,3.84,s*.57,.015,.05,1.03,0x597384);
+        block(.118,1.94,s*.79,.09,.24,.59,0x121f2b);
+        block(.172,1.96,s*.79,.05,.083,.46,0xfff9d5);
+        block(.164,1.88,s*.79,.045,.03,.43,0xf6a157);
+      }
+      block(.085,1.48,0,.055,.15,2.49,0x1f76b4);
+      block(.14,1.21,0,.19,.175,2.61,0x213545);
+      block(.14,.81,0,.53,.42,.6,0x18202d);
+      // Rotes Signal rechts vor dem Tunneleingang.
+      block(1.48,1.57,-1.96,.14,3.15,.14,0x182330);
+      block(1.48,2.93,-1.96,.29,1.04,.46,0x070c12);
+      block(1.65,2.69,-1.96,.06,.23,.24,0x17212a);
+      const stahl=new T.InstancedMesh(box,basic,teile.length);
+      teile.forEach(([x,y,z,s,h,b,f],i)=>{
+        stahl.setMatrixAt(i,new T.Matrix4().makeScale(s,h,b).setPosition(x,y,z));
+        stahl.setColorAt(i,new T.Color(f));
+      });
+      gruppe.add(stahl);
+      const cv=document.createElement('canvas');cv.width=512;cv.height=70;
+      const ctx=cv.getContext('2d');ctx.fillStyle='#061320';ctx.fillRect(0,0,512,70);
+      ctx.fillStyle='#ffba52';ctx.font='bold 54px monospace';ctx.textAlign='center';ctx.fillText('U1   EAST END',256,54);
+      for(let i=0;i<512;i+=5){ctx.fillStyle='rgba(0,0,0,.3)';ctx.fillRect(i,0,1,70);}
+      const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;
+      const anzeige=new T.Mesh(new T.PlaneGeometry(2.07,.27),new T.MeshBasicMaterial({map:tex,toneMapped:false}));
+      anzeige.rotation.y=Math.PI/2;anzeige.position.set(.128,4.27,0);gruppe.add(anzeige);
+      const licht=document.createElement('canvas');licht.width=licht.height=128;
+      const l=licht.getContext('2d'),g=l.createRadialGradient(64,64,0,64,64,64);
+      for(const [u,a] of [[0,1],[.103,.98],[.13,.53],[.31,.2],[1,0]])g.addColorStop(u,'rgba(255,255,255,'+a+')');
+      l.fillStyle=g;l.fillRect(0,0,128,128);
+      const glanz=new T.CanvasTexture(licht),punkte=[];
+      function punkt(x,y,z,k,farbe){
+        const m=new T.Sprite(new T.SpriteMaterial({map:glanz,blending:T.AdditiveBlending,color:farbe,transparent:true,depthWrite:false,toneMapped:false}));
+        m.position.set(x,y,z);m.scale.setScalar(k);gruppe.add(m);punkte.push(m);return m;
+      }
+      const rot=punkt(1.77,3.14,-1.96,2.48,0xff1606);
+      for(const s of [-1,1])punkt(.24,1.96,s*.79,1.55,0xffe6bf);
+      for(let i=0;i<7;i++)punkt(3.2-i*4.30,3.79,-4.36,2,0x90d3ff);
+      o.szene.add(gruppe);
+      return {gruppe, takt(t){rot.material.opacity=.86+.135*Math.sin(t*5);},
+        weg(){
+          o.szene.remove(gruppe);stahl.dispose();basic.dispose();box.dispose();
+          for(const k of front.children)if(k.isInstancedMesh)k.dispose();
+          anzeige.geometry.dispose();anzeige.material.dispose();tex.dispose();glanz.dispose();
+          for(const p of punkte)p.material.dispose();
+        }};
+    }
+    function schritt(dt, F) { const A = S.an; if (!A) return; A.t = F.t; const i = jetzt(), Z = A.B.szenen[i]; if (i !== A.i) { A.i = i; A.Z = Z; A.schnitt = true; A.evZeiger.clear(); } filmDach(A,Z);
+      if(Z.zug){
+        if(!A.tunnel)A.tunnel=tunnelBauen(o.zug?.());
+        A.tunnel.gruppe.visible=true;A.tunnel.takt(A.t-Z.ab);
+      }else if(A.tunnel)A.tunnel.gruppe.visible=false;
+      const u = subjekt(A, Z); if (u) o.spielerNach(u.add(A.delta)); if (A.B.uhrTakt) o.zeit(A.B.uhrTakt(A.t)); }
     /* Woran sich die Stadt orientiert (Nahbereich, Verkehr): der Held der Einstellung */
     function subjekt(A, Z) { if (Z.stadt) return ruhig.set(Z.stadt[0], Z.stadt[1], Z.stadt[2]); for (const s of Z.spuren || []) { const N = paket.nimm[s.nimm], n = s.fig[0]; if (N && N.figs[n]) return ort(N, N.figs[n], nimmZeit(A, Z, s), ruhig); } return null; }
     const nimmZeit = (A, Z, s) => { const t = A.t - Z.ab; let z = s.von + t * (s.rate || 1); if (s.tempo) { z = s.von; for (let i = 0; i < s.tempo.length; i++) { const [a, r] = s.tempo[i], b = i + 1 < s.tempo.length ? s.tempo[i + 1][0] : 1e9; if (t > a) z += (Math.min(t, b) - a) * r; } } return z; };
@@ -211,7 +365,7 @@
         kontakt(A,s,N,t);
         // Erst nach der Kontaktkorrektur erden, damit der erste Frame eines
         // Treffers nicht zurück in die unbearbeitete Pose springt.
-        if(s.nimm==='T3')for(const name of s.fig){
+        if(s.nimm==='T3'||s.nimm==='T6')for(const name of s.fig){
           const v=A.figs[s.als?.[name]||name];
           if(!v || !v.root.visible)continue;
           const y=Math.abs(v.root.position.y);
@@ -219,7 +373,9 @@
         }
         /* Funken, Staub und Klang aus dem Mitschnitt */
         const alt = A.evZeiger.has(s) ? A.evZeiger.get(s) : t - .001; A.evZeiger.set(s, t); if (!s.stumm) for (const e of N.ev) if (e[0] > alt && e[0] <= t) geschieht(e, s);
-        const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; if (st && s.fig.includes('salto')) { A.figs.salto.handForm?.(st[0],'faust',null,null,.96); const h = kn(A.figs.salto, st[0] === 'L' ? 'lefthand' : 'righthand'); A.netz = [h, h.clone().lerp(e_.set(st[1], st[2], st[3]), st[4])]; }
+        const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; if (st && s.fig.includes('salto')) { A.figs.salto.handForm?.(st[0],'faust',null,null,.96); const v=A.figs.salto; v.root.updateMatrixWorld(true);
+          const h = kn(v, st[0] === 'L' ? 'lefthand' : 'righthand');
+          if(v.netzGriff) h.lerp(v.netzGriff(st[0],V()),weich(klemm((st[4]-.74)/.26,0,1))); A.netz = [h, h.clone().lerp(e_.set(st[1], st[2], st[3]), st[4])]; }
       }
       for (const [n, h] of Object.entries(Z.stellt || {})) { const v = A.figs[n]; if (!v) continue; h(v, A.t - Z.ab, A);
         if(A.delta.lengthSq()>0){v.root.position.add(A.delta);v.root.updateMatrixWorld(true);fusspunkt(v,A.boden,1)}
@@ -271,14 +427,14 @@
       } else if (K.art === 'dreht') { const c = misch(K.um, K.umBis, u), w = K.w[0] + (K.w[1] - K.w[0]) * u, r = K.r[0] + (K.r[1] - K.r[0]) * u, h = K.h[0] + (K.h[1] - K.h[0]) * u; kp.set(c[0] + Math.sin(w) * r, c[1] + h, c[2] + Math.cos(w) * r); const z = misch(K.auf || [0, 0, 0], K.aufBis || K.auf, u); kz.set(c[0] + z[0], c[1] + z[1], c[2] + z[2]); }
       kp.add(A.delta); kz.add(A.delta);
       if (K.eng) begrenze(kz.clone(), kp);
-      if (kp.y < 4 && o.boden) { const y = o.boden(kp.x, kp.z, 2) + .22; if (kp.y < y) kp.y = y; }
+      if (!Z.zug && kp.y < 4 && o.boden) { const y = o.boden(kp.x, kp.z, 2) + .22; if (kp.y < y) kp.y = y; }
       const ha = (K.hand === undefined ? .4 : K.hand) * .016, hz = kp.distanceTo(kz); A.uhr = (A.uhr || 0) + Math.min(dt, .1); const q = A.uhr; kz.x += (Math.sin(q * 2.3) + .6 * Math.sin(q * 5.1 + 1)) * ha * hz * .35; kz.y += (Math.sin(q * 2.9 + 2) + .6 * Math.sin(q * 6.3)) * ha * hz * .35; kz.z += (Math.sin(q * 2.1 + 4) + .6 * Math.sin(q * 4.7 + 2)) * ha * hz * .35;
       const s = o.wackeln(); if (s > 0) { kp.x += zu() * s * .2; kp.y += zu() * s * .2; kp.z += zu() * s * .2; }
       cam.position.copy(kp); M.lookAt(kp, kz, hoch); cam.quaternion.setFromRotationMatrix(M); A.fov = K.fov[0] + ((K.fov[1] === undefined ? K.fov[0] : K.fov[1]) - K.fov[0]) * u; cam.fov = A.fov; if (K.roll) cam.rotateZ(K.roll[0] + (K.roll[1] - K.roll[0]) * u); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       if (A.schnitt) { A.schnitt = false; A.neu = true; o.film().lichtWahl(F, Z.licht || null, kp.clone(), kz.clone()); }
       const L = o.linse; if (L) { const b = K.bl === undefined ? 0 : K.bl; L.an = b > 0 ? 1 : 0; if (b > 0) { let d = hz; if (K.fokus) { const v = A.figs[K.fokus]; if (v) { f_.set(0, 0, -1).applyQuaternion(cam.quaternion); d = kn(v, 'head').sub(cam.position).dot(f_); } } d = Math.max(.4, d); L.fokus = A.neu ? d : L.fokus + (d - L.fokus) * .3; L.staerke = 1.3; L.rand = .10 + .10 * (1 - b); L.blende = .0055 + .0095 * b; } else L.staerke = 0; A.neu = false; }
     }
-    function raeum() { const A = S.an; if (!A) return; A.turm?.weg(); A.wache?.weg(); for (const [n, v] of Object.entries(A.figs)) { v.introFest = null; if (FIG.includes(n)) { v.root.visible = false; o.figurFrei(n, v); } else o.ganoveWeg(v); } for (const m of flammen || []) m.visible = false; for (const q of strahlen) { q.t = 0; q.m.visible = false; } for (const q of faeden) { q.t = 0; q.m.visible = false; } if (g.parent) g.parent.remove(g); if (o.dunkel) o.dunkel(0); if (o.logo) o.logo(-1, 9); if (o.held) { o.held.speer(null); o.held.bogen(.016, A.figs.sehne, null); } o.buehne(false); S.an = null; }
+    function raeum() { const A = S.an; if (!A) return; A.turm?.weg(); A.wache?.weg(); A.tunnel?.weg(); for (const [n, v] of Object.entries(A.figs)) { v.introFest = null; if (FIG.includes(n)) { v.root.visible = false; o.figurFrei(n, v); } else o.ganoveWeg(v); } for (const m of flammen || []) m.visible = false; for (const q of strahlen) { q.t = 0; q.m.visible = false; } for (const q of faeden) { q.t = 0; q.m.visible = false; } if (g.parent) g.parent.remove(g); if (o.dunkel) o.dunkel(0); if (o.logo) o.logo(-1, 9); if (o.held) { o.held.speer(null); o.held.bogen(.016, A.figs.sehne, null); } o.buehne(false); S.an = null; }
     function ende(frueh) { const A = S.an; if (!A) return; if (frueh) S.zaehler.uebersprungen++; const w = A.war, f = A.fertig; raeum(); if (f) f({ frueh, war: w }); }
     return S;
   };

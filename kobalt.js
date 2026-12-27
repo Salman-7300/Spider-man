@@ -212,23 +212,37 @@
       root.visible=false;pods.push({root,klappe,s});
     }
 
+    const schulterAchse=V(),lot=V(),bug=V(),punkt=V(),basis=new T.Matrix4(),austritt=V();
     function schacht(dt,v){
       schachtZeit-=dt;
       hub=klemm(hub+dt*(schachtZeit>0?5.45:-3.8),0,1);
       const glatt=hub*hub*(3-2*hub);
       const an=o.ist() && !p.dead && !!v?.knochen;
+      // Die Haltung aus den beiden Oberarmköpfen und dem Brustkorb ableiten.
+      // Die Arme dürfen ausholen, ohne die Schulterplatten zu verdrehen.
+      const k=v?.knochen;
+      const rig=an && k.leftarm && k.rightarm && k.neck && k.spine2;
+      if(rig){
+        k.leftarm.getWorldPosition(schulterAchse).sub(k.rightarm.getWorldPosition(punkt)).normalize();
+        k.neck.getWorldPosition(lot).sub(k.spine2.getWorldPosition(punkt)).normalize();
+        bug.crossVectors(schulterAchse,lot).normalize();lot.crossVectors(bug,schulterAchse).normalize();
+        basis.makeBasis(schulterAchse,lot,bug);
+      }
       for(const {root,s,klappe} of pods){
         root.visible=an && (hub>0 || !K.flug && p.state==='ground');
         if(!root.visible)continue;
         const b=v.knochen[s>0?'leftarm':'rightarm'];
         if(!b){root.visible=false;continue}
         b.getWorldPosition(root.position);
-        const y=p.facing;
-        root.position.x+=s*.048*Math.cos(y)-.068*Math.sin(y);
-        root.position.z-=s*.048*Math.sin(y)+.068*Math.cos(y);
-        root.position.y+=K.schwer?.186:.12;
-        root.rotation.set(0,y,0);
-        root.scale.setScalar(K.schwer?1.26:1);
+        const mass=K.schwer?1.26:1;
+        if(rig){
+          root.position.addScaledVector(schulterAchse,s*.032*mass)
+            .addScaledVector(lot,(.071+.02*glatt)*mass)
+            .addScaledVector(bug,-.035*mass);
+          root.quaternion.setFromRotationMatrix(basis);
+          root.rotateZ(-s*.205*(1-glatt));root.rotateX(-.07);
+        }else{root.position.y+=.078*mass;root.rotation.set(0,p.facing,0)}
+        root.scale.set(.81*mass,.58*mass,.93*mass);
         klappe.rotation.z= -s*glatt*1.94;
       }
       K.schacht=hub;
@@ -260,8 +274,9 @@
           }
           r.q.position.copy(pod.position);
           const u=klemm(1+r.t/.16,0,1);
-          r.q.position.y+=.057+u*.174;
-          r.q.rotation.set(-Math.PI/2,0,0);
+          austritt.set(0,1,0).applyQuaternion(pod.quaternion);
+          r.q.position.addScaledVector(austritt,.065*pod.scale.y+u*.174);
+          r.q.quaternion.copy(pod.quaternion);r.q.rotateX(-Math.PI/2);
           r.q.scale.set(1,1,Math.max(.001,u));
           r.q.children[0].visible=r.q.children[1].visible=u>0;
           if (r.t<0)continue;

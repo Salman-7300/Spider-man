@@ -277,7 +277,7 @@
       const sicht = A.takt(dt, da); if (!sicht) return;
       for (const b of blitze) { if (b.t >= 1) { b.m.visible = false; continue; } b.t = Math.min(1, b.t + dt / b.d); if (++b.n % 3 === 0 && b.t < .7) form(b); b.m.material.uniforms.a.value = (1 - b.t) ** 1.2; }
       if (da && knie) knie(v, dt, A.arm, { an: !K.flug });
-      if (da) { K.ausbauTakt(dt, v); K.stilTakt(dt); speerTakt(dt, v); K.markeTakt(); } else { speer.visible = marke.visible = spurM.visible = false; } if (!da) { K.himmel = null; K.hose = null; K.zug=null; K.ladung=0; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
+      if (da) { K.ausbauTakt(dt, v); K.stilTakt(dt); speerTakt(dt, v); K.markeTakt(); } else { speer.visible = marke.visible = spurM.visible = false; } if (!da) { K.himmel = null; K.hose = null; K.zug=K.trichter=null; if(wirbel)wirbel.visible=false; K.ladung=0; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
       windA = Math.max(0, windA - dt * 2.4); wind.visible = da && windA > .02; if (wind.visible) { wind.position.set(p.pos.x, p.pos.y + .45, p.pos.z); windMat.uniforms.a.value = Math.min(1, windA); }
       if (da && Math.random() < .05 && v && v.knochen && v.knochen.leftarm) { v.knochen.leftarm.getWorldPosition(tmp); tmp.y += .1; blitz(tmp, V(tmp.x + zu() * .25, tmp.y + .22, tmp.z + zu() * .25), .014, .12, 0, 2); }
     };
@@ -302,6 +302,38 @@
       W.speer.dmg = W0.speer.dmg * s; W.speer.dmgZurueck = W0.speer.dmgZurueck * s; W.speer.entladen.takt = W0.speer.entladen.takt * (e ? .62 : 1); W.speer.entladen.weit = W0.speer.entladen.weit * (e ? 1.4 : 1); W.kette.sprung = W0.kette.sprung + hat('kette'); W.kette.dmg = W0.kette.dmg * v; W.speer.tempo = W0.speer.tempo * f; W.speer.weit = W0.speer.weit * f; W.speer.zurueck = W0.speer.zurueck * f; W.himmel.dmg = W0.himmel.dmg * hi; W.himmel.rand = W0.himmel.rand * hi;
       W.sturm.dauer = W0.sturm.dauer + 2 * g_; W.sturm.dmg = W0.sturm.dmg * v; W.sturm.cd = W0.sturm.cd - 4 * hat('zorn'); W.donner.dmg = W0.donner.dmg * d; W.donner.weit = W0.donner.weit * dw; W.sturz.dmg = W0.sturz.dmg * d; W.sturz.weit = W0.sturz.weit * dw; W.wind.zahl = W0.wind.zahl + hat('boeen'); W.ritt.tempo = W0.ritt.tempo * r; W.ritt.turbo = W0.ritt.turbo * r;
     };
+    // Acht sich nach innen ziehende Windbänder in einem dynamischen Mesh.
+    // Innen bleibt die Sicht auf die Gegner für den Folgeangriff frei.
+    let wirbel;
+    function augeBild(ort,t) {
+      if(!wirbel){
+        const N=32, geo=new T.BufferGeometry(), ix=[];
+        const a=new T.BufferAttribute(new Float32Array(8*(N+1)*6),3);
+        const c=new T.BufferAttribute(new Float32Array(a.array.length),3);
+        for(let i=0;i<8;i++)for(let j=0;j<=N;j++){
+          const k=(i*(N+1)+j)*2, hell=(j/N)**1.55;
+          c.setXYZ(k,hell*.22,hell*.49,hell*.86);
+          c.setXYZ(k+1,hell*.62,hell*.30,hell*.98);
+          if(j)ix.push(k-2,k-1,k,k,k-1,k+1);
+        }
+        geo.setAttribute('position',a);geo.setAttribute('color',c);geo.setIndex(ix);
+        wirbel=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,
+          blending:T.AdditiveBlending,transparent:true,opacity:.75,depthWrite:false}));
+        wirbel.frustumCulled=false;wirbel.name='Orkan · Auge des Sturms';g.add(wirbel);
+      }
+      wirbel.visible=true;wirbel.position.copy(ort);
+      const u=klemm(t/.56,0,1), k=klemm((t-.54)/.29,0,1);
+      const a=wirbel.geometry.attributes.position;
+      wirbel.material.opacity=.93*Math.min(1,t/.09)*(1-k);
+      for(let i=0;i<8;i++)for(let j=0;j<=32;j++){
+        const s=j/32,b=(i*33+j)*2,w=i*2.4+s*4.4+t*(6.3+i*.42)+u*u*1.35;
+        const r=.68+(1-u)*3.65+1.5*(1-s)+.37*Math.cos(w*2+i)+k*1.28;
+        const x=Math.cos(w),z=Math.sin(w),y=.11+(i%4)*.26+(u+k)*s*(1+i%3)*.74+.095*Math.sin(3*w);
+        const breite=(.03+.132*s)*(1-k);
+        a.setXYZ(b,x*r,y,z*r);a.setXYZ(b+1,x*(r+breite),y+breite,z*(r+breite));
+      }
+      a.needsUpdate=true;
+    }
     K.modul = function (id) {
       if (id === 'auge') {
         const a=p.pos, x=Math.sin(p.facing), z=Math.cos(p.facing);
@@ -312,7 +344,10 @@
           e.pos.distanceTo(a)<13 && (e.pos.x-a.x)*x+(e.pos.z-a.z)*z>0 && frei(a,e.pos) && frei(q,e.pos))
           .sort((a,b)=>a.pos.distanceToSquared(q)-b.pos.distanceToSquared(q)).slice(0,6);
         if (!ziele.length) { o.popup('Keine beweglichen Gegner vor dir'); return false; }
-        K.zug={q,ziele,t:0}; K.ladung=3; K.streck=.42;
+        K.zug={q,ziele,t:0}; K.trichter={q,t:0,impuls:0};
+        const kern=q.clone().add(V(0,1,0));
+        for(const h of ['L','R'])blitz(handOrt(h),kern,.064,.24,1);
+        windA=1.1; K.ladung=3; K.streck=.42;
         for (const e of ziele) { o.brichAb(e); e.staggerT=Math.max(e.staggerT||0,.86); }
         A.welle(q,4.2,.42,0x6799ee); klang.boe(); klang.knistern();
         return true;
@@ -322,7 +357,18 @@
     /* Donnerhaut: wer zuschlaegt, bekommt einen Blitz zurueck. */
     K.gekontert = function (von) { if (!(K.haut > 0) || !von) return; const e = A.nah(V(von.x, von.y, von.z), 3); if (!e) return; blitz(V(p.pos.x, p.pos.y + 1.1, p.pos.z), A.mitte(e), .08, .2, 2); o.brichAb(e); A.schaden(e, 16, 'punch'); e.staggerT = Math.max(e.staggerT || 0, .8); klang.knistern(); };
     K.ausbauTakt = function (dt, v) {
-      if (K.ladung>0) K.ladung-=dt;
+      if(K.ladung>0){
+        const f=Math.floor(K.ladung*6); K.ladung-=dt;
+        if(!K.zug && v?.knochen && f!==Math.floor(K.ladung*6)){
+          const seite=f%2?'left':'right',kn=v.knochen[seite+'forearm'];
+          if(kn)blitz(kn.getWorldPosition(V()),handOrt(f%2?'L':'R'),.033,.135,1,1.1);
+        }
+      }
+      if(K.trichter){
+        const a=K.trichter,t=a.t+=dt;
+        augeBild(a.q,t);
+        if(t>=.83){wirbel.visible=false;K.trichter=null;}
+      }
       if (K.zug) {
         const {q,ziele}=K.zug, t=K.zug.t+=dt;
         for(const e of ziele) {
@@ -337,7 +383,33 @@
           const a=t*19+i*Math.PI, x=Math.cos(a), z=Math.sin(a), r=6.8-9*t;
           A.funke(V(q.x+x*r,q.y+.2+2*t,q.z+z*r),V(-9*x-4*z,1.3,-9*z+4*x),.07,.34,null,false,1);
         }
-        if (t>=.56) K.zug=null;
+        // Die Gegenspieler bleiben am Ziel. Erst der nächste Treffer verbraucht die Ladung.
+        if(t>.33 && !K.zug.krone){
+          K.zug.krone=true;
+          for(let i=0;i<4;i++){
+            const a=i*Math.PI*.5, b=a+1.6;
+            blitz(q.clone().add(V(2.5*Math.sin(a),.25,2.5*Math.cos(a))),
+                  q.clone().add(V(1.4*Math.sin(b),2.6,1.4*Math.cos(b))),.056,.25,1);
+          }
+        }
+        if(t>.18 && !K.zug.bogen){
+          K.zug.bogen=true;
+          for(const e of ziele)if(A.lebt(e))blitz(q.clone().add(V(0,1.35,0)),A.mitte(e),.062,.22,0);
+        }
+        if (t>=.56){
+          const kern=q.clone().add(V(0,.35,0));
+          if(o.frei(q.x,q.y+.7,q.z,q.x,q.y+15,q.z))vomHimmel(kern,0,null);
+          else {blitz(V(q.x,q.y+2.6,q.z),kern,.22,.23,2);klang.donner(8);}
+          // Die Entladung teilt sich von oben in drei rotierende Äste.
+          const hoch=o.frei(q.x,q.y+.7,q.z,q.x,q.y+9,q.z) ? 8.5 : 2.6;
+          const spitze=q.clone().add(V(0,hoch,0));
+          for(let i=0;i<3;i++){
+            const a=i*2.094+.3,ast=q.clone().add(V(1.45*Math.sin(a),.22,1.45*Math.cos(a)));
+            if(o.frei(q.x,q.y+.7,q.z,ast.x,ast.y,ast.z)) blitz(spitze,ast,.089,.29,2);
+          }
+          A.welle(q,5,.36,0x68eaff); A.spritzer(kern,24,9,.056);
+          o.ruck(.21); o.halt(.045); windA=.75; K.zug=null;
+        }
       }
       if (K.haut > 0) { K.haut -= dt; if ((hautT -= dt) <= 0 && v && v.knochen) { hautT = .09; const n = ['leftarm', 'rightarm', 'spine2', 'hips', 'leftforearm', 'rightforearm', 'leftleg', 'rightleg'], a = v.knochen[n[Math.floor(Math.random() * n.length)]], b = v.knochen[n[Math.floor(Math.random() * n.length)]]; if (a && b && a !== b) blitz(a.getWorldPosition(V()), b.getWorldPosition(V()).add(tmp.set(zu() * .15, zu() * .15, zu() * .15)), .02, .14, 0, 1.6); } }
       if (regnet && !p.dead && p.hp < o.hpMax() && (K.sturm > 0 || o.regen() > .25)) p.hp = Math.min(o.hpMax(), p.hp + 3 * dt);

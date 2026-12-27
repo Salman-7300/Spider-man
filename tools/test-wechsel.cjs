@@ -33,6 +33,15 @@ test('Staerken: Luft, Abstand, Gruppe, Ahnungslose, Schwere', () => {
 test('ORKANs Schlag springt auf zwei weitere ueber, aber nicht endlos', () => { const B = baue(), l = [0, 1, 2, 3, 4].map((i) => B.feind(i, 3)); B.H.jetzt = 'orkan'; B.schaden(l[0], 20, 'punch'); assert.equal(l.filter((e) => e.hp < 100).length, 3); assert.equal(l[1].hp, 92); });
 test('Zehn Paare, alle Rufe vertont', () => {
   const { w } = baue(), N = w.CITY_WECHSEL.NAMEN; assert.equal(Object.keys(N).length, 10); assert.equal(new Set(Object.values(N)).size, 10); const nur = (t) => t.toLowerCase().replace(/[^a-zäöüß0-9]+/g, ' ').trim(), J = JSON.parse(lies('assets/ton/stimmen.json')).stimmen;
+  // Die Aufnahmen ab 1.62 liegen im neuen Paket. Jede referenzierte
+  // Zeile muss auf einen echten, in den Paketgrenzen liegenden Opus-Clip zeigen.
+  const ensemble = JSON.parse(lies('stimmen.js').match(/const texte = (\{[\s\S]*?\});/)[1]);
+  const ton = fs.readFileSync(require('node:path').join(__dirname, '../assets/ton/ensemble162.bin'));
+  for(const [id,clips] of Object.entries(ensemble))for(const [ab,n,d,t] of clips){
+    assert.ok(n>0 && ab>=0 && ab+n<=ton.length && d>0);
+    assert.equal(ton.toString('ascii',ab,ab+4),'OggS');
+    J[id][t]=[ab,n,d];
+  }
   for (const art of Object.values(w.CITY_WECHSEL.RUFE)) for (const [id, l] of Object.entries(art)) { const da = new Set(Object.keys(J[id]).map(nur)); for (const t of l) assert.ok(da.has(nur(t)), id + ': ' + t); }
 });
 

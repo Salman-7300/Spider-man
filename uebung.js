@@ -85,7 +85,7 @@
     function geschafft() {
       S.sauber++; stand(); S.pause = 1.5; o.ton('gut'); const u = U();
       if (S.sauber < 3) { melde(`Sauber! Noch ${3 - S.sauber}×`, true); }
-      else { const neuDabei = !S.fertig[u.id]; S.fertig[u.id] = 1; merk.schreib(S.fertig); S.pause = 2.4; const n = UEBUNGEN.filter((q) => S.fertig[q.id]).length; const lohn = n === UEBUNGEN.length ? 600 : 120; melde((n === UEBUNGEN.length ? 'Alle neun Übungen gemeistert!' : 'Sitzt!') + (neuDabei ? ` +${lohn} Punkte` : ' Weiter mit der nächsten.'), true); o.ton('fertig'); if (neuDabei) o.belohne(lohn); }
+      else { const neuDabei = !S.fertig[u.id]; S.fertig[u.id] = 1; merk.schreib(S.fertig); S.pause = 2.4; const n = UEBUNGEN.filter((q) => S.fertig[q.id]).length; const lohn = n === UEBUNGEN.length ? 600 : 120; melde((n === UEBUNGEN.length ? 'Alle neun Übungen gemeistert!' : 'Sitzt!') + (neuDabei ? "" : ' Weiter mit der nächsten.'), true); o.ton('fertig'); if (neuDabei) o.belohne(lohn); }
       const z = el.querySelector('.uz'); z.textContent = `Übung ${S.nr + 1} von ${UEBUNGEN.length} · ${'●'.repeat(S.sauber)}${'○'.repeat(3 - S.sauber)}${S.fertig[u.id] ? ' ✓' : ''}`;
     }
     function start() {

@@ -219,7 +219,7 @@
 /* Ein gemeinsamer, wiederverwendeter Fächer aus fünf radialen Zugfäden
    und gekrümmten Querbrücken. Ein Drawcall pro sichtbarem Strang. */
 window.CITY_GEFLECHT = function(T,gruppe){
-  const n=5, seg=32, geo=new T.BufferGeometry();
+  const n=7, seg=48, geo=new T.BufferGeometry();
   const pos=new T.BufferAttribute(new Float32Array(n*seg*3*2*3),3);
   geo.setAttribute('position',pos);
   const m=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xc9f0ff,transparent:true,opacity:.83,depthWrite:false}));
@@ -235,17 +235,21 @@ window.CITY_GEFLECHT = function(T,gruppe){
       const t=i/seg, s=t<.5?2*t*t:1-2*(1-t)*(1-t);
       if(lauf)lauf(mitte,s);else mitte.lerpVectors(von,bis,s);
       const h=s*len, e=(1-s)*len;
-      const radius=Math.min(.99,Math.min(e,h)*5)*(.021+.074*Math.exp(-h*2.7)+.38*Math.exp(-e*.73))+.35*Math.exp(-e*7);
+      // Dicht gebündelt zwischen den Fingern, einzelne Spinnfäden im Zugstrang.
+      // Zum Klebepunkt öffnen sich Speichen mit konkaven Querfäden.
+      const fang=Math.min(1,h*4);
+      const radius=.007+fang*(.017+.032*Math.exp(-h*2)+
+        Math.min(.95,len*.1)*(.73*Math.exp(-e*2.1)+.22*Math.exp(-e*.56)));
       const j=(i%2)*n;
       for(let f=0;f<n;f++){
-        const w=f*Math.PI*2/n+.71*Math.sin(6*s+.4)+s*6+.83*Math.sin(h*2.9)*Math.exp(-h*.33);
+        const w=f*Math.PI*2/n+(1-Math.exp(-e*1.35))*(.21*Math.sin(10*s+.4)+s*4+.60*Math.sin(h*3.2)*Math.exp(-h*.43));
         b.copy(mitte).addScaledVector(seit,radius*Math.cos(w)).addScaledVector(hoch,radius*Math.sin(w));
         punkte[j+f].copy(b);
         if(i){a.copy(punkte[n-j+f]);pos.setXYZ(k++,a.x,a.y,a.z);pos.setXYZ(k++,b.x,b.y,b.z)}
       }
-      if(i && (h<1.6||e<3.2||i%3===0))for(let f=0;f<n;f++){
+      if(i && (h>.115&&h<1.8||e<2.8||i%4===0))for(let f=0;f<n;f++){
         a.copy(punkte[j+f]);b.copy(punkte[j+(f+1)%n]);
-        c.lerpVectors(a,b,.5).lerp(mitte,.29).addScaledVector(u,-(.26+.23*Math.sin(2*i+f))*radius);
+        c.lerpVectors(a,b,.5).lerp(mitte,.155).addScaledVector(u,-(.09+.045*Math.sin(2*i+f))*radius);
         pos.setXYZ(k++,a.x,a.y,a.z);pos.setXYZ(k++,c.x,c.y,c.z);
         pos.setXYZ(k++,c.x,c.y,c.z);pos.setXYZ(k++,b.x,b.y,b.z);
       }

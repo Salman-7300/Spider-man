@@ -1,7 +1,7 @@
 /* ======================= Gewissen der Stadt =======================
    1. Wer angefahren wird, faellt mit Koerperphysik (sturz.js), bleibt
       liegen und steht erst nach Hilfe wieder auf.
-   2. Jeder Angefahrene kostet Ruf und Punkte und hinterlaesst Schuld.
+   2. Jeder Angefahrene kostet Ruf und hinterlaesst Schuld.
       Solange Schuld offen ist, erholt sich der Ruf nicht von selbst:
       man muss helfen. Die fuenf Rufstufen aendern, wie Leute reagieren,
       wie schnell der Held heilt und wie viel Erfahrung er sammelt.
@@ -61,9 +61,9 @@
       }
       G.zaehler.angefahren++; const st = P_().statistik; if (st) st.angefahren = (st.angefahren || 0) + 1;
       /* Die Strafe: je schneller, desto teurer. Mehrere kurz hintereinander zaehlen einzeln. */
-      const schwer = t > 13, ab = schwer ? 11 : 8, geld = schwer ? 200 : 120; serie = serieT > 0 ? serie + 1 : 1; serieT = 2.6; G.schuld = G.schuld + 1; const vor = G.stufe();
-      o.setzeRuf(-ab); o.punkte(-geld); o.SFX.schrei && o.SFX.schrei(c.pos); o.klang(c.pos);
-      zeig(serie > 1 ? serie + ' PASSANTEN ANGEFAHREN' : 'PASSANT ANGEFAHREN', 'Ruf −' + ab * serie + '   ·   −' + geld * serie + ' Punkte\nSteig aus und hilf mit C, dann verzeiht dir die Stadt schneller.', '#ff5a55', 4.2);
+      const schwer = t > 13, ab = schwer ? 11 : 8; serie = serieT > 0 ? serie + 1 : 1; serieT = 2.6; G.schuld = G.schuld + 1; const vor = G.stufe();
+      o.setzeRuf(-ab); o.SFX.schrei && o.SFX.schrei(c.pos); o.klang(c.pos);
+      zeig(serie > 1 ? serie + ' PASSANTEN ANGEFAHREN' : 'PASSANT ANGEFAHREN', 'Ruf −' + ab * serie + '\nSteig aus und hilf mit C, dann verzeiht dir die Stadt schneller.', '#ff5a55', 4.2);
       if (G.stufe() < vor) stufenT = 4.4; o.popup(ZEILEN[(G.zaehler.angefahren * 7) % ZEILEN.length], { x: c.pos.x + 2.4, y: c.pos.y, z: c.pos.z + 1.6 }, '#ffb3ad');
       if (o.zeugen) o.zeugen(c.pos, 'unfall', c);
       return true;

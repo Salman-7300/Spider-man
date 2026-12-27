@@ -43,7 +43,7 @@
     const S = S0, art = S.art || (S.sport ? 'sport' : S.suv ? 'suv' : S.premium ? 'limo' : 'stadt'), F = fein || 1, nah = F > .8, N = (x) => Math.max(2, Math.round(x * F));
     const H = S.hl || 2.32, b = S.belt, n = S.nose, R = S.roof, f = S.foot || 1.00, a = S.a, c = S.c, t = S.tail, w = S.width, rad = S.rad || .35, rz = S.rz || [1.36, -1.36], van = art === 'van', pick = art === 'pickup', offen = !!S.offen;
     const low = pick ? .40 : art === 'suv' || van ? .33 : art === 'sport' || art === 'muscle' ? .245 : .275, WM = pick ? .965 : van ? .955 : art === 'sport' ? .972 : .958, B = sammler(T, F), Z = sammler(T, F), G = sammler(T, F), L = sammler(T, F), Br = sammler(T, F);
-    const zwei = { klein: 0xeef0ee, klassiker: 0xf0ead8 }[art], dach = zwei ? new T.Color(zwei).multiplyScalar(.86).getHex() : farbe, heckZ = pick ? -.60 : t;
+    const zwei = S.serie==='trail'?0x202c32:S.serie==='ev'?0x142232:{ klein: 0xeef0ee, klassiker: 0xf0ead8 }[art], dach = zwei ? new T.Color(zwei).multiplyScalar(.86).getHex() : farbe, heckZ = pick ? -.60 : t;
     /* ---- Seitenansicht: Oberkante der Karosserie ---- */
     const steil = t < -H + .30, oben = kurve((pick ? [[-H, b - .005], [-.62, b - .004]] : steil ? [[-H, b - .13], [-H + .09, b - .03]] : [[-H, b - .17], [-H + .10, b - .055], [-H + .32, b - .005], [t - .04, b + .014]]).concat([[-.2, b], [f - .06, b - .028], [f + .16, b - .045], [mix(f, H, .55), mix(b - .05, n + .06, .55) + .010], [H - .42, n + .045], [H - .14, n - .012], [H, n - .125]]));
     /* ---- Von oben: Breite, vorn und hinten gerundet ---- */
@@ -141,6 +141,37 @@
     if (art === 'klassiker') { for (const v of [true, false]) { const Q = []; for (let i = 0; i <= 14; i++) { const e = (i / 14 - .5) * 2, p = aufBug(klemm(e, -.98, .98), .47, v); Q.push(p); } Z.leiste(Q, .14, .040, CHROM); } for (const s of [-1, 1]) { const Q = []; for (let i = 0; i <= 16; i++) Q.push(aufSeite(mix(-H + .10, H - .20, i / 16), .70, s)); Z.leiste(Q, .028, .008, CHROM); B.gitter(N(9), 3, (u, v) => { const z = mix(-1.30, -H + .02, u), h = .22 * weich(0, 1, u), q = mix(0, 1, v); return [s * (seite(z, oben(z)) + .02 * u - (v > .5 ? .05 : 0) * 0), oben(z) - .04 + h * Math.sin(Math.PI * Math.min(1, q * .5 + .0)) * 1.0, z, farbe, 1]; }, [0, .7, -1.8]); } }
     if (art === 'muscle') { B.kissen(0, oben(1.42) + .055, 1.42, .28, .045, .34, farbe, .45); for (const s of [-1, 1]) { const m = (z0, z1, y) => { const Q = []; for (let i = 0; i <= 10; i++) { const z = mix(z0, z1, i / 10); Q.push([s * .17, y(z), z, 0, 1, 0]); } Z.band(Q, .15, .004, 0xe9ecee); }; m(1.80, H - .03, (z) => oben(z) + .062); m(f + .02, 1.06, (z) => oben(z) + .062); m(c + .02, a - .02, (z) => R + .010 + .012 * Math.sin(Math.PI * (z - c) / (a - c))); if (!steil) m(-H + .06, t - .02, (z) => oben(z) + .032); } B.kissen(0, b + .15, -H + .14, .78, .018, .10, farbe, .5); for (const s of [-1, 1]) B.kissen(s * .60, b + .07, -H + .16, .022, .085, .06, farbe, .6); }
     if (art === 'sport') { B.kissen(0, oben(-H + .16) + .055, -H + .10, .70, .012, .085, farbe, .5); for (const s of [-1, 1]) flicken(Z, s * .74, s * .97, low + .16, low + .30, true, .005, 0x0b0e12, 1, null, 4, 2); }
+    // Silhouetten und Leuchtensignaturen bleiben Teil der vorhandenen Geometrien.
+    if(S.serie==='gt'){
+      const y=oben(-H+.24);
+      for(const s of [-1,1]){
+        Z.kissen(s*.53,y+.116,-H+.23,.022,.13,.057,SCHWARZ,.25);
+        Z.kissen(s*.79,y+.255,-H+.18,.016,.076,.133,SCHWARZ,.22);
+        Z.kissen(s*.913,.296,0,.053,.04,.86,SCHWARZ,.25);
+        for(let i=0;i<3;i++)Z.kissen(s*.48,oben(1.38+i*.11)+.046,1.38+i*.11,.135,.012,.028,0x151d27,.42);
+      }
+      Z.kissen(0,y+.24,-H+.17,.802,.022,.106,SCHWARZ,.35);
+      L.kissen(0,y+.222,-H+.068,.34,.008,.01,0xfa321d,.25);
+    }
+    if(S.serie==='trail'){
+      for(const s of [-1,1]){
+        Z.kissen(s*.612,R+.017,-.68,.034,.05,1.04,0x29343e,.43);
+        Z.kissen(s*.959,.386,0,.07,.043,.969,0x222935,.28);
+        for(let i=-1;i<=1;i++)flicken(L,s*.63,s*.715,1.13+i*.096,1.196+i*.096,false,.012,0xf72819,1,null,3,1);
+        for(const z of [-1.34,.04])Z.kissen(0,R+.08,z,.67,.023,.05,0x354956,.26);
+      }
+      Z.kissen(0,R+.198,-.61,.62,.126,1.01,0x303d48,.59);
+      Z.kissen(0,R+.186,-.61,.625,.019,1.02,0x121921,.33);
+    }
+    if(S.serie==='ev'){
+      flicken(Z,-.55,.55,gY-gH-.02,gY+gH+.025,true,.034,0x142232,1,null,12,4);
+      flicken(L,-.72,.72,yL+.036,yL+.054,true,.043,0xbaefff,1,null,12,1);
+      flicken(L,-.64,.64,b-.252,b-.228,false,.027,0xff351f,1,null,12,1);
+      for(const s of [-1,1]){
+        Z.kissen(s*.942,.357,0,.041,.018,.938,0xb5c6d6,.32);
+        Z.kissen(s*.938,.91,.39,.033,.016,.107,CHROM,.32);
+      }
+    }
     if (!nah) { Z.gitter(1, 1, (u, v) => [(u - .5) * 1.6, S.hip + .02, mix(t, f, v), 0x22262c, 1], [0, 0, 0]); for (const x of [-.44, .44]) Z.kissen(x, S.hip + .28, S.seat.z - .2, .22, .32, .07, S.leather, .5); }
     const teil = [B.ende(), null, G.ende(), L.ende()], zier = Z.ende();
     if (nah && W) { const q = new W.Batch(); W.cabin(q, S); const g = q.finish(); teil[1] = verbinde(T, [zier, g]); } else teil[1] = zier;
