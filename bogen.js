@@ -117,7 +117,7 @@
         S.zh = klemm(S.zh + (hat ? dt / (A && A.eile > 2 ? .13 : A || C.zielt ? .20 : .30) : -dt / .42), 0, 1); if (C.sofort) S.zh = 1; S.wz = klemm(S.wz + (zielt && S.zh > .5 ? dt / .11 : -dt / .24), 0, 1); S.wb = klemm(S.wb + (C.kampf && !C.frei && C.boden && (C.tempo || 0) < 2.6 && S.zh > .7 ? dt / .22 : -dt / .14), 0, 1);
 
         /* ---- Die rechte Hand: loslassen, Koecher, auflegen ---- */
-        const ei = (A && A.eile) || S.eile; S.t += dt * ei; if (S.ph === 'los' && S.t >= ZEIT.los) { S.ph = 'leer'; S.t = 0; } if (S.ph === 'leer' && !C.frei && S.zh > .75 && (C.kampf || zielt)) { S.ph = 'greif'; S.t = 0; } if (S.ph === 'greif' && S.t >= ZEIT.greif) { S.ph = 'auf'; S.t = 0; } if (S.ph === 'auf' && S.t >= ZEIT.auf) { S.ph = 'bereit'; S.t = 0; }
+        const ei = (A && A.eile) || S.eile; S.t += dt * ei; if (S.ph === 'los' && S.t >= ZEIT.los) { S.ph = 'leer'; S.t = 0; } if (S.ph === 'leer' && !C.frei && !C.nachhalten && S.zh > .75 && (C.kampf || zielt)) { S.ph = 'greif'; S.t = 0; } if (S.ph === 'greif' && S.t >= ZEIT.greif) { S.ph = 'auf'; S.t = 0; } if (S.ph === 'auf' && S.t >= ZEIT.auf) { S.ph = 'bereit'; S.t = 0; }
         if (!hat && S.zh < .7 || C.frei) { if (S.ph !== 'los') { S.ph = 'leer'; S.t = 0; } }
         if (S.ph === 'bereit') { const soll = A ? glatt(A.t / A.d) * (A.zug || 1) : C.zielt ? klemm(C.spann === undefined ? 1 : C.spann, 0, 1) : 0; S.spann = A ? Math.max(S.spann, soll) : S.spann + (soll - S.spann) * (1 - Math.exp(-dt * 30)); if (A && S.wz > .55) A.t += dt; } else if (S.ph !== 'los') S.spann = 0;
 

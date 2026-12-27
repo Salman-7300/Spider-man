@@ -13857,7 +13857,7 @@ function makeGlbVisual(m) {
       const hip = knochen.hips, lo = knochen.leftupleg, ro = knochen.rightupleg; if (!hip || !lo || !ro || !knochen.leftleg || !knochen.leftfoot) return;
       const T = lerp(.60, .455, st), REICH = .80 + .06 * st, c = clamp(REICH / (v * T), .12, .42); L.ph = (L.ph + dt / T) % 1; if (w < .01) return;
       const m = bewegungsPose(this), vor = V3(Math.sin(blick), 0, Math.cos(blick)), quer = V3(-vor.z, 0, vor.x), weich = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-      if (!L.bein) { root.updateMatrixWorld(true); const a = lo.getWorldPosition(V3(0, 0, 0)), b = knochen.leftleg.getWorldPosition(V3(0, 0, 0)), d = knochen.leftfoot.getWorldPosition(V3(0, 0, 0)); L.bein = a.distanceTo(b) + b.distanceTo(d); L.ueber = 0; }
+      if (!L.bein || L.figur!==this) { L.figur=this; root.updateMatrixWorld(true); const a = lo.getWorldPosition(V3(0, 0, 0)), b = knochen.leftleg.getWorldPosition(V3(0, 0, 0)), d = knochen.leftfoot.getWorldPosition(V3(0, 0, 0)); L.bein = a.distanceTo(b) + b.distanceTo(d); L.ueber = 0; }
       const g = L.bein / .82, ph = L.ph, takt = (ph * 2) % 1, twist = Math.cos(2 * Math.PI * (ph - c * .25)), hoehe = (.10 + L.bein * lerp(.935, .915, st)) - (.034 + .010 * st) * Math.cos(2 * Math.PI * (takt - c)) * g;
       if (!m.huefte) { m.huefte = hip; m.ursprung.copy(hip.position); } for (const b of [hip, knochen.spine, knochen.spine1, knochen.spine2, knochen.neck, knochen.head]) if (b) m.merke(b);
       drehZuRuhe(hip, .06 + .13 * st, -.13 * twist, -.035 * twist + .10 * kurve, w); hip.updateMatrixWorld(true);
@@ -13880,17 +13880,61 @@ function makeGlbVisual(m) {
     },
     /* Bremsen: der Koerper lehnt sich gegen den Schwung, ein Fuss stemmt vor.
        u: 0..1 Verlauf, k: Kraft, seite: -1 linker, 1 rechter Fuss vorn */
-    bremsStand(p, blick, u, k, seite, dreh = 0) {
-      const hip = knochen.hips; if (!hip || !knochen.leftfoot) return; const m = bewegungsPose(this), weich = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, w = weich(u / .14) * weich((1 - u) / .42); if (w < .01) return;
-      const vor = V3(Math.sin(blick), 0, Math.cos(blick)), quer = V3(-vor.z, 0, vor.x), punkt = (f, x, y) => p.clone().addScaledVector(vor, f).addScaledVector(quer, x).setY(p.y + y), tief = k * (1 - .75 * weich((u - .45) / .5));
-      if (!m.huefte) { m.huefte = hip; m.ursprung.copy(hip.position); } for (const b of [hip, knochen.spine, knochen.spine1, knochen.neck, knochen.head]) m.merke(b);
-      drehZuRuhe(hip, -.20 * tief, dreh * .5 - .22 * seite * tief, 0, w); hip.updateMatrixWorld(true); const H = hip.getWorldPosition(V3(0, 0, 0)); H.y -= .21 * tief * w; H.addScaledVector(vor, -.12 * tief * w); hip.position.copy(hip.parent.worldToLocal(H)); hip.updateMatrixWorld(true);
-      drehZuRuhe(knochen.spine, .10 * tief, dreh * .2, 0, w); drehZuRuhe(knochen.spine1, .24 * tief, dreh * .3 + .18 * seite * tief, 0, w); drehZuRuhe(knochen.neck, -.05 * tief, dreh * .25, 0, w); drehZuRuhe(knochen.head, -.08 * tief, dreh * .25, 0, w);
-      for (const s of ['left', 'right']) {
-        const i = s === 'left' ? -1 : 1, vorn = i === seite, ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot'], arm = knochen[s + 'arm'], el = knochen[s + 'forearm'], hand = knochen[s + 'hand']; for (const b of [ob, kn, fuss, arm, el, hand]) if (b) m.merke(b);
-        const z = punkt(vorn ? .16 + .24 * tief : -.12 - .10 * tief, i * (.12 + .06 * tief), vorn ? .1 + .015 * tief : .12 + .06 * tief), gy = groundY(z.x, z.z, p.y + .45); if (Math.abs(gy - p.y) < .5) z.y += gy - p.y;
-        gliedZiel(ob, kn, fuss, z, punkt(.9, i * .28, .6), w, null, 0, true); const zehen = vor.clone().addScaledVector(quer, i * .22).setY(vorn ? .32 * tief : -.42 * tief).normalize(); setzeFuss(s, zehen, V3(0, -1, 0).addScaledVector(vor, vorn ? .32 * tief : -.42 * tief), w);
-        if (arm && el && hand) gliedZiel(arm, el, hand, punkt(vorn ? -.10 : .34, i * (.36 + .16 * tief), 1.04 + .14 * tief), punkt(-.35, i * .7, .95), w * .85 * clamp(tief * 1.4, 0, 1), null, 0, true);
+    bremsStand(p, blick, u, k, seite, dreh = 0, schritt, id) {
+      const hip=knochen.hips; if(!hip||!knochen.leftfoot)return;
+      const m=bewegungsPose(this), h=koerperStil(id);
+      const weich=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+      const kehre=!!schritt?.wende, w=weich(u/.22)*weich((1-u)/(kehre?.5:.23));
+      if(w<.001)return;
+      const F=V3(Math.sin(blick),0,Math.cos(blick)), Q=V3(-F.z,0,F.x);
+      const punkt=(f,x,y)=>p.clone().addScaledVector(F,f).addScaledVector(Q,x).setY(p.y+y);
+      // Zwei Kontakte verteilen den Bremsweg. Das Standbein gibt den
+      // Anker erst frei, wenn das andere Bein übernimmt.
+      const last=k*(.43+.57*weich(u/.33))*(1-weich((u-.39)/.53));
+      const nach=weich((u-.16)/.322), fertig=weich((u-.48)/.344);
+      const arme=last*(.74+.26*weich((u-.12)/.28)), gegenzug=last*seite;
+      if(!m.huefte){m.huefte=hip;m.ursprung.copy(hip.position);}
+      for(const b of [hip,knochen.spine,knochen.spine1,knochen.spine2,knochen.neck,knochen.head])m.merke(b);
+      drehZuRuhe(hip,-.146*last,dreh*.5-.135*gegenzug,.035*gegenzug,w);
+      const H=punkt(-.125*last-.076*fertig,.046*gegenzug,.884-.153*last*h.masse);
+      hip.position.lerp(hip.parent.worldToLocal(H),w); hip.updateMatrixWorld(true);
+      drehZuRuhe(knochen.spine,.115*last,dreh*.2,0,w);
+      drehZuRuhe(knochen.spine1,.178*arme,dreh*.3+.14*gegenzug,-.072*gegenzug,w);
+      drehZuRuhe(knochen.spine2,.06*arme,0,0,w);
+      drehZuRuhe(knochen.neck,-.051*last,dreh*.25,0,w);
+      drehZuRuhe(knochen.head,-.076*last,dreh*.25,0,w);
+      for(const s of ['left','right']){
+        const i=s==='left'?-1:1, vorn=i===seite, ob=knochen[s+'upleg'], kn=knochen[s+'leg'], fuss=knochen[s+'foot'];
+        const arm=knochen[s+'arm'],el=knochen[s+'forearm'],hand=knochen[s+'hand'];
+        for(const b of [ob,kn,fuss,arm,el,hand])m.merke(b);
+        const hub=Math.sin((vorn?fertig:nach)*Math.PI);
+        const boden=vorn?.104+.086*hub:.103+.079*(1-nach)+.137*hub;
+        const z=punkt(vorn?.381-.26*fertig:-.331+.434*nach,i*(h.breite-.033*last),boden);
+        if(schritt&&!kehre){
+          // Aus der abklingenden Geschwindigkeit die restliche Strecke
+          // abschätzen. Ein Hindernis darf die Beine nie auseinanderziehen.
+          const rest=Math.min(.91,schritt.rest??0);
+          const abroll=vorn?fertig:nach;
+          const ort=punkt(rest-.17-i*h.schritt,i*h.breite,boden);
+          if(vorn&&u>=.196||!vorn&&nach>.995){
+            const halt=schritt[s]||(schritt[s]=z.clone());
+            z.x=halt.x; z.z=halt.z;
+          }
+          if(!vorn&&nach<.995)z.addScaledVector(F,-.094*(1-nach));
+          z.lerp(ort,abroll);
+          const laengs=F.dot(z.clone().sub(p));
+          z.addScaledVector(F,clamp(laengs,-.435,.436)-laengs);
+        }
+        const gy=groundY(z.x,z.z,p.y+.45);if(Math.abs(gy-p.y)<.5)z.y+=gy-p.y;
+        gliedZiel(ob,kn,fuss,z,punkt(.9,i*.28,.6),w,null,0,true);
+        const rolle=vorn?.206*(1-weich(u/.31))-.252*hub:-.473*(1-nach);
+        const zehe=F.clone().addScaledVector(Q,i*.16).normalize();
+        const achse=Q.clone().negate(), alpha=(fussBasis[s]?.gefaelle||0)-rolle;
+        setzeFuss(s,zehe.applyAxisAngle(achse,alpha),V3(0,-1,0).applyAxisAngle(achse,alpha),w);
+        drehZuRuhe(knochen[s+'toebase'],0,0,0,w);
+        if(arm&&el&&hand)gliedZiel(arm,el,hand,
+          punkt(vorn?-.22+.23*fertig:.264-.235*fertig,i*(h.arm+.20*arme),.849+.096*arme+(vorn?-.072:.036)),
+          punkt(-.35,i*.7,.95),w*.9,null,0,true);
       }
     },
     /* ---- Ganze Haltung aus Zielpunkten (finisher.js) ----
@@ -15261,11 +15305,15 @@ function makeGlbVisual(m) {
     /* Den freien Arm hängen lassen. Beim Schirmhalten stand der zweite Arm
        mit offener Hand ebenfalls in der Luft – das sah aus, als würde die
        Figur jubeln, statt sich vor dem Regen zu schützen. */
-    laufArme(speed, dt, neigung) {
+    laufArme(speed, dt, neigung, id, uebergabe=1) {
       // Das hintere Bein gibt den Takt für den vorderen Arm vor.
       const vor = new THREE.Vector3(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
       const seite = new THREE.Vector3(-vor.z,0,vor.x);
-      const kraft = clamp((speed-2.9)/3.2,0,1);
+      const art=koerperStil(id), m=bewegungsPose(this);
+      const kraft = clamp((speed-2.9)/3.2,0,1)*uebergabe;
+      // Trägheit im Schultergürtel. Nach dem Wiederantritt übernimmt das aktuelle Knie.
+      const schwung = this.armSchwung || (this.armSchwung={});
+      const tau=1-Math.exp(-dt*39/art.masse);
       const sprint = clamp((speed-6)/5,0,1);
       const becken = knochen.hips.getWorldPosition(new THREE.Vector3());
       for (const s of ['left','right']) {
@@ -15273,15 +15321,21 @@ function makeGlbVisual(m) {
         if (!a || !kn || !fa || !b) continue;
         const sch = a.getWorldPosition(new THREE.Vector3());
         const sign = sch.clone().sub(becken).dot(seite) < 0 ? -1 : 1;
-        const rhythmus = clamp(-kn.getWorldPosition(new THREE.Vector3()).sub(becken).dot(vor)*3.1,-1,1);
-        const ziel = sch.clone().addScaledVector(vor,.145+(.266+.09*sprint)*rhythmus)
-          .addScaledVector(seite,sign*(.046-.086*rhythmus)+neigung*.04);
-        ziel.y -= .241 - .208*rhythmus;
+        const knie = -kn.getWorldPosition(V3()).sub(becken).dot(vor);
+        const impuls = Math.tanh(3.65*knie);
+        const rhythmus=schwung[s]=lerp(schwung[s]??impuls,impuls,tau);
+        const schulter=knochen[s+'shoulder'];
+        m.dreh(schulter,0,-sign*.106*impuls*kraft,-sign*.036*rhythmus*kraft);
+        for(const b_ of [a,b,fa])m.merke(b_);
+        a.getWorldPosition(sch);
+        const ziel = sch.clone().addScaledVector(vor,.153+(.295+.097*sprint)*rhythmus*art.zug)
+          .addScaledVector(seite,sign*(.065+.23*(art.arm-.27)-.085*rhythmus)+neigung*.043);
+        ziel.y -= .232-.19*rhythmus-.041*rhythmus*rhythmus;
         const pol = sch.clone().addScaledVector(vor,-.43).addScaledVector(seite,sign*.138);
         pol.y -= .36;
-        gliedZiel(a,b,fa,ziel,pol,.78*kraft);
-        drehZuRuhe(fa,0,0,0,.62*kraft);
-        faust(s,.43*kraft);
+        gliedZiel(a,b,fa,ziel,pol,.84*kraft,null,0,true);
+        drehZuRuhe(fa,-.06*rhythmus,0,.058*sign,.74*kraft);
+        faust(s,(.29+.37*art.faust+.07*sprint)*kraft);
       }
     },
     absprung(tempo, gewicht) {
@@ -16103,7 +16157,7 @@ function makeGlbVisual(m) {
     },
     // Beim Aufprall tragen der vordere Fuß, der hintere Ballen und
     // bei viel Energie die rechte Faust. Erst danach hebt sich der Blick.
-    poseAufprall(a) {
+    poseAufprall(a,id) {
       const {t,dauer,kraft,gross,winkel,ort}=a;
       const B=knochen, U=WELT_HOCH;
       const F=new THREE.Vector3(Math.sin(winkel),0,Math.cos(winkel)), L=U.clone().cross(F);
@@ -16111,7 +16165,9 @@ function makeGlbVisual(m) {
       const druck=glatt(t/(.123+.031*kraft));
       const loesen=glatt((t/dauer-.47)/.48);
       const tief=druck*(1-loesen), k=tief*(gross?1:.53+.27*kraft);
-      const auf=glatt((t/dauer-.19)/.36);
+      const masse=id==='basalt'?1.25:id==='sehne'?.84:1;
+      const auf=glatt((t/dauer-.16)/(.32*masse));
+      const feder=glatt((t/dauer-.49)/.19)*(1-glatt((t/dauer-.68)/.31));
       const ziel=(x,y,z)=>ort.clone().addScaledVector(L,x).addScaledVector(U,y).addScaledVector(F,z);
       const pos=b=>b.getWorldPosition(new THREE.Vector3());
       const hip=ziel(.052*k,.89-(.465+.048*kraft)*k+.041*auf*k,-.045*k);
@@ -16119,7 +16175,7 @@ function makeGlbVisual(m) {
         .multiply(new THREE.Quaternion().setFromAxisAngle(U,winkel));
       flugBecken(hip,achse);
       drehZuRuhe(B.spine,.18+.18*k,.115*k,0,1);
-      drehZuRuhe(B.spine1,.08+.17*k,.085*k,.072*k,1);
+      drehZuRuhe(B.spine1,.08+.17*k-.046*feder,.085*k,.072*k,1);
       drehZuRuhe(B.spine2,.15*k,.20*k,.12*k,1);
       drehZuRuhe(B.neck,-.15-.20*k-.29*auf*k,-.19*k,0,1);
       drehZuRuhe(B.head,-.105-.23*k,-.14*k,0,1);
@@ -16139,7 +16195,7 @@ function makeGlbVisual(m) {
           U.clone().negate().applyAxisAngle(L,kippe),1);
         drehZuRuhe(B[s+'toebase'],front?0:-.48*hinten,0,0,1);
         const zielHand=ziel(i*.385,.92,.16+i*.14);
-        if(front)zielHand.lerp(ziel(.625,.75+.16*auf,-.115),k);
+        if(front)zielHand.lerp(ziel(.625,.75+.16*auf,-.115),k).addScaledVector(F,-.116*feder*masse);
         else if(gross)zielHand.lerp(ziel(-.197,.141,.465),glatt(k));
         else zielHand.lerp(ziel(-.40,.46,.39),k);
         gliedZiel(arm,ell,hand,zielHand,ziel(.62*i,.53,-.18),1,U,ort.y+.1);
@@ -16399,31 +16455,45 @@ function makeGlbVisual(m) {
        mit dem Gesaess auf einer 0,475 m hohen Bank schwebten sie dann. */
     // Stand, Handy und Sitzkontakte beziehen sich auf das Becken.
     // So funktionieren die gleichen Ziele auch bei gedrehten Figuren.
-    poseBereit(w,t) {
-      const B=knochen;
-      if(w<.001 || !B.hips)return;
-      const F=new THREE.Vector3(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
-      const L=new THREE.Vector3(F.z,0,-F.x), U=new THREE.Vector3(0,1,0);
-      const atem=Math.sin(2.04*t)*.012, blick=.052*Math.sin(t*.76)*Math.sin(t*.43);
-      for(const [name,x,y] of [['hips',0,.042],['spine',-.027,0],['spine1',-.025-atem,-.026],
-        ['spine2',-.02-atem,-.028],['neck',-.012,0],['head',.025+atem,blick]]){
-        drehZuRuhe(B[name],x,y,0,w);
+    // Fußziele bleiben beim Gewichtswechsel relativ zur Wurzel fest.
+    // Die Bodenanpassung im nächsten Schritt berücksichtigt Stufen und Bordsteine.
+    poseBereit(w,t,id='haupt') {
+      const B=knochen, hip=B.hips;
+      if(w<.001 || !hip)return;
+      const m=bewegungsPose(this), h=koerperStil(id);
+      const F=V3(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
+      const L=V3(F.z,0,-F.x), U=WELT_HOCH;
+      const takt=t*h.atem, luft=.72*Math.sin(takt)+.28*Math.sin(takt*.82+.41);
+      const wechsel=Math.sin(.42*t+.38)*Math.cos(.17*t), blick=.09*Math.sin(.71*t)*Math.sin(.36*t);
+      if(!m.huefte){m.huefte=hip;m.ursprung.copy(hip.position);}
+      for(const [name,x,y,z] of [
+        ['hips',h.vor,h.dreh,.012*wechsel],['spine',-.027,-.13*h.dreh,-.015*wechsel],
+        ['spine1',-.025-.015*luft,-.22*h.dreh,.005*wechsel],
+        ['spine2',-.02-.012*luft,-.17*h.dreh,0],['neck',-.012-h.vor*.42,-.22*h.dreh,0],
+        ['head',.025+.019*luft-h.vor*.5,blick-.26*h.dreh,0]
+      ]){
+        m.merke(B[name]);drehZuRuhe(B[name],x,y,z,w);
       }
-      for(const side of ['left','right'])drehZuRuhe(B[side+'shoulder'],0,0,0,w);
       root.updateMatrixWorld(true);
-      const hip=B.hips.getWorldPosition(new THREE.Vector3());
-      const point=(x,y,z)=>hip.clone().addScaledVector(L,x).addScaledVector(F,z).addScaledVector(U,y);
+      const basis=hip.getWorldPosition(V3());
+      const punkt=(x,y,z)=>basis.clone().addScaledVector(L,x).addScaledVector(F,z).addScaledVector(U,y);
+      const ziel=punkt(h.gewicht+.019*wechsel,-h.tief+.003*luft,h.vor*.33);
+      hip.position.lerp(hip.parent.worldToLocal(ziel),w);hip.updateMatrixWorld(true);
+      const mitte=hip.getWorldPosition(V3());
       for(const side of ['left','right']){
-        const s=side==='left'?1:-1;
-        // Beide Sohlen tragen Gewicht, ein Fuß steht ein wenig vor.
+        const i=side==='left'?1:-1;
+        for(const n of ['upleg','leg','foot','toebase','shoulder','arm','forearm','hand'])m.merke(B[side+n]);
+        drehZuRuhe(B[side+'shoulder'],0,.018*i*luft,-.015*i*luft,w);
         gliedZiel(B[side+'upleg'],B[side+'leg'],B[side+'foot'],
-          point(s*.191,-.868,s*.079-.046),point(s*.214,-.459,.46),w);
-        sohleAmBoden(side,F.clone().addScaledVector(L,.145*s),L,w);
-        const arm=B[side+'arm'],el=B[side+'forearm'],hand=B[side+'hand'];
-        zieleKnochen(arm,el,point(s*.261,.128,-.081),w);
-        zieleKnochen(el,hand,point(s*.256,-.136,.041+s*.022),w);
-        setzeHand(side,F.clone().multiplyScalar(.16).sub(U),L.clone().multiplyScalar(-s),w);
-        faust(side,.45*w);
+          punkt(i*h.breite,-.829,i*h.schritt-.046),punkt(i*(h.breite+.07),-.459,.46),w,null,0,true);
+        sohleAmBoden(side,F.clone().addScaledVector(L,(.119+h.breite*.23)*i),L,w);
+        const locker=Math.sin(takt-.42-.31*i);
+        const hand=mitte.clone().addScaledVector(L,i*(h.arm+.008*locker))
+          .addScaledVector(U,h.hand+.008*luft+i*h.seite).addScaledVector(F,h.griff-i*h.dreh*.29+.013*locker);
+        const pol=mitte.clone().addScaledVector(L,i*.46).addScaledVector(U,.136).addScaledVector(F,-.4);
+        gliedZiel(B[side+'arm'],B[side+'forearm'],B[side+'hand'],hand,pol,w,null,0,true);
+        setzeHand(side,F.clone().multiplyScalar(.23+h.griff).sub(U),L.clone().multiplyScalar(-i),w);
+        faust(side,clamp(h.faust+.03*locker,0,1)*w);
       }
     },
     /* Eine Tasche tragen: der Arm haengt lang, die Faust schliesst sich um den
@@ -18001,6 +18071,7 @@ function makeProceduralVisual(cfg) {
 /* Handformen: Beugung je Finger (Zeige- bis kleiner Finger), Spreizung,
    Beugung des Daumens und wie weit er absteht. */
 const HAND_FORM = {
+  netz: { f:[.12,.82,.84,.16], s:.075, d:.2, ab:.21 },
   zug: { f:[.48,.55,.49,.33], s:.014, d:.44 },
   bogen: { f:[.44,.58,.64,.59], s:.025, d:.64 },
   flach: { f: [.02, .03, .05, .09], s: .10, d: .05, ab: .10 }, offen: { f: [.10, .12, .15, .20], s: .14, d: .05, ab: .22 }, locker: { f: [.24, .30, .36, .42], s: .03, d: .30 },
@@ -19445,7 +19516,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.65.0 · Gegenverkehr';
+const BAU_STAND = '1.67.0 · Unter Spannung';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -29792,7 +29863,9 @@ function bremsTakt(v, dt) {
   const B = player.brems; if (!B) return; B.t += dt;
   if (B.t >= B.dauer || !player.onGround || player.state !== 'ground' || player.attack || player.dead || player.rollT > 0 || player.dodgeT > 0 || player.symAn || player.haeltObjekt || !B.wende && B.t > .1 && inputDir()) { player.brems = null; return; }
   const ab = Math.atan2(Math.sin((B.nach || 0) - player.facing), Math.cos((B.nach || 0) - player.facing));
-  v.bremsStand(player.pos, v.root.rotation.y, B.t / B.dauer, B.k, B.seite, B.wende ? clamp(ab, -1, 1) * clamp(B.t / .15, 0, 1) * .8 : 0);
+  B.rest=Math.hypot(player.vel.x,player.vel.z)*Math.max(0,1/5.6-dt);
+  if(!B.wende&&B.t>.34)player.auslaufen=.22;
+  v.bremsStand(player.pos, v.root.rotation.y, B.t / B.dauer, B.k, B.seite, B.wende ? clamp(ab, -1, 1) * clamp(B.t / .15, 0, 1) * .8 : 0, B, HELDEN?.jetzt);
 }
 function laufTakt(v, tempo, dt) {
   if (!v.laufSchritt) return; const L = LAUF;
@@ -29869,6 +29942,16 @@ function bodenHaltung(v, tempo, dt) {
 // Visuelle Korrekturen pro Rig. Vor dem nächsten Mixer-Schritt entfernen,
 // damit bei angehaltenen Clips kein einziger Winkel aufsummiert wird.
 const bewegungsPosen = new WeakMap();
+// Gleiche Steuerung und Reichweiten, unterschiedliche Körpersprache.
+const standStile={
+  haupt: {breite:.192,schritt: .121,gewicht: .008,tief:.045,vor:.067,dreh: .095,atem:2.26,arm:.273,hand:-.048,seite:.014,griff:.118,faust:.34,zug:1.04,masse:1},
+  kobalt:{breite:.203,schritt:-.066,gewicht:-.011,tief:.023,vor:.002,dreh:-.045,atem:1.81,arm:.318,hand:-.065,seite:.004,griff:.067,faust:.5,zug:.91,masse:1.14},
+  sehne: {breite:.171,schritt: .145,gewicht:-.021,tief:.049,vor:.031,dreh:-.283,atem:1.98,arm:.263,hand:.012,seite:.046,griff:.187,faust:.27,zug:.95,masse:.86},
+  basalt:{breite:.255,schritt: .052,gewicht: .006,tief:.074,vor:.078,dreh: .039,atem:1.49,arm:.361,hand:-.013,seite:.009,griff:.153,faust:.76,zug:.84,masse:1.36},
+  orkan: {breite:.204,schritt:-.113,gewicht: .019,tief:.035,vor:-.015,dreh:.153,atem:1.72,arm:.296,hand:-.029,seite:-.047,griff:.146,faust:.28,zug:1,masse:.95}
+};
+const koerperStil=id=>standStile[id]||standStile.haupt;
+
 function bewegungsPose(v) {
   let m = bewegungsPosen.get(v);
   if (!m) {
@@ -30019,7 +30102,7 @@ function flugHaltung(v,dt) {
   m.basis.copy(hip.position); m.aktiv=true;
   const pose=bewegungsPose(v);
   for (const [b] of m.teile) pose.merke(b);
-  if (art==='landung') v.poseAufprall(p.aufprall);
+  if (art==='landung') v.poseAufprall(p.aufprall,typeof HELDEN==='undefined'?undefined:HELDEN?.jetzt);
   else if (art==='ausdrehen') {
     const n=p.swing.nachlauf;
     v.poseFreiflug(n.dreh,n.rest-1.12*p.swing.t,0,Math.hypot(p.vel.x,p.vel.z),p.swing);
@@ -30365,10 +30448,12 @@ function updateHeroVisual(dt) {
   if ((!player.onGround || (player.attack && !player.attack.tritt?.vorlauf) || player.platform || player.perchMix > 0.015 || player.rollT > 0) && heroVisual.loeseFusskontakte) {
     heroVisual.loeseFusskontakte();
   }
-  const stehtBereit=player.onGround && player.anim==='idle' && player.state==='ground' &&
-    hSpeed<.18 && !player.dead && !player.duckt && !player.attack && !player.haeltObjekt && !player.haeltGegner &&
+  player.auslaufen=Math.max(0,(player.auslaufen||0)-dt);
+  const endeLauf=player.auslaufen>0 && player.anim==='run' && hSpeed<1.78 && !inputDir();
+  const stehtBereit=player.onGround && player.state==='ground' &&
+    (player.anim==='idle' && hSpeed<.18 || endeLauf) && !player.dead && !player.duckt && !player.attack && !player.haeltObjekt && !player.haeltGegner &&
     !(player.perchMix>.015 || player.rollT>0 || player.dreiPunktT>0 || player.schussT>0 || KAT.aktiv);
-  const standZeit=stehtBereit?.265:.115;
+  const standZeit=stehtBereit?(player.auslaufen>0?.199:.265):.115;
   player.standMix=clamp((player.standMix||0)+(stehtBereit?1:-1)*dt/standZeit,0,1);
   heroVisual.play(player.anim, {
     wandKriechen: player.wandKriechen,
@@ -30560,7 +30645,7 @@ function updateHeroVisual(dt) {
       if(player.standMix>0 && !player.attack && !player.duckt && !KAT.aktiv){
         const m=player.standMix;
         const ruhe=m*m*(3-2*m);
-        heroVisual.poseBereit?.(ruhe,elapsed);
+        heroVisual.poseBereit?.(ruhe,elapsed,HELDEN?.jetzt);
         // Sohlenkontakt am sichtbaren Mesh, die Spielfigur selbst
         // und die Kollisionshöhe bleiben unverändert.
         r.position.y-=.019*ruhe;
@@ -30692,8 +30777,13 @@ function updateHeroVisual(dt) {
   if (heroVisual.laufArme && player.anim==='run' && hSpeed>2.9 && player.onGround &&
       !player.attack && !player.duckt && !player.haeltObjekt && !player.haeltGegner &&
       !KAT.aktiv && player.schussT<=0 && !player.zipNachT && player.rollT<=0 && player.landT<=0) {
-    heroVisual.laufArme(hSpeed,dt,player.neigSeit || 0);
-  }
+    const B=player.brems, u=B ? clamp(B.t/B.dauer,0,1) : 0;
+    const an=B ? B.wende?clamp((u-.61)/.39,0,1):0 : 1;
+    const ab=B ? clamp(1-u/.23,0,1) : 0;
+    const frei=Math.max(an,ab);
+    if(frei>.001)heroVisual.laufArme(hSpeed,dt,player.neigSeit || 0,HELDEN?.jetzt,frei*frei*(3-2*frei));
+    else heroVisual.armSchwung=null;
+  } else heroVisual.armSchwung=null;
   schrittKontakt(heroVisual, hSpeed, dt);
   flugHaltung(heroVisual, dt);
   netzUebergang(heroVisual, dt);
@@ -58174,6 +58264,21 @@ function introEinrichten() {
     });
   }
   window.CITY_INTROBUCH.setzeHaltung(FILM.HALTUNG);
+  // Erst beim Aufruf des Vorspanns laden. Für jeden Auftritt muss das
+  // zugehörige Skelett auch auf einer langsamen Verbindung bereitstehen.
+  const besetzung=['salto','kobalt','orkan','sehne','basalt'], inArbeit=new Map();
+  function ladeFilmfigur(n){
+    if(introFig[n])return introFig[n];
+    if(!inArbeit.has(n)){
+      const task=HELDEN.figur(n==='salto'?'haupt':n).then(v=>{
+        if(!v?.marionette)throw new Error('Filmfigur fehlt: '+n);
+        v.root.visible=false;scene.add(v.root);
+        return (introFig[n]=v);
+      }).finally(()=>inArbeit.delete(n));
+      inArbeit.set(n,task);
+    }
+    return inArbeit.get(n);
+  }
   INTRO = window.CITY_INTRO(THREE, { datei: 'assets/intro.bin?v=1', SFX, filmTon: () => {
       // Bei Netzfehlern bleiben Untertitel und Überspringen verfügbar.
       if(!STIMMEN || EINST.stimmen==='aus')return;
@@ -58191,14 +58296,22 @@ function introEinrichten() {
       let top = b.h + .58;
       for (let i=-3;i<=3;i++) for(let j=-3;j<=3;j++) top=Math.max(top,megaOberkante(b.x+i,b.z+j,b.h+3.8)+.16);
       return { x:b.x, z:b.z, y:top, hub:top-b.h+.28, w:b.w, d:b.d };
-    }, fahrgast, szene: scene, linse: REGIE ? REGIE.bild.film : null, film: () => FILM, wackeln: () => camShake,
-    figurenLaden: () => Promise.all([['salto', 'haupt'], ['kobalt', 'kobalt']].map(([n, id]) => introFig[n] || HELDEN.figur(id).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }))), figurenSpaeter: () => { for (const n of ['orkan', 'sehne', 'basalt']) if (!introFig[n] && !introFig['_' + n]) { introFig['_' + n] = true; HELDEN.figur(n).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }).catch(() => {}); } }, figurenDa: () => !!(introFig.salto && introFig.kobalt),
+    }, fahrgast, impuls: regieKraft, szene: scene, linse: REGIE ? REGIE.bild.film : null, film: () => FILM, wackeln: () => camShake,
+    figurenLaden: () => Promise.all(besetzung.map(ladeFilmfigur)),
+    figurenDa: () => besetzung.every(n=>!!introFig[n]),
     /* Was die Helden in der Hand haben und womit sie auftreten */
     held: {
       blitz: (q) => { const K = KRAFT.orkan; if (K && K.vomHimmel) MEGA_ZUFALL.klammer(() => K.vomHimmel(q, 0, null)); }, knistert: (v) => { const K = KRAFT.orkan; if (!v || !K || !K.blitz || !introSpeer) return; const s = introSpeer.position, o = V3(s.x, s.y + 1.5, s.z); MEGA_ZUFALL.klammer(() => { for (let i = 0; i < 4; i++) K.blitz(o, V3(s.x + rand(-1.6, 1.6), s.y + rand(-1.4, 2.2), s.z + rand(-1.6, 1.6)), .05, .34, 3, 1.1); K.blitz(V3(s.x + rand(-3, 3), s.y + 22, s.z + rand(-3, 3)), o, .11, .26, 4, 1); }); }, pfeil: (v, z) => { const K = KRAFT.sehne, h = v.knochen.lefthand; if (K && K.helferin && h) K.helferin.pfeil(h.getWorldPosition(new THREE.Vector3()), z, { art: 'meister', dmg: 0, tempo: 60, fall: 0, durch: 9, treffer: () => {} }); },
       fels: (art, [x, y, z]) => { const F = KRAFT.basalt && KRAFT.basalt.fels; if (!F) return; if (art === 'risse') { F.risse(x, y, z, 4, 0, 3.4); F.risse(x, y, z, 7, .2, 3.2); } else if (art === 'bricht') { F.brocken(V3(x, y + .3, z), 32, 6.4, .105); F.risse(x, y, z, 9, 0, 2.6); } else for (const [a, b, h, r, w] of [[-1.9, -.7, 1.5, 1, 0], [1.9, -.6, 1.7, 1.05, .05], [-1.1, -2.0, 2.4, 1.1, .1], [1.2, -2.1, 2.7, 1.1, .13], [0, -2.9, 3.3, 1.2, .18], [-3.0, .3, .8, .8, .06], [3.0, .4, .9, .8, .1]]) F.pfeiler(x+a,y,z+b,h*.43,{r:r*.6,kx:-.09,kz:-.18*a,warte:w*2.45,dauer:3.2}); },
-      speer: (v, t) => { const K = KRAFT.orkan; if (!introSpeer) { if (!v || !K || !K.speerBauen) return; introSpeer = stadtOptik(() => K.speerBauen()); scene.add(introSpeer); } introSpeer.visible = !!v; if (!v) return; const h = v.knochen.righthand, e = v.knochen.rightforearm; h.getWorldPosition(introSpeer.position); void e; void t; introSpeer.quaternion.setFromUnitVectors(V3(0, 1, 0), V3(.06, 1, -.05).normalize()); },
-      bogen: (dt, v, C) => { const K = KRAFT.sehne; if (!K || !K.helferin || !v) return; if (!C) { if (introBogen) { introBogen = false; K.helferin.schuetze.aus(); } return; } introBogen = true; if(C.los)K.helferin.schuetze.los(); K.helferin.bild(dt, v, Object.assign({ yaw: v.root.rotation.y, pos: v.root.position, boden: true, tempo: 0, beine: false }, C)); } }, figur: (n) => n==='mira' ? fahrerin() : introFig[n], figurFrei() {},
+      speer: (v) => { const K = KRAFT.orkan; if (!introSpeer) { if (!v || !K || !K.speerBauen) return; introSpeer = stadtOptik(() => K.speerBauen()); scene.add(introSpeer); } introSpeer.visible = !!v; if (!v) return;
+        v.handForm?.('R','halten');v.handForm?.('L','offen');v.root.updateMatrixWorld(true);
+        if(v.netzGriff)v.netzGriff('R',introSpeer.position);else v.knochen.righthand.getWorldPosition(introSpeer.position);
+        const A=INTRO?.an, boden=A&&A.t<63.6 ? A.B.hoehe : v.root.position.y;
+        const h=clamp((introSpeer.position.y-boden-.028)/.96,.08,.996);
+        const x=Math.sqrt(1-h*h), winkel=-.38+.12*Math.sin((A?.t||0)*2);
+        introSpeer.quaternion.setFromUnitVectors(V3(0,1,0),V3(x*Math.cos(winkel),h,x*Math.sin(winkel)));
+      },
+      bogen: (dt, v, C) => { const K = KRAFT.sehne; if (!K || !K.helferin || !v) return; if (!C) { if (introBogen) { introBogen = false; K.helferin.schuetze.aus(); } return; } introBogen = true; if(C.sofort)K.helferin.schuetze.zwinge(); if(C.los)K.helferin.schuetze.los(); K.helferin.bild(dt, v, Object.assign({ yaw: v.root.rotation.y, pos: v.root.position, boden: true, tempo: 0, beine: false }, C)); } }, figur: (n) => n==='mira' ? fahrerin() : introFig[n], figurFrei() {},
     ganove: ganoveEl, ganoveWeg: (v) => { v.root.visible = false; scene.remove(v.root); if (FIGUREN) FIGUREN.vergiss(v); introLeute.delete(v); },
     merke: () => {
       // Im Film ruht der Verkehr. Auch die bereits gezeichneten Instanzen
@@ -58231,7 +58344,16 @@ function introKlick() {
 }
 function introEnde(r, neu) {
   const w = r.war, B = window.CITY_INTROBUCH.ENDE; heroVisual.root.visible = true; if (neu) { TAG.zeit = B.zeit; innenSpielerSetzen({ x: B.x, y: B.y === null ? undefined : B.y, z: B.z }, B.blick); if (ERSTE) ERSTE.start(); }
-  else { TAG.zeit = w.zeit; REGEN.an = w.an; REGEN.staerke = w.regen; innenSpielerSetzen({ x: w.x, y: w.y, z: w.z }, w.blick); } camera.position.copy(camPos); player.iFrames = 2; updateHUD();
+  else { TAG.zeit = w.zeit; REGEN.an = w.an; REGEN.staerke = w.regen; innenSpielerSetzen({ x: w.x, y: w.y, z: w.z }, w.blick); }
+  const ziel=player.pos.clone(); ziel.y+=1.36; begrenzeKamera(ziel,camPos);
+  camera.position.copy(camPos); camera.lookAt(ziel); heroVisual.root.rotation.set(0,player.facing,0);
+  player.iFrames = 2; updateHUD();
+  const decke=document.getElementById('introBlende');
+  if(!r.frueh&&decke?.animate){
+    decke.style.display='block';
+    const licht=decke.animate([{opacity:1},{opacity:0}],{duration:270,easing:'ease-out'});
+    licht.onfinish=()=>{if(!INTRO?.an)decke.style.display='none'};
+  }
 }
 function ruestungRuf() { if (HELDEN && HELDEN.jetzt === 'basalt' && KRAFT.basalt && KRAFT.basalt.riese) { KRAFT.basalt.riese.ruf(); return; } if (RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt') RUESTUNG.ruf(); }
 function ruestungEinrichten() {

@@ -127,7 +127,7 @@
       F_.set=B.aufbau(o);
       for(const f of faeden) f.t=0; F_.delta=V();
       F_.reihe=F_.turm ? F_.turm.g.position.clone().sub(V(-143,54.41,-97)).sub(F_.turm.verschiebung) : V();
-      for (const n of FIG) { const v = o.figur(n); if (v) F_.figs[n] = v; } if (o.figurenSpaeter) o.figurenSpaeter(); for (const [n, art] of Object.entries(B.ganoven)) { const v = o.ganove(art); if (v) F_.figs[n] = v; } o.szene.add(g); o.zeit(B.uhr); o.buehne(true); S.zaehler.gezeigt++;
+      for (const n of FIG) { const v = o.figur(n); if (v) F_.figs[n] = v; } for (const [n, art] of Object.entries(B.ganoven)) { const v = o.ganove(art); if (v) F_.figs[n] = v; } o.szene.add(g); o.zeit(B.uhr); o.buehne(true); S.zaehler.gezeigt++;
       const ok = o.film().fremd({ dauer: B.dauer, weich: false, text: B.text, titel: B.titel || [], schritt, pose(v) { v.root.visible = false; }, takt, kamera, ende }); if (!ok) { raeum(); return false; } return true;
     };
     const jetzt = () => { const B = S.an.B; let i = Math.max(0, S.an.i); while (i < B.szenen.length - 1 && S.an.t >= B.szenen[i + 1].ab) i++; return i; };
@@ -180,7 +180,7 @@
         else if(q.gewebe) q.gewebe.m.visible=false;
       }
       if (Z.platz !== 0 && leute) { const c0 = Z.platz || A.B.platz, r = Z.radius || A.B.radius; for (const c of leute) if (c.visual && c.visual.root.visible && Math.hypot(c.pos.x - c0[0], c.pos.z - c0[2]) < r) { c.visual.root.visible = false; if (c.zeichen) c.zeichen.visible = false; } for (const c of wagen || []) if (c.mesh && c.mesh.visible && Math.hypot(c.mesh.position.x - c0[0], c.mesh.position.z - c0[2]) < r + 3) c.mesh.visible = false; }
-      if (A.B.blende) o.dunkel(A.B.blende(A.t)); if (o.logo) o.logo(A.t - A.B.logoAb, A.B.dauer - A.t);
+      if (A.B.blende) o.dunkel(Math.max(A.B.blende(A.t),weich(1-(A.B.dauer-A.t)/.26))); if (o.logo) o.logo(A.t - A.B.logoAb, A.B.dauer - A.t);
     }
     /* Ein Faden zwischen zwei Punkten, der eine Weile haelt */
     S.faden = (f, t) => { const q = faeden.slice(1).find((x) => x.t <= 0) || faeden[1]; q.f = f; q.t = t; q.m.visible = true; };
@@ -208,13 +208,13 @@
       if (K.eng) begrenze(kz.clone(), kp);
       if (!Z.zug && kp.y < 4 && o.boden) { const y = o.boden(kp.x, kp.z, 2) + .22; if (kp.y < y) kp.y = y; }
       const ha = (K.hand === undefined ? .4 : K.hand) * .016, hz = kp.distanceTo(kz); A.uhr = (A.uhr || 0) + Math.min(dt, .1); const q = A.uhr; kz.x += (Math.sin(q * 2.3) + .6 * Math.sin(q * 5.1 + 1)) * ha * hz * .35; kz.y += (Math.sin(q * 2.9 + 2) + .6 * Math.sin(q * 6.3)) * ha * hz * .35; kz.z += (Math.sin(q * 2.1 + 4) + .6 * Math.sin(q * 4.7 + 2)) * ha * hz * .35;
-      const s = o.wackeln(); if (s > 0) { kp.x += zu() * s * .2; kp.y += zu() * s * .2; kp.z += zu() * s * .2; }
+      const s = o.wackeln()*(o.impuls?.()??1); if (s > 0) { kp.x += zu() * s * .2; kp.y += zu() * s * .2; kp.z += zu() * s * .2; }
       cam.position.copy(kp); M.lookAt(kp, kz, hoch); cam.quaternion.setFromRotationMatrix(M); A.fov = K.fov[0] + ((K.fov[1] === undefined ? K.fov[0] : K.fov[1]) - K.fov[0]) * u; cam.fov = A.fov; if (K.roll) cam.rotateZ(K.roll[0] + (K.roll[1] - K.roll[0]) * u); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       if (A.schnitt) { A.schnitt = false; A.neu = true; o.film().lichtWahl(F, Z.licht || null, kp.clone(), kz.clone()); }
       const L = o.linse; if (L) { const b = K.bl === undefined ? 0 : K.bl; L.an = b > 0 ? 1 : 0; if (b > 0) { let d = hz; if (K.fokus) { const v = A.figs[K.fokus]; if (v) { f_.set(0, 0, -1).applyQuaternion(cam.quaternion); d = kn(v, 'head').sub(cam.position).dot(f_); } } d = Math.max(.4, d); L.fokus = A.neu ? d : L.fokus + (d - L.fokus) * .3; L.staerke = 1.3; L.rand = .10 + .10 * (1 - b); L.blende = .0055 + .0095 * b; } else L.staerke = 0; A.neu = false; }
     }
     function raeum() { const A = S.an; if (!A) return; A.set?.weg(); A.turm?.weg(); A.wache?.weg(); for (const [n, v] of Object.entries(A.figs)) { v.introFest = null; if (FIG.includes(n)) { v.root.visible = false; o.figurFrei(n, v); } else o.ganoveWeg(v); } for (const m of flammen || []) m.visible = false; for (const q of strahlen) { q.t = 0; q.m.visible = false; } for (const q of faeden) { q.t = 0; q.m.visible = false; if(q.gewebe) q.gewebe.m.visible=false; } if (g.parent) g.parent.remove(g); if (o.dunkel) o.dunkel(0); if (o.logo) o.logo(-1, 9); if (o.held) { o.held.speer(null); o.held.bogen(.016, A.figs.sehne, null); } o.buehne(false); S.an = null; }
-    function ende(frueh) { const A = S.an; if (!A) return; if (frueh) { S.zaehler.uebersprungen++; o.film().aus=null; } const w = A.war, f = A.fertig; raeum(); if (f) f({ frueh, war: w }); }
+    function ende(frueh) { const A = S.an; if (!A) return; if (frueh) S.zaehler.uebersprungen++; o.film().aus=null; const w = A.war, f = A.fertig; raeum(); if (f) f({ frueh, war: w }); }
     return S;
   };
 })();

@@ -117,7 +117,25 @@
       rock.box(.85,.218,1.37,x,höhe-.14,d,0x714634,.31*i);
     }
     rock.box(1.58,.246,1.62,-5,-.133,-6.967,0x56434a);
+    for(let j=0;j<7;j++){
+      const a=j*.897;let p=[-5,-.006,-6.967];
+      for(let i=1;i<=5;i++){
+        const b=a+.091*Math.sin(i*12.3+j*4.2), q=[-5+.149*i*Math.cos(b),-.006,-6.967+.149*i*Math.sin(b)];
+        lava.beam(p,q,.017-i*.002,.011,0xff9d36);p=q;
+      }
+    }
     fertig(rock,stein);fertig(lava,stein,hell);
+    // Seitliche Stützen schließen die Lücke zur Unterseite der Brücke.
+    const stuetzen=gruppe(), saeulen=new Batch(), glimmen=new Batch();
+    for(const i of [-1,1]){
+      const x=-5+1.236*i;
+      saeulen.beam([x+.43*i,-9,-7.601],[x,-.15,-7.38],.952,.964,0x684338);
+      saeulen.box(1.02,.261,1.24,x,-.13,-7.38,0x895032);
+      saeulen.box(.857,.521,1.063,x-i*.144,-.536,-7.34,0x4a3839,.124*i);
+      glimmen.beam([x+.241*i,-3.7,-6.925],[x-.268*i,-.78,-6.783],.043,.051,0xff6821);
+      glimmen.box(.809,.042,.034,x-.089*i,-.269,-6.795,0xffb746);
+    }
+    fertig(saeulen,stuetzen);fertig(glimmen,stuetzen,hell);
     // Bedienhebel und gekoppelter Zungenantrieb.
     const schalter=gruppe(),hebel=gruppe(schalter);schalter.position.set(12,0,1.28);
     function klotz(g,x,y,z,dx,dy,dz,f){
@@ -261,7 +279,21 @@
       m.box(.133,2.275,2.67,-11.411,1.155,0,dunkel);
       e.box(.093,.051,1.576,-11.334,1.847,0,band);
       m.box(.188,.742,2.568,-.06,.27,0,lack);m.box(.142,.228,2.684,.011,.036,0,rand);
-      if(!u){m.box(.835,.137,2.493,.254,.039,0,stahl);e.box(.014,.019,2.41,.671,.061,0,band);}
+      if(!u){
+        for(const s of [-1,1]) {
+          m.box(.103,.77,.128,.004,1.42,1.362*s,stahl);
+          for(let j=0;j<3;j++)m.box(.112,.039,.151,.011,1.178+.083*(2*j+(s<0?1:0)),1.367*s,alu);
+        }
+        m.box(1.043,.137,2.493,.357,.039,0,stahl);e.box(.014,.019,2.41,.884,.061,0,band);
+        for(let j=0;j<12;j++)m.box(.027,.008,2.42,.18+j*.057,.109,0,rand);
+      }else{
+        // Laibung vor der Scheibe statt Handballen im Glas.
+        m.box(.079,.141,2.581,.039,1.224,0,stahl);
+        for(let s of [-1,1]){
+          m.box(.108,.241,.205,.065,1.225,s*.283,rand);
+          e.box(.026,.026,.148,.111,1.121,s*.283,band);
+        }
+      }
       m.box(.082,.107,2.49,.018,.624,0,rand);
       e.box(.03,.047,1.279,.055,.487,0,band);
       m.box(.31,.366,2.636,-.148,2.198,0,lack);
@@ -275,7 +307,8 @@
       m.box(.28,.472,.326,-1.67,.222,-.03,stahl);
       for(let i=0;i<6;i++)e.box(.063,.021,.089,-.792,.813,.296+.102*i,i<2?rot:i<3?mint:gold);
       const hand=gruppe(g);hand.position.set(-1.024,.811,-.274);
-      klotz(hand,0,.095,0,.038,.236,.043,rand);klotz(hand,0,.219,0,.094,.084,.219,orange);griffe.push(hand);
+      klotz(hand,0,.095,0,.038,.236,.043,rand);klotz(hand,0,.219,0,.049,.043,.175,rand);
+      for(const s of [-1,1])klotz(hand,0,.219,s*.093,.058,.052,.025,orange);griffe.push(hand);
       schild(.017,2.211,0,2.25,.279,'#0c1822',u?'U2   WEST END':'U1   EAST END',u?'#ffca65':'#70ffff',pi/2,g);
       schild(-.551,.918,0,1.164,.164,'#071625',u?'U2    WEST END':'U1    EAST END','#ffca68',-pi/2,g);
       schild(-2.256,2.11,0,1.81,.242,'#0b1322',u?'U2   WEST END':'U1   EAST END',u?'#ffb566':'#70ffff',pi/2,g);
@@ -311,9 +344,11 @@
     const kappe=gruppe(),stoff=new Batch();kreis(stoff,.123,.064,0,.01,0,0x132339);
     kreis(stoff,.119,.012,0,-.01,0,0xd78f32);stoff.box(.187,.018,.112,0,-.027,.092,rand);
     stoff.box(.038,.037,.014,0,.016,.122,0xffcd6a);kreis(stoff,.134,.022,0,.046,0,0x293f69);fertig(stoff,kappe);
+    // Je einer der gelben Griffe bei -3.44, -5.52, -7.60 und -9.68 m,
+    // jeweils um 57 cm versetzt. Haltepunkte sind im Wagen befestigt.
     const gaesteDaten=[
-      [-3.24,.948,-Math.PI,.97,true],[-4.92,-.968,0,1.02,true],[-5.32,.23,1.88,.97,false],
-      [-7.36,.998,-Math.PI,.94,true],[-8.23,-.33,1.22,1.019,false]
+      [-3.24,.948,-Math.PI,.97,true],[-4.92,-.968,0,1.02,true],[-5.252,.376,1.88,.97,false],
+      [-7.36,.998,-Math.PI,.94,true],[-8.336,-.355,1.22,1.019,false]
     ];
     function menschen(t,r,B){
       for(let i=0;i<gaeste.length;i++){
@@ -322,19 +357,38 @@
         v.root.visible=root.visible&&(u?(t>9.9&&t<12.36||t>=20.48&&t<54):(t<12.36||t>=22.44&&t<63.6));
         if(!v.root.visible)continue;
         const [x,z,yaw,g,sitzt]=i===10?[-1.52,-.03,Math.PI/2,1,true]:gaesteDaten[(i+(u?2:0))%5];
-        const or=V(q.x+x*Math.cos(q.w)+z*Math.sin(q.w),Y+.024,q.z+z*Math.cos(q.w)-x*Math.sin(q.w));
-        const reaktion=ease(4+i*.15,8.3,t)*(1-ease(52.35,55.46,t)),woge=.06*Math.sin(4*t+i)+.18*Math.sin(t*.8+i)*reaktion;
-        const k=[-.12+Math.sin(2*t+i)*.09,.28*Math.cos(t+i*.4)+.44*Math.sin(i)*reaktion];
-        v.marionette({b:0,h:[0,0,sitzt?.583:.922,sitzt?.09:.015,.093*Math.sin(i),woge*.34],
-          s:[.096+reaktion*.105,.21*Math.sin(i+3),woge*.44],k,kopf:k,
-          hl:i===10?[.493,.27,1.02]:sitzt?[.389,.189,.638+.55*reaktion*(i%2)]:[.27,.28,z>0?1.13:1.75],
-          hr:i===10?[.42,-.19,.95]:[.368,-.203,sitzt?.634+.287*reaktion:1.168+.23*reaktion],
-          fl:[sitzt?.424:.13,.154,.104,0],fr:[sitzt?.452:-.206,-.162,.109,.09]},or,q.w+yaw,g);
+        const ort=(a,b,c)=>V(q.x+a*Math.cos(q.w)+c*Math.sin(q.w),Y+b,q.z+c*Math.cos(q.w)-a*Math.sin(q.w));
+        const or=ort(x,.024,z),s=z>0?1:-1;
+        const zeit=t-.046*((3*i+2)%5);
+        const impuls=(a,d)=>ease(a,a+.192,zeit)*(1-ease(a+.192,a+d,zeit));
+        const reaktion=ease(4+i*.15,8.3,t)*(1-ease(52.35,55.46,t));
+        const ruck=impuls(u?10.83:6.14,1)+impuls(u?20.96:23.36,1.2)+impuls(u?30.39:29.24,1.37)
+          -.32*impuls(30.98,.72)+impuls(38.33,.81)+impuls(u?50.67:53.16,1.12);
+        const woge=.044*Math.sin(4*t+i)+.074*Math.sin(t*.8+i)*reaktion;
+        const k=[-.12+Math.sin(2*t+i)*.09+.22*ruck,.28*Math.cos(t+i*.4)+.44*Math.sin(i)*reaktion-.19*ruck];
+        const stop=sitzt?.12:.17,links=z>0?'L':'R';
+        const schutz=.38*reaktion+.48*ruck;
+        const p={b:0,h:[sitzt?0:.056*ruck,sitzt?.029*s*ruck:woge*.74,sitzt?.583:.889-.095*ruck,
+          sitzt?.08+.27*ruck:.017+.18*ruck,.085*Math.sin(i),woge*.38+s*stop*ruck],
+          s:[.053+reaktion*.081+.18*ruck,.175*Math.sin(i+3),woge*.44],k,kopf:k,
+          hl:i===10?[.493,.27,1.02]:[.389,.189,.638+(i%2?.83:.25)*schutz],
+          hr:i===10?[.42,-.19,.95]:[.368,-.203,.634+(i%2?.31:.74)*schutz],
+          fl:[sitzt?.424:.185,.154,.104,0],fr:[sitzt?.452:-.206,-.162,.109,.09]};
         if(!sitzt){
-          const px=z>0?-4.95:-8.17,pz=z>0?.713:-.713;
-          const ziel=V(q.x+px*Math.cos(q.w)+pz*Math.sin(q.w),Y+1.795,q.z+pz*Math.cos(q.w)-px*Math.sin(q.w));
-          v.handAn?.(z>0?'R':'L',ziel,1,.12);
-          v.handForm?.(z>0?'R':'L','halten');
+          const offen=links==='L'?'hl':'hr';
+          p[offen]=[.288+.131*ruck,s*(.314+.087*ruck),1.054+.312*schutz+.124*Math.sin(4*t+i)];
+          p[links==='L'?'hr':'hl']=[.23,-s*.372,1.793];
+        }
+        v.marionette(p,or,q.w+yaw,g);
+        if(!sitzt){
+          const px=s>0?-4.95:-8.17;
+          const ziel=ort(px-.028,1.765,s*.685);
+          const seite=s>0?'R':'L';
+          v.handAn?.(seite,ziel,1,.143);
+          v.handForm?.(seite,'halten',V(0,1,0),V(Math.sin(q.w+yaw),0,Math.cos(q.w+yaw)));
+          v.handForm?.(links,'offen');
+        }else{
+          v.handForm?.('L','locker');v.handForm?.('R',ruck>.48?'offen':'locker');
         }
       }
     }
@@ -349,7 +403,7 @@
         m.quaternion.setFromUnitVectors(achse,d.normalize());m.updateMatrix();o.setMatrixAt(o.count++,m.matrix);
       },ende(){o.visible=o.count>0;o.instanceMatrix.needsUpdate=true}};
     }
-    const seil=pool(168,0xeaffff), blauLicht=pool(135,0x537dff,.39),blitz=pool(141,0xc0fbff),partikel=pool(109,0xffbb60);
+    const seil=pool(272,0xeaffff), blauLicht=pool(135,0x537dff,.39),blitz=pool(141,0xc0fbff),partikel=pool(109,0xffbb60);
     const ladungen=Array.from({length:6},()=>licht(0,0,0,0x81edff,1.58));
     const stromLicht=licht(0,0,0,0x71a1ff,3.8),wucht=licht(0,0,0,0xff9947,1);
     const jet=Array.from({length:2},()=>[geo(new T.ConeGeometry(1,1,12),uni(0x279eff,.49)),
@@ -370,40 +424,97 @@
       q.box(.48,.47,.49,x,2.4+.68*Math.sin(x),z,gold);
       q.beam([x,-1.23,-1.42],[x,.076,z],.19,.25,rand);fertig(q,matte);
     }
-    function gewebe(v,r,t){
-      if(!v||t<24.18||t>53.13)return;
-      const flug=[24.18,24.63,25.49,25.92,26.73,27.1], finger=[];
+    // Die Zugfäden kommen beim Schuss aus dem Handgelenk. Beim Anlegen
+    // laufen sie in die Finger. Eine geflochtene Schlaufe bleibt pro Faust.
+    const griff=[V(),V()];
+    function gewebe(v,r,t,flug){
+      if(!v||!v.root.visible||t<flug[0]||t>53.13)return;
+      const frei=ease(52.95,53.13,t);
       for(let i=0;i<2;i++){
-        v.handForm?.(i?'R':'L',t<27.32?'locker':'faust');
-        const q=punkt(v,i?'righthand':'lefthand');
-        finger.push(q);
+        const s=i?'R':'L',name=i?'righthand':'lefthand',f=griff[i];
+        let wurf=0;
+        for(let j=i;j<6;j+=2)wurf=Math.max(wurf,ease(flug[j]-.125,flug[j],t)*(1-ease(flug[j]+.066,flug[j]+.232,t)));
+        const pack=ease(flug[i]+.051,flug[i]+.243,t)*(1-frei);
+        const dir=V(-.5,.18,i?-.38:.38).normalize();
+        v.handForm?.(s,'locker',dir,V(0,-1,0));
+        v.handForm?.(s,'faust',null,null,pack);
+        v.handForm?.(s,'netz',null,null,wurf);
+        v.root.updateMatrixWorld(true);
+        const hand=punkt(v,name);
+        f.copy(hand);
+        if(v.netzGriff){
+          v.netzGriff(s,f);f.y-=Y;
+          f.lerp(hand,1-pack);
+        }
       }
       for(let j=0;j<6;j++){
-        const s=j%2?-1:1, h=finger[j%2], u=ease(flug[j],flug[j]+.293,t);if(u<=0)continue;
-        const ziel=anker[j], f=h.clone().lerp(ziel,u*(1-ease(52.95,53.13,t)));
-        // Enges Aufspreizen direkt an den Handflächen. Die Fäden laufen
-        // außerhalb des Lichtraums, damit sie den Wagen nicht schneiden.
-        const knick=V(r.a+.18,1.165+j*.114,-1.42+1.79*s).lerp(h,1-u);
-        seil.strich(h,knick,.017);seil.strich(knick,f,.027);
-        for(let i=0;i<5;i++){
-          const w=i*2*pi/5, punkt=f.clone().add(V(.08*Math.sin(w),.65*Math.cos(w)*u,.34*Math.sin(w)*u));
-          seil.strich(f.clone().lerp(knick,.16),punkt,.014);
+        const s=j%2?-1:1, u=ease(flug[j],flug[j]+.277,t);
+        if(u<=0)continue;
+        const h=griff[j%2],a=anker[j],f=h.clone().lerp(a,u*(1-frei));
+        const start=j>=2&&t<flug[j]+.22?punkt(v,s>0?'lefthand':'righthand').lerp(h,ease(flug[j]+.05,flug[j]+.22,t)):h;
+        // Über beide vorderen Außenkanten, seitlich am Wagen vorbei.
+        const b=V(r.a+.074,1.203+.083*j,-1.42+1.438*s).lerp(start,1-u+u*frei);
+        const end=f.clone().lerp(b,.107);
+        const k=.011+.004*r.zug;
+        const straff=ease(.53,1,u)*(.64+.36*r.zug);
+        // Sechs Seile gleiten über die Rundung des Eckpfostens.
+        const ein=b.clone().lerp(start,.115),aus=b.clone().lerp(end,Math.min(.4,.126/Math.max(.01,b.distanceTo(end))));
+        let prev=ein;
+        for(let i=1;i<=5;i++){
+          const x=i*.2,z=ein.clone().lerp(b,x).lerp(b.clone().lerp(aus,x),x);
+          seil.strich(prev,z,k);prev=z;
         }
-        if(j>=2&&u>.92)for(let k=1;k<=5;k++){
-          const a=knick.clone().lerp(f,k/6),d=knick.clone().lerp(anker[j-2],k/6);
-          seil.strich(a,d,.018);
+        for(let st=0;st<2;st++){
+          const von=st?aus:start, bis=st?end:ein;
+          const n=st?7:4,laenge=von.distanceTo(bis);
+          const sag=Math.min(.33,laenge*.11)*(1-straff)*(.57+.43*Math.cos(t*14+j));
+          let alt=von;
+          for(let l=1;l<=n;l++){
+            const q=l/n,p=von.clone().lerp(bis,q),w=Math.sin(q*pi);
+            p.y-=sag*w;p.z+=w*.049*Math.sin(q*7+t*23)*(1-straff);
+            seil.strich(alt,p,k*(st?1.12:.87));alt=p;
+          }
+        }
+        let vor=null;
+        for(let i=0;i<=6;i++){
+          const w=i*pi/3,q=f.clone().add(V(0,.468*Math.cos(w)*u,.483*Math.sin(w)*u));
+          if(i)seil.strich(vor,q,.008);
+          if(i!==6)seil.strich(end,q,.012);
+          vor=q;
+        }
+        if(j>=2&&u>.951)for(let k=1;k<=5;k++){
+          const q=k/6,p=b.clone().lerp(end,q),d=b.clone().lerp(anker[j-2],q);
+          seil.strich(p,d,.008);
         }
       }
     }
+    const staerke=()=>o.impuls?.()??1;
+    // Länge und Endpunkte bleiben lesbar, auch wenn die Kamera am Speer vorbeifährt.
     function bogen(a,b,t){
+      const lang=Math.min(1,a.distanceTo(b)*.125), k=staerke(), breite=.018+lang*.019;
       let vor=a;
-      for(let k=1;k<=23;k++){
-        const j=k/23, e=Math.sin(j*pi), f=t*52+k*437;
-        const q=a.clone().lerp(b,j).add(V(Math.cos(f)*.51*e,Math.sin(f*1.7)*1.13*e,Math.sin(3.13*f)*.945*e));
-        blitz.strich(vor,q,.091);blauLicht.strich(vor,q,.24);
-        if(k%3===0)blitz.strich(vor,vor.clone().add(V(Math.cos(f)*1.92,-1.28,1.12)),.03);
+      for(let i=1;i<=23;i++){
+        const j=i/23, f=t*(9+14*k)+i*437, e=(.043+lang*.53)*Math.sin(j*pi)*(.41+.59*k);
+        const q=a.clone().lerp(b,j).add(V(Math.cos(f)*.61*e,Math.sin(f*1.7)*e,Math.sin(2.13*f)*.71*e));
+        blitz.strich(vor,q,breite);blauLicht.strich(vor,q,breite*2.7);
+        if(k>.4&&i%4===0)blitz.strich(vor,vor.clone().add(V(Math.cos(f)*1.62*e,-.98*e,.71*e)),breite*.41);
         vor=q;
       }
+    }
+    const split=pool(60,0x714634);
+    function geröll(t,r){
+      split.start();
+      if(t>=43.65&&t<48.3&&staerke()>0) for(const ab of [43.72,44.52,45.4,46.83]){
+        for(let i=0;i<17;i++){
+          const u=t-ab-(i%6)*.026;
+          if(u<0||u>1.17||i>16*staerke())continue;
+          const winkel=i*2.4+ab, d=.65+u*(.24+i%5*.25);
+          const q=V(-5+Math.cos(winkel)*d,r.hub-1.785+u*(.32+.34*(i%4)-4.9*u),-7+Math.sin(winkel)*d);
+          const gr=(.031+.018*(i%4))*(1-ease(.6,1.17,u));
+          split.strich(q,q.clone().add(V(Math.sin(7*u+i)*gr,gr*.98,Math.cos(6*u+i)*gr)),gr);
+        }
+      }
+      split.ende();
     }
     function sprueht(a,t,k,richtung=1,n=19){
       if(k<.01)return;
@@ -418,11 +529,14 @@
         a.visible=b.visible=c.visible=!!v&&t>=20.48&&t<=54.08;
         if(!a.visible)continue;
         const fus=punkt(v,i?'rightfoot':'leftfoot'),w=v.root.rotation.y;
-        const druck=V(-Math.sin(w),-.36,-Math.cos(w)).normalize();
-        c.position.copy(fus).addScaledVector(druck,.142);
+        const seite=(i?1:-1)*(.12+.18*r.stoss);
+        const druck=V(-Math.sin(w)+seite*Math.cos(w),-.17-.34*r.stoss,-Math.cos(w)-seite*Math.sin(w)).normalize();
+        const schub=1-.71*r.stoss+.57*ease(21.22,21.65,t)*(1-ease(22,22.64,t));
+        c.position.copy(fus).addScaledVector(druck,.127);
+        c.scale.setScalar(.41+.46*schub);
         for(const [p,f] of [[a,1],[b,.57]]){
-          const d=(1.03+.16*Math.sin(50*t+i))*f;
-          p.scale.set(.133*f,d,.133*f);
+          const d=(.916+.064*Math.sin(33*t+i))*f*schub;
+          p.scale.set(.095*f*schub,d,.095*f*schub);
           p.quaternion.setFromUnitVectors(V(0,1,0),druck);
           p.position.copy(fus).addScaledVector(druck,.07+d*.5);
         }
@@ -432,7 +546,7 @@
     function effekt(A,r){
       const t=A.t,v=A.figs;
       for(const p of [seil,blauLicht,blitz,partikel])p.start();
-      gewebe(v.salto,r,t);antrieb(v.kobalt,t,r);
+      geröll(t,r);gewebe(v.salto,r,t,A.B.abschuss);antrieb(v.kobalt,t,r);
       if(t>=20.96&&t<53.47){
         for(let s of [-1,1]){
           sprueht(V(r.a-.19,-.379,-1.42+1.367*s),t,t>23.34?.94:0,-1);
@@ -443,7 +557,7 @@
       for(const m of ladungen)m.visible=false;
       if(stromLicht.visible){
         const rechts=punkt(v.orkan,'righthand'),links=punkt(v.orkan,'lefthand');
-        stromLicht.position.copy(rechts);stromLicht.scale.setScalar((.885+1.019*Math.abs(Math.sin(19*t)))*(1-ease(38.26,38.85,t)));
+        stromLicht.position.copy(rechts);stromLicht.scale.setScalar((.46+.24*staerke()*Math.abs(Math.sin(16*t)))*(1-ease(38.26,38.85,t)));
         const a=V(r.a-.91,2.82,-1.42),z=V(r.b+.91,2.82,r.z);
         if(t<38.27){
           bogen(a,rechts,t);bogen(z,links,t+.314);
@@ -451,9 +565,9 @@
           for(let i=0;i<6;i++){
             const u=(t*1.17+i/6)%1, q=ladungen[i];
             q.visible=true;q.position.lerpVectors(i%2?a:z,i%2?rechts:links,u);
-            q.scale.setScalar(.87+1.58*Math.sin(Math.PI*u));
+            q.scale.setScalar((.27+.66*Math.sin(Math.PI*u))*staerke());
           }
-          bogen(rechts,links,t+.597);
+
         }
         if(t>37.78&&t<38.47)bogen(rechts,V(2.48,0,2.94),t);
       }
@@ -470,7 +584,7 @@
       }
       wucht.visible=t>=47.86&&t<48.33;
       if(wucht.visible){
-        wucht.position.set(11.92,.74,1.38);wucht.scale.setScalar(1.6*(1-r.weiche));
+        wucht.position.set(11.92,.74,1.38);wucht.scale.setScalar(1.6*(1-r.weiche)*staerke());
         sprueht(wucht.position,t,.61,1,27);
       }
       for(const p of [seil,blauLicht,blitz,partikel])p.ende();
@@ -492,13 +606,15 @@
         setze(blauZug[0],A.B.wagen(r,0));blauZug[1].position.set(r.a-11.6,0,-1.42);
         setze(gelbZug[0],B);setze(gelbZug[1],A.B.wagen(r,2));
         for(const m of tor)m.position.x=-1.52-1.566*r.tuer;
-        for(const m of griffe)m.rotation.z=.92*ease(28.18,29.24,t);
+        for(const [i,m] of griffe.entries())m.rotation.z=.123*ease(5.45,6.04,t)+.81*ease(28.17+i,28.76+i,t)-.114*ease(28.76+i,28.94+i,t)+.109*ease(28.96+i,29.21+i,t);
         for(let i=0;i<2;i++)zeiger[i].position.x=(i?1:-1)*(.271-.153*ease(4.6,12.41,t));
         for(const m of lichter)m.material.opacity=.55+.44*Math.sin(5.96*t);
         for(const m of kopflicht)m.scale.setScalar(.433+.85*r.strom);
         warnDisplay.visible=t<51.52;
         for(const m of motoren)m.visible=r.strom>.07&&(r.strom>.9||Math.sin(54*t)>-.3);
-        bruecke.position.y=r.hub;stein.position.y=r.hub-3.13-.49*ease(43.86,46.97,t);
+        bruecke.position.y=r.hub;stein.position.y=r.hub-1.738-r.druckHoehe;
+        stuetzen.visible=t>51.58;
+        stuetzen.position.y=-1.57-9.85*(1-ease(51.58,52.48,t));
         hebel.rotation.x=-1.13*r.weiche;
         ziel.material.color.setHex(r.weiche>.88?0x26ff94:0xff361b);signal.material.color.copy(ziel.material.color);
         for(let i=0;i<2;i++){
@@ -513,10 +629,39 @@
           q.handForm?.('L','halten');if(!phone.visible)q.handForm?.('R','locker');
           if(t<52.6){
             const w=griffe[0].rotation.z;
-            q.handAn?.('L',V(r.a-1.024-.206*Math.sin(w),Y+.82+.206*Math.cos(w),-1.694),1,.25);
+            const ansatz=V(r.a-1.024-.219*Math.sin(w)-.074,Y+.811+.219*Math.cos(w)+.023,-1.694);
+            q.handAn?.('L',ansatz,1,.11);
+            q.handForm?.('L','halten',V(1,-.28,0),V(-.28,-1,0));
+            if(t>28.4&&t<30.21){
+              const kontakt=ease(28.62,29.42,t)*(1-ease(29.72,30.168,t));
+              q.handAn?.('R',V(r.a-.867,Y+.889,-1.024),kontakt,.096);
+              q.handForm?.('R','zeigen',V(.76,-.62,0),V(-.62,-.76,0),kontakt);
+            }
           }
         }
-        if(t>=54.41&&t<59.38&&v.salto)for(const s of ['L','R'])v.salto.handForm?.(s,'locker',null,null,.98);
+        if(t>=53.43&&v.salto){
+          for(const s of ['L','R'])v.salto.handForm?.(s,'locker',null,null,.98);
+          if(t>56.22&&v.mira){
+            // Getrennte Initiativen. Mira sucht Halt, Salto schließt später die Arme.
+            const kontakt=ease(56.24,56.74,t);
+            for(const [ich,du,verzug] of [[v.mira,v.salto,0],[v.salto,v.mira,.419]]){
+              for(const [s,n,j] of [['L','rightarm',1],['R','leftarm',-1]]){
+                const u=ease(58.944+verzug,59.676+verzug,t);
+                const hand=du.knochen[n].getWorldPosition(V());
+                const vor=V(Math.sin(ich.root.rotation.y),0,Math.cos(ich.root.rotation.y));
+                const li=V(vor.z,0,-vor.x);
+                const hoch=(ich===v.mira?j:-j)>0;
+                hand.addScaledVector(vor,-.087+.221*u).addScaledVector(li,j*(.038+.116*Math.sin(u*pi)));
+                hand.y-=(hoch?.016:.151)+.068*(1-u);
+                if(verzug)hand.y+=.012*Math.sin(31*t)*(1-u);
+                ich.handAn?.(s,hand,kontakt,.152);
+                ich.handForm?.(s,'locker',vor.clone().multiplyScalar(1-u).addScaledVector(li,-j*u).setY(.33-.66*u),
+                  li.clone().multiplyScalar(-j*(1-u)).addScaledVector(vor,-u),kontakt*.88);
+              }
+              ich.root.updateMatrixWorld(true);
+            }
+          }
+        }
         let j=0;
         for(const m of schatten)m.visible=false;
         for(const f of zeigt){
@@ -531,15 +676,19 @@
         if(kobalt&&t>20.86&&t<54.12&&kobalt.root.visible){
           const w=kobalt.root.rotation.y,avant=V(Math.sin(w),0,Math.cos(w));
           for(const [s,i] of [['L',1],['R',-1]]){
-            const but=V(r.b,Y+1.24,r.z).addScaledVector(avant,-.068).addScaledVector(V(Math.cos(w),0,-Math.sin(w)),.325*i);
-            kobalt.handAn?.(s,but,ease(20.86,21,t),.22);kobalt.handForm?.(s,'stuetzen',avant,V(0,1,0));
+            const but=V(r.b,Y+1.183,r.z).addScaledVector(avant,-.152).addScaledVector(V(Math.cos(w),0,-Math.sin(w)),.283*i);
+            const schliesst=ease(20.74,20.938,t);
+            kobalt.handAn?.(s,but,schliesst,.293);
+            kobalt.handForm?.(s,'stuetzen',V(.12*avant.x,.98,-i*.18),avant,schliesst);
           }
           kobalt.root.updateMatrixWorld(true);
         }
         if(basalt&&basalt.root.visible&&t>43.4&&t<54){
           for(const [s,i] of [['L',1],['R',-1]]){
-            basalt.handAn?.(s,V(-5+i*.346,Y+r.hub-1.717,-7.064),ease(43.4,43.9,t),.219);
-            basalt.handForm?.(s,'stuetzen',V(0,1,0),V(0,0,-1));
+            const start=s==='L'?52.52:52.638, kontakt=1-ease(start,start+.112,t);
+            if(kontakt>0)basalt.handAn?.(s,V(-5+i*.296,Y+r.hub-1.789,-7.062),kontakt,.25);
+            basalt.handForm?.(s,'locker',null,null,1-kontakt);
+            if(kontakt>0)basalt.handForm?.(s,'stuetzen',V(-.26*i,0,-1),V(0,1,0),kontakt);
           }
           basalt.root.updateMatrixWorld(true);
         }
