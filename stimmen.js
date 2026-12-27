@@ -17,7 +17,7 @@
   const ANDERS = { danke: ['Danke! Das war knapp.', 'Danke! Danke! Danke!'], rueckzug: ['Rückzug!'], buh: ['Schäm dich!', 'Verschwinde!'], 'da ist er': ['Da oben! Siehst du das?'] };
   const MUSTER = [[/gab es ärger/, 'Da hinten gab es Ärger. Beeil dich!'], [/glitzert etwas/, 'Da oben glitzert etwas auf einem Dach.']];
   const NETZ = { 'Eingewickelt!': 1, 'Netzsalve!': 1, 'An die Wand genetzt!': 1, 'Festgesponnen!': 1 };
-  const NAME = { KOBALT: 'kobalt', ORKAN: 'orkan', SEHNE: 'sehne', BASALT: 'basalt', ABRISS: 'abriss', ENFORCER: 'enforcer', SCHATTEN: 'schatten', SALTO: 'haupt', GANOVE: 'g1', GANOVIN: 'g3', REFLEX: 'reflex', 'CITY SWING NEWS': 'zf3' }, GLEICH = { kernstrahl: 'kern', nebelpfeil: 'rauch' };
+  const NAME = { MIRA: 'mira', KOBALT: 'kobalt', ORKAN: 'orkan', SEHNE: 'sehne', BASALT: 'basalt', ABRISS: 'abriss', ENFORCER: 'enforcer', SCHATTEN: 'schatten', SALTO: 'haupt', GANOVE: 'g1', GANOVIN: 'g3', REFLEX: 'reflex', 'CITY SWING NEWS': 'zf3' }, GLEICH = { kernstrahl: 'kern', nebelpfeil: 'rauch' };
   /* Anlass: [Wahrscheinlichkeit, eigene Pause in s]. Lieber selten und passend als staendig. */
   const HELD = { kampf: [.75, 24], kombo: [.8, 22], netz: [.22, 20], fokus1: [.85, 9], fokus2: [.85, 9], zorn: [1, 30], knapp: [1, 45], sieg: [.8, 14], gruss: [.85, 5], selfie: [1, 5], autogramm: [1, 5], abklatschen: [.9, 5],
     rettung: [1, 12], unten: [.9, 12], unfall: [1, 14], feuer: [1, 14], hilfe: [.8, 14], alltag: [1, 60],
@@ -32,7 +32,37 @@
     // Film, Replay und vorhandene Spielstände gültig. Defekter Download: Original.
     const takes = {"enforcer": {"du stehst mir im weg": [0, 17180, 2.8, "Die Straße gehört heute mir."], "zeit zu schlafen kleiner": [17180, 17180, 2.8, "Deine Deckung. Viel zu tief."], "ist das alles?": [34360, 17180, 2.8, "War das dein bester Schlag?"], "bleib liegen": [51540, 17180, 2.8, "Bleib unten. Letzte Warnung."], "ich breche dich in zwei hälften": [68720, 17180, 2.8, "Jetzt geh ich durch deine Deckung!"], "mich hält keiner auf": [85900, 17180, 2.8, "Aus dem Weg!"], "das wirst du bereuen": [103080, 17180, 2.8, "Den hab ich gespürt."], "das ist noch nicht vorbei": [120260, 17180, 2.8, "Nächstes Mal kenn ich deine Tricks."]}, "schatten": {"du hättest wegsehen sollen": [137440, 17180, 2.8, "Du hast den falschen Schatten verfolgt."], "ganz still jetzt": [154620, 17180, 2.8, "Still. Da war was."], "hinter dir": [171800, 17180, 2.8, "Dreh dich mal um."], "du schlägst ins leere": [188980, 17180, 2.8, "Knapp daneben."], "hörst du mich atmen?": [206160, 17180, 2.8, "Wo schaust du denn hin?"], "die dunkelheit gehört mir": [223340, 17180, 2.8, "Und jetzt geht das Licht aus."], "nicht das licht": [240520, 17180, 2.8, "Ah! Meine Augen!"], "schatten sterben nicht": [257700, 17180, 2.8, "Bei Sonnenuntergang sehen wir uns."]}, "abriss": {"dieses viertel steht mir im weg": [274880, 11852, 1.91, null], "alles fällt irgendwann um": [286732, 9692, 1.54, null], "ich mache alles platt": [296424, 10124, 1.61, null], "weg mit dem alten kram": [306548, 12572, 2.04, null], "stahl bricht jeden knochen": [319120, 12860, 2.08, null], "du bist der nächste": [331980, 8972, 1.44, null], "meine hydraulik": [340952, 7964, 1.26, null], "die bagger kommen trotzdem": [348916, 10700, 1.71, null]}};
     let dialog = null, ensemble = null;
-    const neuerTon = new Set();
+    const neuerTon = new Set(), bahnTon = new Set();
+    let bahn = null;
+    const bahnText = {"haupt":[[0,15229,1.97,"Mira? Was ist denn los?"],
+      [15229,22247,2.72,"Okay. Bleib dran. Ich komm zu dir."],
+      [37476,31232,4.02,"Kobalt, hörst du mich? Meine Schwester steckt im Zug fest."],
+      [68708,13748,1.62,"Hinter dir!"],
+      [82456,13342,1.97,"Mira, geh zurück."],
+      [95798,20339,2.74,"Ja. Du hast mir echt Angst gemacht."]],"kobalt":[[116137,20752,2.68,"Ich seh den Zug. Zwei Mann am Gleis."],
+      [136889,18917,2.27,"Der Träger rutscht! Ich halt ihn!"]],"orkan":[[155806,21695,2.88,"Halt! Da ist noch Strom drauf!"],
+      [177501,10722,1.19,"Jetzt!"]],"sehne":[[188223,21540,2.95,"Ich schieß das Schloss ab. Kopf runter!"]],"basalt":[[209763,27995,3.62,"Lass los, ich hab ihn. Zieh die Tür auf!"]],"mira":[[237758,28596,3.82,"Die Fahrgäste sind raus. Aber ... ich krieg die Tür nicht auf."],
+      [266354,23712,3.42,"Oh Gott. Die sägen da unten am Träger."],
+      [290066,22964,3.17,"Hey, kleiner Bruder. Du zitterst ja."]]};
+    // Die kurze Filmrolle liegt separat. Der erste Anruf wartet dadurch
+    // weder auf die Stadtgeräusche noch auf sechs MB Alltagsstimmen.
+    const filmZeilen=new Map();
+    let filmLaden;
+    K.vorspann = () => {
+      if(filmLaden)return filmLaden;
+      if(typeof fetch!=='function')return Promise.resolve(false);
+      return filmLaden=fetch(ORT+'bahn164.bin?v='+STAND).then(async r=>{
+        if(!r.ok)throw Error('Filmton '+r.status);
+        const bytes=await r.arrayBuffer();
+        if(bytes.byteLength!==313030)throw Error('Filmton unvollständig');
+        bahn=bytes;
+        for(const [id,saetze] of Object.entries(bahnText)){
+          for(const e of saetze){ bahnTon.add(e);filmZeilen.set(id+'/'+glatt(e[3]),e); }
+        }
+        K.bahn=bahnTon.size;
+        return true;
+      }).catch(()=>{filmLaden=null;return false;});
+    };
     const texte = {"haupt":[[0,14040,3.052,"Meine Schwester fährt die letzte Bahn. Jede Nacht, halb zwei."],
       [14040,5736,1.199,"Das ist ihre Strecke."],
       [19776,5194,1.105,"Komm schon, geh ran."],
@@ -125,7 +155,7 @@
     };
     /* ---- Entpacken bei Bedarf, die letzten 48 bleiben liegen ---- */
     const fertig = new Map();
-    function hole(e) { let p = fertig.get(e); if (p) { fertig.delete(e); fertig.set(e, p); return p; } p = S.kontext().decodeAudioData((neuerTon.has(e) ? ensemble : ersetzt.has(e) ? dialog : B).slice(e[0], e[0] + e[1])).catch(() => ersetzt.get(e) ? hole(ersetzt.get(e)) : null); fertig.set(e, p); if (fertig.size > 48) fertig.delete(fertig.keys().next().value); return p; }
+    function hole(e) { let p = fertig.get(e); if (p) { fertig.delete(e); fertig.set(e, p); return p; } p = S.kontext().decodeAudioData((bahnTon.has(e) ? bahn : neuerTon.has(e) ? ensemble : ersetzt.has(e) ? dialog : B).slice(e[0], e[0] + e[1])).catch(() => ersetzt.get(e) ? hole(ersetzt.get(e)) : null); fertig.set(e, p); if (fertig.size > 48) fertig.delete(fertig.keys().next().value); return p; }
     const zeile = (stimme, text) => { const L = J && J.stimmen[stimme];
       if (!L) return null;
       if (L[text]) return L[text];
@@ -183,11 +213,14 @@
       a.connect(g);
     }
     function sprich(stimme, text, x) {
-      x = x || {}; if (!K.da || S.stumm() || !an(x.art)) return 0; const e = zeile(stimme, text); if (!e) { K.zaehler.fehlt++; return 0; } const c = S.kontext(); if (!c) return 0; const N = x.pos ? nahe(x.pos) : { v: 1, pan: x.pan || 0, d: 0 }; if (N.d > 34) return 0; const v0 = x.v === undefined ? .8 : x.v;
+      x = x || {};
+      const filmTon = x.art==='film' && filmZeilen.get(stimme+'/'+text);
+      if ((!K.da && !filmTon) || S.stumm() || !an(x.art)) return 0;
+      const e = filmTon || zeile(stimme, text); if (!e) { K.zaehler.fehlt++; return 0; } const c = S.kontext(); if (!c) return 0; const N = x.pos ? nahe(x.pos) : { v: 1, pan: x.pan || 0, d: 0 }; if (N.d > 34) return 0; const v0 = x.v === undefined ? .8 : x.v;
       const L = { e, stimme, text, art: x.art, pos: x.pos || null, v: v0, bis: uhr + e[2] + .25, vorn: !!x.vorn, wer: x.wer || null, vis: x.vis || null, g: null, p: null, q: null }; laufend.push(L); if (L.vorn) vorn++; K.zaehler.gesagt++; K.zaehler[x.art] = (K.zaehler[x.art] || 0) + 1; K.zuletzt = { stimme, text, art: x.art };
       hole(e).then((b) => { if (!b || L.aus) return; const q = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; const profil=stimmenFarbe[stimme];
         if(!neuerTon.has(e) && profil && x.art==='held') b=sprechpausen(c,b);
-        q.buffer=b; q.playbackRate.value=x.rate || (!neuerTon.has(e) && profil && x.art==='held' ? profil[3] : 1); g.gain.value = v0 * N.v * S.pegel('stimmen'); farbe(c,q,g,stimme); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate=q.playbackRate.value; if(profil && b.duration) L.bis=uhr+(x.bei||0)+b.duration/L.rate+.17; q.start(L.ab); }).catch(() => {});
+        q.buffer=b; q.playbackRate.value=x.rate || (!neuerTon.has(e) && profil && x.art==='held' ? profil[3] : 1); g.gain.value = v0 * N.v * S.pegel('stimmen'); if(bahnTon.has(e)) q.connect(g); else farbe(c,q,g,stimme); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate=q.playbackRate.value; if(profil && b.duration) L.bis=uhr+(x.bei||0)+b.duration/L.rate+.17; q.start(L.ab); }).catch(() => {});
       if (x.bei) L.bis += x.bei; return e[2];
     }
     function stopp(L) { L.aus = true; L.bis = 0; if (L.g && L.q) { const t = S.kontext().currentTime; L.g.gain.setTargetAtTime(0, t, .04); try { L.q.stop(t + .2); } catch (e) { /* schon zu Ende */ } } }
@@ -229,7 +262,7 @@
       const e = dialog && J.stimmen[vonWem(rolle)]?.[glatt(original)];
       return e && e[3] ? '„' + e[3] + '“' : original;
     };
-    K.film = function (name, text) { if (!K.da || !text) return 0; const s = vonWem(name); if (!s) return 0; for (const L of laufend) if (L.vorn) stopp(L); return sprich(s, glatt(text), { art: 'film', vorn: true, v: 1.25, vis: o.figur && o.figur(s) }); };
+    K.film = function (name, text) { if ((!K.da && !bahn) || !text) return 0; const s = vonWem(name); if (!s) return 0; for (const L of laufend) if (L.vorn) stopp(L); return sprich(s, glatt(text), { art: 'film', vorn: true, v: 1.25, vis: o.figur && o.figur(s) }); };
     /* Zeile eines Helfers im Kampf (helfer.js) */
     K.helfer = function (name, text) { const s = vonWem(name); return s && K.da ? sprich(s, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(s) }) : 0; };
 
@@ -259,7 +292,8 @@
     const war = {}; const stieg = (k, v) => { const a = war[k]; war[k] = v; return a !== undefined && v > a; };
     let alltagT = 70, kampfT = 0, ruhigT = 9, kos = 0, umT = 0, telT = 6, staunT = 0, flucht = 0, gegT = 0;
     K.takt = function (dt, i) {
-      if (!K.da) return; uhr += dt; for (let n = laufend.length - 1; n >= 0; n--) { const L = laufend[n]; if (uhr >= L.bis) { laufend.splice(n, 1); if (L.vorn) vorn--; continue; } if (L.pos && L.g) { const N = nahe(L.pos), t = S.kontext().currentTime; L.g.gain.setTargetAtTime(L.v * N.v * S.pegel('stimmen'), t, .08); if (L.p) L.p.pan.setTargetAtTime(N.pan, t, .08); } }
+      if (!K.da && !bahn) return; uhr += dt; for (let n = laufend.length - 1; n >= 0; n--) { const L = laufend[n]; if (uhr >= L.bis) { laufend.splice(n, 1); if (L.vorn) vorn--; continue; } if (L.pos && L.g) { const N = nahe(L.pos), t = S.kontext().currentTime; L.g.gain.setTargetAtTime(L.v * N.v * S.pegel('stimmen'), t, .08); if (L.p) L.p.pan.setTargetAtTime(N.pan, t, .08); } }
+      if (!K.da) return;
       if (i.ko !== war.ko) { if (war.ko !== undefined && i.ko > war.ko) kos += i.ko - war.ko; war.ko = i.ko; }
       /* Kampf beginnt: erst poebelt einer, dann antwortet der Held */
       if (i.kampf >= .6) { if (ruhigT > 5 && !i.film) { let b = 0; const g = i.gegner; if (g && !g.boss && zf() < .7) { const s = stimmeVon({ c: g, gegner: true }), l = J.gegner[s] || J.gegner.g1; b = person({ c: g, gegner: true }, glatt(l[Math.floor(zf() * l.length)]), g.pos, { v: 1.1 }); } K.held('kampf', { bei: b ? b + .25 : .2 }); kos = 0; gegT = 7 + zf() * 6; } ruhigT = 0; kampfT += dt;

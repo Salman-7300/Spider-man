@@ -210,10 +210,20 @@
   /* ---- Lastwagen: Fahrerhaus mit schraeger Scheibe, Koffer mit Schienen und Aufdruck ---- */
   let lasterZahl = 0; const lasterForm = new Map(); let lasterRad = null;
   function laster(T, W, typ, farbe) {
-    const L = typ.laenge, B = typ.breite, vo = L / 2, kz = vo - 1.15, g = new T.Group(), key = farbe + '|' + L;
+    const L = typ.laenge, B = typ.breite, vo = L / 2, kz = vo - 1.15, g = new T.Group(), key = farbe + '|' + L + '|' + B;
+    // Die Koordinaten gehören zur Kabine, nicht zur Pkw-Bodenwanne.
+    const seat = {x:B/2-.59, y:1.324, z:kz-.094, scale:.968};
+    const wheel = {x:seat.x, y:seat.y+.305, z:seat.z+.475, r:.198, tilt:.57};
     if (!lasterForm.has(key)) {
       const K = new W.Batch(), Z = new W.Batch(), G = new W.Batch(), A = new W.Batch(); K.fase = .09; Z.fase = .018;
-      K.box(B, 1.06, 2.28, 0, 1.01, kz, farbe); K.box(B - .10, .26, 1.86, 0, 2.38, kz - .16, farbe); K.fase = .02; K.box(B - .06, .86, .10, 0, 1.92, kz - 1.08, farbe);
+      // Boden, Stirnblech und Türen einzeln. Der frühere volle Quader
+      // verschloss den Innenraum bis 1,54 m, mitten durch Fahrer und Armaturen.
+      K.box(B, .30, 2.28, 0, .63, kz, farbe);
+      K.fase=.042;
+      K.box(B, .81, .146, 0, 1.133, vo-.086, farbe);
+      K.box(B-.06,.82,.10,0,1.128,kz-1.08,farbe);
+      for(const s of [-1,1]) K.box(.112,.803,2.1,s*(B/2-.056),1.136,kz-.048,farbe);
+      K.fase=.075; K.box(B - .10, .26, 1.86, 0, 2.38, kz - .16, farbe); K.fase = .02; K.box(B - .06, .86, .10, 0, 1.92, kz - 1.08, farbe);
       for (const s of [-1, 1]) { const x = s * (B / 2 - .05); K.beam([x, 1.50, vo - .05], [s * (B / 2 - .11), 2.30, vo - .34], .085, .10, farbe); K.beam([x, 1.50, kz - 1.02], [s * (B / 2 - .09), 2.30, kz - 1.00], .10, .12, farbe); K.box(.10, .14, 1.9, s * (B / 2 - .08), 2.30, kz - .10, farbe);
         const q = [[s * (B / 2 - .045), 1.53, kz - .96], [s * (B / 2 - .045), 1.53, vo - .12], [s * (B / 2 - .10), 2.25, vo - .37], [s * (B / 2 - .10), 2.25, kz - .96]]; if (s > 0) q.reverse(); G.quad(...q, 0xffffff);
         Z.box(.014, .96, .012, s * (B / 2 + .003), 1.02, kz - .86, 0x0c0e10); Z.box(.014, .96, .012, s * (B / 2 + .003), 1.02, vo - .20, 0x0c0e10); Z.box(.05, .035, .20, s * (B / 2 + .018), 1.36, kz - .66, 0x14181c);
@@ -222,8 +232,54 @@
         Z.beam([s * .12, 1.545, vo - .015], [s * .52, 1.76, vo - .10], .018, .018, 0x0c0e10); }
       G.quad([-(B / 2 - .09), 1.53, vo - .035], [B / 2 - .09, 1.53, vo - .035], [B / 2 - .15, 2.28, vo - .32], [-(B / 2 - .15), 2.28, vo - .32], 0xffffff);
       Z.box(B - .14, .10, .24, 0, 2.31, vo - .24, 0x1a1e23); Z.box(B - .7, .54, .05, 0, 1.12, vo + .008, 0x12161a); for (let i = 0; i < 6; i++) Z.box(B - .78, .028, .03, 0, .92 + i * .078, vo + .036, i === 5 ? 0xc4ccd2 : 0x6b757d); Z.box(B - .02, .26, .20, 0, .47, vo - .01, 0x2a3036); Z.box(.40, .12, .02, 0, .47, vo + .10, 0xc9cfd2);
-      /* Innenraum */
-      Z.box(B - .16, .05, 2.1, 0, .66, kz, 0x24292e); Z.box(B - .22, .34, .40, 0, 1.38, vo - .36, 0x20262b); for (const s of [-1, 1]) { Z.box(.50, .12, .50, s * (B / 2 - .6), 1.03, kz - .16, 0x343c46); Z.box(.48, .72, .12, s * (B / 2 - .6), 1.42, kz - .46, 0x343c46); } const ring = new T.TorusGeometry(.21, .024, 6, 18).toNonIndexed(); Z.geometry(ring, 0x14181c, new T.Matrix4().makeRotationX(1.12).setPosition(B / 2 - .6, 1.50, vo - .62));
+      // Luftgefederte Sitze mit Seitenwangen und getrennten Kopfstützen.
+      const {x,y,z}=seat, anthrazit=0x202c38, stoff=0x53677a, silber=0x97a5ae;
+      Z.fase=0;
+      Z.box(B-.17,.04,2.04,0,.798,kz-.018,0x151f29);
+      Z.box(B-.23,1.41,.03,0,1.526,kz-1.01,anthrazit);
+      Z.box(B-.27,.24,.315,0,2.134,kz-.82,0x354654);
+      for(const s of [-1,1]){
+        const u=s*x, rand=s*(B/2-.13);
+        Z.box(.42,.302,.428,u,.965,z,anthrazit);
+        Z.softBox(.574,.147,.529,u,y-.173,z+.058,stoff);
+        Z.beam([u,y-.137,z-.158],[u,y+.427,z-.241],.542,.137,anthrazit);
+        Z.beam([u,y-.08,z-.105],[u,y+.391,z-.172],.344,.079,stoff);
+        for(const q of [-1,1]){
+          Z.beam([u+q*.219,y-.093,z-.068],[u+q*.19,y+.372,z-.146],.074,.12,0x354455);
+          Z.box(.02,.14,.02,u+q*.083,y+.448,z-.214,silber);
+        }
+        Z.softBox(.32,.213,.147,u,y+.588,z-.23,0x313e4e);
+        Z.box(.035,.104,.057,u-s*.30,y-.071,z+.06,0xc34123);
+        Z.box(.058,.569,1.5,rand,1.22,kz-.04,anthrazit);
+        Z.box(.137,.066,.542,rand-s*.047,1.304,kz,stoff);
+        Z.box(.035,.036,.16,rand-s*.035,1.432,kz+.33,silber);
+        Z.box(.54,.107,.253,u,2.197,vo-.487,0x242e36);
+        Z.box(.116,.018,.13,x+s*.126,.87,z+.69,0x414951);
+      }
+      Z.box(.43,.451,.9,0,1.04,z+.36,0x2a3640);
+      Z.box(.39,.031,.491,0,1.273,z+.19,stoff);
+      Z.beam([.097,1.23,z+.494],[.097,1.413,z+.4],.037,.037,silber);
+      Z.softBox(.076,.077,.081,.097,1.417,z+.397,0x111921);
+      const dz=vo-.382;
+      Z.softBox(B-.23,.322,.426,0,1.409,dz,anthrazit);
+      Z.box(B-.31,.021,.022,0,1.459,dz-.213,silber);
+      Z.softBox(.503,.159,.248,x,1.589,dz-.077,0x192331);
+      Z.box(.403,.126,.024,x,1.572,dz-.212,0x0b121a);
+      Z.box(.31,.18,.074,0,1.598,dz-.12,0x10181e);
+      Z.box(.263,.136,.01,0,1.601,dz-.161,0x235577);
+      for(let j=0;j<4;j++) Z.box(.08+j*.023,.009,.006,-.053,1.635-j*.025,dz-.17,j?0xb5deef:0xf9b04a);
+      for(const s of [-1,1]){
+        Z.box(.135,.076,.012,x+s*.102,1.574,dz-.23,0x174060);
+        Z.box(.084,.014,.006,x+s*.102,1.58,dz-.24,0x83deea);
+        for(let i=0;i<4;i++)Z.box(.122,.012,.02,s*.235,1.528-i*.025,dz-.222,0x090f16);
+      }
+      const ring=new T.TorusGeometry(wheel.r,.023,6,24).toNonIndexed();
+      Z.geometry(ring,0x12161a,new T.Matrix4().makeRotationX(wheel.tilt).setPosition(x,wheel.y,wheel.z));
+      ring.dispose();
+      Z.beam([x,1.31,dz-.165],[x,wheel.y,wheel.z],.082,.082,0x242d36);
+      Z.softBox(.151,.109,.075,x,wheel.y,wheel.z,0x12191f);
+      Z.box(.343,.031,.027,x,wheel.y,wheel.z,silber);
+      Z.beam([x,wheel.y-.01,wheel.z],[x,wheel.y-.164,wheel.z-.102],.039,.018,silber);
       /* Koffer */
       const kl = L - 2.62, km = -1.30, kb = B + .10; Z.fase = .045; Z.box(kb, 2.16, kl, 0, 1.67, km, 0xe2e4e3); Z.fase = .012;
       for (const s of [-1, 1]) { for (const y of [.62, 2.71]) Z.box(.05, .075, kl, s * (kb / 2 + .006), y, km, 0x8d979e); for (const z of [-1, 1]) Z.box(.055, 2.10, .075, s * (kb / 2 + .004), 1.67, km + z * (kl / 2 - .03), 0x8d979e); for (let i = 0; i < 12; i++) Z.box(.012, .05, kl / 12 * .92, s * (kb / 2 + .036), .62, km - kl / 2 + (i + .5) * kl / 12, i % 2 ? 0xd9dcdc : 0xb3352b);
@@ -237,7 +293,8 @@
     const n = lasterZahl++ % 3; for (const s of [-1, 1]) g.add(tafel(T, 'l' + n, F.kl - .22, 1.86, s * (F.kb / 2 + .012), 1.67, F.km, s * Math.PI / 2, 'Aufdruck'));
     if (!lasterRad) { lasterRad = rad(T, 'suv', 1); lasterRad.scale(1.3, .46 / .35, .46 / .35); const f = rad(T, 'suv', .3); f.scale(1.3, .46 / .35, .46 / .35); lasterRad.userData.fernForm = f; }
     const wheels = []; for (const z of [vo - 1.2, -vo + 1.4]) for (const s of [-1, 1]) { const steer = new T.Group(), roll = new T.Mesh(lasterRad, W.materials.trim); steer.position.set(s * (B / 2 - .16), .46, z); steer.add(roll); roll.userData.sharedFleetWheel = true; g.add(steer); wheels.push({ steer, roll, front: z > 0 }); }
-    g.userData.fahrerSitz = { x: B / 2 - .6, y: 1.12, z: kz - .15 };
+    g.userData.fahrerSitz = seat;
+    g.userData.cockpit = {seat, wheel, floor:.818, name:'Fernverkehr', truck:true};
     return { g, wheels, rad: lasterRad };
   }
   window.CITY_KAROSSE = { bauen, rad, verbinde, sammler, laster, tafel };

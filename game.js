@@ -1657,7 +1657,7 @@ const STIMMEN = typeof window !== 'undefined' && window.CITY_STIMMEN ? window.CI
   wer: (p) => { for (const c of civilians) if (c.pos === p) return { c, frau: /civilian[2468]$/.test(c.visual && c.visual.modell || ''), alt: !!(c.visual && c.visual.root && c.visual.root.userData.alt) }; for (const e of enemies) if (e.pos === p) return e.boss ? null : { c: e, gegner: true }; return null; },
   mund: () => MUND, redet: (c) => c.state === 'walk' && !!(c.visual && (c.sozialPartner || c.ruhePose === 'reden' && !(c.speed > .1) || c.handy && c.handy.visible && c.ruhePose === 'telefon')),
   /* Welche Figur gehoert zu dieser Stimme: im Film die Darsteller, sonst Held, Helfer oder Boss */
-  figur: (s) => { const F = FILM && FILM.an, A = F && F.A; if (A && A.boss && (s === 'enforcer' || s === 'schatten')) return A.boss.vis; if (A && A.helfer && F.helfer && F.helfer.id === s) return A.helfer.vis; if (HELDEN && HELDEN.jetzt === s) return heroVisual; return HELFER && HELFER.an && HELFER.an.id === s ? HELFER.an.v : null; },
+  figur: (s) => { if(INTRO?.an)return INTRO.an.figs[s==='haupt'?'salto':s]; const F = FILM && FILM.an, A = F && F.A; if (A && A.boss && (s === 'enforcer' || s === 'schatten')) return A.boss.vis; if (A && A.helfer && F.helfer && F.helfer.id === s) return A.helfer.vis; if (HELDEN && HELDEN.jetzt === s) return heroVisual; return HELFER && HELFER.an && HELFER.an.id === s ? HELFER.an.v : null; },
   zeige: (h, t, d) => { if (HELFER && HELDEN) HELFER.zeige(HELDEN.held(h).name, '#' + HELDEN.held(h).farbe.toString(16).padStart(6, '0'), t, d + .5); } }) : null;
 let koZahl = 0;                          // K.O. in dieser Sitzung: der Held sagt etwas, wenn es vorbei ist
 let _leuteN = 0, _leuteT = 0;
@@ -15919,6 +15919,17 @@ function makeGlbVisual(m) {
       const p = seite === 'L' ? 'left' : 'right', i = seite === 'L' ? 1 : -1, arm = knochen[p + 'arm'], el = knochen[p + 'forearm'], hand = knochen[p + 'hand']; if (!arm || !el || !hand) return;
       const y = root.rotation.y, vb = V3(Math.sin(y), 0, Math.cos(y)), lb = V3(Math.cos(y), 0, -Math.sin(y)), s = arm.getWorldPosition(V3(0, 0, 0)); gliedZiel(arm, el, hand, ziel, s.clone().lerp(ziel, .4).addScaledVector(vb, -.35).addScaledVector(lb, i * .42).addScaledVector(WELT_HOCH, -.34 + hoch), w, null, 0, true);
     },
+    // Beim Telefonat kommt das Handgelenk neben das Ohr. Ein Pol vor
+    // der Brust verhindert ein Umschlagen des Ellbogens hinter den Kopf.
+    telefonArm(ziel, w) {
+      const {rightarm:a, rightforearm:e, righthand:h} = knochen;
+      if (!a || !e || !h || !w) return;
+      const y=root.rotation.y, pol=a.getWorldPosition(V3(0,0,0));
+      pol.x+=.26*Math.sin(y)-.075*Math.cos(y);
+      pol.z+=.26*Math.cos(y)+.075*Math.sin(y);
+      pol.y-=.53;
+      gliedZiel(a,e,h,ziel,pol,w,null,0,true);
+    },
     armLang(seite) { const p = seite === 'L' ? 'left' : 'right', a = knochen[p + 'arm'], e = knochen[p + 'forearm'], h = knochen[p + 'hand']; if (!a || !e || !h) return .5; const A = a.getWorldPosition(V3(0, 0, 0)), E = e.getWorldPosition(V3(0, 0, 0)); return A.distanceTo(E) + E.distanceTo(h.getWorldPosition(V3(0, 0, 0))); },
     /* Ein Ding fest in die Hand legen: Y laeuft mit den Fingern, Z schaut
        aus der Handflaeche. Es dreht sich mit der Hand und schwebt nie. */
@@ -19434,7 +19445,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.63.0 · Gesichter der Stadt';
+const BAU_STAND = '1.64.0 · Die letzte Bahn';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -31944,7 +31955,7 @@ function updateAutoFahrer(dt) {
     const cockpit=ziel.mesh.userData.cockpit;
     if(cockpit && f.visual.sitzKontakt){
       const hip=_afP.clone(); hip.y+=sitz.y;
-      f.visual.sitzKontakt(hip,ziel.mesh.position.y+.412+(f.visual.sohlenHoehe()||.115),elapsed,i,cockpit);
+      f.visual.sitzKontakt(hip,ziel.mesh.position.y+(cockpit.floor ?? .412)+(f.visual.sohlenHoehe()||.115),elapsed,i,cockpit);
     }else if (f.visual.poseSitzen) {
       f.visual.poseSitzen(1, undefined, true);
       const m = f.visual.sitzMasse ? f.visual.sitzMasse() : null;
@@ -37134,7 +37145,7 @@ function fahrenAnlegen() {
       v.play(v.hatClip && v.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
       const cockpit = m.userData.cockpit;
       if (platz && platz.floor !== undefined && v.sitzKontakt) { const hip = _afP.clone(); hip.y += platz.y + .09; v.sitzKontakt(hip, _afP.y + platz.floor + .12, elapsed, 0, { seat: { y: hip.y - _afP.y, z: platz.z }, wheel: { y: 1.45, z: c.typ.laenge / 2 - .846, r: .20 } }); }
-      else if (cockpit && v.sitzKontakt) { const hip = _afP.clone(); hip.y += sitz.y; v.sitzKontakt(hip, m.position.y + .412 + (v.sohlenHoehe ? v.sohlenHoehe() || .115 : .115), elapsed, 0, cockpit); }
+      else if (cockpit && v.sitzKontakt) { const hip = _afP.clone(); hip.y += sitz.y; v.sitzKontakt(hip, m.position.y + (cockpit.floor ?? .412) + (v.sohlenHoehe ? v.sohlenHoehe() || .115 : .115), elapsed, 0, cockpit); }
       else if (v.poseSitzen) { v.poseSitzen(1, undefined, true); r.updateMatrixWorld(true); const h = v.knochen && v.knochen.hips; if (h) r.position.y += m.position.y + sitz.y + .2 - h.getWorldPosition(_v4).y; }
       if (w.ein) { if (EINSTIEG === undefined) EINSTIEG = window.CITY_EINSTIEG ? window.CITY_EINSTIEG(THREE, { zeit: () => elapsed, faden: einstiegFaden }) : null; if (!EINSTIEG || !EINSTIEG.zeige(v, c, w, dt, sitzSkala)) heldSteigtEin(c, w, dt, sitzSkala); }
       else if (w.t < 0.38 && w.von) { const k = clamp(w.t / 0.38, 0, 1); r.position.lerpVectors(w.von, r.position.clone(), k * k * (3 - 2 * k)); }
@@ -49705,7 +49716,7 @@ function megaKlemmtBild(e, dt) {
     _afP.set(m.position.x + sitz.x * co + sitz.z * si, m.position.y, m.position.z - sitz.x * si + sitz.z * co);
     r.visible = true; r.position.copy(_afP); r.rotation.y = ry; r.scale.setScalar(k.skala * (sitz.scale || 1)); if (v.gepaeck) v.gepaeck.visible = false;
     v.play(v.hatClip && v.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
-    if (cockpit && v.sitzKontakt) { const hip = _afP.clone(); hip.y += sitz.y; v.sitzKontakt(hip, m.position.y + .412 + (v.sohlenHoehe && v.sohlenHoehe() || .115), elapsed, i, cockpit); }
+    if (cockpit && v.sitzKontakt) { const hip = _afP.clone(); hip.y += sitz.y; v.sitzKontakt(hip, m.position.y + (cockpit.floor ?? .412) + (v.sohlenHoehe && v.sohlenHoehe() || .115), elapsed, i, cockpit); }
     else if (v.poseSitzen) { v.poseSitzen(1, undefined, true); const M = v.sitzMasse ? v.sitzMasse() : null; if (M) r.position.y += m.position.y + sitz.y - M.huefte; }
     const K = v.knochen; if (K && K.head) { const n = Math.sin(elapsed * 1.3 + i * 2); K.head.rotateX(.34 + .10 * n); if (K.neck) K.neck.rotateX(.12); }
   });
@@ -58132,8 +58143,26 @@ function introEinrichten() {
   if (!window.CITY_INTRO || !window.CITY_INTROBUCH || !FILM || !HELDEN) return;
   let blende = null, logo = null; const el = (id, html) => { const e = document.createElement('div'); e.id = id; e.innerHTML = html || ''; document.body.appendChild(e); return e; };
   const ganoveEl = (art) => MEGA_ZUFALL.klammer(() => stadtOptik(() => { const g = spawnGang(player.pos.x, player.pos.z, 1, 'story', [art]), e = g.enemies[0]; enemies.splice(enemies.indexOf(e), 1); if (gangs.indexOf(g) >= 0) gangs.splice(gangs.indexOf(g), 1); if (e.hpBar) { e.hpBar.g.visible = false; scene.remove(e.hpBar.g); } if (e.warn) { e.warn.visible = false; scene.remove(e.warn); } e.visual.root.visible = false; introLeute.set(e.visual, e); return e.visual; }));
+  // Eigenes Ensemble für den Film. Die Fahrerin bleibt bei Wiederholungen
+  // dieselbe und nimmt im Straßenverkehr niemandem den Platz weg.
+  function fahrerin(){
+    if(introFig.mira)return introFig.mira;
+    return stadtOptik(()=>{
+      const modell=['civilian2','civilian8','civilian6','civilian4'].find(k=>glbModels[k]);
+      const v=makeCharacterVisual('civilian',{zivi:{modell}});
+      if(!v.marionette)return null;
+      CITY_LOOK?.dressCivilian?.(v,2,true,0,true);
+      if(v.gepaeck)v.gepaeck.visible=false;
+      v.root.visible=false; scene.add(v.root);
+      return introFig.mira=v;
+    });
+  }
   window.CITY_INTROBUCH.setzeHaltung(FILM.HALTUNG);
-  INTRO = window.CITY_INTRO(THREE, { datei: 'assets/intro.bin?v=1', SFX, zug:()=>ZUEGE[0]?.mesh,
+  INTRO = window.CITY_INTRO(THREE, { datei: 'assets/intro.bin?v=1', SFX, filmTon: () => {
+      // Bei Netzfehlern bleiben Untertitel und Überspringen verfügbar.
+      if(!STIMMEN || EINST.stimmen==='aus')return;
+      return Promise.race([STIMMEN.vorspann(),new Promise(r=>setTimeout(r,4500))]);
+    },
     dach(x,z,y) {
       let best = Infinity, haus = null;
       for (const b of HAUS_KISTEN) {
@@ -58153,7 +58182,7 @@ function introEinrichten() {
       blitz: (q) => { const K = KRAFT.orkan; if (K && K.vomHimmel) MEGA_ZUFALL.klammer(() => K.vomHimmel(q, 0, null)); }, knistert: (v) => { const K = KRAFT.orkan; if (!v || !K || !K.blitz || !introSpeer) return; const s = introSpeer.position, o = V3(s.x, s.y + 1.5, s.z); MEGA_ZUFALL.klammer(() => { for (let i = 0; i < 4; i++) K.blitz(o, V3(s.x + rand(-1.6, 1.6), s.y + rand(-1.4, 2.2), s.z + rand(-1.6, 1.6)), .05, .34, 3, 1.1); K.blitz(V3(s.x + rand(-3, 3), s.y + 22, s.z + rand(-3, 3)), o, .11, .26, 4, 1); }); }, pfeil: (v, z) => { const K = KRAFT.sehne, h = v.knochen.lefthand; if (K && K.helferin && h) K.helferin.pfeil(h.getWorldPosition(new THREE.Vector3()), z, { art: 'meister', dmg: 0, tempo: 60, fall: 0, durch: 9, treffer: () => {} }); },
       fels: (art, [x, y, z]) => { const F = KRAFT.basalt && KRAFT.basalt.fels; if (!F) return; if (art === 'risse') { F.risse(x, y, z, 4, 0, 3.4); F.risse(x, y, z, 7, .2, 3.2); } else if (art === 'bricht') { F.brocken(V3(x, y + .3, z), 32, 6.4, .105); F.risse(x, y, z, 9, 0, 2.6); } else for (const [a, b, h, r, w] of [[-1.9, -.7, 1.5, 1, 0], [1.9, -.6, 1.7, 1.05, .05], [-1.1, -2.0, 2.4, 1.1, .1], [1.2, -2.1, 2.7, 1.1, .13], [0, -2.9, 3.3, 1.2, .18], [-3.0, .3, .8, .8, .06], [3.0, .4, .9, .8, .1]]) F.pfeiler(x+a,y,z+b,h*.43,{r:r*.6,kx:-.09,kz:-.18*a,warte:w*2.45,dauer:3.2}); },
       speer: (v, t) => { const K = KRAFT.orkan; if (!introSpeer) { if (!v || !K || !K.speerBauen) return; introSpeer = stadtOptik(() => K.speerBauen()); scene.add(introSpeer); } introSpeer.visible = !!v; if (!v) return; const h = v.knochen.righthand, e = v.knochen.rightforearm; h.getWorldPosition(introSpeer.position); void e; void t; introSpeer.quaternion.setFromUnitVectors(V3(0, 1, 0), V3(.06, 1, -.05).normalize()); },
-      bogen: (dt, v, C) => { const K = KRAFT.sehne; if (!K || !K.helferin || !v) return; if (!C) { if (introBogen) { introBogen = false; K.helferin.bild(dt, v, { aus: true }); } return; } introBogen = true; K.helferin.bild(dt, v, Object.assign({ yaw: v.root.rotation.y, pos: v.root.position, boden: true, tempo: 0, beine: false }, C)); } }, figur: (n) => introFig[n], figurFrei() {},
+      bogen: (dt, v, C) => { const K = KRAFT.sehne; if (!K || !K.helferin || !v) return; if (!C) { if (introBogen) { introBogen = false; K.helferin.schuetze.aus(); } return; } introBogen = true; if(C.los)K.helferin.schuetze.los(); K.helferin.bild(dt, v, Object.assign({ yaw: v.root.rotation.y, pos: v.root.position, boden: true, tempo: 0, beine: false }, C)); } }, figur: (n) => n==='mira' ? fahrerin() : introFig[n], figurFrei() {},
     ganove: ganoveEl, ganoveWeg: (v) => { v.root.visible = false; scene.remove(v.root); if (FIGUREN) FIGUREN.vergiss(v); introLeute.delete(v); },
     merke: () => {
       // Im Film ruht der Verkehr. Auch die bereits gezeichneten Instanzen
@@ -58161,7 +58190,7 @@ function introEinrichten() {
       metropole?.verkehr?.(cars,player.pos,true);
       return { x: player.pos.x, y: player.pos.y, z: player.pos.z, blick: player.facing, zeit: TAG.zeit, regen: REGEN.staerke, an: REGEN.an };
     }, zeit: (z) => { TAG.zeit = z; }, spielerNach: (v) => { player.pos.copy(v); },
-    buehne(an) { heroVisual.root.visible = !an; if (an) { REGEN.an = false; REGEN.staerke = 0; clearMovementKeys(); } hud.classList.toggle('vorspann', an); },
+    buehne(an) { if(!an) STIMMEN?.still(); heroVisual.root.visible = !an; if (an) { REGEN.an = false; REGEN.staerke = 0; clearMovementKeys(); } hud.classList.toggle('vorspann', an); },
     wirkung: { treff: treffEffekt, staub: staubWolke, bruch: bruchStart, faden: (a, b) => flashWebShot(a, b, null), ruck: (k) => { camShake = Math.max(camShake, k); }, wolke: (q, art, gr, v, z) => { if (TRICK) TRICK.wolke(q, art, gr, v, z); }, splitter: (...a) => { if (TRICK) TRICK.splitter(...a); }, ring: (...a) => { if (MANOEVER && MANOEVER.ring) MANOEVER.ring(...a); } }, trick: TRICK, boden: groundY, musik: (a) => { if (!RADIO) return; if (a === 'epos') RADIO.epos(0, true); else if (RADIO.sieg) RADIO.sieg(); },
     dunkel(k) { if (!blende) { if (!(k > 0)) return; blende = el('introBlende'); } blende.style.opacity = k; blende.style.display = k > .004 ? 'block' : 'none'; },
     logo(t, rest) { if (!logo) { if (t < 0) return; const svg = document.querySelector('#overlay h1'); logo = el('introLogo', (svg ? svg.innerHTML.replace(/sunset/g, 'sunsetIntro') : 'CITY SWING') + '<p>FÜNF HELDEN. EINE STADT.</p>'); } logo.className = t >= 0 && rest > .5 ? 'an' : ''; } });
@@ -59479,7 +59508,7 @@ function simuliere(dt) {
   if (BASE) BASE.kamera(camera, bildZeit);
   if (PARKEN) PARKEN.takt(dt);
   if (LEUTE) LEUTE.kamera(camera, bildZeit);
-  if (STIMMEN) { if (!MUND && window.CITY_MUND && STIMMEN.da) MUND = stadtOptik(() => window.CITY_MUND(THREE)); if (MUND) { STIMMEN.koepfe(elapsed); if (window.__WEBHERO_TEST__) window.__MUND = MUND; } }
+  if (STIMMEN) { if (!MUND && window.CITY_MUND && (STIMMEN.da || STIMMEN.bahn)) MUND = stadtOptik(() => window.CITY_MUND(THREE)); if (MUND) { STIMMEN.koepfe(elapsed); if (window.__WEBHERO_TEST__) window.__MUND = MUND; } }
   if (DROHNE) DROHNE.kamera(camera, bildZeit);
   if (MANOEVER) MANOEVER.takt(bildZeit, dt);
   poseLogSchreibe(dt);

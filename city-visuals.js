@@ -36,7 +36,7 @@
     innenGlas: new THREE.MeshPhongMaterial({ color: 0x0a0c0e, shininess: 260, specular: 0x8a949c,
       transparent: true, opacity: 0.42, depthWrite: false, side: THREE.FrontSide }),
     windows: Object.assign(new THREE.MeshPhongMaterial({ color: 0x1b2730, transparent: true,
-      opacity: 0.50, depthWrite: false, shininess: 160, specular: 0x9aa6b0 }), { defines: { GLANZ_GLAS: '' } }),
+      opacity: 0.34, depthWrite: false, shininess: 160, specular: 0x9aa6b0 }), { defines: { GLANZ_GLAS: '' } }),
     light: new THREE.MeshBasicMaterial({ vertexColors: true }),
     /* Ausruestung an Figuren - Rucksaecke, Westen, Gurte. Bewusst ein
        eigenes Material: sobald stone eine Fassadentextur bekommt,
@@ -876,7 +876,19 @@ vec3 irScheibe( inout float alpha ) {
   function cabin(b, spec) {
     const {seat, wheel:w, leather, belt, roof, sport, premium}=spec;
     const h=seat.y, z=seat.z, dark=0x20242b, alloy=premium?0xbab4a8:0x65727c;
+    // Innenraum folgt dem Sitz und der konkreten Frontscheibe. Der Transporter
+    // hat z.B. eine um fast einen halben Meter vorgezogene Sitzgruppe.
+    const classic=spec.art==='klassiker', two=spec.zweisitzer || spec.art==='pickup' || spec.art==='van';
+    const panel=Math.min((spec.foot||1.05)-.06, Math.max(w.z+.28,z+.79));
+    const accent=classic?0x874e30:sport?0xc95537:premium?0xd4b886:0x7696a2;
+    const floor=spec.floor ?? .412;
+    b.box(1.69,.035,panel-(two?z-.32:Math.max(spec.tail,-1.34)),0,floor-.018,
+      (panel+(two?z-.32:Math.max(spec.tail,-1.34)))*.5,0x181e24);
     for (const x of [-.44,.44]) {
+      b.box(.409,Math.max(.03,h-.212-floor),.39,x,(floor+h-.212)*.5,z+.073,0x191c20);
+      b.box(.064,.078,.056,x-Math.sign(x)*.291,h-.058,z+.092,0xb63c2b);
+      b.beam([x,h-.058,z-.105],[x,h+.35,z-.158],.306,.051,leather);
+      b.box(.177,.018,.02,x,h+.268,z-.122,accent);
       b.softBox(.51,.124,.515,x,h-.163,z+.085,leather);
       b.beam([x,h-.11,z-.153],[x,h+.395,z-.216],.49,.117,leather);
       b.softBox(.276,.189,.112,x,h+.525,z-.23,leather);
@@ -885,31 +897,46 @@ vec3 irScheibe( inout float alpha ) {
         b.box(.017,.094,.017,x+s*.073,h+.423,z-.213,alloy);
       }
     }
-    if(!spec.zweisitzer){b.softBox(1.48,.126,.46,0,h-.158,-1.007,leather);
-    b.softBox(1.45,sport?.361:.522,.14,0,h+.075,-1.285,leather);}
-    b.softBox(.256,.165,.973,0,h-.028,z+.35,dark);
-    b.softBox(.24,.027,.342,0,h+.052,z+.227,leather);
-    b.box(.15,.021,.18,0,h+.059,z+.54,alloy);
-    b.softBox(1.69,.176,.353,0,belt-.12,.899,dark);
-    b.box(1.57,.013,.028,0,belt-.1,.714,alloy);
-    b.box(.352,.119,.052,w.x,w.y+.025,.732,0x151b26);
-    b.box(.244,.118,.043,0,belt-.067,.659,0x142230);
-    b.box(.154,.014,.006,0,belt-.068,.635,0x498ab0);
+    if(!two){
+      const rear=Math.max(spec.tail+.22,Math.min(z-.77,-.88)), hh=sport?.306:.415;
+      b.softBox(1.48,.126,.46,0,h-.158,rear+.08,leather);
+      b.softBox(1.45,hh+.095,.14,0,h+.075,rear-.16,leather);
+      for(const x of [-.444,.444])b.softBox(.289,.148,.135,x,h+hh,rear-.157,leather);
+    }else{
+      b.box(1.59,Math.max(.26,belt-.39),.063,0,(belt+.39)/2,z-.317,dark);
+    }
+    b.softBox(.262,.158,.917,0,h-.056,z+.35,dark);
+    b.softBox(.226,.038,.31,0,h+.037,z+.178,leather);
+    b.box(.151,.015,.152,0,h+.04,z+.469,alloy);
+    b.beam([0,h+.04,z+.47],[0,h+.143,z+.443],.026,.03,alloy);
+    b.box(.058,.046,.069,0,h+.141,z+.44,dark);
+    const dash=belt-.03;
+    b.softBox(1.69,.216,.302,0,dash-.099,panel,dark);
+    b.box(1.58,.024,.021,0,dash-.074,panel-.153,accent);
+    b.box(.346,.125,.11,w.x,w.y-.046,panel-.142,0x13181e);
+    const sz=classic?.16:premium?.338:.258;
+    b.box(sz+.032,.158,.065,0,dash-.012,panel-.176,0x101419);
+    b.box(sz,.119,.012,0,dash-.009,panel-.212,classic?0x694634:0x194462);
+    for(let i=0;i<3;i++)b.box(sz*(.42+.16*i),.009,.008,0,dash+.023-i*.03,panel-.222,i===0?0x91dcde:accent);
     for(const s of [-1,1]){
-      b.box(.04,.268,spec.zweisitzer?1.12:1.97,s*.859,belt-.173,spec.zweisitzer?.177:-.248,dark);
-      b.box(.038,.038,.61,s*.83,belt-.167,z,leather);
+      b.box(.093,.053,.012,w.x+s*.078,w.y-.046,panel-.201,classic?0xe0d4ac:0x418fa2);
+      b.box(.065,.012,.008,w.x+s*.078,w.y-.043,panel-.21,0xeaf0ec);
+      b.box(.048,.347,two?1.12:1.88,s*.859,belt-.187,two?z+.16:-.244,dark);
+      b.box(.058,.052,.53,s*.82,belt-.162,z,leather);
+      b.box(.039,.021,.134,s*.817,belt-.081,z+.228,alloy);
+      b.box(.123,.055,.022,s*.723,dash-.089,panel-.157,0x0d1016);
     }
     // Wheel plane tilted back toward the driver at its lower edge.
     const rim=new THREE.TorusGeometry(w.r,.018,6,24).toNonIndexed();
     const matrix=new THREE.Matrix4().makeRotationX(w.tilt);
     matrix.setPosition(w.x,w.y,w.z);
     b.geometry(rim,0x191c21,matrix);rim.dispose();
-    b.beam([w.x,w.y,w.z],[w.x,belt-.09,.823],.069,.069,dark);
+    b.beam([w.x,w.y,w.z],[w.x,belt-.09,panel],.069,.069,dark);
     b.softBox(.122,.091,.056,w.x,w.y,w.z,dark);
     for(const s of [-1,1]) {
       b.beam([w.x,w.y-.02,w.z],[w.x+s*w.r,w.y-.022,w.z-.006],.032,.037,alloy);
       b.beam([w.x,w.y-.014,w.z],[w.x+s*.047,w.y-.149,w.z-.049],.019,.022,alloy);
-      b.box(.077,.037,.121,w.x+s*.104,.388,z+.704,0x33373f);
+      b.box(.077,.037,.121,w.x+s*.104,floor+.022,z+.667,0x33373f);
     }
     if(!spec.offen)b.softBox(.194,.052,.04,0,roof-.167,spec.a+.052,dark);
   }
@@ -1246,13 +1273,17 @@ vec3 irScheibe( inout float alpha ) {
     trim.box(1.66, 0.18, 0.10, 0, 0.46, 2.64, dark);
     trim.box(0.86, 0.25, 0.03, 0, 0.90, 2.638, dark);
     for (let i = 0; i < 4; i++) trim.box(0.78, 0.014, 0.015, 0, 0.82 + i * 0.055, 2.659, 0x869a9f);
-    for (const sx of [-1, 1]) {
-      trim.softBox(0.55, 0.12, 0.48, sx * 0.44, 1.12, 1.18, dark);
-      trim.softBox(0.53, 0.64, 0.10, sx * 0.44, 1.46, 0.94, dark);
-    }
-    trim.box(1.65, 0.16, 0.30, 0, 1.44, 1.83, dark);
-    const wheelRing = new THREE.TorusGeometry(0.18, 0.026, 6, 18).toNonIndexed();
-    trim.geometry(wheelRing, dark, new THREE.Matrix4().makeRotationX(1.18).setPosition(0.44, 1.52, 1.61)); wheelRing.dispose();
+    // Die Kabine endet vor dem Patientenraum. Dieselben Anker bestimmen
+    // das Lenkrad und beide Hände der Sanitäterin.
+    const seat={x:.44,y:1.168,z:1.168,scale:.865};
+    const wheel={x:seat.x,y:1.432,z:1.588,r:.159,tilt:.591};
+    const ambulance={seat,wheel,roof:2.05,belt:1.384,zweisitzer:true,
+      floor:.63,foot:2.058,a:1.861,leather:0x344352,name:'Rettung'};
+    cabin(trim,ambulance);
+    trim.box(.29,.10,.118,-.39,1.421,1.847,0x172129);
+    trim.box(.198,.057,.009,-.39,1.427,1.783,0x58bee8);
+    for(let i=0;i<4;i++)trim.box(.019,.017,.013,-.238+i*.037,1.391,1.771,i===0?0xc85645:0x4ca281);
+    g.userData.cockpit=ambulance;
     g.add(body.mesh(materials.trim, 'AmbulanceBody'), trim.mesh(materials.trim, 'AmbulanceEquipment'),
       glass.mesh(materials.glass, 'AmbulanceCabGlass'), leds.mesh(materials.light, 'AmbulanceLED'));
     const beacons = new THREE.Group();
@@ -1263,7 +1294,7 @@ vec3 irScheibe( inout float alpha ) {
       beacons.add(b.mesh(materials.light, 'BlueBeacon'));
     }
     g.add(beacons); g.userData.blaulicht = beacons;
-    g.userData.fahrerSitz = { x: 0.44, y: 1.24, z: 1.18, scale: 0.85 };
+    g.userData.fahrerSitz = seat;
     const brake = new THREE.MeshBasicMaterial({ color: 0x8d292b });
     g.add(tail.mesh(brake, 'BrakeLights'));
     g.userData.cityMotion = { wheels: fleetWheels(g, 2.1, 1.76, -1.64, 0.41), brake, speed: 0, yaw: null, steering: 0, radius: 0.41 };
@@ -1315,6 +1346,15 @@ vec3 irScheibe( inout float alpha ) {
     interior.box(0.13, 0.20, 0.11, -0.55, 1.43, front - 1.28, 0x384c5b);
     const wheelRing = new THREE.TorusGeometry(0.2, 0.026, 6, 18).toNonIndexed();
     interior.geometry(wheelRing, 0x1e2b32, new THREE.Matrix4().makeRotationX(1.18).setPosition(0.65, 1.45, front - 0.846)); wheelRing.dispose();
+    // Fahrpult mit Schaltern, Fahrkartenleser und Speichen.
+    interior.box(.53,.19,.107,.65,1.525,front-.595,0x141d2a);
+    interior.box(.28,.093,.017,.65,1.536,front-.657,0x5482a1);
+    for(let i=0;i<4;i++)interior.box(.036,.024,.021,.325+i*.053,1.516,front-.683,i===0?0xe4674c:0x73c198);
+    interior.box(.189,.145,.096,-.55,1.57,front-1.28,0x09131f);
+    interior.box(.149,.098,.022,-.55,1.57,front-1.344,0x6abfe6);
+    interior.box(.391,.029,.021,.65,1.45,front-.846,0x313345);
+    interior.box(.13,.054,.107,.65,1.451,front-.846,0x171f26);
+    interior.box(.41,.152,.093,.65,seatY+.641,front-1.47,0x263344);
     // Front and centre folding-door seams and contrasting step edges.
     for (const z of [front - 0.73, -0.35]) {
       for (const dz of [-0.48, 0, 0.48]) body.box(0.013, 1.78, 0.028, -B / 2 - 0.004, 1.42, z + dz, 0x28383f);
