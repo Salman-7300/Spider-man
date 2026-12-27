@@ -1,6 +1,6 @@
 /* ======================= Stimmen =======================
-   Helden, Bosse, Gegner und Passanten sprechen. Alle Zeilen liegen als
-   kleine Opus-Aufnahmen hintereinander in assets/ton/stimmen.bin, die Karte
+   Helden, Bosse, Gegner und Passanten sprechen. Die Grundfassung liegt als
+   Sammlung kleiner Opus-Aufnahmen hintereinander in assets/ton/stimmen.bin, die Karte
    stimmen.json sagt, wo welche beginnt. Geladen wird nach dem Klick auf
    "Spielen", entpackt erst, wenn eine Zeile wirklich gebraucht wird.
 
@@ -11,7 +11,7 @@
    window.CITY_STIMMEN(o) -> { lade, blase, film, held, sag, takt, spricht } */
 (function () {
   'use strict';
-  const ORT = 'assets/ton/', STAND = '6', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
+  const ORT = 'assets/ton/', STAND = '8', klemm = (x, a, b) => x < a ? a : x > b ? b : x;
   const glatt = (t) => { const r = String(t).toLowerCase().replace(/[^a-zäöüß? ]/g, ' ').replace(/\s+/g, ' ').trim(); return r.replace(/\?/g, '').replace(/\s+/g, ' ').trim() + (/\?$/.test(r) ? '?' : ''); };
   /* Sprechblasen, die anders geschrieben sind als gesprochen */
   const ANDERS = { danke: ['Danke! Das war knapp.', 'Danke! Danke! Danke!'], rueckzug: ['Rückzug!'], buh: ['Schäm dich!', 'Verschwinde!'], 'da ist er': ['Da oben! Siehst du das?'] };
@@ -34,16 +34,16 @@
     let dialog = null, ensemble = null;
     const neuerTon = new Set(), bahnTon = new Set();
     let bahn = null;
-    const bahnText = {"haupt":[[0,15229,1.97,"Mira? Was ist denn los?"],
-      [15229,22247,2.72,"Okay. Bleib dran. Ich komm zu dir."],
-      [37476,31232,4.02,"Kobalt, hörst du mich? Meine Schwester steckt im Zug fest."],
-      [68708,13748,1.62,"Hinter dir!"],
-      [82456,13342,1.97,"Mira, geh zurück."],
-      [95798,20339,2.74,"Ja. Du hast mir echt Angst gemacht."]],"kobalt":[[116137,20752,2.68,"Ich seh den Zug. Zwei Mann am Gleis."],
-      [136889,18917,2.27,"Der Träger rutscht! Ich halt ihn!"]],"orkan":[[155806,21695,2.88,"Halt! Da ist noch Strom drauf!"],
-      [177501,10722,1.19,"Jetzt!"]],"sehne":[[188223,21540,2.95,"Ich schieß das Schloss ab. Kopf runter!"]],"basalt":[[209763,27995,3.62,"Lass los, ich hab ihn. Zieh die Tür auf!"]],"mira":[[237758,28596,3.82,"Die Fahrgäste sind raus. Aber ... ich krieg die Tür nicht auf."],
-      [266354,23712,3.42,"Oh Gott. Die sägen da unten am Träger."],
-      [290066,22964,3.17,"Hey, kleiner Bruder. Du zitterst ja."]]};
+    const bahnText = {"haupt":[[0,20514,2.009,"Hey, ich bin's. Ist alles okay?"],
+      [90635,21096,2.164,"Ja, bleib dran, ich bin gleich bei dir."],
+      [111731,36012,3.712,"Kobalt, nimm den Gegenzug. Ich brems Miras Bahn."],
+      [170483,21517,2.28,"Mira, zieh die Bremse noch mal!"],
+      [331960,27885,2.624,"Ja, ich hab mir echt Sorgen gemacht."]],"mira":[[20514,36865,3.648,"Die Bremse greift nicht. Ich hab den ganzen Zug voll Leute."],
+      [57379,33256,2.949,"Da kommt uns einer entgegen! Direkt vorm Kraftwerk."],
+      [309328,22632,2.33,"Hey, ich bin doch da. Du zitterst ja."]],"kobalt":[[147743,22740,2.215,"Bin schon dran. Der schiebt mich weg!"],
+      [292912,16416,1.8,"Wir kommen durch!"]],"orkan":[[192000,27625,2.77,"Die Motoren ziehen noch Strom. Ich nehm ihn raus."],
+      [219625,7976,0.715,"Jetzt!"]],"sehne":[[227601,30491,3.225,"Ich krieg die Weiche rum. Aber die Brücke da hinten …"],
+      [277579,15333,1.475,"Die Weiche ist um!"]],"basalt":[[258092,19487,2.029,"Ich heb sie an. Stell die Weiche!"]]};
     // Die kurze Filmrolle liegt separat. Der erste Anruf wartet dadurch
     // weder auf die Stadtgeräusche noch auf sechs MB Alltagsstimmen.
     const filmZeilen=new Map();
@@ -54,84 +54,335 @@
       return filmLaden=fetch(ORT+'bahn164.bin?v='+STAND).then(async r=>{
         if(!r.ok)throw Error('Filmton '+r.status);
         const bytes=await r.arrayBuffer();
-        if(bytes.byteLength!==313030)throw Error('Filmton unvollständig');
+        if(bytes.byteLength!==359845)throw Error('Filmton unvollständig');
         bahn=bytes;
         for(const [id,saetze] of Object.entries(bahnText)){
           for(const e of saetze){ bahnTon.add(e);filmZeilen.set(id+'/'+glatt(e[3]),e); }
         }
         K.bahn=bahnTon.size;
+        // Auch kurze Zurufe sind beim Schnitt schon abspielbereit. Alle
+        // Filmzeilen passen zugleich in den vorhandenen Decoder-Cache.
+        if (S.kontext()?.decodeAudioData) await Promise.all([...bahnTon].map(hole));
         return true;
       }).catch(()=>{filmLaden=null;return false;});
     };
-    const texte = {"haupt":[[0,14040,3.052,"Meine Schwester fährt die letzte Bahn. Jede Nacht, halb zwei."],
-      [14040,5736,1.199,"Das ist ihre Strecke."],
-      [19776,5194,1.105,"Komm schon, geh ran."],
-      [24970,11389,2.534,"Weg von der Tür! Da sind noch Leute drin!"],
-      [36359,7005,1.574,"Kobalt? Ich brauch dich hier."],
-      [43364,6713,1.441,"Hast du die Bahn gesehen?"],
-      [50077,4561,0.973,"Und die Fahrerin?"],
-      [54638,8670,1.985,"Gut. Dann holen wir sie da raus."],
-      [63308,4032,0.866,"Kopf einziehen!"],
-      [67340,5097,1.076,"Ich bin über dir."],
-      [72437,5344,1.172,"Zieh ihn zu mir!"],
-      [77781,2435,0.49,"Hab dich!"]],"kobalt":[[80216,8695,1.897,"Der Zug steht. Kurz vorm Tunnel."],
-      [88911,6083,1.264,"Sie hat alle rausgeholt."],
-      [94994,6971,1.478,"Sie selbst sitzt noch fest."],
-      [101965,7339,1.614,"Hör mal, wer noch da ist."],
-      [109304,4443,0.958,"Ich geh tiefer."],
-      [113747,4811,1.017,"Bleib unter mir."],
-      [118558,5476,1.168,"Halt ihn da fest!"],
-      [124034,3866,0.824,"Hab ihn."],
-      [127900,5169,1.105,"Keine Lücke lassen."],
-      [133069,5056,1.078,"Antrieb läuft wieder."],
-      [138125,3481,0.738,"Ziel erfasst."]],"sehne":[[141606,9968,2.148,"Ich seh sie. Vorn links, hinterm Glas."],
-      [151574,6066,1.32,"Geh einen Schritt zurück."],
-      [157640,4085,0.895,"Ich deck dich."],
-      [161725,5483,1.195,"Dreh ihn zu mir!"],
-      [167208,3618,0.793,"Bleib unten."],
-      [170826,3880,0.836,"Zu langsam."],
-      [174706,6912,1.49,"Genau da wollte ich dich."],
-      [181618,3769,0.805,"Ganz ruhig."],
-      [185387,6429,1.409,"Du hast da was verloren."],
-      [191816,5999,1.288,"Ihr könnt jetzt rauskommen."]],"orkan":[[197815,11965,2.589,"Ich nehm die Spannung von den Gleisen."],
-      [209780,8433,1.877,"Na, vermisst du mich?"],
-      [218213,8094,1.691,"Aus der Bahn!"],
-      [226307,9826,2.158,"Halt dich fest, jetzt kracht's!"],
-      [236133,7517,1.53,"Komm näher!"],
-      [243650,7028,1.522,"Der saß."],
-      [250678,8212,1.572,"Noch mal!"],
-      [258890,8025,1.521,"Spürst du das auch?"],
-      [266915,9610,2.071,"Jetzt geht's erst richtig los."],
-      [276525,9154,2.064,"Durchatmen. Ich bin ja da."]],"basalt":[[285679,12218,2.731,"Sag ihr, sie soll vom Fenster weg. Ich heb den Wagen an."],
-      [297897,8618,1.872,"Hinter mich."],
-      [306515,8591,1.872,"Ich halt das aus."],
-      [315106,8051,1.821,"Jetzt! Gib alles!"],
-      [323157,8380,1.683,"Das war's schon?"],
-      [331537,6540,1.403,"Steh auf."],
-      [338077,9668,1.985,"Keinen Schritt weiter."],
-      [347745,9073,1.965,"Hier kommt keiner durch."],
-      [356818,7300,1.661,"Ich hab dich. Ganz ruhig."]]};
-    function besetzen(datei){
-      if(!datei || datei.byteLength!==364118)return;
-      ensemble=datei;
-      for(const [id,liste] of Object.entries(texte)){
-        for(const e of liste){
+    const texte = {"haupt":[[0,6848,1.103,"Kopf einziehen!"],
+      [6848,6808,1.12,"Ich bin über dir."],
+      [13656,7383,1.225,"Zieh ihn zu mir!"],
+      [21039,8573,1.39,"Wer von euch fängt an?"],
+      [29612,9729,1.605,"Na, was wird das denn?"],
+      [39341,10682,1.735,"Ich war gerade auf dem Heimweg."],
+      [50023,10509,1.701,"Warte, da fehlt noch einer."],
+      [60532,7262,1.175,"Und noch mal."],
+      [67794,9418,1.545,"Bleib mal kurz da hängen."],
+      [77212,9028,1.473,"Einmal einpacken, bitte."],
+      [86240,6738,1.095,"Alles okay?"],
+      [92978,8420,1.363,"Pass auf dich auf."],
+      [101398,8617,1.495,"So, wo waren wir?"],
+      [110015,10635,1.79,"Okay, das hab ich gespürt."],
+      [120650,10406,1.75,"Ganz ruhig, ich hab dich."],
+      [131056,9001,1.54,"Das war knapp."],
+      [140057,12777,2.105,"Ist ja doch ganz schön hier oben."],
+      [152834,10551,1.735,"Ab jetzt haltet ihr Abstand."],
+      [163385,8402,1.405,"Kommt mal kurz her."],
+      [171787,7431,1.22,"Okay, das reicht."],
+      [179218,8693,1.43,"War doch ganz nett."],
+      [187911,8183,1.4,"Hey, wie geht's dir?"],
+      [196094,12168,2.071,"Warte, das Licht ist hier besser."],
+      [208262,9126,1.51,"Für wen ist das denn?"],
+      [217388,7831,1.288,"Na komm, schlag ein."],
+      [225219,11773,1.985,"Schau mich an, ich lass nicht los."],
+      [236992,8919,1.56,"So, da wären wir."],
+      [245911,13785,2.285,"Geh mal zur Seite, ich mach die Tür auf."],
+      [259696,12174,2.12,"Vorsicht, es brennt noch da hinten."],
+      [271870,11346,1.96,"Bleib mal kurz bei mir, ja?"],
+      [283216,12514,2.025,"Ich sollt echt mal wieder zu Hause anrufen."],
+      [295730,9406,1.66,"Ich glaub, das war's."],
+      [305136,12108,2.039,"Also los. Einmal um den Block."],
+      [317244,14460,2.43,"So fühlt sich Fliegen an. Fast."],
+      [331704,19714,3.265,"Da unten sucht jemand Streit. Na, den kann er haben."],
+      [351418,9963,1.665,"Nicht getroffen. Schade, was?"],
+      [361381,13948,2.376,"Läuft doch. Die Stadt gehört uns."],
+      [375329,19107,3.23,"Eine Katze. In einem Ballonkorb. Klar, warum auch nicht."],
+      [394436,10185,1.726,"Halt durch, Mimi, ich komme!"],
+      [404621,15758,2.658,"Hab dich! Nicht kratzen. Bitte nicht kratzen."],
+      [420379,17167,2.785,"Einmal Katze, einmal Ballon, beides ganz geblieben."],
+      [437546,13227,2.13,"Das hängt da oben aber ziemlich schief."],
+      [450773,8708,1.433,"Eins sitzt. Noch drei."],
+      [459481,7632,1.249,"Zwei. Halbzeit."],
+      [467113,9647,1.588,"Drei. Bloß nicht niesen."],
+      [476760,11362,1.905,"Und fest! Da wackelt nichts mehr."],
+      [488122,10514,1.803,"Oh nein. Nein, nein, nein!"],
+      [498636,5585,0.928,"Zusammen."],
+      [504221,10265,1.705,"Habt ihr ohne mich angefangen?"],
+      [514486,8255,1.37,"Platz da, ich komme!"],
+      [522741,12452,2.061,"Hier ist ja gar nichts los. Schön!"],
+      [535193,12082,2.029,"Gutes Team. Wirklich gutes Team."],
+      [547275,13665,2.285,"Ich muss los. Mein Abendessen wird kalt!"],
+      [560940,8271,1.365,"Du bist ja noch da."],
+      [569211,9903,1.65,"Das lief doch ganz gut, oder?"],
+      [579114,10460,1.72,"Klar, für wen soll ich unterschreiben?"],
+      [589574,8280,1.353,"Komm, eins geht noch."],
+      [597854,7235,1.183,"Hey, nicht so fest!"],
+      [605089,10237,1.683,"So, jetzt kannst du loslassen."],
+      [615326,11888,2.04,"Alles gut. Kannst du aufstehen?"],
+      [627214,12696,2.089,"Ich sollte echt mal wieder was essen."],
+      [639910,10012,1.655,"Moment, lass mich kurz durch."],
+      [649922,8895,1.445,"Na, alles klar bei dir?"],
+      [658817,8994,1.465,"Wer zählt eigentlich mit?"],
+      [667811,9414,1.625,"Okay, einen hab ich noch."]],"kobalt":[[677225,6140,1.045,"Ich geh tiefer."],
+      [683365,6688,1.139,"Bleib unter mir."],
+      [690053,6687,1.115,"Halt ihn da fest!"],
+      [696740,7166,1.21,"Okay, den hab ich."],
+      [703906,7505,1.243,"Der links ist meiner."],
+      [711411,7026,1.215,"Bleib hinter mir."],
+      [718437,7666,1.239,"Raketen sind raus."],
+      [726103,6927,1.148,"Das war knapp."],
+      [733030,9341,1.548,"Mal sehen, wer da wartet."],
+      [742371,7980,1.365,"So. Alles in Ordnung?"],
+      [750351,9921,1.69,"Keine Sorge, ich hab Sie."],
+      [760272,7047,1.215,"War mir ein Vergnügen."],
+      [767319,6806,1.183,"Und noch mal."],
+      [774125,8920,1.461,"Jetzt hast du mich erwischt."],
+      [783045,7470,1.248,"Ich hab freie Sicht."],
+      [790515,6160,1.055,"Geh in Deckung."],
+      [796675,5158,0.885,"Jetzt geht's."],
+      [801833,7098,1.22,"Ich schick die Drohne."],
+      [808931,6551,1.173,"Alles noch dran?"],
+      [815482,8407,1.456,"Gut, dann wär das geklärt."],
+      [823889,5756,0.945,"Hey, grüß dich."],
+      [829645,10030,1.655,"Moment, ich mach das Visier auf."],
+      [839675,6774,1.163,"Klar, gib mal her."],
+      [846449,9735,1.61,"Nicht so fest, das ist Metall."],
+      [856184,9372,1.565,"Halten Sie sich an mir fest."],
+      [865556,8676,1.473,"Sie können jetzt loslassen."],
+      [874232,11316,1.905,"Kurz die Augen zu, das funkt gleich."],
+      [885548,7611,1.261,"Das krieg ich aus."],
+      [893159,10144,1.685,"Der Krankenwagen ist unterwegs."],
+      [903303,10336,1.73,"Ich sollte langsam mal aufladen."],
+      [913639,16868,2.918,"Vier Drohnen, alle gestohlen. Und zwar von mir."],
+      [930507,7137,1.18,"Eine weniger."],
+      [937644,15572,2.665,"Die habe ich selbst gebaut. Das tut jetzt weh."],
+      [953216,6914,1.135,"Luftraum sauber."],
+      [960130,15335,2.758,"Die Kapsel ist zu schnell. Ich fange sie ab."],
+      [975465,10766,1.92,"Ich habe sie. Voller Gegenschub!"],
+      [986231,10278,1.796,"Langsam. Ganz langsam."],
+      [996509,13858,2.435,"Gelandet. Und nicht einmal die Farbe ist ab."],
+      [1010367,7509,1.26,"Das war nicht der Plan."],
+      [1017876,5156,0.875,"Zusammen."],
+      [1023032,9271,1.533,"Unterstützung trifft ein."],
+      [1032303,8339,1.386,"Ich übernehme die Luft."],
+      [1040642,14073,2.345,"Keine Ziele. Ich begleite dich ein Stück."],
+      [1054715,7166,1.175,"Sauber erledigt."],
+      [1061881,14461,2.45,"Ich fliege zurück. Der Akku ist fast leer."],
+      [1076342,8851,1.45,"Schon gut, ich bin da."],
+      [1085193,8245,1.38,"Bleib mal kurz stehen."],
+      [1093438,12138,1.971,"Zeig mal, wie sieht das Foto aus?"],
+      [1105576,9063,1.495,"Den Stift brauch ich noch."],
+      [1114639,8577,1.495,"Hey, du hast Kraft."],
+      [1123216,8748,1.535,"Okay, ich bin unten."],
+      [1131964,9546,1.565,"Der da drüben fehlt noch."],
+      [1141510,10254,1.665,"Wir haben noch ein bisschen Zeit."],
+      [1151764,7162,1.17,"Alles ruhig hier."],
+      [1158926,7385,1.205,"Sind alle draußen?"],
+      [1166311,7513,1.235,"Ich hab dich im Blick."]],"orkan":[[1173824,8585,1.42,"Na, vermisst du mich?"],
+      [1182409,6876,1.119,"Aus der Bahn!"],
+      [1189285,10112,1.653,"Halt dich fest, jetzt kracht's!"],
+      [1199397,6353,1.018,"Na, komm her."],
+      [1205750,7723,1.26,"Wo willst du hin?"],
+      [1213473,7196,1.195,"Der hat gesessen."],
+      [1220669,6426,1.071,"Noch einer?"],
+      [1227095,8786,1.435,"Das war schon alles?"],
+      [1235881,6712,1.118,"Hinter dir."],
+      [1242593,6507,1.095,"Den nehm ich."],
+      [1249100,9532,1.58,"Da braut sich was zusammen."],
+      [1258632,10486,1.74,"Los, halt dich an mir fest."],
+      [1269118,7321,1.2,"Na, alles klar?"],
+      [1276439,7811,1.265,"Und weiter geht's."],
+      [1284250,7203,1.211,"Gut getroffen."],
+      [1291453,6187,1.03,"Den da noch."],
+      [1297640,6993,1.15,"Seht euch mal um."],
+      [1304633,7337,1.225,"Es geht los."],
+      [1311970,6761,1.11,"Der saß."],
+      [1318731,11584,1.875,"Ganz schön ruhig auf einmal."],
+      [1330315,7844,1.363,"Hey, wie läuft's?"],
+      [1338159,11881,2.036,"Warte, die Haare. Ach, egal."],
+      [1350040,9073,1.505,"Wo soll ich unterschreiben?"],
+      [1359113,7253,1.235,"Geht doch."],
+      [1366366,12016,2.028,"Ich hab dich, halt dich einfach fest."],
+      [1378382,10993,1.875,"Siehst du, schon sind wir unten."],
+      [1389375,10717,1.8,"Geh kurz von der Tür weg."],
+      [1400092,10082,1.658,"Ein bisschen Regen wär gut."],
+      [1410174,11212,1.878,"Ich bleib hier, bis Hilfe kommt."],
+      [1421386,9200,1.54,"Riecht nach Regen."],
+      [1430586,11083,1.891,"Den Rest schaff ich allein."],
+      [1441669,10389,1.741,"Dunkelheit? In meiner Stadt?"],
+      [1452058,8687,1.43,"Wach auf, kleine Lampe!"],
+      [1460745,7132,1.185,"Noch zwei Kästen."],
+      [1467877,12338,2.035,"So. Jetzt findet jeder nach Hause."],
+      [1480215,15276,2.433,"Drei Dächer brennen. Ich bringe den Regen."],
+      [1495491,8569,1.553,"Trink, Feuer. Trink."],
+      [1504060,11917,2.073,"Weiter. Der Wind trägt die Funken."],
+      [1515977,13637,2.329,"Aus. Und die Blumen freuen sich auch."],
+      [1529614,13804,2.345,"Ich war zu langsam. Das vergesse ich nicht."],
+      [1543418,5499,0.93,"Zusammen."],
+      [1548917,9648,1.631,"Du rufst, der Sturm kommt."],
+      [1558565,6685,1.1,"Wer wagt es?"],
+      [1565250,13245,2.29,"Kein Kampf? Dann gehen wir eben spazieren."],
+      [1578495,8528,1.375,"Das war kaum ein Windhauch."],
+      [1587023,12729,2.11,"Ruf mich, wenn es wieder donnern soll."],
+      [1599752,14568,2.455,"Steh auf. Der Große gehört nicht dir allein."],
+      [1614320,5059,0.86,"Zusammen?"],
+      [1619379,3651,0.615,"Jetzt!"],
+      [1623030,15439,2.538,"Nicht schlecht für jemanden, der an Fäden hängt."],
+      [1638469,13093,2.16,"Nicht schlecht für einen Mann aus Blech."],
+      [1651562,13998,2.32,"Nicht schlecht für jemanden mit einem Bogen."],
+      [1665560,11309,1.86,"Der Große gehört nicht dir allein."],
+      [1676869,11534,1.935,"Orkan. Reden können wir später."],
+      [1688403,10042,1.708,"Er wankt. Nicht nachlassen!"],
+      [1698445,7361,1.215,"Jetzt. Zusammen!"],
+      [1705806,15481,2.625,"Dein Turm hat Platz für zwei. Ich komme vorbei."],
+      [1721287,8671,1.4,"Läuft doch ganz gut."],
+      [1729958,8774,1.333,"Na, auch noch wach?"],
+      [1738732,7773,1.276,"Halt dich an mir fest."],
+      [1746505,8452,1.385,"Für die Kamera, ja?"],
+      [1754957,6498,1.145,"Na, komm her."]],"sehne":[[1761455,8764,1.449,"Geh einen Schritt zurück."],
+      [1770219,7160,1.201,"Ich deck dich."],
+      [1777379,7212,1.213,"Dreh ihn zu mir!"],
+      [1784591,5070,0.93,"Bleib unten."],
+      [1789661,6891,1.16,"Hab dich gesehen."],
+      [1796552,8884,1.501,"Genau da wollte ich dich."],
+      [1805436,8029,1.335,"Da fehlt noch einer."],
+      [1813465,9878,1.65,"Du hast da was verloren."],
+      [1823343,10561,1.759,"Ihr könnt jetzt rauskommen."],
+      [1833904,7016,1.153,"Alles gut bei dir?"],
+      [1840920,8217,1.349,"Jetzt wird's neblig."],
+      [1849137,7617,1.241,"Vorsicht, der knallt."],
+      [1856754,10073,1.653,"Das Seil hält, keine Sorge."],
+      [1866827,7794,1.285,"Jetzt seid ihr dran."],
+      [1874621,7389,1.229,"Das war zu nah."],
+      [1882010,7613,1.271,"Ich seh euch."],
+      [1889623,7754,1.299,"Oben aufpassen."],
+      [1897377,9824,1.66,"Gut, da ist niemand mehr."],
+      [1907201,6730,1.115,"Alles in Ordnung?"],
+      [1913931,8052,1.356,"Hey, grüß dich."],
+      [1921983,9942,1.686,"Okay, aber ohne Blitz."],
+      [1931925,7424,1.289,"Für dich? Klar."],
+      [1939349,9515,1.603,"Vorsicht mit den Fingern."],
+      [1948864,9487,1.601,"Vertrau mir, das hält."],
+      [1958351,9919,1.635,"Wieder Boden unter den Füßen."],
+      [1968270,11056,1.83,"Rück mal ein Stück zur Seite."],
+      [1979326,7756,1.295,"Weg vom Feuer."],
+      [1987082,11984,2.016,"Gib mir mal die Hand. Ganz ruhig."],
+      [1999066,10256,1.7,"Heute ist es echt still hier."],
+      [2009322,8856,1.47,"Da hinten ist noch einer."],
+      [2018178,9278,1.55,"Ich weiß, wo ihr seid."],
+      [2027456,14762,2.535,"Sechs Wachen. Keine darf einen Laut machen."],
+      [2042218,4247,0.705,"Einer."],
+      [2046465,7501,1.209,"Weiter. Leise."],
+      [2053966,17250,2.895,"Sie haben mich gesehen. Also gut, dann eben laut."],
+      [2071216,9324,1.528,"Niemand hat etwas gehört."],
+      [2080540,14066,2.373,"Drei Zünder. Wenig Zeit. Ruhig bleiben."],
+      [2094606,4672,0.753,"Erster."],
+      [2099278,14116,2.389,"Zweiter. Ich höre den letzten noch ticken."],
+      [2113394,8440,1.46,"Stille. Endlich."],
+      [2121834,7589,1.248,"Zu spät. Verdammt."],
+      [2129423,6439,1.039,"Zusammen."],
+      [2135862,10724,1.78,"Ich war schon die ganze Zeit hier."],
+      [2146586,8377,1.401,"Sag mir, wen zuerst."],
+      [2154963,12738,2.26,"Ruhig heute. Genau so mag ich es."],
+      [2167701,10246,1.76,"Sechs Pfeile, sechs Treffer."],
+      [2177947,11756,1.965,"Ich bin wieder oben auf den Dächern."],
+      [2189703,12092,2.06,"Auf die Beine. Er blinzelt gleich."],
+      [2201795,7587,1.27,"Links oder rechts?"],
+      [2209382,6345,1.046,"Halt ihn still!"],
+      [2215727,10956,1.86,"Du bist laut. Aber du triffst."],
+      [2226683,13043,2.165,"Er blinzelt immer, bevor er verschwindet."],
+      [2239726,12350,2.141,"Sehne. Ich halte dir den Rücken frei."],
+      [2252076,9281,1.535,"Noch zwei, drei gute Treffer!"],
+      [2261357,8363,1.42,"Halt ihn still. Jetzt!"],
+      [2269720,13704,2.29,"Ich nehme das Zimmer mit der besten Sicht."],
+      [2283424,10234,1.616,"Hab ich dich erschreckt?"],
+      [2293658,7162,1.178,"Alles wieder ruhig."],
+      [2300820,7228,1.195,"Da bist du ja."],
+      [2308048,10224,1.74,"Warte, ich komm mit aufs Bild."],
+      [2318272,8125,1.396,"Bleib da, ich komm."],
+      [2326397,9033,1.543,"Das ging mir zu schnell."]],"basalt":[[2335430,5913,0.985,"Hinter mich."],
+      [2341343,7230,1.18,"Ich halt das aus."],
+      [2348573,7412,1.215,"Jetzt! Gib alles!"],
+      [2355985,6547,1.095,"Das war's schon?"],
+      [2362532,9037,1.481,"Hier kommst du nicht durch."],
+      [2371569,9236,1.551,"Leg dich mal kurz hin."],
+      [2380805,7224,1.215,"Bleib besser liegen."],
+      [2388029,8347,1.39,"So, das hätten wir."],
+      [2396376,5570,0.94,"Festhalten!"],
+      [2401946,7056,1.223,"Achtung, da unten!"],
+      [2409002,10048,1.665,"Ich hab dich. Ganz ruhig."],
+      [2419050,8566,1.41,"Vorsicht, ich mach auf."],
+      [2427616,7555,1.261,"Kannst du aufstehen?"],
+      [2435171,9327,1.565,"Der war für mich, oder?"],
+      [2444498,7401,1.273,"Einmal tief Luft."],
+      [2451899,5626,0.92,"Fang mal."],
+      [2457525,7190,1.158,"Ich mach das schon."],
+      [2464715,7469,1.213,"Aus dem Weg, bitte."],
+      [2472184,5970,0.98,"Hält noch."],
+      [2478154,8464,1.373,"Die andern sind schon weg."],
+      [2486618,7662,1.26,"So, alle noch da?"],
+      [2494280,6778,1.106,"Na, grüß dich."],
+      [2501058,13734,2.22,"Geh mal weiter weg, sonst pass ich nicht drauf."],
+      [2514792,12951,2.095,"Ist das dein Stift? Der ist ja winzig."],
+      [2527743,7209,1.156,"Ganz vorsichtig."],
+      [2534952,9113,1.499,"Ich lass dich nicht fallen."],
+      [2544065,8030,1.316,"Da bist du wieder."],
+      [2552095,9694,1.595,"Die Tür nehm ich einfach ab."],
+      [2561789,7411,1.211,"Ich komm schon durch."],
+      [2569200,8090,1.35,"Komm, ich bleib bei dir."],
+      [2577290,9627,1.57,"Ich könnt jetzt echt was essen."],
+      [2586917,12094,1.981,"Eingestürzt? Ich schau mal rein."],
+      [2599011,10220,1.673,"Ich halte das. Geht! Schnell!"],
+      [2609231,12916,2.116,"Puh. Das war schwerer als gedacht."],
+      [2622147,12716,2.156,"Alle draußen? Dann lass ich jetzt los."],
+      [2634863,10401,1.73,"Das schiebe ich schnell zur Seite."],
+      [2645264,9314,1.619,"Oh je. Das tut mir leid."],
+      [2654578,5834,0.961,"Zusammen."],
+      [2660412,11449,1.675,"Wer hat hier Streit bestellt?"],
+      [2671861,11067,1.883,"Geht zur Seite. Jetzt komme ich."],
+      [2682928,12664,2.21,"Kein Ärger? Dann setze ich mich kurz."],
+      [2695592,12838,2.093,"Die stehen so schnell nicht wieder auf."],
+      [2708430,13829,2.433,"Ich geh dann. Hoffentlich hält die Treppe."],
+      [2722259,13144,2.16,"Lass das Haus in Ruhe. Da wohnen Leute."],
+      [2735403,10535,1.59,"Du links, ich mitten durch?"],
+      [2745938,5786,0.96,"Jetzt du!"],
+      [2751724,14950,2.443,"Du triffst gut. Für jemanden, der so dünn ist."],
+      [2766674,13413,2.218,"Du triffst gut. Für eine Blechbüchse."],
+      [2780087,15337,2.523,"Du triffst gut. Für jemanden mit Zahnstochern."],
+      [2795424,16252,2.515,"Du triffst gut. Für jemanden aus heißer Luft."],
+      [2811676,9578,1.64,"Er wackelt schon. Weiter!"],
+      [2821254,7318,1.285,"Zusammen. Jetzt!"],
+      [2828572,7320,1.31,"So. Feierabend."],
+      [2835892,17889,3.06,"Bei dir oben ist noch ein Zimmer frei? Mit starkem Boden?"],
+      [2853781,6962,1.15,"Alles gut bei dir?"],
+      [2860743,11167,1.845,"Mach mal ein Foto von uns beiden."],
+      [2871910,6656,1.111,"Kein Problem."]]};
+    // Die Regie wählt je nach Situation eine andere Aufnahme, auch bei gleichem Wortlaut.
+    const anlaesse = {"haupt":{"kampf":[3,4,5],"kombo":[6,7,63,64],"netz":[8,9],"gruss":[10,11,21,53,62],"sieg":[12,15,20,31,54],"knapp":[13],"rettung":[14,25],"alltag":[16,30,60],"fokus1":[17],"fokus2":[18],"zorn":[19],"selfie":[22,56],"autogramm":[23,55],"abklatschen":[24,57],"unten":[26,58],"unfall":[27,61],"feuer":[28],"hilfe":[29,59]},
+      "kobalt":{"kampf":[3,4,5,46],"raketen":[6],"knapp":[7,13],"drohne":[8,17,55],"sieg":[9,18,19,53],"rettung":[10,24,45],"gruss":[11,20],"kombo":[12,51],"fokus1":[14],"fokus2":[15],"kern":[16],"selfie":[21,47],"autogramm":[22,48],"abklatschen":[23,49],"unten":[25,50],"unfall":[26],"feuer":[27,54],"hilfe":[28],"alltag":[29,52]},
+      "orkan":{"kampf":[3,4,6,30],"kombo":[5,13],"sieg":[7,19,57],"teleport":[8],"speer":[9],"sturm":[10,17],"rettung":[11,24,59],"gruss":[12,20,58],"knapp":[14,18],"fokus1":[15],"fokus2":[16],"selfie":[21,60],"autogramm":[22],"abklatschen":[23,61],"unten":[25],"unfall":[26],"feuer":[27],"hilfe":[28],"alltag":[29]},
+      "sehne":{"kampf":[3,4,13,29],"kombo":[5,6,7],"sieg":[8,17,57],"gruss":[9,19,56,58],"rauch":[10],"fokus2":[11],"rettung":[12,23,60],"knapp":[14,61],"fokus1":[15],"hagel":[16],"hilfe":[18,27],"selfie":[20,59],"autogramm":[21],"abklatschen":[22],"unten":[24],"unfall":[25],"feuer":[26],"alltag":[28],"horch":[30]},
+      "basalt":{"kampf":[3,4,14],"kombo":[5,6],"sieg":[7,19,20],"stampf":[8],"sprung":[9],"rettung":[10,25],"unfall":[11,27],"hilfe":[12,29],"knapp":[13],"wurf":[15],"fokus1":[16],"fokus2":[17],"haut":[18],"gruss":[21,54],"selfie":[22,55],"autogramm":[23,56],"abklatschen":[24],"unten":[26],"feuer":[28],"alltag":[30]}};
+    function besetzen(datei) {
+      if (!datei || datei.byteLength !== 2878566) return;
+      ensemble = datei;
+      for (const [id,liste] of Object.entries(texte)) {
+        for (const e of liste) {
           neuerTon.add(e);
-          J.stimmen[id][glatt(e[3])]=e;
+          J.stimmen[id][glatt(e[3])] = e;
         }
-        // Weitere spontane Zeilen nur dort austauschen, wo sie zur Aktion passen.
-        const rolle=J.held[id], t=i=>liste[i][3];
-        if(id==='haupt')rolle.rettung=[t(11),...rolle.rettung.slice(1)];
-        else {
-          const index={kobalt:[7,8],orkan:[4,5,6],sehne:[4,5,6],basalt:[4,6,7]}[id];
-          rolle.kampf=index.map(t);
-          if(id==='kobalt')rolle.raketen=[t(10)];
-          if(id==='orkan')rolle.kombo=[t(3),t(8)];
-          if(id==='sehne')rolle.kombo=[t(8),t(6)];
-          if(id==='basalt')rolle.kombo=[t(5),t(7)];
+        for (const [anlass,indices] of Object.entries(anlaesse[id])) {
+          J.held[id][anlass] = indices.map(i => liste[i][3]);
         }
       }
-      K.ensemble=neuerTon.size;
+      K.ensemble = neuerTon.size;
     }
     const ersetzt = new Map();
     function stimmenErgaenzen(bytes) {
@@ -149,7 +400,7 @@
     }
     K.lade = async function () {
       if (laedt || typeof fetch !== 'function') return; const c = S.kontext(); if (!c || !c.decodeAudioData) return; laedt = true;
-      try { const h = async (n) => { const r = await fetch(ORT + n + '?v=' + STAND); if (!r.ok) throw new Error(n + ' ' + r.status); return r; }; const [j, b, clips] = await Promise.all([h('stimmen.json').then((r) => r.json()), h('stimmen.bin').then((r) => r.arrayBuffer()), h('ensemble162.bin').then(r=>r.arrayBuffer()).catch(()=>null)]); J = j; B = b; K.da = true; besetzen(clips);
+      try { const h = async (n) => { const r = await fetch(ORT + n + '?v=' + (n==='ensemble162.bin' ? STAND : '6')); if (!r.ok) throw new Error(n + ' ' + r.status); return r; }; const [j, b, clips] = await Promise.all([h('stimmen.json').then((r) => r.json()), h('stimmen.bin').then((r) => r.arrayBuffer()), h('ensemble162.bin').then(r=>r.arrayBuffer()).catch(()=>null)]); J = j; B = b; K.da = true; besetzen(clips);
         h('dialog160.bin').then(r => r.arrayBuffer()).then(stimmenErgaenzen).catch(() => {}); if (S) { S.rufAlt = S.ruf; S.schreiAlt = S.schrei; S.ruf = (v, pan) => ruf(v, pan) || S.rufAlt(v, pan); S.schrei = (v, pan) => typeof v === 'number' && ruf(v * 1.6, pan) || typeof v === 'number' && S.schreiAlt(v, pan); } }
       catch (e) { K.fehler = String(e && e.message || e); }
     };
@@ -165,62 +416,29 @@
     /* ---- Sprechen ---- */
     const laufend = []; let vorn = 0;
     function nahe(pos) { const p = o.ohr(), dx = pos.x - p.x, dy = (pos.y || 0) - p.y, dz = pos.z - p.z, d = Math.hypot(dx, dy, dz); return { v: 1 / (1 + (d / 7) * (d / 7)), pan: o.pan(dx, dz), d }; }
-    // Nur bei den fünf Helden: lange digitale Leerstellen zwischen Sätzen
-    // verkürzen. Anlaute und echte Atemgeräusche bleiben erhalten.
-    const stimmenFarbe = {
-      haupt: [165,1.8,-1.9,1.015], sehne: [220,1.65,-2.05,1],
-      basalt: [132,3.15,-3.3,.951], orkan: [156,1.7,-1.55,.986],
-      kobalt: [275,-1.55,-1.4,1.026]
-    };
-    const schnitte = new WeakMap();
-    function sprechpausen(c,b) {
-      if(!b.getChannelData || !c.createBuffer || b.duration<.8) return b;
-      if(schnitte.has(b)) return schnitte.get(b);
-      const a=b.getChannelData(0), n=Math.round(b.sampleRate*.01), stellen=[];
-      let s=0;
-      for(let i=0;i+n<a.length;i+=n) {
-        let spitze=0; for(let j=i;j<i+n;j+=3) spitze=Math.max(spitze,Math.abs(a[j]));
-        if(spitze<.0022) continue;
-        if(s && i-s>n*32) stellen.push([s+n*11,i-n*11]);
-        s=i+n;
-      }
-      if(!stellen.length){schnitte.set(b,b);return b;}
-      const neu=c.createBuffer(b.numberOfChannels,b.length-stellen.reduce((s,[x,y])=>s+y-x,0),b.sampleRate);
-      for(let k=0;k<b.numberOfChannels;k++) {
-        const quelle=b.getChannelData(k), ziel=neu.getChannelData(k); let pos=0,alt=0;
-        for(const [x,y] of stellen){
-          ziel.set(quelle.subarray(alt,x),pos);pos+=x-alt;alt=y;
-          for(let j=0;j<n;j++)ziel[pos-1-j]*=j/n;
-        }
-        ziel.set(quelle.subarray(alt),pos);
-      }
-      schnitte.set(b,neu);return neu;
-    }
-    function farbe(c,q,g,h) {
-      const profil=stimmenFarbe[h];
-      if(!profil || !c.createBiquadFilter){q.connect(g);return;}
-      let a=q;
-      const eq=(typ,f,k,v)=>{const b=c.createBiquadFilter();b.type=typ;b.frequency.value=f;b.Q.value=k;b.gain.value=v;a.connect(b);a=b;};
-      eq('highpass',h==='kobalt'?105:65,.66,0);
-      eq('peaking',profil[0],.78,profil[1]); eq('highshelf',5750,.8,profil[2]);
-      if(h==='kobalt')eq('peaking',1700,1.2,1.65);
-      if(h==='basalt')eq('peaking',2400,1.1,1.5);
-      if(c.createDynamicsCompressor){
-        const d=c.createDynamicsCompressor();
-        d.threshold.value=-16;d.ratio.value=1.95;d.knee.value=9;d.attack.value=.012;d.release.value=.15;
-        a.connect(d);a=d;
-      }
-      a.connect(g);
-    }
-    function sprich(stimme, text, x) {
+    // Originaltempo und natürliche Pausen der Figuren auch bei spontanen Rufen bewahren.
+    function sprich(stimme, text, x, aufnahme) {
       x = x || {};
-      const filmTon = x.art==='film' && filmZeilen.get(stimme+'/'+text);
+      const filmTon = x.art==='film' && (!o.vorspann || o.vorspann()) && filmZeilen.get(stimme+'/'+text);
       if ((!K.da && !filmTon) || S.stumm() || !an(x.art)) return 0;
-      const e = filmTon || zeile(stimme, text); if (!e) { K.zaehler.fehlt++; return 0; } const c = S.kontext(); if (!c) return 0; const N = x.pos ? nahe(x.pos) : { v: 1, pan: x.pan || 0, d: 0 }; if (N.d > 34) return 0; const v0 = x.v === undefined ? .8 : x.v;
+      const e = filmTon || aufnahme || zeile(stimme, text); if (!e) { K.zaehler.fehlt++; return 0; } const c = S.kontext(); if (!c) return 0; const N = x.pos ? nahe(x.pos) : { v: 1, pan: x.pan || 0, d: 0 }; if (N.d > 34) return 0; const v0 = x.v === undefined ? .8 : x.v;
       const L = { e, stimme, text, art: x.art, pos: x.pos || null, v: v0, bis: uhr + e[2] + .25, vorn: !!x.vorn, wer: x.wer || null, vis: x.vis || null, g: null, p: null, q: null }; laufend.push(L); if (L.vorn) vorn++; K.zaehler.gesagt++; K.zaehler[x.art] = (K.zaehler[x.art] || 0) + 1; K.zuletzt = { stimme, text, art: x.art };
-      hole(e).then((b) => { if (!b || L.aus) return; const q = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; const profil=stimmenFarbe[stimme];
-        if(!neuerTon.has(e) && profil && x.art==='held') b=sprechpausen(c,b);
-        q.buffer=b; q.playbackRate.value=x.rate || (!neuerTon.has(e) && profil && x.art==='held' ? profil[3] : 1); g.gain.value = v0 * N.v * S.pegel('stimmen'); if(bahnTon.has(e)) q.connect(g); else farbe(c,q,g,stimme); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate=q.playbackRate.value; if(profil && b.duration) L.bis=uhr+(x.bei||0)+b.duration/L.rate+.17; q.start(L.ab); }).catch(() => {});
+      hole(e).then(b => {
+        if (!b || L.aus || uhr >= L.bis || S.stumm() || !an(x.art)) return;
+        const q = c.createBufferSource(), g = c.createGain();
+        const p = c.createStereoPanner ? c.createStereoPanner() : null;
+        q.buffer = b;
+        q.playbackRate.value = x.rate || 1;
+        g.gain.value = v0 * N.v * S.pegel('stimmen');
+        q.connect(g);
+        if (p) { p.pan.value = N.pan; g.connect(p); }
+        (p || g).connect(S.ziel(c, { aussen: !!x.pos }));
+        L.q = q; L.g = g; L.p = p; L.b = b;
+        L.ab = c.currentTime + (x.bei || 0);
+        L.rate = q.playbackRate.value;
+        if (b.duration) L.bis = uhr + (x.bei || 0) + b.duration / L.rate + .17;
+        q.start(L.ab);
+      }).catch(() => {});
       if (x.bei) L.bis += x.bei; return e[2];
     }
     function stopp(L) { L.aus = true; L.bis = 0; if (L.g && L.q) { const t = S.kontext().currentTime; L.g.gain.setTargetAtTime(0, t, .04); try { L.q.stop(t + .2); } catch (e) { /* schon zu Ende */ } } }
@@ -232,7 +450,7 @@
     K.plaudernde = () => plauderer.length;
     K.koepfe = function (t) {
       const M = o.mund && o.mund(); if (!M) return; const p = o.ohr(), nah = (v) => { const r = v.root && v.root.position; return !!r && v.root.visible && (r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z) < 324; };
-      for (const L of laufend) if (L.vis && L.b && !L.aus && uhr < L.bis && nah(L.vis)) { const w = huelle(L); M.auf(L.vis, w * .62); M.nicke(L.vis, w, t); }
+      for (const L of laufend) if (L.vis && L.b && !L.aus && uhr < L.bis && (bahnTon.has(L.e) ? L.vis.root?.visible : nah(L.vis))) { const w = huelle(L); M.auf(L.vis, w * .62); M.nicke(L.vis, w, t); }
       /* Paare im Gespraech und Leute am Telefon reden auch ohne Ton: mal der eine, mal der andere */
       for (const c of plauderer) { if (!c.visual || !nah(c.visual) || laufend.some((L) => L.wer === c)) continue; const s = stimmeNr(c), dran = Math.sin(t * .55 + s * 3.14159) > -.15 ? 1 : 0, w = dran * Math.max(0, Math.sin(t * 11.3 + s * 2) * .6 + Math.sin(t * 6.1 + s) * .5) * (.6 + .4 * Math.sin(t * 1.7 + s)); M.auf(c.visual, w * .5); M.nicke(c.visual, w * .8, t + s); }
       M.takt();
@@ -273,7 +491,10 @@
     K.held = function (anlass, x) {
       if (!K.da || !an('held')) return 0; anlass = GLEICH[anlass] || anlass; const h = o.held(), l = J.held[h] && J.held[h][anlass], r = HELD[anlass]; if (!l || !r) return 0; const eilig = r[0] === 1;
       if (o.film() || uhr < (pause[anlass] || 0) || !eilig && (uhr < heldRuhe || vorn > 0) || laufend.some((L) => L.art === 'held' && L.bis > uhr)) return 0; if (zf() > r[0]) { pause[anlass] = uhr + r[1] * .4; return 0; }
-      const k = h + anlass, i = reihum[k] = ((reihum[k] === undefined ? Math.floor(zf() * l.length) : reihum[k] + 1)) % l.length, d = sprich(h, glatt(l[i]), Object.assign({ art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(h) }, x)); if (!d) return 0; pause[anlass] = uhr + r[1]; heldRuhe = uhr + d + 4.5; if (o.zeige) o.zeige(h, l[i], d + (x && x.bei || 0)); return d;
+      const variante = ensemble && anlaesse[h]?.[anlass];
+      const k = h + anlass, i = reihum[k] = ((reihum[k] === undefined ? Math.floor(zf() * l.length) : reihum[k] + 1)) % l.length;
+      const d = sprich(h, glatt(l[i]), Object.assign({ art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(h) }, x), variante ? texte[h][variante[i]] : null);
+      if (!d) return 0; pause[anlass] = uhr + r[1]; heldRuhe = uhr + d + 4.5; if (o.zeige) o.zeige(h, l[i], d + (x && x.bei || 0)); return d;
     };
     K.sag = (anlass, x) => K.held(anlass, x);
 

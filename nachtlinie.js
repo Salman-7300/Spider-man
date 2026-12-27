@@ -6,7 +6,7 @@
     const V=(...a)=>new T.Vector3(...a), pi=Math.PI;
     const clamp=n=>Math.max(0,Math.min(1,n)), ease=(a,b,t)=>{const u=clamp((t-a)/(b-a));return u*u*(3-2*u)};
     const root=new T.Group(), welt=new T.Group(), Batch=window.WEB_HERO_VISUALS.werkstatt.Batch;
-    root.name='EastEndFilm'; root.position.y=Y; o.szene.add(root,welt);
+    root.name='KraftwerkFilm'; root.position.y=Y; o.szene.add(root,welt);
     function gruppe(g=root){const q=new T.Group(); g.add(q);return q}
     const plastik=new T.MeshLambertMaterial({vertexColors:true,emissive:0x09131f,side:T.DoubleSide});
     const hell=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false});
@@ -28,154 +28,6 @@
       const m=geo(ebene,new T.MeshBasicMaterial({map:t,toneMapped:false}),g);
       m.scale.set(w,h,1);m.position.set(x,y,z);m.rotation.y=winkel;return m;
     }
-    // Durchgehendes Gleisbett, Bahnsteig mit Warnstreifen und Schattenfugen.
-    b.box(53,.2,16,-7,-1.23,-4,dunk); b.box(51,.19,11,-7,-.103,5.699,0x354151);
-    b.box(51,.84,.18,-7,-.6,.296,rand);
-    for(let i=-25;i<23;i++){
-      b.box(.021,.004,10,i,.001,5.47,rand);
-      b.box(.974,.021,.235,i+.5,.001,.395,gold);
-      for(let j=0;j<4;j++)b.box(.095,.003,.069,i+.15+.23*j,.013,.403,0xbc7330);
-      b.box(.23,.095,3,i,-1.065,-1.61,0x253343);
-      if(i%2===0)b.box(1.95,.018,.024,i,.003,.583,alu);
-    }
-    for(let i=1;i<12;i++)b.box(46,.003,.02,-4,.001,i,rand);
-    for(let z of [-2.46,-.795])b.box(50,.16,.098,-7,-.955,z,stahl);
-    b.box(50,6,.22,-7,1.8,-5.7,0x1d2a3d);b.box(50,6,.22,-7,1.8,8.5,0x263e50);
-    b.box(50,.215,17,-7,4.62,1,rand);
-    for(const z of [-5.47,8.19]){
-      for(let j=0;j<8;j++)b.box(44,.205,.048,-4,.1+.228*j,z,j===5?blau:0x697e8b);
-      for(let i=-15;i<=9;i++)b.box(.017,1.85,.074,i*1.04,.89,z,0x253541);
-      for(let j=0;j<3;j++)b.box(42,.043,.09,0,3+j*.08,z,j?stahl:gold);
-    }
-    for(let x=-18;x<16;x+=4){
-      b.box(.172,.25,13,x,4.322,1,0x36485b);
-      for(let z of [-4.6,6.53]){
-        b.box(.34,4.31,.354,x,2.14,z,0x174853);b.box(.485,.56,.45,x,.278,z,dunk);
-        b.box(.392,.15,.394,x,1.622,z,0x448290);
-        b.box(.86,.29,.505,x,4.063,z,stahl);
-      }
-      for(let z of [-1.6,1.24,4.72]){
-        b.box(3.64,.108,.39,x,4.124,z,0x101827);
-        l.box(3.42,.046,.255,x,4.069,z,kalt);
-      }
-      for(let z of [-5.34,8.09])l.box(3.77,.038,.058,x,2.92,z,0x65b4db);
-    }
-    for(const x of [-6.59,.8,6.31]){
-      schild(x,2.295,8.074,3.54,.616,'#102434','U1     EAST END','#edf5ff',pi);
-      schild(x,2.268,-5.231,3.45,.64,'#152c40','East End     →');
-    }
-    b.box(.21,6,16,13,1.63,1.1,dunk);b.box(.21,6,16,-23,1.61,1.1,dunk);
-    for(let j=0;j<9;j++){
-      b.box(.41,.44+(.288*j),2.75,7.36+j*.39,.22+.144*j,4.171,0x596a76);
-      b.box(.042,.051,2.75,7.16+j*.39,.413+.288*j,4.171,alu);
-    }
-    schild(7.46,3.58,4.04,2.44,.55,'#142234','↗   Ausgang','#ffd887',-pi/2);
-    // Silberner Steuerwagen. Führerraum und seitliche Schiebetür sind hohl.
-    b.box(22,.748,3.2,-9,-.422,-1.682,0x324359);
-    b.box(22,.089,3.152,-9,-.048,-1.614,0x283344);
-    b.box(22,.25,3.22,-9,2.415,-1.64,stahl);
-    b.box(22,2.41,.106,-9,1.18,-3.19,0x334557);
-    for(let z of [-.22,-2.83])l.box(19,.029,.08,-8,2.275,z,0xd1f4ff);
-    for(let i=0;i<11;i++){
-      const x=-1.05-i*1.775;
-      b.box(1.755,.823,.096,x,.407,-.047,alu);
-      b.box(1.76,.191,.026,x,.375,.017,blau);
-      b.box(1.768,.236,.13,x,2.176,-.068,alu);
-      for(let q=0;q<3;q++)b.box(1.754,.02,.031,x,.084+.07*q,.022,0x728a9b);
-      b.box(.18,1.25,.125,x-.776,1.431,-.067,alu);
-      for(let y of [.838,2.016])b.box(1.737,.094,.084,x, y,-.08,rand);
-      if(!i)continue;
-      b.box(1.567,1.14,.026,x,1.422,-.126,0x152e43);
-      for(let j=0;j<2;j++)l.box(1.282-j*.352,.012,.02,x+.09,1.8+j*.07,-.101,0x59748b);
-      b.box(.054,1.16,.06,x,1.44,-.062,0x65727f);
-    }
-    // Aussparung für die Schiebetür.
-    for(const [x,w] of [[-1.024,.88],[1.274,1.413]]){
-      b.box(w,.841,.14,x,.412,-.044,alu);
-      b.box(w,.172,.028,x,.373,.04,blau);
-      b.box(w,.244,.145,x,2.176,-.046,alu);
-      for(const s of [-1,1]) b.box(.066,1.326,.149,x+s*(w/2-.025),1.455,-.048,rand);
-      fenster.box(w,1.22,.011,x,1.428,-.053,0xffffff);
-    }
-    // Die Stirnseite ist vom Bahnsteig aus schräg zu sehen.
-    b.box(.14,.862,3.08,1.955,.395,-1.65,alu);b.box(.143,.376,3.13,1.949,2.135,-1.636,alu);
-    b.box(.064,.209,3.11,2.032,.328,-1.636,blau);
-    for(let z of [-3.12,-1.63,-.155])b.box(.149,1.381,.106,1.94,1.42,z,rand);
-    fenster.box(.032,1.195,2.926,1.941,1.388,-1.64,0xffffff);
-    schild(2.035,2.12,-1.656,2.14,.31,'#151c25','U1   EAST END','#ffbe55',pi/2);
-    for(let z of [-.48,-2.8]){
-      b.box(.062,.29,.451,2.05,.498,z,dunk);l.box(.072,.18,.31,2.084,.51,z,0xffefbf);
-    }
-    b.box(.195,.29,2.75,2.055,-.164,-1.624,dunk);
-    for(let x of [-.65,.65]){b.box(.105,2.242,.176,x,1.114,-.01,rand);l.box(.027,1.981,.02,x,1.135,.098,0xee8d24);}
-    b.box(1.28,.222,.18,0,2.214,0,rand);
-    schild(0,2.209,.103,1.16,.174,'#0c1926','U1    EAST END','#ffc957');
-    b.box(1.231,.057,.31,0,-.013,.115,stahl);
-    b.box(.11,2.3,3.166,-1.54,1.146,-1.625,0x253747);
-    b.box(2.769,1.02,.051,.095,1.345,-3.075,0x0b2436);
-    for(let j=0;j<8;j++)b.box(.012,1.0,.04,-1.03+j*.33,1.349,-3.036,stahl);
-    schild(-.33,1.815,-2.982,1.825,.275,'#122c43','U1     |    EAST END','#ffd679');
-    b.box(2.596,.716,.415,.056,.38,-2.848,dunk);
-    for(let i=0;i<6;i++)b.box(.347,.46,.03,-.963+.404*i,.433,-2.622,stahl);
-    // Sitz, Fahrpult, Notruf und Anzeigen im Innenraum.
-    b.box(.57,.177,.581,.823,.536,-1.944,0x183555);
-    b.box(.588,.809,.116,.558,.944,-1.944,0x254967);
-    b.box(.39,.187,.134,.562,1.45,-1.944,rand);
-    b.box(.19,.475,.192,.823,.232,-1.944,stahl);
-    b.box(.443,1.023,2.637,1.65,.522,-1.645,rand);
-    b.box(.496,.084,2.56,1.59,1.093,-1.644,stahl);
-    for(let i=0;i<3;i++){
-      const z=-2.11+i*.601;
-      b.box(.15,.303,.485,1.49,1.248,z,dunk);
-      l.box(.041,.185,.411,1.406,1.254,z,0x163754);
-      for(let j=0;j<5;j++)l.box(.02,.04+.02*j,.038,1.374,1.205+.012*j,z-.142+.067*j,j===3?gold:0x56bddd);
-      for(let j=0;j<4;j++)l.box(.072,.024,.044,1.281,1.13,z-.13+.098*j,j===0?rot:kalt);
-    }
-    for(let i=0;i<4;i++){b.box(.044,.552,.432,-1.47,1.287,-.27-i*.61,stahl);}
-    l.box(.048,.051,1.862,1.73,2.099,-1.629,0x86dfff);
-    b.box(.06,2.2,.06,-1.05,1.11,-2.6,gold);
-    b.box(1.61,.14,.069,.197,2.134,-3.005,rand);l.box(1.217,.043,.03,.184,2.132,-2.94,kalt);
-    // Schaltergehäuse, Halter und rot markierter Sägeschnitt.
-    b.box(.178,1.021,.23,2.213,.511,.733,stahl);
-    const stuetzrest=gruppe(), pfosten=new Batch();
-    pfosten.box(.178,2.109,.23,0,1.061,0,stahl);
-    pfosten.box(.191,.055,.244,0,.037,0,0x762d23);
-    stuetzrest.position.set(2.213,1.048,.733);
-    fertig(pfosten,stuetzrest);
-    b.box(.259,.389,.297,2.213,.21,.733,rand);
-    b.box(.205,.063,.242,2.213,1.047,.733,rot);
-    for(let x of [-2.62,2.13])b.box(.323,.23,.68,x,3.183,.756,rand);
-    b.box(.081,.082,6,-3.5,3.518,1.6,stahl);
-    b.beam([-3.5,3.5,.75],[-2.8,2.86,.75],.063,.063,stahl);
-    fertig(b);fertig(l,root,hell);fertig(fenster,root,glas);
-
-    const tor=gruppe(), door=new Batch();
-    door.box(1.152,.831,.101,0,.402,.014,0x65819a);
-    door.box(1.147,.169,.116,0,2.024,.021,0x71879b);
-    door.box(1.123,.162,.024,0,.379,.079,blau);
-    for(let x of [-.538,.538])door.box(.073,1.219,.138,x,1.396,.023,rand);
-    for(let y of [.833,1.944])door.box(1.064,.064,.125,0,y,.031,rand);
-    door.box(.051,.508,.038,.375,1.207,.109,alu);
-    door.box(.199,.06,.062,.28,1.07,.124,rand);
-    fertig(door,tor);
-    const scheibe=geo(box,glas,tor);scheibe.position.set(0,1.38,.023);scheibe.scale.set(1.02,1.1,.011);
-    const riegel=gruppe(tor), r=new Batch();
-    r.box(.291,.19,.076,0,0,0,dunk);r.box(.216,.11,.08,0,0,.011,rot);
-    r.box(.091,.077,.081,0,.019,.036,0xe5ae42);fertig(r,riegel,hell);
-    const traeger=gruppe(), e=new Batch();
-    e.box(5.11,.304,.125,0,.166,0,0x9c4a24);
-    for(let s of [0,.332])e.box(5.14,.052,.511,0,s,0,0xb36732);
-    for(let i=0;i<20;i++){
-      const x=-2.39+i*.25;e.box(.076,.224,.128,x,.159,.051,i%2?rand:gold);
-      e.box(.026,.031,.153,x,.042,.054,alu);
-    }
-    fertig(e,traeger);
-    const werkzeug=gruppe(), saege=new Batch();
-    saege.box(.359,.179,.168,.184,.073,0,0xe37521); saege.box(.061,.237,.134,.334,0,0,dunk);
-    saege.box(.084,.124,.103,.08,.096,0,rand);
-    fertig(saege,werkzeug);
-    const blatt=geo(new T.CylinderGeometry(.163,.163,.03,22),uni(0x899aa7),werkzeug);blatt.rotation.x=pi/2;
-    const funken=geo(box,uni(0xffcb71),werkzeug);funken.scale.set(.29,.017,.024);funken.position.z=.024;
     const phone=gruppe(welt), phoneParts=new Batch();
     phoneParts.box(.094,.181,.019,0,0,0,0x12171e);
     phoneParts.box(.088,.171,.011,0,0,-.006,0xc0ad86);
@@ -184,19 +36,6 @@
     phoneParts.box(.083,.159,.004,0,.001,.012,0x397288);
     phoneParts.box(.041,.009,.006,0,-.036,.013,0x91ffd5);
     fertig(phoneParts,phone,hell);
-    const pfeil=gruppe(), p=new Batch();p.box(.656,.019,.019,0,0,0,0xc3ff50);p.box(.345,.046,.037,-.095,0,0,0x87ce35);
-    fertig(p,pfeil,hell);
-    const schutt=gruppe(), stein=new Batch();
-    for(let x of [-2.03,1.889]){
-      for(let i=-1;i<=1;i++){
-        const d=x+i*.162, h=i===0?2.45:1.55;
-        stein.beam([d,0,.732],[d+i*.127,h,.774],.248,.327,0x432f30);
-        stein.beam([d,0,.905],[d+i*.127,h,.952],.035,.035,0xe7792a);
-      }
-      for(let j=0;j<5;j++)stein.box(.46,.13,.489,x,.327+j*.39,.747,0x62453c,.27*j);
-    }
-    fertig(stein,schutt);
-    // Ein Atlas für weiche Lichtkegel und die Schatten unter den Figuren.
     const cv=document.createElement('canvas');cv.width=cv.height=96; const ctx=cv.getContext('2d');
     const gr=ctx.createRadialGradient(48,48,0,48,48,48);
     for(const [r,a] of [[0,1],[.21,.64],[.55,.18],[1,0]])gr.addColorStop(r,'rgba(255,255,255,'+a+')');
@@ -206,95 +45,10 @@
       const m=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending,color:f}));
       m.position.set(x,y,z);m.scale.setScalar(d);g.add(m);return m;
     }
-    const signal=licht(.426,1.091,.234,0xff3820,.61,tor), schimmer=licht(.188,1.732,-2.922,0x397dfb,2.1);
-    for(let z of [-2.779,-.482])licht(2.172,.51,z,0xffde9d,1.35);
-    const lichtbogen=licht(2.242,1.054,.912,0xffa11f,1.05), energie=licht(0,0,0,0x81d8ff,1.89);
-    const voll=licht(0,0,0,0xffc167,.82);
     const schattenMat=new T.MeshBasicMaterial({map:glow,opacity:.83,color:0x02060c,depthWrite:false,transparent:true});
     const schatten=Array.from({length:8},()=>{const m=geo(ebene,schattenMat);m.rotation.x=-pi/2;return m});
     const stange=(m,a,b,r)=>{const d=b.clone().sub(a);m.position.copy(a).lerp(b,.5);m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());m.scale.set(r,a.distanceTo(b),r)};
-    const seil=geo(box,uni(0x41404a)), spannung=geo(box,uni(0x92e4ff));
-    const koerner=new T.InstancedMesh(box,uni(0xffc65a),39), tmp=new T.Object3D();root.add(koerner);koerner.frustumCulled=false;
-    const schlag=[[23.385,.78,.08,2.075],[24.687,2,1.39,2.094],[26.306,2.265,1.41,2.107],
-      [28.117,1.451,.07,1.56],[29.573,2.19,1.33,1.528],[30.084,2.615,1.381,1.55],
-      [33.37,1.26,1.777,.834],[38.49,-3.057,.224,2.122],[43.461,.442,1.106,.201],[45.216,-.875,.1,1.052],[47.143,-1.209,2,.924],[54.11,-1.22,1,.331]];
-    const streifen=new Float32Array(2*3*56), leitungen=new T.BufferGeometry();
-    leitungen.setAttribute('position',new T.BufferAttribute(streifen,3));
-    const blitz=new T.LineSegments(leitungen,new T.LineBasicMaterial({color:0xa9fcff,transparent:true,opacity:.9,blending:T.AdditiveBlending}));
-    blitz.frustumCulled=false;root.add(blitz);
     function punkt(v,n){const q=v.knochen[n].getWorldPosition(V());q.y-=Y;return q}
-    function effekt(A){
-      const t=A.t, v=A.figs, schleift=t>9.15&&t<22.035, an=t<38.555;
-      const u=ease(31.48,33.48,t), griff=ease(33.48,34.18,t), zitter=ease(34.18,38.05,t);
-      const hebt=ease(45.75,47.51,t), stuetze=ease(47.52,48.72,t);
-      const oben=2.951-1.311*u+.256*griff-.26*zitter+.499*hebt+.33*stuetze;
-      // Das obere Stück kippt auf die freie Seite und rutscht zu Boden.
-      const knick=ease(31.23,32.96,t);
-      stuetzrest.rotation.z=-knick*1.572;
-      stuetzrest.position.y=1.048-.948*ease(32.16,33.27,t);
-      traeger.position.set(-.21,oben,.713);traeger.rotation.z=-.165*u*(1-griff)-.042*zitter*(1-hebt);
-      const auf=ease(52.62,54.16,t);
-      tor.position.x=-1.238*auf;tor.position.z=.128*ease(52.22,52.6,t);
-      const ab=clamp((t-43.46)/.51);riegel.position.set(.428+.153*ab,1.106-1.051*ab*ab,.158+.35*ab);
-      riegel.rotation.z=-4*ab;riegel.visible=ab<.99;
-      signal.visible=t<43.46;signal.material.opacity=.56+.325*Math.sin(t*7);
-      schimmer.material.opacity=.42+.169*Math.cos(t*4.55);
-      schutt.visible=t>47.17;schutt.scale.y=.001+ease(47.17,48.72,t);
-      const teil=clamp((t-22.035)/.52);werkzeug.position.set(2.305+teil*.73,1.042+.046*Math.sin(t*9)-.855*teil*teil,.886+.24*teil);
-      werkzeug.visible=t<31.65&&!!v.a1?.root.visible;
-      if(werkzeug.visible&&t<22.21){
-        const w=1-ease(22,22.21,t), y=Y+werkzeug.position.y;
-        v.a1.handAn?.('R',V(2.718,y+.025,.806),w);
-        v.a1.handAn?.('L',V(2.504,y+.182,.976),w);
-        for(const s of ['L','R'])v.a1.handForm?.(s,'faust',null,null,w);
-        v.a1.root.updateMatrixWorld(true);
-      }
-      funken.visible=schleift;werkzeug.rotation.z=-.088-teil*3.1;funken.rotation.z=t*21;
-      lichtbogen.visible=schleift;lichtbogen.material.opacity=.63+.33*Math.sin(t*43);
-      const aktion=schlag.find(x=>t>=x[0]&&t<x[0]+.415);
-      voll.visible=!!aktion;koerner.visible=!!aktion||schleift;
-      if(koerner.visible){
-        const [start,x,y,z]=aktion||[0,2.247,1.038,.959], dt=t-start;
-        voll.position.set(x,y,z);voll.material.opacity=1-ease(0,.204,dt);
-        for(let i=0;i<39;i++){
-          const a=2.402*i,r=.331+(i*17%19)/19;
-          const p=schleift?((t*2.9+i*.128)%1):dt*2.408;
-          tmp.position.set(x+Math.cos(a)*p*r*1.27,Math.max(.048,y+p*(.244+r*Math.sin(a)*.94)-p*p*(schleift?1.64:.47)),z+.55*p*Math.cos(i));
-          tmp.rotation.set(a,.24*i,pi*.49+a);tmp.scale.set(.017*(1-p),(.053+.1*r)*(1-p),.012*(1-p));tmp.updateMatrix();koerner.setMatrixAt(i,tmp.matrix);
-        }
-        koerner.instanceMatrix.needsUpdate=true;
-      }
-      const ende=V(-2.086,Math.min(2.99,oben+.074),.762);
-      stange(seil,V(-3.52,3.52,.75),ende,.058);
-      const greift=t>35.09 && an && v.orkan && A.Z.speer;
-      const erde=greift?punkt(v.orkan,'righthand').add(V(0,1.095,0)):V(-1.861,.063,1.112);
-      if(greift)erde.lerp(V(-3.17,.107,2.2),ease(37.56,38.56,t));
-      const aktiv=an && t>31.8;
-      energie.visible=blitz.visible=spannung.visible=aktiv;
-      if(aktiv){
-        energie.position.copy(erde);energie.material.opacity=.69+.27*Math.sin(t*46);
-        stange(spannung,ende,erde,.018);
-        let q=0;
-        for(let i=0;i<4;i++){
-          const P=ende.clone();
-          for(let j=1;j<=14;j++){
-            P.toArray(streifen,q);q+=3;P.lerpVectors(ende,erde,j/14);
-            if(j<14)P.add(V(.14*Math.sin(t*55+j+i),.19*Math.sin(t*46+4*j+i*1.4),.15*Math.sin(t*34+3*j+i*1.7)));
-            P.toArray(streifen,q);q+=3;
-          }
-        }
-        leitungen.attributes.position.needsUpdate=true;
-      }
-      pfeil.visible=t>=42.86&&t<43.469;
-      if(pfeil.visible){
-        if(!A.abschuss&&v.sehne)A.abschuss=punkt(v.sehne,'lefthand');
-        const von=A.abschuss||V(-3,1.46,3.64), nach=V(.424,1.108,.156);
-        // An der Spitze messen, damit der Schaft nicht durch das Türglas sticht.
-        pfeil.position.lerpVectors(von,nach,clamp((t-42.86)/.603))
-          .addScaledVector(nach.clone().sub(von).normalize(),-.328);
-        pfeil.quaternion.setFromUnitVectors(V(1,0,0),nach.clone().sub(von).normalize());
-      }
-    }
     function anruf(v,w){
       const k=v.knochen, y=v.root.rotation.y, links=V(Math.cos(y),0,-Math.sin(y)), vor=V(Math.sin(y),0,Math.cos(y));
       const ohr=k.head.getWorldPosition(V()).addScaledVector(links,-.169).addScaledVector(vor,.069);
@@ -305,63 +59,494 @@
       phone.position.y+=.075;phone.scale.setScalar(.91);phone.rotation.set(0,y+pi/2,-.12);
       phone.visible=true;
     }
-    const halten=(v,y)=>{
-      if(!v)return;
-      for(const [s,r] of [['L',1],['R',-1]]){
-        const hand=v.knochen[s==='L'?'lefthand':'righthand'].getWorldPosition(V());
-        hand.y=y-.069;hand.z=.742;hand.x=v.root.position.x-r*.297;
-        v.handAn?.(s,hand,1,.23);v.handForm?.(s,'stuetzen',V(0,0,-1),V(0,1,0));
-      }
-      v.root.updateMatrixWorld(true);
+    // Die Anlage ist Kulisse, kein Teil des Verkehrsnetzes der offenen Welt.
+    const kreis=(b,r,h,x,y,z,f,rz=0,rx=0)=>{
+      const form=new T.CylinderGeometry(r,r,h,12).toNonIndexed(), m=new T.Matrix4().makeRotationFromEuler(new T.Euler(rx,0,rz));
+      m.setPosition(x,y,z);b.geometry(form,f,m);form.dispose();
     };
+    const bruecke=gruppe(), steg=new Batch(), warn=new Batch();
+    const dunkel=0x20324b, rost=0xb56539, eis=0xb4e1f3, orange=0xff722d, mint=0x32ebff;
+    // Ein eigenes Brückenstück trägt beide Schienen, Querträger und Warnstreifen.
+    function gleis(B,x,X,z,Z){
+      for(const s of [-1,1]){
+        B.beam([x,-.85,z+.73*s],[X,-.85,Z+.73*s],.119,.12,alu);
+        B.beam([x,-1.23,z+1.52*s],[X,-1.23,Z+1.52*s],.29,.43,stahl);
+      }
+      B.beam([x,-1.41,z],[X,-1.41,Z],.38,1.79,rand);
+    }
+    gleis(b,-354,343,-1.42,-1.42);
+    b.box(697,.21,3.55,-5.5,-1.147,-1.42,dunk);
+    for(let i=-333;i<323;i+=2){
+      b.box(.23,.134,2.52,i,-.987,-1.42,0x514b4c);
+      if(i%6===1||i%6===-1)l.box(.6,.063,.043,i,-1.26,.27,gelb);
+    }
+    for(let i=-171;i<168;i+=12){
+      b.box(2.4,11,2.05,i,-7.2,-1.42,0x334356);b.box(3.47,1.061,4.14,i,-2.176,-1.42,stahl);
+      if(i>21||i<-24){
+        for(let z of [1.32,-4.16]){
+          b.box(.15,6.51,.18,i,1.156,z,stahl);l.box(.048,2,.07,i+.072,2.19,z,gelb);
+        }
+        b.box(.17,.18,5.8,i,4.32,-1.42,rand);
+        l.box(.38,.083,1.22,i,4.167,-1.42,eis);
+      }
+    }
+    // Ein S-Bogen für das Ausweichgleis, mit fester Einfahrt vor der Zunge.
+    function strecke(Z){
+      const aussen=new Batch(), streifen=new Batch();
+      for(let x=-78;x<16;x++){
+        const q=x>=-11&&x<1, B=q?steg:aussen, W=q?warn:streifen;
+        const z=Z(x), end=Z(x+1);
+        gleis(B,x,x+1,z,end);
+        B.box(.23,.109,2.65,x+.5,-.978,(z+end)*.5,stahl);
+        if(x<8)for(const d of [-1,1]){
+          B.beam([x,-1.464,z+1.45*d],[x+1,-1.464,end+1.45*d],.15,.22,rost);
+          W.box(.51,.089,.073,x+.5,-1.28,(z+end)*.5+d*1.715,gold);
+        }
+        if(x%6===0&&!q&&x<4){
+          B.box(1.47,11,1.51,x,-7,z,stahl);B.box(2.36,.63,3.76,x,-1.93,z,dunkel);
+        }
+      }
+      fertig(aussen);fertig(streifen,root,hell);
+      fertig(steg,bruecke);fertig(warn,bruecke,hell);
+    }
+    const stein=gruppe(), rock=new Batch(), lava=new Batch();
+    for(let i=-3;i<=3;i++){
+      const x=-5+i*.47,d=-7.55+.28*Math.sin(i*3),höhe=i===0?0:-.24*Math.abs(i);
+      rock.beam([x,-8,d],[x+i*.18,höhe-.22,d],.854,.98,i%2?0x463c3d:0x774a40);
+      lava.beam([x,-5,d+.51],[x+i*.18,höhe-.354,d+.51],.037,.04,0xff7827);
+      rock.box(.85,.218,1.37,x,höhe-.14,d,0x714634,.31*i);
+    }
+    rock.box(1.58,.246,1.62,-5,-.133,-6.967,0x56434a);
+    fertig(rock,stein);fertig(lava,stein,hell);
+    // Bedienhebel und gekoppelter Zungenantrieb.
+    const schalter=gruppe(),hebel=gruppe(schalter);schalter.position.set(12,0,1.28);
+    function klotz(g,x,y,z,dx,dy,dz,f){
+      const m=geo(box,uni(f),g);m.position.set(x,y,z);m.scale.set(dx,dy,dz);return m;
+    }
+    klotz(schalter,0,.135,0,.63,.27,.54,dunkel);
+    hebel.position.y=.23;klotz(hebel,0,.25,0,.069,.51,.077,alu);
+    const ziel=klotz(hebel,0,.51,0,.125,.25,.345,rot);
+    const signal=licht(0,.51,0,rot,.63,hebel);
+    const zunge=[-1,1].map(s=>geo(box,uni(0xffcb69)));
+    schild(12,1.44,1.28,1.29,.297,'#081622','WEICHE  04','#ffe9b7',-pi/2);
+    b.box(.13,1.47,.125,12.455,.68,1.28,stahl);
+    // Werksbahnsteig und Rückhaltewand.
+    b.box(31,.29,5.89,2,-.15,3.098,0x485666);b.box(31,1,.21,2,-.61,.246,rand);
+    for(let i=-13;i<17;i++){
+      b.box(.019,.006,5.82,i,.001,3.177,dunkel);
+      b.box(.96,.012,.239,i+.5,.006,.374,gold);
+      b.box(.08,.99,.073,i,.485,6.02,rand);
+      if(i%4===0)l.box(1.12,.07,.07,i,1.081,6.018,gelb);
+    }
+    b.box(30,.118,.089,2,1.028,6.02,rand);
+    b.box(18,6.8,5.86,1,-3.65,3.15,dunkel);
+    // Kraftwerk am Fluss. Eigene Nacht-Silhouette, Kühltürme, Schaltfeld,
+    // Leitungsmasten, Reflektionen im Wasser und befeuerte Schornsteine.
+    b.box(710,1,285,0,-12.19,-30,0x071831);
+    // Zusätzliche Lastplatte für Basalts Hände, direkt unter dem Träger.
+    steg.box(1.58,.18,.88,-5,-1.62,-7.126,0x4c3a32);
+    steg.box(1.62,.056,.893,-5,-1.71,-7.126,rost);
+    const lichter=[];
+    for(let i=-4;i<=4;i++){
+      const x=17*i,y=6.4+Math.sin(5*i)*3.3,z=-30-Math.abs(i%2)*6;
+      b.box(16.87,y+12,14,x,y/2-6,z,i%2?0x433745:0x3c465e);
+      b.box(17,.75,14.6,x,y,z,rand);
+      l.box(16.98,.105,.28,x,y-.38,z+7.13,gold);
+      for(let a=-3;a<=3;a++){
+        b.box(.37,y+11,.38,x+2.32*a,(y-12)/2,z+7,stahl);
+        for(let j=0;j<4;j++)l.box(1.51,1.07,.14,x+2.32*a,y-2-2.36*j,z+7.03,(a+3*j+i)%4===0?0x473c35:j%2?0xff9654:0xffdb94);
+        for(let j=0;j<5;j++)l.box(.095+.073*(a%2),.016,1.49,x+2.32*a+.39*Math.sin(28*j),-11.68,-20+4*j+.32*Math.sin(4*a),j%3===0?0xd1763a:0x3f5060);
+      }
+      if(i%2===0){
+        kreis(b,1.25,28,x,8,z-1,0x8c7268);
+        for(let j=0;j<3;j++)kreis(b,1.291,2,x,21-j*4,z-1,0x9e3d30);
+        kreis(l,1.316,.177,x,22,z-1,0xff3820);
+        lichter.push(licht(x,22.26,z-.21,0xff3112,2.6));
+      }else{
+        kreis(b,4.51,14,x,2,z,stahl);
+        for(let d of [5,6.6,8.2])kreis(b,4.613,.43,x,d,z,alu);
+        kreis(l,4.681,.147,x,8.68,z,mint);
+      }
+    }
+    schild(1,4.11,-22.431,15.88,2.382,'#132134','⚡  EAST RIVER   /   KRAFTWERK','#ffda85');
+    for(let x of [-55,-19,21,62]){
+      for(let i=0;i<5;i++){
+        const r=2.8-i*.44,y=i*4-6;
+        for(let s of [-1,1]){
+          b.beam([x+s*r,y,-15],[x+s*(r-.44),y+4,-15],.165,.201,stahl);
+          b.beam([x+s*r,y,-15],[x-s*(r-.44),y+4,-15],.095,.125,stahl);
+        }
+        if(i>2)b.box(7,.26,.23,x,y+2,-15,alu);
+      }
+      if(x===62)continue;
+      for(let s of [-1,1])for(let i=0;i<8;i++){
+        const p=j=>[x+3*s+j*(x===-55?36:x===-19?40:41)/8,12-2.7*Math.sin(pi*j/8),-15];
+        b.beam(p(i),p(i+1),.061,.061,dunk);
+      }
+    }
+    for(let i=-16;i<=16;i++){
+      const h=7.4+13.8*(1+Math.sin(34*i+1)),x=i*13.8;
+      b.box(13.45,h+18,18,x,(h-18)/2,-78,0x192641);
+      for(let j=0;j<6;j++)for(let m=0;m<6;m++)if((j*m+i)%4)
+        l.box(.966,.63,.075,x-5.77+2.13*m,h-2-j*2.39,-68.956,(i+j+m)%3===0?0xffc777:0x7397b7);
+    }
+    // Entlang der Zufahrten stiften die Lichtbänder Geschwindigkeit.
+    for(let i of [-1,1])for(let j of [-1,1]){
+      const x=i*211,z=j*9-1.42;
+      b.box(311,3,.77,x,-.56,z,rand);
+      l.box(311,.08,.19,x,.87,z-.41*j,0x58a7cf);
+      for(let k=-15;k<=15;k++){
+        b.box(.64,9.3,.61,x+10*k,1.41,z,dunkel);
+        l.box(.25,2.6,.19,x+10*k,2.1,z-.38*j,k%3?eis:orange);
+      }
+    }
+    fertig(b);fertig(l,root,hell);
+    const tor=[],griffe=[],gaeste=Array.from({length:11},(_,i)=>o.fahrgast?.(i));
+    const zeiger=[], kopflicht=[], motoren=[];let warnDisplay;
+    function zug(n){
+      const g=gruppe(), m=new Batch(),e=new Batch(),gl=new Batch(),u=n!==0;
+      const lack=u?0xf28321:0x007fae, band=u?0xffad39:0x37e9ff;
+      g.name=u?'U2 West End':'U1 East End';
+      m.box(11.42,.211,2.77,-5.7,-.105,0,stahl);
+      m.box(11.44,.037,2.655,-5.7,.003,0,0x29354a);
+      m.box(11.4,.155,2.791,-5.7,2.461,0,alu);
+      m.box(10.98,.158,2.418,-5.8,2.585,0,stahl);
+      m.box(9,.41,2.24,-5.47,-.367,0,dunk);
+      for(let x of [-9,-5,-2.36]){
+        m.box(1.69,.184,1.51,x,2.732,0,0x475465);
+        for(let i=0;i<8;i++)m.box(.11,.035,1.33,x-.677+i*.18,2.838,0,rand);
+      }
+      for(let s of [-1,1]){
+        const z=1.347*s;
+        m.box(11.33,.364,.103,-5.7,.171,z,lack);
+        m.box(11.33,.388,.092,-5.7,2.247,z,rand);
+        e.box(11.33,.041,.092,-5.7,2.32,z+.019*s,band);
+        m.box(9,.527,.12,-6.865,.528,z,alu);
+        m.box(9,.093,.132,-6.865,.776,z,dunk);
+        for(let x of [-11.31,-9.07,-6.88,-4.64,-2.41,-.681,-.068])m.box(.17,2.431,.138,x,1.19,z,dunk);
+        gl.box(8.65,1.37,.024,-6.86,1.415,z,0xffffff);gl.box(.56,1.73,.021,-.327,1.199,z,0xffffff);
+        e.box(10.86,.037,.14,-5.791,2.343,s*.788,0xffefcf);
+        m.box(7.633,.04,.04,-6.89,2.061,.713*s,gelb);
+        for(let j=0;j<4;j++){
+          const x=-3.44-j*2.08;
+          m.box(1.896,.168,.52,x,.418,1.012*s,u?0x92494a:0x368196);
+          m.box(1.899,.63,.104,x,.777,1.236*s,0x28455d);
+          m.box(.046,2.092,.046,x-.91,1.038,.713*s,gelb);
+          m.box(.042,.59,.049,x,2.134,s*.713,gelb);
+          for(let d of [-.57,.57]){
+            m.box(.022,.249,.029,x+d,1.95,s*.713,rand);
+            m.box(.204,.039,.037,x+d,1.823,s*.713,gelb);
+          }
+        }
+        m.box(1.61,.39,.09,-1.521,.176,z,alu);
+        const deur=gruppe(g),deurM=new Batch();
+        deur.position.set(-1.521,0,1.415*s);
+        deurM.box(1.574,.6,.046,0,.331,0,lack);
+        for(let a of [-1,1])deurM.box(.072,2.154,.056,a*.753,1.114,0,alu);
+        deurM.box(1.545,.102,.049,0,2.064,0,alu);
+        deurM.box(.05,.485,.053,.619,1.14,.043*s,gelb);
+        fertig(deurM,deur);const vitre=geo(box,glas,deur);vitre.position.y=1.282;vitre.scale.set(1.47,1.32,.031);
+        if(!u&&s>0)tor.push(deur);
+        for(let x of [-1.57,-2.92,-8.56,-9.95]){
+          kreis(m,.332,.19,x,-.481,s*.76,dunk,0,pi/2);kreis(m,.197,.217,x,-.481,s*.76,stahl,0,pi/2);
+        }
+        m.beam([.012,.62,s*1.31],[-.201,2.45,s*1.28],.133,.118,rand);
+        m.box(.34,.168,.468,-.097,.419,s*.938,rand);
+        e.box(.102,.098,.387,.059,.42,s*.938,kalt);
+        const f=licht(.143,.425,s*.944,kalt,1.04,g);kopflicht.push(f);
+        m.box(.125,.084,.331,.019,.157,s*1.034,stahl);
+        m.box(.158,2.36,.108,-2.36,1.18,s*1.08,dunk);
+        m.box(.149,1.17,.64,-2.36,.584,s*.965,stahl);
+      }
+      m.box(.133,2.275,2.67,-11.411,1.155,0,dunkel);
+      e.box(.093,.051,1.576,-11.334,1.847,0,band);
+      m.box(.188,.742,2.568,-.06,.27,0,lack);m.box(.142,.228,2.684,.011,.036,0,rand);
+      if(!u){m.box(.835,.137,2.493,.254,.039,0,stahl);e.box(.014,.019,2.41,.671,.061,0,band);}
+      m.box(.082,.107,2.49,.018,.624,0,rand);
+      e.box(.03,.047,1.279,.055,.487,0,band);
+      m.box(.31,.366,2.636,-.148,2.198,0,lack);
+      gl.box(.026,1.416,2.562,-.03,1.335,0,0xffffff);
+      for(let s of [-1,1])m.beam([.015,.643,s*.91],[.015,.949,s*.25],.026,.03,rand);
+      // Offener Führerstand mit Fahrhebel, beleuchteten Anzeigen und Sitz.
+      m.box(.562,.721,2.533,-.377,.398,0,rand);
+      m.box(.81,.125,2.569,-.5,.743,0,stahl);
+      m.box(.219,.215,1.22,-.428,.898,0,dunk);
+      m.box(.539,.119,.586,-1.571,.456,-.03,rand);m.box(.102,.798,.567,-1.833,.792,-.03,dunk);
+      m.box(.28,.472,.326,-1.67,.222,-.03,stahl);
+      for(let i=0;i<6;i++)e.box(.063,.021,.089,-.792,.813,.296+.102*i,i<2?rot:i<3?mint:gold);
+      const hand=gruppe(g);hand.position.set(-1.024,.811,-.274);
+      klotz(hand,0,.095,0,.038,.236,.043,rand);klotz(hand,0,.219,0,.094,.084,.219,orange);griffe.push(hand);
+      schild(.017,2.211,0,2.25,.279,'#0c1822',u?'U2   WEST END':'U1   EAST END',u?'#ffca65':'#70ffff',pi/2,g);
+      schild(-.551,.918,0,1.164,.164,'#071625',u?'U2    WEST END':'U1    EAST END','#ffca68',-pi/2,g);
+      schild(-2.256,2.11,0,1.81,.242,'#0b1322',u?'U2   WEST END':'U1   EAST END',u?'#ffb566':'#70ffff',pi/2,g);
+      schild(-11.33,1.54,0,2.12,.362,'#141e33',u?'U2    WEST END':'U1    EAST END','#ffcb6e',pi/2,g);
+      if(!u){
+        const Tafel=warnDisplay=gruppe(g);Tafel.position.set(-.428,1.161,.812);Tafel.rotation.y=-pi/2-.2;
+        schild(0,0,0,.795,.381,'#07111d',' ','#e6f4ff',0,Tafel);
+        schild(0,.098,.007,.76,.14,'#140c16','!  GEGENVERKEHR','#ff6640',0,Tafel);
+        klotz(Tafel,0,-.074,.008,.715,.012,.007,alu);
+        for(let i of [-1,1])zeiger.push(klotz(Tafel,.238*i,-.074,.016,.107,.041,.009,i<0?mint:orange));
+      }
+      const motor=gruppe(g);
+      for(let d of [-1,1])klotz(motor,-5.7,2.59,d*1.214,10.753,.078,.054,band);
+      for(let j=0;j<3;j++)klotz(motor,-1.035,.836,.328+.103*j,.057,.032,.069,mint);
+      motoren.push(motor);
+      fertig(m,g);fertig(e,g,hell);fertig(gl,g,glas);
+      // Zweiter Wagen mit beleuchtetem Abteil und Faltenbalg.
+      const heck=gruppe(), h=new Batch(),a=new Batch();
+      h.box(11.3,.81,2.718,-5.68,.22,0,lack);h.box(11.3,.276,2.718,-5.68,2.36,0,alu);
+      h.box(11.3,.44,2.04,-5.68,-.414,0,rand);h.box(.56,2.21,2.05,.049,1.14,0,rand);
+      h.box(11.3,1.64,.21,-5.68,1.4,0,dunkel);
+      for(let s of [-1,1]){
+        for(let j=0;j<7;j++){
+          h.box(.328,1.65,.134,-.18-j*1.825,1.426,1.282*s,rand);
+          if(j<6)a.box(1.56,1.056,.089,-1-j*1.825,1.428,1.235*s,0x658697);
+        }
+        a.box(11.12,.061,.092,-5.68,2.195,1.341*s,band);
+      }
+      fertig(h,heck);fertig(a,heck,hell);return [g,heck];
+    }
+    const blauZug=zug(0), gelbZug=zug(1);
+    // Die Fahrerin trägt die Dienstmütze auch beim Aussteigen.
+    const kappe=gruppe(),stoff=new Batch();kreis(stoff,.123,.064,0,.01,0,0x132339);
+    kreis(stoff,.119,.012,0,-.01,0,0xd78f32);stoff.box(.187,.018,.112,0,-.027,.092,rand);
+    stoff.box(.038,.037,.014,0,.016,.122,0xffcd6a);kreis(stoff,.134,.022,0,.046,0,0x293f69);fertig(stoff,kappe);
+    const gaesteDaten=[
+      [-3.24,.948,-Math.PI,.97,true],[-4.92,-.968,0,1.02,true],[-5.32,.23,1.88,.97,false],
+      [-7.36,.998,-Math.PI,.94,true],[-8.23,-.33,1.22,1.019,false]
+    ];
+    function menschen(t,r,B){
+      for(let i=0;i<gaeste.length;i++){
+        const v=gaeste[i];if(!v)continue;
+        const u=i>=5,q=u?B:{x:r.a,z:-1.42,w:0};
+        v.root.visible=root.visible&&(u?(t>9.9&&t<12.36||t>=20.48&&t<54):(t<12.36||t>=22.44&&t<63.6));
+        if(!v.root.visible)continue;
+        const [x,z,yaw,g,sitzt]=i===10?[-1.52,-.03,Math.PI/2,1,true]:gaesteDaten[(i+(u?2:0))%5];
+        const or=V(q.x+x*Math.cos(q.w)+z*Math.sin(q.w),Y+.024,q.z+z*Math.cos(q.w)-x*Math.sin(q.w));
+        const reaktion=ease(4+i*.15,8.3,t)*(1-ease(52.35,55.46,t)),woge=.06*Math.sin(4*t+i)+.18*Math.sin(t*.8+i)*reaktion;
+        const k=[-.12+Math.sin(2*t+i)*.09,.28*Math.cos(t+i*.4)+.44*Math.sin(i)*reaktion];
+        v.marionette({b:0,h:[0,0,sitzt?.583:.922,sitzt?.09:.015,.093*Math.sin(i),woge*.34],
+          s:[.096+reaktion*.105,.21*Math.sin(i+3),woge*.44],k,kopf:k,
+          hl:i===10?[.493,.27,1.02]:sitzt?[.389,.189,.638+.55*reaktion*(i%2)]:[.27,.28,z>0?1.13:1.75],
+          hr:i===10?[.42,-.19,.95]:[.368,-.203,sitzt?.634+.287*reaktion:1.168+.23*reaktion],
+          fl:[sitzt?.424:.13,.154,.104,0],fr:[sitzt?.452:-.206,-.162,.109,.09]},or,q.w+yaw,g);
+        if(!sitzt){
+          const px=z>0?-4.95:-8.17,pz=z>0?.713:-.713;
+          const ziel=V(q.x+px*Math.cos(q.w)+pz*Math.sin(q.w),Y+1.795,q.z+pz*Math.cos(q.w)-px*Math.sin(q.w));
+          v.handAn?.(z>0?'R':'L',ziel,1,.12);
+          v.handForm?.(z>0?'R':'L','halten');
+        }
+      }
+    }
+    // Wiederverwendete Geometrie für Zugseile, Verästelungen, Lichtbögen
+    // und Bremsfunken. Keine neue Geometrie während einer Einstellung.
+    function pool(n,farbe,alpha=1){
+      const o=new T.InstancedMesh(box,uni(farbe,alpha),n), m=new T.Object3D(), achse=V(0,1,0),d=V();
+      o.count=0;o.frustumCulled=false;root.add(o);
+      return {o,start(){o.count=0},strich(a,b,r){
+        if(o.count>=n)return; d.subVectors(b,a);if(d.lengthSq()<1e-8)return;
+        m.position.lerpVectors(a,b,.5);m.scale.set(r,d.length(),r);
+        m.quaternion.setFromUnitVectors(achse,d.normalize());m.updateMatrix();o.setMatrixAt(o.count++,m.matrix);
+      },ende(){o.visible=o.count>0;o.instanceMatrix.needsUpdate=true}};
+    }
+    const seil=pool(168,0xeaffff), blauLicht=pool(135,0x537dff,.39),blitz=pool(141,0xc0fbff),partikel=pool(109,0xffbb60);
+    const ladungen=Array.from({length:6},()=>licht(0,0,0,0x81edff,1.58));
+    const stromLicht=licht(0,0,0,0x71a1ff,3.8),wucht=licht(0,0,0,0xff9947,1);
+    const jet=Array.from({length:2},()=>[geo(new T.ConeGeometry(1,1,12),uni(0x279eff,.49)),
+      geo(new T.ConeGeometry(1,1,12),uni(0xfff3db)),licht(0,0,0,0x57b8ff,1.08)]);
+    const pfeil=gruppe(), p=new Batch();
+    p.box(.823,.026,.026,0,0,0,0xd7ff85);p.box(.357,.064,.043,-.195,0,0,0x87ce35);
+    p.box(.136,.071,.071,.358,0,0,kalt);fertig(p,pfeil,hell);
+    const matte=gruppe(), anker=[];
+    for(const x of [-111,-104,-97]){
+      for(let s of [-1,1]){
+        const z=-1.42+s*5.08;
+        bogenmast(x,z);
+        anker.push(V(x,2.4+.68*Math.sin(x),z));
+      }
+    }
+    function bogenmast(x,z){
+      const q=new Batch();q.box(.32,8,.35,x,.11,z,stahl);
+      q.box(.48,.47,.49,x,2.4+.68*Math.sin(x),z,gold);
+      q.beam([x,-1.23,-1.42],[x,.076,z],.19,.25,rand);fertig(q,matte);
+    }
+    function gewebe(v,r,t){
+      if(!v||t<24.18||t>53.13)return;
+      const flug=[24.18,24.63,25.49,25.92,26.73,27.1], finger=[];
+      for(let i=0;i<2;i++){
+        v.handForm?.(i?'R':'L',t<27.32?'locker':'faust');
+        const q=punkt(v,i?'righthand':'lefthand');
+        finger.push(q);
+      }
+      for(let j=0;j<6;j++){
+        const s=j%2?-1:1, h=finger[j%2], u=ease(flug[j],flug[j]+.293,t);if(u<=0)continue;
+        const ziel=anker[j], f=h.clone().lerp(ziel,u*(1-ease(52.95,53.13,t)));
+        // Enges Aufspreizen direkt an den Handflächen. Die Fäden laufen
+        // außerhalb des Lichtraums, damit sie den Wagen nicht schneiden.
+        const knick=V(r.a+.18,1.165+j*.114,-1.42+1.79*s).lerp(h,1-u);
+        seil.strich(h,knick,.017);seil.strich(knick,f,.027);
+        for(let i=0;i<5;i++){
+          const w=i*2*pi/5, punkt=f.clone().add(V(.08*Math.sin(w),.65*Math.cos(w)*u,.34*Math.sin(w)*u));
+          seil.strich(f.clone().lerp(knick,.16),punkt,.014);
+        }
+        if(j>=2&&u>.92)for(let k=1;k<=5;k++){
+          const a=knick.clone().lerp(f,k/6),d=knick.clone().lerp(anker[j-2],k/6);
+          seil.strich(a,d,.018);
+        }
+      }
+    }
+    function bogen(a,b,t){
+      let vor=a;
+      for(let k=1;k<=23;k++){
+        const j=k/23, e=Math.sin(j*pi), f=t*52+k*437;
+        const q=a.clone().lerp(b,j).add(V(Math.cos(f)*.51*e,Math.sin(f*1.7)*1.13*e,Math.sin(3.13*f)*.945*e));
+        blitz.strich(vor,q,.091);blauLicht.strich(vor,q,.24);
+        if(k%3===0)blitz.strich(vor,vor.clone().add(V(Math.cos(f)*1.92,-1.28,1.12)),.03);
+        vor=q;
+      }
+    }
+    function sprueht(a,t,k,richtung=1,n=19){
+      if(k<.01)return;
+      for(let i=0;i<n;i++){
+        const u=(t*2.906+i*.483)%1,f=53.4*i;
+        const q=a.clone().add(V(richtung*u*(.5+1.36*Math.abs(Math.cos(f))),u*(1.85+1.47*Math.sin(f))-2.27*u*u,.88*u*Math.cos(f*2)));
+        partikel.strich(q,q.clone().add(V(richtung*.164,.08-.221*u,.069*Math.cos(f))),k*(.027-.019*u));
+      }
+    }
+    function antrieb(v,t,r){
+      for(const [i,[a,b,c]] of jet.entries()){
+        a.visible=b.visible=c.visible=!!v&&t>=20.48&&t<=54.08;
+        if(!a.visible)continue;
+        const fus=punkt(v,i?'rightfoot':'leftfoot'),w=v.root.rotation.y;
+        const druck=V(-Math.sin(w),-.36,-Math.cos(w)).normalize();
+        c.position.copy(fus).addScaledVector(druck,.142);
+        for(const [p,f] of [[a,1],[b,.57]]){
+          const d=(1.03+.16*Math.sin(50*t+i))*f;
+          p.scale.set(.133*f,d,.133*f);
+          p.quaternion.setFromUnitVectors(V(0,1,0),druck);
+          p.position.copy(fus).addScaledVector(druck,.07+d*.5);
+        }
+      }
+    }
+    let p0=null;
+    function effekt(A,r){
+      const t=A.t,v=A.figs;
+      for(const p of [seil,blauLicht,blitz,partikel])p.start();
+      gewebe(v.salto,r,t);antrieb(v.kobalt,t,r);
+      if(t>=20.96&&t<53.47){
+        for(let s of [-1,1]){
+          sprueht(V(r.a-.19,-.379,-1.42+1.367*s),t,t>23.34?.94:0,-1);
+          sprueht(V(r.b+.21,-.287,r.z+1.37*s),t,.84);
+        }
+      }
+      stromLicht.visible=!!(v.orkan&&t>=33.35&&t<=38.88);
+      for(const m of ladungen)m.visible=false;
+      if(stromLicht.visible){
+        const rechts=punkt(v.orkan,'righthand'),links=punkt(v.orkan,'lefthand');
+        stromLicht.position.copy(rechts);stromLicht.scale.setScalar((.885+1.019*Math.abs(Math.sin(19*t)))*(1-ease(38.26,38.85,t)));
+        const a=V(r.a-.91,2.82,-1.42),z=V(r.b+.91,2.82,r.z);
+        if(t<38.27){
+          bogen(a,rechts,t);bogen(z,links,t+.314);
+          // Ladungsimpulse ziehen von den Motoren in Orkans Hände.
+          for(let i=0;i<6;i++){
+            const u=(t*1.17+i/6)%1, q=ladungen[i];
+            q.visible=true;q.position.lerpVectors(i%2?a:z,i%2?rechts:links,u);
+            q.scale.setScalar(.87+1.58*Math.sin(Math.PI*u));
+          }
+          bogen(rechts,links,t+.597);
+        }
+        if(t>37.78&&t<38.47)bogen(rechts,V(2.48,0,2.94),t);
+      }
+      if(t>41.44&&t<47.06)for(let x of [-10.91,.86])sprueht(V(x,r.hub-1.11,-6.83),t,.87,Math.sign(x));
+      pfeil.visible=t>=47.36&&t<48.43;
+      if(t<47.36&&t>=39.29&&v.sehne?.root.visible)p0=punkt(v.sehne,'lefthand');
+      if(pfeil.visible){
+        const a=p0||V(3.65,1.37,3.68),end=V(11.62,.766,1.369),u=clamp((t-47.36)/.5);
+        const dir=end.clone().sub(a).normalize();
+        pfeil.position.lerpVectors(a,end,u);pfeil.position.y+=.16*Math.sin(u*pi);
+        pfeil.quaternion.setFromUnitVectors(V(1,0,0),dir);
+        pfeil.position.z-=.36*r.weiche;pfeil.position.y-=.151*r.weiche;
+        if(u>.3&&u<1)seil.strich(pfeil.position,pfeil.position.clone().addScaledVector(dir,-2.62),.031);
+      }
+      wucht.visible=t>=47.86&&t<48.33;
+      if(wucht.visible){
+        wucht.position.set(11.92,.74,1.38);wucht.scale.setScalar(1.6*(1-r.weiche));
+        sprueht(wucht.position,t,.61,1,27);
+      }
+      for(const p of [seil,blauLicht,blitz,partikel])p.ende();
+    }
+    let eingerichtet=false;
+    const setze=(g,{x,z,w})=>{g.position.set(x,0,z);g.rotation.y=w;};
     return {
-      root,tor,traeger,phone,schutt,riegel,pfeil,
+      root,tor,phone,bruecke,gaeste,blauZug,gelbZug,pfeil,signal,
       bild(A,zeigt){
-        const t=A.t, v=A.figs;
+        const {t,figs:v}=A;
         root.visible=!!A.Z.bahn;phone.visible=false;
         if(t<14.98){const aufDach=!A.Z.bahn, person=aufDach?v.salto:v.mira;
           if(person&&zeigt.has(person))anruf(person,aufDach?ease(2.67,3.18,t)*(1-ease(14.55,14.977,t)):ease(.29,1.2,t)*(1-ease(12.48,13.07,t)));
         }
-        if(!root.visible)return;
-        for(const f of zeigt)if(f===v.mira){
-          f.handForm?.('L','locker');
-          if(!phone.visible)f.handForm?.('R','locker');
+        if(!root.visible){for(const v of gaeste)if(v)v.root.visible=false;return}
+        if(!eingerichtet){strecke(A.B.abzweig);eingerichtet=true}
+        const r=A.B.route(t), B=A.B.wagen(r,1);
+        menschen(t,r,B);
+        setze(blauZug[0],A.B.wagen(r,0));blauZug[1].position.set(r.a-11.6,0,-1.42);
+        setze(gelbZug[0],B);setze(gelbZug[1],A.B.wagen(r,2));
+        for(const m of tor)m.position.x=-1.52-1.566*r.tuer;
+        for(const m of griffe)m.rotation.z=.92*ease(28.18,29.24,t);
+        for(let i=0;i<2;i++)zeiger[i].position.x=(i?1:-1)*(.271-.153*ease(4.6,12.41,t));
+        for(const m of lichter)m.material.opacity=.55+.44*Math.sin(5.96*t);
+        for(const m of kopflicht)m.scale.setScalar(.433+.85*r.strom);
+        warnDisplay.visible=t<51.52;
+        for(const m of motoren)m.visible=r.strom>.07&&(r.strom>.9||Math.sin(54*t)>-.3);
+        bruecke.position.y=r.hub;stein.position.y=r.hub-3.13-.49*ease(43.86,46.97,t);
+        hebel.rotation.x=-1.13*r.weiche;
+        ziel.material.color.setHex(r.weiche>.88?0x26ff94:0xff361b);signal.material.color.copy(ziel.material.color);
+        for(let i=0;i<2;i++){
+          const z=-1.42+(i?1:-1)*.73;
+          stange(zunge[i],V(15.5,-.767,z),V(10,-.767,z-.98*r.weiche),.101);
         }
-        // Der Filmgegner benutzt die Säge statt seiner normalen Ausrüstung.
-        if(v.a1)for(const m of v.a1.rolleNetze||[])if(m.parent===v.a1.knochen.righthand)m.visible=false;
-        // Die lose Schildgeometrie des normalen Wächters gehört nicht zum Film.
-        for(const m of v.a2?.schild||[])m.visible=false;
-        if(t>=22.14&&t<26.9&&v.kobalt)v.kobalt.root.visible=false;
-        if(t>28.965&&t<30.277&&v.salto&&v.a2){
-          const a=v.salto.knochen.lefthand.getWorldPosition(V()), b=v.a2.knochen.rightforearm.getWorldPosition(V());
-          A.netz=[a,a.clone().lerp(b,ease(28.965,29.194,t))];
+        kappe.visible=!!v.mira&&zeigt.has(v.mira);
+        if(kappe.visible){
+          const q=v.mira;const yaw=q.root.rotation.y;
+          kappe.position.copy(punkt(q,'head')).add(V(.014*Math.sin(yaw),.145,.014*Math.cos(yaw)));
+          kappe.rotation.set(0,yaw,0);
+          q.handForm?.('L','halten');if(!phone.visible)q.handForm?.('R','locker');
+          if(t<52.6){
+            const w=griffe[0].rotation.z;
+            q.handAn?.('L',V(r.a-1.024-.206*Math.sin(w),Y+.82+.206*Math.cos(w),-1.694),1,.25);
+          }
         }
-        if(t>=54.41&&t<59.38&&v.salto){
-          const w=ease(54.41,55.25,t)*(1-ease(59.01,59.38,t));
-          for(const s of ['L','R'])v.salto.handForm?.(s,'locker',null,null,w);
-        }
-        if(t>=51.12&&t<54.29&&v.salto){
-          const a=v.salto.knochen.lefthand.getWorldPosition(V()), b=V(.316-1.238*ease(52.62,54.16,t),Y+1.106,.164+.128*ease(52.22,52.6,t));
-          A.netz=[a,a.clone().lerp(b,ease(51.12,51.358,t))];
-          v.salto.handForm?.('L','faust');
-        }
+        if(t>=54.41&&t<59.38&&v.salto)for(const s of ['L','R'])v.salto.handForm?.(s,'locker',null,null,.98);
         let j=0;
         for(const m of schatten)m.visible=false;
         for(const f of zeigt){
-          if(!f.root.visible || j>=schatten.length)continue;
+          if(!f.root.visible || j>=schatten.length||f===v.basalt||f===v.kobalt)continue;
           const m=schatten[j++], q=punkt(f,'hips');m.visible=true;
-          m.position.set(q.x,.026,q.z);
-          m.scale.set(1.17,.71,1).multiplyScalar(1+Math.max(0,q.y-.94)*.14);
+          m.position.set(q.x,f===v.salto&&t<53.37?.113:.029,q.z);m.scale.set(1.05,.68,1);
         }
       },
       nachPose(A){
         if(!root.visible)return;
-        effekt(A);
-        const t=A.t;
-        if(t>=33.08&&t<47.7)halten(A.figs.kobalt,Y+traeger.position.y-.065);
-        if(t>=45.815&&t<48.18)halten(A.figs.basalt,Y+traeger.position.y+.016);
+        const t=A.t,r=A.B.route(t), {basalt,kobalt}=A.figs;
+        if(kobalt&&t>20.86&&t<54.12&&kobalt.root.visible){
+          const w=kobalt.root.rotation.y,avant=V(Math.sin(w),0,Math.cos(w));
+          for(const [s,i] of [['L',1],['R',-1]]){
+            const but=V(r.b,Y+1.24,r.z).addScaledVector(avant,-.068).addScaledVector(V(Math.cos(w),0,-Math.sin(w)),.325*i);
+            kobalt.handAn?.(s,but,ease(20.86,21,t),.22);kobalt.handForm?.(s,'stuetzen',avant,V(0,1,0));
+          }
+          kobalt.root.updateMatrixWorld(true);
+        }
+        if(basalt&&basalt.root.visible&&t>43.4&&t<54){
+          for(const [s,i] of [['L',1],['R',-1]]){
+            basalt.handAn?.(s,V(-5+i*.346,Y+r.hub-1.717,-7.064),ease(43.4,43.9,t),.219);
+            basalt.handForm?.(s,'stuetzen',V(0,1,0),V(0,0,-1));
+          }
+          basalt.root.updateMatrixWorld(true);
+        }
+        effekt(A,r);
       },
       weg(){
+        for(const v of gaeste)if(v)v.root.visible=false;
         o.szene.remove(root,welt);
         const teile=new Set();
         for(const g of [root,welt])g.traverse(m=>{

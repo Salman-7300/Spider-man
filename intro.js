@@ -202,6 +202,8 @@
         const q = K.ab ? misch(K.ab, K.abBis, u) : null, z = misch(K.auf || [0, 0, 1.1], K.aufBis || K.auf, u); if (K.art === 'folgt') kp.copy(m1).addScaledVector(vor, q[0]).addScaledVector(quer, q[1]).setY(m1.y + q[2]); else kp.set(...misch(K.von, K.bis, u)); kz.copy(m1).addScaledVector(vor, z[0]).addScaledVector(quer, z[1]); kz.y = m1.y + z[2];
       } else if (K.art === 'dreht') { const c = misch(K.um, K.umBis, u), w = K.w[0] + (K.w[1] - K.w[0]) * u, r = K.r[0] + (K.r[1] - K.r[0]) * u, h = K.h[0] + (K.h[1] - K.h[0]) * u; kp.set(c[0] + Math.sin(w) * r, c[1] + h, c[2] + Math.cos(w) * r); const z = misch(K.auf || [0, 0, 0], K.aufBis || K.auf, u); kz.set(c[0] + z[0], c[1] + z[1], c[2] + z[2]); }
       if(Z.bahn){kp.y+=A.B.hoehe;kz.y+=A.B.hoehe;}
+      // Kamera und Blickpunkt fahren mit demselben Wagen mit.
+      if(Z.fahrt){const [x,z]=Z.fahrt(A.t);kp.x+=x;kz.x+=x;kp.z+=z;kz.z+=z;}
       kp.add(A.delta); kz.add(A.delta);
       if (K.eng) begrenze(kz.clone(), kp);
       if (!Z.zug && kp.y < 4 && o.boden) { const y = o.boden(kp.x, kp.z, 2) + .22; if (kp.y < y) kp.y = y; }

@@ -114,10 +114,10 @@ test('Filmkulisse räumt Geometrie, Telefon und Tor auf und lässt die Stadt bes
   szene.add(stadt);
   for(const t of [6.8,43.48,55.6,71.2]){
     const f=B.aufbau({szene}),z=B.szenen.find(z=>t<z.bis)||B.szenen.at(-1);
-    const A={Z:z,t,figs:{}};
+    const A={Z:z,B,t,figs:{}};
     f.bild(A,new Set()); f.nachPose(A);
-    if(t===55.6)assert.ok(f.tor.position.x<-1.2 && !f.riegel.visible);
-    if(t===6.8)assert.equal(f.tor.position.x+0,0);
+    if(t===55.6)assert.ok(f.tor[0].position.x<-3 && B.route(t).tuer===1);
+    if(t===6.8)assert.equal(f.tor[0].position.x,-1.52);
     f.weg();
     assert.equal(szene.children.length,1);
     assert.equal(szene.children[0],stadt);
@@ -125,10 +125,10 @@ test('Filmkulisse räumt Geometrie, Telefon und Tor auf und lässt die Stadt bes
 });
 
 test('Vorspann spielt alle 15 Rollenbeiträge unabhängig von der großen Sprachdatei',async()=>{
-  const window={}, requests=[], sounds=[];
+  const window={}, requests=[], sounds=[], dekodiert=[];
   const data=fs.readFileSync(datei('assets/ton/bahn164.bin'));
   const fetch=async u=>{ requests.push(u); return {ok:true,arrayBuffer:async()=>data.buffer.slice(data.byteOffset,data.byteOffset+data.length)} };
-  const ctx={currentTime:0,decodeAudioData:async q=>{assert.equal(Buffer.from(q).toString('ascii',0,4),'OggS');return {duration:1}},
+  const ctx={currentTime:0,decodeAudioData:async q=>{dekodiert.push(q.byteLength);assert.equal(Buffer.from(q).toString('ascii',0,4),'OggS');return {duration:1}},
     createGain:()=>({gain:{setTargetAtTime(){}},connect(){}}),
     createBufferSource:()=>({playbackRate:{},connect(){},start(){sounds.push(this.buffer)},stop(){}})};
   vm.runInNewContext(lies('stimmen.js'),{window,fetch});
@@ -137,6 +137,7 @@ test('Vorspann spielt alle 15 Rollenbeiträge unabhängig von der großen Sprach
   assert.equal(requests.length,1);
   assert.match(requests[0],/bahn164\.bin/);
   assert.equal(k.da,false);
+  assert.equal(dekodiert.length,B.text.length);
   for(const [,d,n,,text] of B.text){
     assert.ok(Math.abs(k.film(n,text)-d)<.15,n);
     await new Promise(resolve=>setImmediate(resolve));
@@ -152,4 +153,58 @@ test('Rettungswagen und Stadtbus haben ein Fahrpult und gültige Sitzpunkte',()=
   assert.ok(wagen.userData.cockpit.wheel.z>wagen.userData.fahrerSitz.z+.35);
   assert.equal(bus.userData.sitzplaetze.filter(p=>p.fahrer).length,1);
   for(const a of [wagen,bus])a.traverse(m=>{if(m.isMesh)assert.ok(m.geometry.attributes.position.array.every(Number.isFinite),m.name)});
+});
+test('Die Weiche verriegelt nach dem Hub, vor dem ersten Wagen und vor dem Kreuzen beider Zugfronten',()=>{
+  let kreuzung=0, weiche=0, alt=B.route(0);
+  for(let i=1;i<=63*60;i++){
+    const t=i/60,r=B.route(t),u=B.wagen(r,1),h=B.wagen(r,2);
+    assert.ok(r.a>=alt.a && r.b<=alt.b,'Fahrtrichtung');
+    assert.ok(Math.abs(Math.hypot(u.x-h.x,u.z-h.z)-11.6)<.0003,'Abstand der Wagen bei '+t);
+    assert.ok(r.tuer===0 || r.a===alt.a,'Tür während der Fahrt');
+    if(r.weiche>0)assert.equal(r.hub+0,0);
+    if(u.z!==-1.42)assert.equal(r.weiche,1);
+    if(!weiche&&r.weiche===1)weiche=t;
+    if(alt.b>alt.a && r.b<=r.a)kreuzung=t;
+    // Durchgehende Prüfung entlang beider Wagen, einschließlich der
+    // Innenseite der Kurve und der beiden Filmfiguren auf den Zugfronten.
+    if(r.b-r.a<5){
+      for(const q of [u,h])for(let j=-1;j<=12;j++){
+        const d=j*.96, x=q.x-d*Math.cos(q.w), z=q.z+d*Math.sin(q.w);
+        if(x<r.a+2.42)assert.ok(Math.abs(z+1.42)>3.27,'Freiraum bei '+t);
+      }
+    }
+    alt=r;
+  }
+  assert.ok(weiche>47.36&&weiche<48.49);
+  assert.ok(kreuzung>50&&kreuzung<53);
+  assert.deepEqual([alt.hub+0,alt.strom,alt.weiche,alt.tuer],[0,0,1,1]);
+});
+
+test('Beide Wagen nehmen Personen mit, der Pfeil erreicht den Schalter, die Brücke bleibt angehoben',()=>{
+  fuhrpark();
+  vm.runInNewContext(lies('nachtlinie.js'),env);
+  const szene=new T.Scene();
+  const fahrgast=i=>({root:new T.Group(),marionette(p,x,w){
+    this.root.position.copy(x);this.root.rotation.y=w;this.root.visible=true;
+    assert.ok([w,...x.toArray(),...p.h].every(Number.isFinite));
+  }});
+  const f=B.aufbau({szene,fahrgast});
+  const zeige=t=>{
+    const A={B,Z:B.szenen.find(z=>t<z.bis),t,figs:{}};
+    f.bild(A,new Set()); f.nachPose(A);
+  };
+  zeige(6.76);
+  assert.equal(f.gaeste.filter(v=>v.root.visible).length,5);
+  zeige(31.3);
+  assert.equal(f.gaeste.filter(v=>v.root.visible).length,11);
+  assert.ok(f.gaeste.slice(0,5).every(v=>v.root.position.x<B.route(31.3).a));
+  assert.ok(f.gaeste.slice(5).every(v=>v.root.position.x>B.route(31.3).b));
+  zeige(43.6);assert.ok(f.bruecke.position.y<-2);
+  zeige(47.59);assert.ok(f.pfeil.visible&&f.pfeil.position.x>5);
+  zeige(47.86);assert.ok(f.pfeil.position.x>11.5);
+  zeige(48.4);assert.equal(f.signal.material.color.getHex(),0x26ff94);
+  zeige(52);assert.equal(f.bruecke.position.y+0,0);
+  assert.ok(f.gelbZug[0].position.z<f.blauZug[0].position.z-5);
+  f.root.traverse(m=>{if(m.isMesh)assert.ok(m.geometry.attributes.position.array.every(Number.isFinite),m.name)});
+  f.weg();assert.ok(f.gaeste.every(v=>!v.root.visible));assert.equal(szene.children.length,0);
 });

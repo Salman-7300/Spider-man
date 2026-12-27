@@ -44,3 +44,10 @@ Gebaut mit `tools/ton/bau_effekte.py`, `bau_strasse.py` und `bau_musik.py`.
 - Enforcer und Schatten haben je acht neu geschriebene deutsche Sätze mit zwei synthetischen Stimmen aus OpenAI Sound. Beide Stimmen entstanden aus eigenen Rollenbeschreibungen.
 - Für Abriss wurden acht bestehende Aufnahmen aus `stimmen.bin` klanglich überarbeitet. Bei einem Ladefehler bleiben die ursprünglichen Aufnahmen und Zitate verfügbar.
 
+## Deutsche Dialoge ab Version 1.65.0
+
+Für Mira und die fünf Helden wurden die deutschen Texte mit den sechs eigenen, synthetischen Rollenstimmen in OpenAI Sound neu eingesprochen. Die Szenen wurden in zusammenhängenden Abschnitten aufgenommen. Die einzelnen Antworten wurden anschließend ausgewählt, geschnitten, im Pegel angeglichen und als Mono-Opus gespeichert. Die Wiedergabe erhält das Sprechtempo und die Tonhöhe der Aufnahmen.
+
+- `bahn164.bin` enthält die 15 Einsätze in der Zugrettung am Kraftwerk. Die Zeiten der Untertitel in `introbuch.js` folgen der Länge der jeweiligen Aufnahme.
+- `ensemble162.bin` enthält die 302 Aufnahmen für das Spiel, darunter Heldenaufträge, Zurufe beim Wechsel und Hilfsaktionen. `stimmen.js` ordnet sie der jeweiligen Figur und Situation zu. Die Dateinamen bleiben für die vorhandenen Werkzeuge gleich.
+- Die Basissammlung bleibt für weitere Rollen, einzelne ältere Szenen und als Ersatz bei einem fehlenden Zusatzpaket verfügbar. Für die Wiedergabe ist kein Sprachdienst nötig.

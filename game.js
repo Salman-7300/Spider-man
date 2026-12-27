@@ -1651,7 +1651,7 @@ const TON = typeof window !== 'undefined' && window.CITY_KLANG ? window.CITY_KLA
   lage: () => { const l = MUSIK.lage; return { verkehr: l.verkehr, nacht: l.nacht, oben: l.oben, unten: clamp((-1 - player.pos.y) / 4, 0, 1) }; }, leute: () => leuteNah() }) : null;
 const RADIO = typeof window !== 'undefined' && window.CITY_MUSIK ? window.CITY_MUSIK({ SFX, sender: () => EINST.sender || 0, modus: () => EINST.musik, merke: (n) => { EINST.sender = n; einstSpeichern(); }, anmachen: () => { EINST.musik = 'an'; MUSIK.setModus('an'); const m = document.getElementById('setMusik'); if (m) m.value = 'an'; einstSpeichern(); } }) : null;
 /* Stimmen (stimmen.js): Helden, Bosse, Gegner und Passanten sprechen */
-const STIMMEN = typeof window !== 'undefined' && window.CITY_STIMMEN ? window.CITY_STIMMEN({ SFX, modus: () => EINST.stimmen || 'an', ohr: () => player.pos, pan: (dx, dz) => { camera.getWorldDirection(_klangVor); const h = Math.hypot(_klangVor.x, _klangVor.z) || 1, d = Math.hypot(dx, dz) || 1; return clamp((dx * -_klangVor.z + dz * _klangVor.x) / (d * h), -1, 1) * .8 * Math.min(1, d / 3); },
+const STIMMEN = typeof window !== 'undefined' && window.CITY_STIMMEN ? window.CITY_STIMMEN({ SFX, vorspann: () => !!INTRO?.an, modus: () => EINST.stimmen || 'an', ohr: () => player.pos, pan: (dx, dz) => { camera.getWorldDirection(_klangVor); const h = Math.hypot(_klangVor.x, _klangVor.z) || 1, d = Math.hypot(dx, dz) || 1; return clamp((dx * -_klangVor.z + dz * _klangVor.x) / (d * h), -1, 1) * .8 * Math.min(1, d / 3); },
   held: () => (HELDEN ? HELDEN.jetzt : 'haupt'), name: (h) => (HELDEN ? HELDEN.held(h).name : ''), film: () => !!(FILM && FILM.an), leute: () => civilians,
   telefoniert: (c) => !!(c.handy && c.handy.visible && (c.ruhePose === 'telefon' || c.vorhaben && c.vorhaben.tut === 'telefon')),
   wer: (p) => { for (const c of civilians) if (c.pos === p) return { c, frau: /civilian[2468]$/.test(c.visual && c.visual.modell || ''), alt: !!(c.visual && c.visual.root && c.visual.root.userData.alt) }; for (const e of enemies) if (e.pos === p) return e.boss ? null : { c: e, gegner: true }; return null; },
@@ -19445,7 +19445,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.64.0 · Die letzte Bahn';
+const BAU_STAND = '1.65.0 · Gegenverkehr';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -58145,6 +58145,22 @@ function introEinrichten() {
   const ganoveEl = (art) => MEGA_ZUFALL.klammer(() => stadtOptik(() => { const g = spawnGang(player.pos.x, player.pos.z, 1, 'story', [art]), e = g.enemies[0]; enemies.splice(enemies.indexOf(e), 1); if (gangs.indexOf(g) >= 0) gangs.splice(gangs.indexOf(g), 1); if (e.hpBar) { e.hpBar.g.visible = false; scene.remove(e.hpBar.g); } if (e.warn) { e.warn.visible = false; scene.remove(e.warn); } e.visual.root.visible = false; introLeute.set(e.visual, e); return e.visual; }));
   // Eigenes Ensemble für den Film. Die Fahrerin bleibt bei Wiederholungen
   // dieselbe und nimmt im Straßenverkehr niemandem den Platz weg.
+  // Ein eigener, begrenzter Satz Statisten. Durch Wiederverwendung laden
+  // die Filmsequenzen beim nächsten Start keine weiteren Skelette.
+  const fahrgaeste=[];
+  function fahrgast(i){
+    if(fahrgaeste[i])return fahrgaeste[i];
+    const auswahl=['civilian','civilian3','civilian4','civilian5','civilian8','civilian6','civilian7','civilian2'].filter(k=>glbModels[k]);
+    if(!auswahl.length)return null;
+    return stadtOptik(()=>{
+      const v=makeCharacterVisual('civilian',{zivi:{modell:auswahl[i%auswahl.length]}});
+      if(!v.marionette)return null;
+      CITY_LOOK?.dressCivilian?.(v,9+i*7,true,i%2, true);
+      if(v.gepaeck)v.gepaeck.visible=false;
+      v.root.visible=false;scene.add(v.root);
+      return fahrgaeste[i]=v;
+    });
+  }
   function fahrerin(){
     if(introFig.mira)return introFig.mira;
     return stadtOptik(()=>{
@@ -58175,7 +58191,7 @@ function introEinrichten() {
       let top = b.h + .58;
       for (let i=-3;i<=3;i++) for(let j=-3;j<=3;j++) top=Math.max(top,megaOberkante(b.x+i,b.z+j,b.h+3.8)+.16);
       return { x:b.x, z:b.z, y:top, hub:top-b.h+.28, w:b.w, d:b.d };
-    }, szene: scene, linse: REGIE ? REGIE.bild.film : null, film: () => FILM, wackeln: () => camShake,
+    }, fahrgast, szene: scene, linse: REGIE ? REGIE.bild.film : null, film: () => FILM, wackeln: () => camShake,
     figurenLaden: () => Promise.all([['salto', 'haupt'], ['kobalt', 'kobalt']].map(([n, id]) => introFig[n] || HELDEN.figur(id).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }))), figurenSpaeter: () => { for (const n of ['orkan', 'sehne', 'basalt']) if (!introFig[n] && !introFig['_' + n]) { introFig['_' + n] = true; HELDEN.figur(n).then((v) => { if (v) { v.root.visible = false; scene.add(v.root); introFig[n] = v; } }).catch(() => {}); } }, figurenDa: () => !!(introFig.salto && introFig.kobalt),
     /* Was die Helden in der Hand haben und womit sie auftreten */
     held: {
