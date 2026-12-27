@@ -28,15 +28,38 @@
     let s0 = 0x2f6b1a93; const zf = () => { s0 ^= s0 << 13; s0 ^= s0 >>> 17; s0 ^= s0 << 5; return (s0 >>> 0) / 4294967296; };
     const an = (art) => { const m = o.modus ? o.modus() : 'an'; return m === 'an' || m === 'helden' && art !== 'passant'; };
 
+    // Zusatzpaket mit eigenen Takes. Die alten Namen bleiben als Schlüssel für
+    // Film, Replay und vorhandene Spielstände gültig. Defekter Download: Original.
+    const takes = {"enforcer": {"du stehst mir im weg": [0, 17180, 2.8, "Die Straße gehört heute mir."], "zeit zu schlafen kleiner": [17180, 17180, 2.8, "Deine Deckung. Viel zu tief."], "ist das alles?": [34360, 17180, 2.8, "War das dein bester Schlag?"], "bleib liegen": [51540, 17180, 2.8, "Bleib unten. Letzte Warnung."], "ich breche dich in zwei hälften": [68720, 17180, 2.8, "Jetzt geh ich durch deine Deckung!"], "mich hält keiner auf": [85900, 17180, 2.8, "Aus dem Weg!"], "das wirst du bereuen": [103080, 17180, 2.8, "Den hab ich gespürt."], "das ist noch nicht vorbei": [120260, 17180, 2.8, "Nächstes Mal kenn ich deine Tricks."]}, "schatten": {"du hättest wegsehen sollen": [137440, 17180, 2.8, "Du hast den falschen Schatten verfolgt."], "ganz still jetzt": [154620, 17180, 2.8, "Still. Da war was."], "hinter dir": [171800, 17180, 2.8, "Dreh dich mal um."], "du schlägst ins leere": [188980, 17180, 2.8, "Knapp daneben."], "hörst du mich atmen?": [206160, 17180, 2.8, "Wo schaust du denn hin?"], "die dunkelheit gehört mir": [223340, 17180, 2.8, "Und jetzt geht das Licht aus."], "nicht das licht": [240520, 17180, 2.8, "Ah! Meine Augen!"], "schatten sterben nicht": [257700, 17180, 2.8, "Bei Sonnenuntergang sehen wir uns."]}, "abriss": {"dieses viertel steht mir im weg": [274880, 11852, 1.91, null], "alles fällt irgendwann um": [286732, 9692, 1.54, null], "ich mache alles platt": [296424, 10124, 1.61, null], "weg mit dem alten kram": [306548, 12572, 2.04, null], "stahl bricht jeden knochen": [319120, 12860, 2.08, null], "du bist der nächste": [331980, 8972, 1.44, null], "meine hydraulik": [340952, 7964, 1.26, null], "die bagger kommen trotzdem": [348916, 10700, 1.71, null]}};
+    let dialog = null;
+    const ersetzt = new Map();
+    function stimmenErgaenzen(bytes) {
+      if (bytes.byteLength !== 359616) return;
+      dialog = bytes;
+      for (const [rolle,saetze] of Object.entries(takes)) {
+        const quelle = J.stimmen[rolle];
+        if (!quelle) continue;
+        for (const [alt,e] of Object.entries(saetze)) {
+          ersetzt.set(e, quelle[alt]);
+          quelle[alt] = e;
+          if (e[3]) quelle[glatt(e[3])] = e;
+        }
+      }
+    }
     K.lade = async function () {
       if (laedt || typeof fetch !== 'function') return; const c = S.kontext(); if (!c || !c.decodeAudioData) return; laedt = true;
-      try { const h = async (n) => { const r = await fetch(ORT + n + '?v=' + STAND); if (!r.ok) throw new Error(n + ' ' + r.status); return r; }; const [j, b] = await Promise.all([h('stimmen.json').then((r) => r.json()), h('stimmen.bin').then((r) => r.arrayBuffer())]); J = j; B = b; K.da = true; if (S) { S.rufAlt = S.ruf; S.schreiAlt = S.schrei; S.ruf = (v, pan) => ruf(v, pan) || S.rufAlt(v, pan); S.schrei = (v, pan) => typeof v === 'number' && ruf(v * 1.6, pan) || typeof v === 'number' && S.schreiAlt(v, pan); } }
+      try { const h = async (n) => { const r = await fetch(ORT + n + '?v=' + STAND); if (!r.ok) throw new Error(n + ' ' + r.status); return r; }; const [j, b] = await Promise.all([h('stimmen.json').then((r) => r.json()), h('stimmen.bin').then((r) => r.arrayBuffer())]); J = j; B = b; K.da = true;
+        h('dialog160.bin').then(r => r.arrayBuffer()).then(stimmenErgaenzen).catch(() => {}); if (S) { S.rufAlt = S.ruf; S.schreiAlt = S.schrei; S.ruf = (v, pan) => ruf(v, pan) || S.rufAlt(v, pan); S.schrei = (v, pan) => typeof v === 'number' && ruf(v * 1.6, pan) || typeof v === 'number' && S.schreiAlt(v, pan); } }
       catch (e) { K.fehler = String(e && e.message || e); }
     };
     /* ---- Entpacken bei Bedarf, die letzten 48 bleiben liegen ---- */
     const fertig = new Map();
-    function hole(e) { let p = fertig.get(e); if (p) { fertig.delete(e); fertig.set(e, p); return p; } p = S.kontext().decodeAudioData(B.slice(e[0], e[0] + e[1])).catch(() => null); fertig.set(e, p); if (fertig.size > 48) fertig.delete(fertig.keys().next().value); return p; }
-    const zeile = (stimme, text) => { const L = J && J.stimmen[stimme]; return L && L[text] || null; };
+    function hole(e) { let p = fertig.get(e); if (p) { fertig.delete(e); fertig.set(e, p); return p; } p = S.kontext().decodeAudioData((ersetzt.has(e) ? dialog : B).slice(e[0], e[0] + e[1])).catch(() => ersetzt.get(e) ? hole(ersetzt.get(e)) : null); fertig.set(e, p); if (fertig.size > 48) fertig.delete(fertig.keys().next().value); return p; }
+    const zeile = (stimme, text) => { const L = J && J.stimmen[stimme];
+      if (!L) return null;
+      if (L[text]) return L[text];
+      for (const [alt,e] of Object.entries(takes[stimme] || {})) if (e[3] && glatt(e[3]) === text) return L[alt];
+      return null; };
 
     /* ---- Sprechen ---- */
     const laufend = []; let vorn = 0;
@@ -81,6 +104,11 @@
 
     /* ---- Film: Name und Text wie eingeblendet. Der Hauptheld heisst, wie der Spieler ihn nennt ---- */
     const vonWem = (name) => NAME[name] || (o.name && name === o.name('haupt') ? 'haupt' : null);
+    K.bossText = (rolle, original) => {
+      // Das neue Zitat nur mit passender Tonspur einblenden.
+      const e = dialog && J.stimmen[vonWem(rolle)]?.[glatt(original)];
+      return e && e[3] ? '„' + e[3] + '“' : original;
+    };
     K.film = function (name, text) { if (!K.da || !text) return 0; const s = vonWem(name); if (!s) return 0; for (const L of laufend) if (L.vorn) stopp(L); return sprich(s, glatt(text), { art: 'film', vorn: true, v: 1.25, vis: o.figur && o.figur(s) }); };
     /* Zeile eines Helfers im Kampf (helfer.js) */
     K.helfer = function (name, text) { const s = vonWem(name); return s && K.da ? sprich(s, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(s) }) : 0; };
@@ -98,7 +126,14 @@
 
     /* ---- Boss ---- */
     let bossT = 6, bossWar = null, bossHalb = false; const bossStimme = (b) => b.bossName === 'ABRISS' ? 'abriss' : b.schatten || b.bossName === 'SCHATTEN' ? 'schatten' : 'enforcer';
-    K.boss = function (anlass, b, x) { if (!K.da || !b || o.film()) return 0; const s = bossStimme(b), l = J.boss[s] && J.boss[s][anlass]; if (!l) return 0; const k = s + anlass, i = reihum[k] = ((reihum[k] === undefined ? Math.floor(zf() * l.length) : reihum[k] + 1)) % l.length; return sprich(s, glatt(l[i]), Object.assign({ art: 'boss', vorn: true, pos: b.pos, v: 1.9, vis: b.visual }, x)); };
+    K.boss = function (anlass, b, x) { if (!K.da || !b || o.film()) return 0; const s = bossStimme(b), l = J.boss[s] && J.boss[s][anlass]; if (!l) return 0; if (anlass === 'kampf' && (vorn || b.dead || b.staggerT > 0 || b.webT > 0)) return 0;
+      const k = s + anlass, last = reihum[k];
+      const dist = nahe(b.pos).d;
+      let i = anlass !== 'kampf' ? 0 : s === 'schatten' ? (b.attack ? 0 : dist > 5 ? 2 : 1)
+        : s === 'abriss' ? (b.attack ? 3 : dist > 5 ? 1 : 0) : (b.attack ? 2 : dist > 4 ? 3 : 0);
+      if (i === last) i += 1 + Math.floor(zf() * (l.length-1));
+      i %= l.length;
+      reihum[k] = i; return sprich(s, glatt(l[i]), Object.assign({ art: 'boss', vorn: true, pos: b.pos, v: 1.9, vis: b.visual }, x)); };
 
     /* ---- Mithoeren: was passiert gerade? ---- */
     const war = {}; const stieg = (k, v) => { const a = war[k]; war[k] = v; return a !== undefined && v > a; };

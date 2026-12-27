@@ -114,6 +114,107 @@
       }
       for (let i = S.liegt.length - 1; i >= 0; i--) { const q = S.liegt[i]; q.t -= dt; q.k = Math.min(1, q.k + dt * 2.6); const u = q.k * q.k; q.F.neig.rotation.z = q.z * 1.42 * u; q.F.neig.position.y = .10 * u; if (q.t <= 0 && (!o.sichtbar(q.F.g.position.x, q.F.g.position.z, 90) || q.t < -10 && Math.hypot(q.F.g.position.x - p.x, q.F.g.position.z - p.z) > 16)) { q.F.g.visible = false; q.F.neig.rotation.z = 0; q.F.neig.position.y = 0; frei_.push(q.F); S.liegt.splice(i, 1); } }
     };
+    // Spieler und Passanten teilen Geometrie, Pedalweg und Handposition.
+    // Es gibt höchstens drei sichtbare Stationen, keine ständig neuen Meshes.
+    const pool=[], rast=[], schritt=new T.Vector3(), kurs=new T.Vector3();
+    let heute=0;
+    S.fahrt=null;
+    const dist=(q,x,z)=>Math.hypot(q.x-x,q.z-z);
+    function bord(x,z){
+      const y=o.grund(x,z);
+      return y>.11&&y<.49&&o.frei(x,z,.63)&&!o.parkt(x,z,1.35);
+    }
+    function platz(x,z) {
+      // Parallel zum Bordstein, genug Raum zum Einlenken.
+      for (const [a,b] of [[10,6],[9,9],[-10,7],[8,-10],[-8,-10],[11,-6],[-11,-6],[13,7.5],[13,-7.5],[-13,8],[17,8],[16,-9]]) {
+        const px=x+a,pz=z+b;
+        if(!bord(px,pz)||!bord(px+1.6,pz)||!bord(px,pz-1)||!bord(px+1.6,pz+1))continue;
+        return {x:px,z:pz,y:o.grund(px,pz),ab:b>0?0:Math.PI};
+      }
+      return null;
+    }
+    S.stationen=function(dt) {
+      if(!o.grund || (heute-=dt)>0)return;
+      heute=.65;
+      const p=o.held(), film=o.film();
+      for(const r of pool)if(r!==S.fahrt&&r.ort&&(film||dist(p,r.ort.x,r.ort.z)>105)){r.F.g.visible=false;r.ort=null}
+      if(film||p.y < -1||p.y>65)return;
+      for(const x of o.linien('x'))for(const z of o.linien('z')){
+        if(dist(p,x,z)>84 || rast.some(q=>q.a===x&&q.b===z))continue;
+        const q=platz(x,z);if(q)rast.push({...q,a:x,b:z});
+      }
+      const nah=rast.filter(q=>dist(p,q.x,q.z)<68).sort((a,b)=>dist(p,a.x,a.z)-dist(p,b.x,b.z));
+      for(const q of nah.slice(0,3)) for(const art of ['rad','roller']){
+        if(pool.some(r=>r.art===art&&(r.ort===q||r===S.fahrt&&r.heim===q)))continue;
+        let r=pool.find(r=>r.art===art&&!r.ort&&r!==S.fahrt);
+        if(!r){
+          if(pool.filter(r=>r.art===art).length>=4)continue;
+          pool.push(r={art,F:gefaehrt(art),tritt:0,v:0,neig:0});
+        }
+        r.heim=r.ort=q;const f=r.F;
+        f.g.position.set(q.x+(art==='rad'?0:1.6),q.y,q.z);
+        f.g.rotation.y=q.ab; f.neig.rotation.z=.05; f.g.visible=true;
+      }
+    };
+    S.miete=function(){
+      const p=o.spieler;
+      if(S.fahrt)return {text:'',tun:S.absteigen};
+      if(!p||p.dead||p.attack||p.state!=='ground'||!p.onGround||p.platform||p.kabine||p.zug||p.haeltGegner||o.film()||o.pausiert())return null;
+      let nah=null,ab=2.15;
+      for(const r of pool)if(r.ort&&r.F.g.visible){
+        const d=p.pos.distanceTo(r.F.g.position);
+        if(d<ab&&o.frei((p.pos.x+r.F.g.position.x)/2,(p.pos.z+r.F.g.position.z)/2,.29)){nah=r;ab=d}
+      }
+      if(!nah)return null;
+      return {text:nah.art==='rad'?'Fahrrad fahren':'E-Scooter fahren',tun:()=>{
+        const f=nah.F; S.fahrt=nah;nah.ort=null;nah.v=nah.neig=0;
+        p.pos.copy(f.g.position);p.facing=f.g.rotation.y;p.vel.set(0,0,0);p.attackBuffer=null;
+        p.rollT=p.anlaufT=p.perchMix=p.hockeT=0;
+        o.melde((nah.art==='rad'?'Fahrrad':'E-Scooter')+' · WASD fahren · C absteigen');
+      }};
+    };
+    S.absteigen=function(still=false){
+      const r=S.fahrt;if(!r)return;
+      const p=o.spieler,v=r.F.g.position;S.fahrt=null;r.v=0;r.F.neig.rotation.z=.055;
+      r.ort={x:v.x,y:v.y,z:v.z};
+      if(still){if(p.pos.distanceTo(v)>3)r.F.g.visible=false;return}
+      for(const d of [.79,-.79,1.12,-1.12]){
+        const x=v.x+Math.cos(p.facing)*d,z=v.z-Math.sin(p.facing)*d;
+        if(!o.frei(x,z,.32)||Math.abs(o.grund(x,z)-v.y)>.33)continue;
+        p.pos.set(x,o.grund(x,z),z);break;
+      }
+      p.vel.set(0,0,0);p.anim='idle';
+    };
+    S.fahre=function(dt,v) {
+      const r=S.fahrt;if(!r)return false;
+      const p=o.spieler,f=r.F;
+      if(p.dead||p.state!=='ground'||p.pos.distanceTo(f.g.position)>1.4||p.attack||o.film()||o.pausiert()){S.absteigen(true);return false}
+      const {gas,bremse,schnell,links}=o.eingabe(), rad=r.art==='rad', max=rad?(schnell?12:7.3):(schnell?8.7:5.7);
+      const ziel=bremse?0:max*gas;
+      r.v+=klemm(ziel-r.v,-dt*(bremse?11:gas?5:1.8),dt*(rad?3.9:4.7));
+      const lenk=links*(2.45-.85*klemm(r.v/12,0,1));
+      p.facing+=lenk*dt;r.neig+=(-links*klemm(r.v/30,0,.26)-r.neig)*(1-Math.exp(-7*dt));
+      kurs.set(Math.sin(p.facing),0,Math.cos(p.facing));
+      const weg=r.v*dt, schritte=Math.max(1,Math.ceil(weg/.17));
+      for(let j=0;j<schritte && weg>.00001;j++){
+        schritt.copy(p.pos).addScaledVector(kurs,weg/schritte);
+        const x=schritt.x,z=schritt.z,y=o.grund(x,z);
+        if(Math.abs(y-p.pos.y)>.31||!o.frei(x+kurs.x*.53,z+kurs.z*.53,.32)||!o.frei(x,z,.31)||o.blockiert(x,z)){
+          r.v=0;break;
+        }
+        p.pos.set(x,y,z);
+        f.vorn.rotation.x+=weg/schritte/f.r; f.hinten.rotation.x=f.vorn.rotation.x;
+        if(rad&&gas)r.tritt+=weg/schritte*1.32;
+      }
+      if(f.kurbel)f.kurbel.rotation.x=Math.PI/2-r.tritt;
+      f.g.position.copy(p.pos);f.g.rotation.y=p.facing;f.neig.rotation.z=r.neig;
+      p.vel.copy(kurs).multiplyScalar(r.v);p.anim='idle';p.onGround=true;
+      const pose=S.pose(null,{art:'rad',R:r});
+      v.marionette(pose,p.pos,p.facing,1);v.root.rotation.z=r.neig;v.root.updateMatrixWorld(true);
+      o.folge(p.facing,dt,r.v);
+      return true;
+    };
+    S.leih=()=>pool.map(r=>({art:r.art,ort:r.F.g.position.clone(),da:r.F.g.visible,fahrt:r===S.fahrt}));
     S.stand = () => ({ faehrt: S.liste.length, liegt: S.liegt.length, soll: S.soll, zaehler: S.zaehler });
     return S;
   };

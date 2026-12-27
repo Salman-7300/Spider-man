@@ -52,25 +52,136 @@
     /* ---------- Ablauf ---------- */
     const FIG = ['salto', 'kobalt', 'orkan', 'sehne', 'basalt'];
     S.moeglich = () => S.bereit() && !S.an && o.film() && !o.film().an;
+    // Der Mitschnitt kennt nur die Stadt bei der Aufnahme. Den Dachabschluss
+    // auf den entsprechenden Turm der aktuellen Stadt setzen, bei jedem Start.
+    function dachBauen(x, z, y, start) {
+      const haus = o.dach(x, z, y);
+      if (!haus) return null;
+      const g = new T.Group(), box = new T.BoxGeometry(1,1,1), mats = new Map();
+      const breite = haus.w, tiefe = haus.d, rand = tiefe/2;
+      function teil(px,py,pz,w,h,d,f) {
+        if (!mats.has(f)) mats.set(f, new T.MeshStandardMaterial({color:f,roughness:.72}));
+        const m = new T.Mesh(box,mats.get(f)); m.scale.set(w,h,d); m.position.set(px,py,pz); g.add(m);
+      }
+      teil(0,-haus.hub/2,0,breite,haus.hub,tiefe,0x354153);
+      teil(0,-.21,0,breite+.1,.32,tiefe+.1,0x1b2535);
+      teil(0,-.05,0,breite+.24,.10,tiefe+.24,0x8091a1);
+      for (let j=-rand+1.6;j<rand-.35;j+=1.6) teil(0,.001,j,breite,.003,.018,0x48515f);
+      teil(0,-.2,rand+.054,breite,.038,.014,0xd18c45);
+      teil(0,.006,rand-.23,breite,.012,.055,0xe7be73);
+      for(let j=0;j<4;j++) teil(-breite/2+.24,.12+j*.14,0,.16,.08,tiefe,0x344256);
+      // Kleiner weicher Kontaktschatten unter den Schuhen, auch ohne Schattenkarte.
+      const flaeche=document.createElement('canvas');flaeche.width=flaeche.height=96;
+      const ctx=flaeche.getContext('2d'),verlauf=ctx.createRadialGradient(48,48,3,48,48,47);
+      verlauf.addColorStop(0,'rgba(4,8,18,.82)');verlauf.addColorStop(.42,'rgba(6,11,26,.42)');verlauf.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=verlauf;ctx.fillRect(0,0,96,96);
+      const textur=new T.CanvasTexture(flaeche),plane=new T.PlaneGeometry(1.48,.95);
+      const schwarz=new T.MeshBasicMaterial({map:textur,transparent:true,depthWrite:false}),flecke=[];
+      for(let j=0;j<5;j++){const m=new T.Mesh(plane,schwarz);m.rotation.x=-Math.PI/2;m.visible=false;g.add(m);flecke.push(m)}
+      g.position.set(haus.x,haus.y,haus.z); o.szene.add(g); g.visible=false;
+      return {g, flecke, verschiebung: V(haus.x-x,haus.y-y,haus.z-z+(start ? rand-1.72 : 0)),
+        weg(){textur.dispose();plane.dispose();schwarz.dispose();o.szene.remove(g);box.dispose();for(const m of mats.values())m.dispose()}};
+    }
+    function filmDach(A,Z) {
+      const s=Z.spuren && Z.spuren[0], a=Z.stellt, team=a && a.orkan && Z.stadt && Z.stadt[1]>40;
+      const start=a && a.salto && Z.stadt && Z.stadt[1]>40 && !team;
+      const sprung=s && s.nimm==='T1', bogen=a && a.sehne && !team && Z.stadt && Z.stadt[1]>20;
+      const d=team || start || sprung ? A.turm : bogen ? A.wache : null;
+      if (A.turm) A.turm.g.visible=d===A.turm;
+      if (A.wache) A.wache.g.visible=d===A.wache;
+      A.delta.set(0,0,0); if (!d) return;
+      A.delta.copy(d.verschiebung);
+      if(team) A.delta.add(A.reihe);
+      if(sprung) A.delta.multiplyScalar(1-weich((nimmZeit(A,Z,s)-5.33)/2.85));
+      A.boden = d.g.position.y;
+    }
+    function fusspunkt(v,y,anteil) {
+      const B=v.knochen;let tief=Infinity;
+      for(const s of ['left','right']){
+        if(B[s+'foot']) tief=Math.min(tief,B[s+'foot'].getWorldPosition(d_).y-.096);
+        if(B[s+'toebase']) tief=Math.min(tief,B[s+'toebase'].getWorldPosition(d_).y-.029);
+      }
+      if(Number.isFinite(tief)){v.root.position.y+=(y-tief)*anteil;v.root.updateMatrixWorld(true)}
+    }
+    // Einmal pro Take den echten Gegner am eingetragenen Treffpunkt finden.
+    // Bis zum Kontakt den Ausfallschritt ergänzen, danach wieder lösen.
+    function kontakt(A,s,N,t) {
+      if(s.nimm!=='T3')return;
+      const r=A.figs.salto; if(!r || !r.root.visible)return;
+      for (const [zeit,art,args] of N.ev) {
+        const d=t-zeit;if(art!=='treff'||d<-.27||d>.27)continue;
+        let fix=A.kontakt.get(zeit);
+        if(!fix) {
+          const ort0=V(...args[0].v);let ziel=null,best=1.6;
+          for(const n of s.fig.slice(1)){
+            const x=ort(N,N.figs[n],zeit,V()); const ab=Math.hypot(x.x-ort0.x,x.z-ort0.z);
+            if(ab<best){best=ab;ziel=n}
+          }
+          if(!ziel)continue;
+          const v=A.figs[s.als[ziel]];if(!v)continue;
+          setze(r,N,N.figs.salto,zeit);setze(v,N,N.figs[ziel],zeit);
+          const z=(v.knochen.spine2||v.knochen.hips).getWorldPosition(V());
+          let nah=Infinity;fix=V();
+          for(const name of ['lefthand','righthand','lefttoebase','righttoebase']){
+            const b=r.knochen[name];if(!b)continue;
+            const diff=z.clone().sub(b.getWorldPosition(V()));
+            if(diff.length()<nah){nah=diff.length();fix.copy(diff)}
+          }
+          fix.y=0;fix.setLength(klemm(fix.length()-.23,0,.58));
+          A.kontakt.set(zeit,fix);setze(r,N,N.figs.salto,t);setze(v,N,N.figs[ziel],t);
+        }
+        r.root.position.addScaledVector(fix,weich(1-Math.abs(d)/.27));r.root.updateMatrixWorld(true);
+      }
+    }
     S.start = function (fertig) {
       if (!S.moeglich()) return false; feuerBauen(); const B = window.CITY_INTROBUCH(T, { V, klemm, weich, zu, paket }), F_ = S.an = { I: S, B, t: 0, i: -1, figs: {}, extra: {}, war: o.merke(), fertig, takt: 0, evZeiger: new Map(), ei: 0, kp: V(), kz: V(), fov: 50, dunkel: 1 };
+      F_.turm=dachBauen(-140.95,-88,54.41,true);F_.wache=dachBauen(-138,43.2,29.84,false);
+      F_.delta=V();F_.kontakt=new Map();
+      F_.reihe=F_.turm ? F_.turm.g.position.clone().sub(V(-143,54.41,-97)).sub(F_.turm.verschiebung) : V();
       for (const n of FIG) { const v = o.figur(n); if (v) F_.figs[n] = v; } if (o.figurenSpaeter) o.figurenSpaeter(); for (const [n, art] of Object.entries(B.ganoven)) { const v = o.ganove(art); if (v) F_.figs[n] = v; } o.szene.add(g); o.zeit(B.uhr); o.buehne(true); S.zaehler.gezeigt++;
       const ok = o.film().fremd({ dauer: B.dauer, weich: false, text: B.text, titel: B.titel || [], schritt, pose(v) { v.root.visible = false; }, takt, kamera, ende }); if (!ok) { raeum(); return false; } return true;
     };
     const jetzt = () => { const B = S.an.B; let i = Math.max(0, S.an.i); while (i < B.szenen.length - 1 && S.an.t >= B.szenen[i + 1].ab) i++; return i; };
-    function schritt(dt, F) { const A = S.an; if (!A) return; A.t = F.t; const i = jetzt(), Z = A.B.szenen[i]; if (i !== A.i) { A.i = i; A.Z = Z; A.schnitt = true; A.evZeiger.clear(); } const u = subjekt(A, Z); if (u) o.spielerNach(u); if (A.B.uhrTakt) o.zeit(A.B.uhrTakt(A.t)); }
+    function schritt(dt, F) { const A = S.an; if (!A) return; A.t = F.t; const i = jetzt(), Z = A.B.szenen[i]; if (i !== A.i) { A.i = i; A.Z = Z; A.schnitt = true; A.evZeiger.clear(); } filmDach(A,Z); const u = subjekt(A, Z); if (u) o.spielerNach(u.add(A.delta)); if (A.B.uhrTakt) o.zeit(A.B.uhrTakt(A.t)); }
     /* Woran sich die Stadt orientiert (Nahbereich, Verkehr): der Held der Einstellung */
     function subjekt(A, Z) { if (Z.stadt) return ruhig.set(Z.stadt[0], Z.stadt[1], Z.stadt[2]); for (const s of Z.spuren || []) { const N = paket.nimm[s.nimm], n = s.fig[0]; if (N && N.figs[n]) return ort(N, N.figs[n], nimmZeit(A, Z, s), ruhig); } return null; }
     const nimmZeit = (A, Z, s) => { const t = A.t - Z.ab; let z = s.von + t * (s.rate || 1); if (s.tempo) { z = s.von; for (let i = 0; i < s.tempo.length; i++) { const [a, r] = s.tempo[i], b = i + 1 < s.tempo.length ? s.tempo[i + 1][0] : 1e9; if (t > a) z += (Math.min(t, b) - a) * r; } } return z; };
     function takt(dt, F, leute, wagen) {
       const A = S.an; if (!A || !A.Z) return; const Z = A.Z, zeigt = new Set(); A.takt += dt; for (const n of FIG) if (!A.figs[n]) { const v = o.figur(n); if (v) A.figs[n] = v; } for (const v of Object.values(A.figs)) v.brennt = 0;
       for (const s of Z.spuren || []) {
-        const N = paket.nimm[s.nimm]; if (!N) continue; const t = nimmZeit(A, Z, s); for (const n of s.fig) { const v = A.figs[(s.als && s.als[n]) || n], f = N.figs[n]; if (!v || !f) continue; setze(v, N, f, t); if (s.versatz) { v.root.position.add(d_.set(...s.versatz)); v.root.updateMatrixWorld(true); } if (s.sohle && n === s.fig[0] && A.t - Z.ab < s.sohle) { let y = 1e9; for (const b of ['leftfoot', 'rightfoot']) y = Math.min(y, v.knochen[b].getWorldPosition(d_).y - .1); y -= v.root.position.y; if (y > .01) { v.root.position.y -= Math.min(y, 1); v.root.updateMatrixWorld(true); } } zeigt.add(v); }
+        const N = paket.nimm[s.nimm]; if (!N) continue; const t = nimmZeit(A, Z, s); for (const n of s.fig) { const v = A.figs[(s.als && s.als[n]) || n], f = N.figs[n]; if (!v || !f) continue; setze(v, N, f, t); if (s.versatz) { v.root.position.add(d_.set(...s.versatz)); v.root.updateMatrixWorld(true); } 
+        if (s.nimm==='T1') {
+          v.root.position.add(A.delta); v.root.updateMatrixWorld(true);
+          if(A.turm && t<5.4)fusspunkt(v,A.boden,1-weich((t-5.22)/.18));
+        } zeigt.add(v); }
+        kontakt(A,s,N,t);
+        // Erst nach der Kontaktkorrektur erden, damit der erste Frame eines
+        // Treffers nicht zurück in die unbearbeitete Pose springt.
+        if(s.nimm==='T3')for(const name of s.fig){
+          const v=A.figs[s.als?.[name]||name];
+          if(!v || !v.root.visible)continue;
+          const y=Math.abs(v.root.position.y);
+          if(y<.19)fusspunkt(v,0,1-weich((y-.06)/.13));
+        }
         /* Funken, Staub und Klang aus dem Mitschnitt */
         const alt = A.evZeiger.has(s) ? A.evZeiger.get(s) : t - .001; A.evZeiger.set(s, t); if (!s.stumm) for (const e of N.ev) if (e[0] > alt && e[0] <= t) geschieht(e, s);
         const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; A.netz = null; if (st && s.fig.includes('salto')) { const h = kn(A.figs.salto, st[0] === 'L' ? 'lefthand' : 'righthand'); A.netz = [h, h.clone().lerp(e_.set(st[1], st[2], st[3]), st[4])]; }
       }
-      for (const [n, h] of Object.entries(Z.stellt || {})) { const v = A.figs[n]; if (!v) continue; h(v, A.t - Z.ab, A); zeigt.add(v); }
+      for (const [n, h] of Object.entries(Z.stellt || {})) { const v = A.figs[n]; if (!v) continue; h(v, A.t - Z.ab, A);
+        if(A.delta.lengthSq()>0){v.root.position.add(A.delta);v.root.updateMatrixWorld(true);fusspunkt(v,A.boden,1)}
+        zeigt.add(v); }
+      const deck = A.turm?.g.visible ? A.turm : A.wache?.g.visible ? A.wache : null;
+      if(deck){
+        let j=0;
+        for(const m of deck.flecke)m.visible=false;
+        for(const v of zeigt){
+          if(!v.root.visible||j>=deck.flecke.length||!v.knochen.hips)continue;
+          const m=deck.flecke[j++], ort=v.knochen.hips.getWorldPosition(d_);
+          m.position.copy(ort).sub(deck.g.position);
+          m.visible=m.position.y>0 && m.position.y<1.6 && Math.abs(m.position.z)<deck.g.children[0].scale.z/2-.4;
+          m.position.y=.008;
+        }
+      }
       if (o.held) { o.held.speer(Z.speer && zeigt.has(A.figs.orkan) ? A.figs.orkan : null, A.t - Z.ab); o.held.bogen(dt, A.figs.sehne, Z.bogen && zeigt.has(A.figs.sehne) ? Z.bogen(A.t - Z.ab) : null); }
       for (const v of Object.values(A.figs)) if (!zeigt.has(v)) v.root.visible = false;
       const q0 = A.alt === undefined ? -1 : A.alt; A.alt = A.t; for (const e of A.B.ereignis) if (e[0] > q0 && e[0] <= A.t) e[1](S, A, o, X);
@@ -99,6 +210,7 @@
         if (K.richtung !== undefined) vor.set(Math.sin(K.richtung), 0, Math.cos(K.richtung)); else { ruhigerOrt(N, f, t + .5, .5, m2); vor.copy(m2); ruhigerOrt(N, f, t - .5, .5, m2); vor.sub(m2).setY(0); if (vor.lengthSq() < .01) vor.set(0, 0, 1); vor.normalize(); } quer.set(vor.z, 0, -vor.x);
         const q = K.ab ? misch(K.ab, K.abBis, u) : null, z = misch(K.auf || [0, 0, 1.1], K.aufBis || K.auf, u); if (K.art === 'folgt') kp.copy(m1).addScaledVector(vor, q[0]).addScaledVector(quer, q[1]).setY(m1.y + q[2]); else kp.set(...misch(K.von, K.bis, u)); kz.copy(m1).addScaledVector(vor, z[0]).addScaledVector(quer, z[1]); kz.y = m1.y + z[2];
       } else if (K.art === 'dreht') { const c = misch(K.um, K.umBis, u), w = K.w[0] + (K.w[1] - K.w[0]) * u, r = K.r[0] + (K.r[1] - K.r[0]) * u, h = K.h[0] + (K.h[1] - K.h[0]) * u; kp.set(c[0] + Math.sin(w) * r, c[1] + h, c[2] + Math.cos(w) * r); const z = misch(K.auf || [0, 0, 0], K.aufBis || K.auf, u); kz.set(c[0] + z[0], c[1] + z[1], c[2] + z[2]); }
+      kp.add(A.delta); kz.add(A.delta);
       if (K.eng) begrenze(kz.clone(), kp);
       if (kp.y < 4 && o.boden) { const y = o.boden(kp.x, kp.z, 2) + .22; if (kp.y < y) kp.y = y; }
       const ha = (K.hand === undefined ? .4 : K.hand) * .016, hz = kp.distanceTo(kz); A.uhr = (A.uhr || 0) + Math.min(dt, .1); const q = A.uhr; kz.x += (Math.sin(q * 2.3) + .6 * Math.sin(q * 5.1 + 1)) * ha * hz * .35; kz.y += (Math.sin(q * 2.9 + 2) + .6 * Math.sin(q * 6.3)) * ha * hz * .35; kz.z += (Math.sin(q * 2.1 + 4) + .6 * Math.sin(q * 4.7 + 2)) * ha * hz * .35;
@@ -107,7 +219,7 @@
       if (A.schnitt) { A.schnitt = false; A.neu = true; o.film().lichtWahl(F, Z.licht || null, kp.clone(), kz.clone()); }
       const L = o.linse; if (L) { const b = K.bl === undefined ? 0 : K.bl; L.an = b > 0 ? 1 : 0; if (b > 0) { let d = hz; if (K.fokus) { const v = A.figs[K.fokus]; if (v) { f_.set(0, 0, -1).applyQuaternion(cam.quaternion); d = kn(v, 'head').sub(cam.position).dot(f_); } } d = Math.max(.4, d); L.fokus = A.neu ? d : L.fokus + (d - L.fokus) * .3; L.staerke = 1.3; L.rand = .10 + .10 * (1 - b); L.blende = .0055 + .0095 * b; } else L.staerke = 0; A.neu = false; }
     }
-    function raeum() { const A = S.an; if (!A) return; for (const [n, v] of Object.entries(A.figs)) { v.introFest = null; if (FIG.includes(n)) { v.root.visible = false; o.figurFrei(n, v); } else o.ganoveWeg(v); } for (const m of flammen || []) m.visible = false; for (const q of strahlen) { q.t = 0; q.m.visible = false; } for (const q of faeden) { q.t = 0; q.m.visible = false; } if (g.parent) g.parent.remove(g); if (o.dunkel) o.dunkel(0); if (o.logo) o.logo(-1, 9); if (o.held) { o.held.speer(null); o.held.bogen(.016, A.figs.sehne, null); } o.buehne(false); S.an = null; }
+    function raeum() { const A = S.an; if (!A) return; A.turm?.weg(); A.wache?.weg(); for (const [n, v] of Object.entries(A.figs)) { v.introFest = null; if (FIG.includes(n)) { v.root.visible = false; o.figurFrei(n, v); } else o.ganoveWeg(v); } for (const m of flammen || []) m.visible = false; for (const q of strahlen) { q.t = 0; q.m.visible = false; } for (const q of faeden) { q.t = 0; q.m.visible = false; } if (g.parent) g.parent.remove(g); if (o.dunkel) o.dunkel(0); if (o.logo) o.logo(-1, 9); if (o.held) { o.held.speer(null); o.held.bogen(.016, A.figs.sehne, null); } o.buehne(false); S.an = null; }
     function ende(frueh) { const A = S.an; if (!A) return; if (frueh) S.zaehler.uebersprungen++; const w = A.war, f = A.fertig; raeum(); if (f) f({ frueh, war: w }); }
     return S;
   };

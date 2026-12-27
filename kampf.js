@@ -56,7 +56,8 @@ window.CITY_KAMPF = function (T, o) {
     feld.className = Z.fokus >= .999 ? 'geht' : ''; stilEl.textContent = stufe();
   }
   /* Beschriftung der Tasten 1, 2, 3 - jeder Held nennt seine anders */
-  function namen(l) { l = l || ['Heilen', 'Finale', 'Welle']; feld.querySelector('.fhilfe').innerHTML = l.map((n, i) => '<b>' + (i + 1) + '</b>' + n).join(' '); }
+  function namen(l) { l = l || ['Heilen', 'Finale', 'Welle']; feld.querySelector('.fhilfe').innerHTML = l.map((n, i) => '<span><b>' + (i + 1) + '</b>' + n + '</span>').join(' '); }
+  namen();
   function stufe() { let s = ''; if (p.combo > 0) for (const [n, t] of W.stil) if (p.combo >= n) s = t; return s; }
   function gib(v) { const vor = Math.floor(Z.fokus + 1e-6); Z.fokus = klemm(Z.fokus + v, 0, W.fokus.max); if (Math.floor(Z.fokus + 1e-6) > vor && o.SFX.fokus) o.SFX.fokus(); }
   function nimm(n) { if (Z.fokus < n - .001) { o.popupScreen(n > 1 ? 'Dafür braucht es ' + n + ' volle Fokus-Felder' : 'Fokus noch nicht voll: triff, weiche aus, wechsle die Angriffe'); return false; } Z.fokus -= n; return true; }

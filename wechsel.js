@@ -102,13 +102,14 @@
     function schlag(D) {
       const HF = o.helfer(), F = D.F || HF.schein(D.mit, o.visual(), p), m = V(D.C.x, D.C.y + 1.1, D.C.z), A = HF.kraft(D.von).A, B = HF.kraft(D.mit).A; HF.bild(D.mit).finale(F, m, D.C.clone()); A.welle(D.C, 12, .85); B.welle(D.C, 8, .6); A.spritzer(m, 34, 12, .07); B.spritzer(m, 34, 14, .07); if (D.von === 'basalt' || D.mit === 'basalt') o.bruch(D.C, 1.8); else o.bruch(D.C, 1.1); o.staub(D.C, 3); o.ruck(.62); o.halt(.12); o.zeitlupe(.6); o.SFX.ton && o.SFX.ton('knall', { v: .6, rate: .72 }); o.SFX.wucht && o.SFX.wucht(1);
       let ko = 0; S.duoSchlag = true; try { for (const q of D.L) { const e = q.e; if (!lebt(e)) continue; const dx = e.pos.x - D.C.x, dz = e.pos.z - D.C.z, l = Math.hypot(dx, dz) || 1; e.iFrames = 0; o.brichAb(e); o.schaden(e, e.boss ? Math.max(70, e.hpMax * .085) : Math.max(85, e.hpMax * .62), 'kick'); if (e.dead) ko++; if (!e.boss) B.stosse(e, dx / l, dz / l, 10 + Math.random() * 4, 6.5); else e.staggerT = Math.max(e.staggerT || 0, 1.6); } } finally { S.duoSchlag = false; }
+      o.halt(.066);o.zeitlupe(.30);
       o.punkte(120 + ko * 40, 'Duo: ' + D.name); if (o.nachricht) o.nachricht(D.mit);
     }
     function ende(D) { const F = D.F, HF = o.helfer(); S.D = null; p.iFrames = 1; S.cd = Math.max(S.cd, .6); if (F && HF.an === F) { F.z = 'kampf'; F.t = 0; F.da = 0; F.bleibt = 5; F.naechster = 1; } titelWeg(); }
 
     /* ---- Fuehrt den Helden durch Auftritt und Duo-Angriff ---- */
     S.fuehrt = function (dt) {
-      const E = S.E; if (E) { E.t += dt; const u = klemm((E.t - E.vor) / E.d, 0, 1); if (!E.los && E.t > E.vor * .7) { E.los = true; const HF = o.helfer(); if (E.e0 && lebt(E.e0) && E.F) { o.schaden(E.e0, 9, 'kick'); if (E.F.K && E.F.K.A) E.F.K.A.spritzer(mitte(E.e0), 10, 6, .05); o.SFX.kick && o.SFX.kick(); } if (E.F && E.ab && HF.an === E.F) HF.satz(E.F, E.ab, .46, 1.3, null); } p.pos.lerpVectors(E.von, E.nach, weich(u)); p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = E.b; p.anim = u < 1 ? 'air' : 'idle'; if (E.id === 'orkan') p.anim = 'idle'; if (u >= 1) { S.E = null; landet(E); } return true; }
+      const E = S.E; if (E) { E.t += dt; const u = klemm((E.t - E.vor) / E.d, 0, 1); if (!E.los && E.t > E.vor * .7) { E.los = true; const HF = o.helfer(); if (E.e0 && lebt(E.e0) && E.F && E.F.pos.distanceTo(E.e0.pos)<2.55) { o.schaden(E.e0, 9, 'kick'); if (E.F.K && E.F.K.A) E.F.K.A.spritzer(mitte(E.e0), 10, 6, .05); o.SFX.kick && o.SFX.kick(); } if (E.F && E.ab && HF.an === E.F) HF.satz(E.F, E.ab, .46, 1.3, null); } p.pos.lerpVectors(E.von, E.nach, weich(u)); p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = E.b; p.anim = u < 1 ? 'air' : 'idle'; if (E.id === 'orkan') p.anim = 'idle'; if (u >= 1) { S.E = null; landet(E); } return true; }
       const D = S.D; if (!D) return false; if (p.dead) { S.D = null; titelWeg(); return false; } D.t += dt; const u = klemm(D.t / .28, 0, 1), HF = o.helfer(), n = D.z === 2 ? klemm((D.t - 1.76) / .28, 0, 1) : D.z === 3 ? 1 : 0;
       if (!D.F && D.t > .02) { HF.uebernimmFrei(D.mit, D.pB.clone().add(V(-D.d.x * 5, 8, -D.d.z * 5)), Math.atan2(D.d.x, D.d.z), 6, 'duo'); D.F = HF.an; if (D.F) HF.satz(D.F, D.pB.clone(), .34, 0, () => { HF.bild(D.mit).auftritt(D.F, V(D.pB.x, D.pB.y + .4, D.pB.z)); o.staub(D.pB, 1.5); o.ruck(.2); D.F.v.attackOneShot && D.F.v.attackOneShot(0, 'sturzland', .6); }); }
       p.pos.lerpVectors(D.pVon, D.pA, weich(u)); if (n > 0) { const q = V(D.C.x + D.d.x * 1.2, D.pA.y, D.C.z + D.d.z * 1.2); p.pos.lerp(q, weich(n)); } p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = Math.atan2(-D.d.x, -D.d.z); p.anim = u < 1 ? 'air' : 'kampfstand'; D.hop = Math.sin(u * Math.PI) * .7;
@@ -120,7 +121,7 @@
       while (S.D === D && D.i < D.plan.length && D.t >= D.plan[D.i][0]) D.plan[D.i++][1](); if (D.t > 5 && S.D === D) ende(D); return true;
     };
     /* Der Flug beim Auftritt ist nur im Bild: die Kamera bleibt am Boden */
-    S.nachBild = function (v) { const E = S.E; if (E) { const u = 1 - klemm((E.t - E.vor) / E.d, 0, 1), f = u * u * .35 + u * .65; v.root.position.addScaledVector(E.weg, f); v.root.position.y += E.hop * 4 * u * (1 - u); v.root.updateMatrixWorld(true); if (E.id === 'orkan') v.root.visible = false; } else if (S.D && S.D.hop > .01) { v.root.position.y += S.D.hop; v.root.updateMatrixWorld(true); } };
+    S.nachBild = function (v) { const E = S.E; if (E) { const u = 1 - klemm((E.t - E.vor) / E.d, 0, 1), f = weich(u); v.root.position.addScaledVector(E.weg, f); v.root.position.y += E.hop * Math.sin(Math.PI * u) ** 2; v.root.updateMatrixWorld(true); if (E.id === 'orkan') v.root.visible = false; } else if (S.D && S.D.hop > .01) { v.root.position.y += S.D.hop; v.root.updateMatrixWorld(true); } };
 
     /* ---- Kamera: seitlich um die Mitte, beim Schlag tiefer und naeher ---- */
     /* Abstand eines Dings zur Sichtlinie, am Boden gemessen; hinter dem Ziel zaehlt es nicht */
@@ -132,12 +133,17 @@
       { const HF = o.helfer(), F = HF && HF.an; if (!S.D && F && F.frei && F.v && F.v.root.visible && F.pos.distanceTo(cam.position) < 3.2 && weg(F.pos, p.pos, cam.position) < .75) { F.v.root.visible = false; o.versteckt.add(F.v.root); } }
       const D = S.D; if (D && o.kraft2() > .2) {
         const C = D.C; kz.set(C.x, C.y + 1.25, C.z); if (!D.seite) { const a = V(C.x - D.d.z * 7, C.y + 1.8, C.z + D.d.x * 7), b = V(C.x + D.d.z * 7, C.y + 1.8, C.z - D.d.x * 7); const sperrt = (q) => (o.wagen ? o.wagen().filter((m) => weg(m.position, kz, q) < 2.6).length : 0) * 1.5; D.seite = begrenze(kz.clone(), a) - sperrt(a) >= begrenze(kz.clone(), b) - sperrt(b) ? 1 : -1; }
-        /* Vier Einstellungen: ueber die Schulter des Partners, Seite, Untersicht beim Absprung, Einschlag */
+        /* Ein ruhiger Bogen von der Schulter des Partners bis zur Landung. */
         const t = D.t, d = D.d, sx = -d.z * D.seite, sz = d.x * D.seite, an = (v, l, h) => kp.set(C.x + d.x * v + sx * l, C.y + h, C.z + d.z * v + sz * l), F = D.F, u = (a, b) => weich(klemm((t - a) / (b - a), 0, 1)); D.fov = 50;
-        if (t < .62) { const q = u(0, .62); an(-5.3 + .5 * q, 1.35 - .35 * q, 1.62 - .1 * q); kz.set(D.pA.x, C.y + 1.15, D.pA.z); D.fov = 44 - 3 * q; }
-        else if (t < 1.56) { const q = u(.62, 1.56); an(-.6 + 1.3 * q, 5.7 - .8 * q, 1.45 - .45 * q); kz.set(C.x, C.y + 1.25 + .25 * q, C.z); D.fov = 54 - 4 * q; }
-        else if (t < 2.06) { const q = u(1.56, 2.06), y = F ? Math.max(C.y + 1.4, F.v.root.position.y + 1) : C.y + 2.4; an(3.6 - .3 * q, 1.7, .42); kz.set(C.x - d.x * .6, C.y + 1.0 + (y - C.y - 1.0) * .55, C.z - d.z * .6); D.fov = 62; }
-        else { const q = u(2.06, 3.1); an(-.5 + .7 * q, 4.9 + 2.0 * q, .80 + 1.0 * q); kz.set(C.x, C.y + 1.05, C.z); D.fov = 58 - 6 * q; }
+        // Eine Kamerafahrt über die freie Seite, ohne Sprung beim Einschlag.
+        const ein=u(.04,1.30),bogen=u(.8,2.1),aus=u(2.1,3.2);
+        const winkel=-1.24+ein*1.04+bogen*.72-aus*.18;
+        const radius=5.45-.48*ein-.85*bogen+2.25*aus;
+        an(Math.sin(winkel)*radius,Math.cos(winkel)*radius,1.82-.6*ein-.32*bogen+1.25*aus);
+        const sprung = F ? klemm(F.v.root.position.y-C.y,0,2.4) : 0;
+        kz.set(C.x,C.y+1.13+sprung*.31*u(1.25,1.73)*(1-u(1.8,2.17)),C.z);
+        kz.lerp(D.pA.clone().add(V(0,1.12,0)),.52*(1-ein));
+        D.fov=49+6*ein+6*u(1.42,1.85)-10*u(1.88,2.13)+6*aus;
       }
       kamG = klemm(kamG + (D ? dt / .2 : -dt / .4), 0, 1); if (kamG <= 0) return; if (D) begrenze(kz.clone(), kp); const g = weich(kamG); cam.position.lerp(kp, g); M.lookAt(cam.position, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += ((D && D.fov || 50) - cam.fov) * g; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       if (D && g > .4) { const aus = (r) => { if (r && r.visible) { r.visible = false; o.versteckt.add(r); } }; if (o.wagen) for (const m of o.wagen()) if ([D.C, D.pA, D.pB].some((q) => weg(m.position, q, cam.position) < 2.7 || m.position.distanceTo(cam.position) < 3)) aus(m); if (o.leute) for (const c of o.leute()) if (c.visual && weg(c.pos, D.C, cam.position) < .9) aus(c.visual.root); for (const e of G) if (e.visual && e.pos.distanceTo(cam.position) < 3.4 && weg(e.pos, D.C, cam.position) < .8) aus(e.visual.root); }

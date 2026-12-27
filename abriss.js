@@ -18,7 +18,7 @@
   'use strict';
   window.CITY_ABRISS = function (T, o) {
     const p = o.player, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (v, a, b) => Math.max(a, Math.min(b, v)), glatt = (u) => { u = klemm(u, 0, 1); return u * u * (3 - 2 * u); }, zu = () => Math.random() * 2 - 1, kreis = (a) => Math.atan2(Math.sin(a), Math.cos(a)), HOCH = V(0, 1, 0);
-    const W = { pause: [2.9, 2.2, 1.6], warn: [1.20, 1.05, .90], steckt: [3.4, 3.1, 2.9], birne: 23, welle: 9, kreisel: 17, wurf: 18, fahrt: 21, drehung: [5.0, 5.7, 6.4], runden: [2.4, 3.0, 3.8], tempo: 14, weit: [5.0, 5.5, 5.9] };
+    const W = { pause: [2.52, 1.98, 1.48], warn: [1.20, 1.05, .90], steckt: [3.4, 3.1, 2.9], birne: 23, welle: 9, kreisel: 17, wurf: 18, fahrt: 21, drehung: [5.0, 5.7, 6.4], runden: [2.4, 3.0, 3.8], tempo: 14, weit: [5.0, 5.5, 5.9] };
     const S = { an: null, zaehler: { birne: 0, kreisel: 0, wurf: 0, fahrt: 0, steckt: 0, abgewuergt: 0, getroffen: 0 }, hinweis: {}, W };
     const sage = (k, t) => { if (S.hinweis[k]) return; S.hinweis[k] = 1; o.popup(t); };
 
@@ -101,12 +101,12 @@
     const frei = (x, z, y) => o.platz(x, z, y);
     function waehle(e) {
       if (S.haus > .4 && !S.schrott && e.kran.uhr > 9 && e.kran.uhr - (e.kran.hausT || 0) > 15) { const q = hauswand(e); e.kran.hausT = e.kran.uhr; if (q) { S.wand = q; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; neu(e, 'zumHaus', { stoer: 0, noch: 3 }); S.zaehler.haus = (S.zaehler.haus || 0) + 1; o.klang('motor'); sage('haus', 'Er geht auf das Haus los! Schlag auf ihn ein, bis er ablässt!'); return; } }
-      const R = e.kran, d = e.pos.distanceTo(p.pos), L = [['birne', d < 11.5 ? 1.25 : 0], ['kreisel', d < 6.5 ? 1.0 : .1], ['wurf', d > 5.5 && d < 19 ? 1.1 : .1], ['fahrt', R.phase >= 1 && d > 4 ? 1.2 : 0]].map(([n, g_]) => [n, n === R.letzte ? g_ * .25 : g_]); let s = 0; for (const q of L) s += q[1]; if (s <= 0) return; let r = Math.random() * s, w = 'birne'; for (const q of L) { r -= q[1]; if (r <= 0) { w = q[0]; break; } } R.letzte = w; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; S.los(e, w);
+      const R = e.kran, d = e.pos.distanceTo(p.pos), L = [['birne', d < 11.5 ? 1.25 : 0], ['kreisel', d < 6.5 ? (p.combo>1?2.1:1.04) : 0], ['wurf', d > 5.5 && d < 22 ? 1.28 : 0], ['fahrt', d>18 ? 2 : R.phase >= 1 && d > 4 ? 1.2 : 0]].map(([n, g_]) => [n, n === R.letzte ? g_ * .25 : g_]); let s = 0; for (const q of L) s += q[1]; if (s <= 0) return; let r = Math.random() * s, w = 'birne'; for (const q of L) { r -= q[1]; if (r <= 0) { w = q[0]; break; } } R.letzte = w; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; S.los(e, w);
     }
     S.los = function (e, w) {
       const R = e.kran; if (w === 'birne') { S.zaehler.birne++; R.noch = R.phase >= 2 ? 1 : 0; holt(e, 1); sage('birne', 'Lauf aus dem Kreis! Danach steckt die Kugel fest.'); } else if (w === 'kreisel') { S.zaehler.kreisel++; neu(e, 'dreht'); R.w0 = e.facing; o.klang('kette'); sage('kreisel', 'Spring über die Kugel, wenn sie vorbeikommt!'); } else if (w === 'wurf') { S.zaehler.wurf++; neu(e, 'zielt'); o.klang('kette'); } else { S.zaehler.fahrt++; neu(e, 'kniet'); o.klang('motor'); sage('fahrt', 'Er fährt los. Lock ihn gegen eine Wand!'); }
     };
-    function holt(e, k) { const R = e.kran; neu(e, 'holt', { warn: W.warn[R.phase] * k, ort: V(p.pos.x, 0, p.pos.z) }); setz('hoch', { d: R.warn * .62 }); o.klang('kette'); }
+    function holt(e, k) { const R = e.kran; neu(e, 'holt', { warn: W.warn[R.phase] * k, ort: V(p.pos.x + klemm(p.vel.x * .21,-1.7,1.7)*R.phase*.5,0,p.pos.z + klemm(p.vel.z*.21,-1.7,1.7)*R.phase*.5) }); setz('hoch', { d: R.warn * .62 }); o.klang('kette'); }
     const trifftHeld = (ort, r, dmg, stoss) => { const d = Math.hypot(p.pos.x - ort.x, p.pos.z - ort.z); if (d > r || Math.abs(p.pos.y + .9 - ort.y) > 1.7) return false; o.verletze(dmg, ort, stoss || 0); return true; };
 
     /* ======================= Je Bild =======================

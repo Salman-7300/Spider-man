@@ -57,6 +57,13 @@
       const M = e.schwung || (e.schwung = { x: 0, z: 0, bild: S.bild }), V = e.vel; if (!dran(M)) M.x = M.z = 0; if (frei) { M.x = V.x; M.z = V.z; return; }
       const [auf, ab] = MASSE[e.typ && e.typ.art] || MASSE.schlaeger, dx = V.x - M.x, dz = V.z - M.z, l = Math.hypot(dx, dz), v = Math.hypot(M.x, M.z), will = Math.hypot(V.x, V.z); let a = will < v - .05 || V.x * M.x + V.z * M.z < 0 ? ab : auf;
       if (ziel && v > .3) { const x = ziel.x - e.pos.x, z = ziel.z - e.pos.z, d = Math.hypot(x, z) || 1, hin = (M.x * x + M.z * z) / d; if (hin > .3 && will < hin) a = Math.max(a, hin * hin / (2 * Math.max(.06, d - .86))); }
+      // Kurz vor dem Stand erst das Gewicht abfangen. Bei kleinen Wechseln
+      // zwischen zwei Ringpositionen soll der Fuß nicht hin und her zucken.
+      if(will<.04 && v<.2){V.x=V.z=M.x=M.z=0;return;}
+      if(v>.7 && will>.25 && (V.x*M.x+V.z*M.z)<-.36*v*will && !e.attack){
+        const brems=Math.max(0,1-ab*1.3*dt/v);
+        V.x=M.x*=brems;V.z=M.z*=brems;return;
+      }
       const u = l > 1e-5 ? Math.min(1, a * dt / l) : 1; V.x = M.x += dx * u; V.z = M.z += dz * u;
     };
     /* Gedaempfte Feder fuer einen einzelnen Winkel: M = { y, v, bild } */

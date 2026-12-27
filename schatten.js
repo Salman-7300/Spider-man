@@ -18,7 +18,7 @@
   'use strict';
   window.CITY_SCHATTEN = function (T, o) {
     const p = o.player, G = o.enemies, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (v, a, b) => Math.max(a, Math.min(b, v)), glatt = (u) => { u = klemm(u, 0, 1); return u * u * (3 - 2 * u); }, zu = () => Math.random() * 2 - 1, kreis = (a) => Math.atan2(Math.sin(a), Math.cos(a)), HOCH = V(0, 1, 0);
-    const W = { tempo: [12.5, 14.5, 16.5], pause: [2.7, 2.0, 1.4], steh: .50, offen: 1.05, fenster: .85, erwischt: [2.8, 2.7, 2.6], stich: 15, klinge: 10, hand: 14, wand: 18, klon: 7 };
+    const W = { tempo: [13.2, 15.3, 17.8], pause: [2.45, 1.73, 1.22], steh: .50, offen: 1.05, fenster: .85, erwischt: [2.8, 2.7, 2.6], stich: 15, klinge: 10, hand: 14, wand: 18, klon: 7 };
     const S = { an: null, finster: 0, ziel: 0, zaehler: { gleiten: 0, auftauchen: 0, faecher: 0, wand: 0, klone: 0, haende: 0, erwischt: 0, finster: 0, falsch: 0 }, hinweis: {} };
     const sage = (k, t) => { if (S.hinweis[k]) return; S.hinweis[k] = 1; o.popup(t); };
 
@@ -81,12 +81,12 @@
     /* Was tut er als Naechstes? */
     function waehle(e) {
       const R = e.reich, d = e.pos.distanceTo(p.pos), L = []; if (R.phase >= 1 && R.klonCd <= 0) return klone(e); if (R.phase >= 2 && R.finCd <= 0) return finster(e);
-      L.push(['gleiten', 1.0]); if (R.letzte !== 'faecher') L.push(['faecher', d > 7 ? 1.4 : .75]); if (R.letzte !== 'wand') { const w = o.wand(p.pos, 24); if (w) { R.wand = w; L.push(['wand', .8]); } }
+      L.push(['gleiten', R.letzte==='gleiten'?.22:d<4?1.32:.93]); if (R.letzte !== 'faecher') L.push(['faecher', d > 7 ? 1.4 : .75]); if (R.letzte !== 'wand') { const w = o.wand(p.pos, 24); if (w) { R.wand = w; L.push(['wand', .8]); } }
       let s = 0; for (const q of L) s += q[1]; let r = Math.random() * s, wahl = L[0][0]; for (const q of L) { r -= q[1]; if (r <= 0) { wahl = q[0]; break; } } R.letzte = wahl;
       if (wahl === 'gleiten') { S.zaehler.gleiten++; sage('gleiten', 'Er gleitet durch den Boden. Folge dem Fleck!'); sinke(e, 'stich', Math.min(2, R.phase + (Math.random() < .5 ? 1 : 0))); } else if (wahl === 'faecher') { S.zaehler.faecher++; R.wellen = R.phase >= 2 ? 3 : R.phase ? 2 : 1; if (d > 5.5) { neu(e, 'wirft'); o.brichAb(e); e.warnT = 0; } else sinke(e, 'faecher', 0); } else { S.zaehler.wand++; sinke(e, 'wand', 0); }
     }
     /* ---- Drei Gestalten ---- */
-    function klone(e) { const R = e.reich; R.klonCd = 17; S.zaehler.klone++; sinke(e, 'klone', 0); }
+    function klone(e) { const R = e.reich; R.klonCd = R.phase>1?12.8:15; S.zaehler.klone++; sinke(e, 'klone', 0); }
     function kloneSteigen(e) {
       const R = e.reich, w0 = Math.random() * 6.28, r = 4.1; S.klone = []; const plaetze = []; for (let i = 0; i < 9 && plaetze.length < 3; i++) { const a = w0 + i * 2.094 + (i > 2 ? .5 : 0), x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r, y = o.boden(x, z, p.pos.y + 1); if (Math.abs(y - p.pos.y) < .8 && frei(x, z, y)) plaetze.push(V(x, y, z)); } if (!plaetze.length) { neu(e, 'steigt'); R.schlag = 'stich'; return; }
       const echt = Math.floor(Math.random() * plaetze.length); neu(e, 'klone'); e.pos.copy(plaetze[echt]); e.unsichtbar = false; R.reihe = .9; R.wer = -1; R.f = flecken[0]; let n = 0; plaetze.forEach((q, i) => { if (i === echt || !S.vorrat || !S.vorrat[n]) return; const k = S.vorrat[n]; k.klonF = flecken[1 + n]; n++; o.klonRein(k, q); k.reich = null; k.kz = 'steigt'; k.kt = 0; k.unsichtbar = false; k.hp = k.hpMax = 60; k.dead = false; S.klone.push(k); }); o.klang('steigt'); sage('klone', 'Drei Gestalten, eine ist echt. Achte auf glühende Augen und Klingen!');

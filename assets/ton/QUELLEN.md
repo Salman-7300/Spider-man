@@ -37,3 +37,10 @@ Gebaut mit `tools/ton/bau_effekte.py`, `bau_strasse.py` und `bau_musik.py`.
 - Alle 24 Stimmen sind **erfunden**: Jede entstand aus einer Beschreibung in Worten (`tools/ton/casting.py`), nicht aus der Aufnahme eines Menschen.
 - `tools/ton/besetzung.py` hört das Vorsprechen ab und wählt je Figur die verständlichste und passendste Stimme.
 - `tools/ton/sprich.py` spricht jede Zeile, hört sie mit und wiederholt Versprecher, `tools/ton/bau_stimmen.py` macht sie gleich laut und packt sie. `tools/ton/qw.py` ist der eigene Rechenweg dafür, er braucht nur onnxruntime.
+
+## Bossdialoge ab Version 1.60.0
+
+- `dialog160.bin` enthält 24 kurze Sprachaufnahmen. Die Zuordnung zu den alten und neuen Texten steht in `stimmen.js`.
+- Enforcer und Schatten haben je acht neu geschriebene deutsche Sätze mit zwei synthetischen Stimmen aus OpenAI Sound. Beide Stimmen entstanden aus eigenen Rollenbeschreibungen.
+- Für Abriss wurden acht bestehende Aufnahmen aus `stimmen.bin` klanglich überarbeitet. Bei einem Ladefehler bleiben die ursprünglichen Aufnahmen und Zitate verfügbar.
+

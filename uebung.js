@@ -11,7 +11,7 @@
   const K = { klick: ['Klick', 'X', 'Schlag'], f: ['F', 'Y', 'Tritt'], r: ['R', 'LT', 'Haken'], q: ['Q', 'LB', 'Netz'], g: ['G', 'RT', 'Packen'], strg: ['Strg', 'B', 'Rolle'], w: ['W + Klick', '↑ + X', '↑ + Schlag'], zwei: ['2', 'Kreuz ↑', 'Finale'], drei: ['3', 'Kreuz →', 'Welle'], warte: ['warten', 'warten', 'warten'], weg: ['Abstand', 'Abstand', 'Abstand'] };
   const schlag = (e) => e.t === 'schaden' && e.typ === 'punch' && !e.fin && !e.kette && !e.rund && !e.luft, faust = (tipp) => ({ k: 'klick', ok: schlag, tipp });
   const UEBUNGEN = [
-    { id: 'kette', name: 'Schlagkette', text: 'Drei Schläge, dann der Tritt als Abschluss.', n: 1, ab: 2.2, folge: [faust(), faust(), faust(), { k: 'f', ok: (e) => e.t === 'schaden' && e.fin, tipp: 'Abschluss' }] },
+    { id: 'kette', name: 'Schlagkette', text: 'Dreimal treffen, dann dicht am Gegner treten. Hier gelten für alle die Grundangriffe.', n: 1, ab: 2.2, folge: [faust(), faust(), faust(), { k: 'f', ok: (e) => e.t === 'schaden' && e.fin, tipp: 'Abschluss' }] },
     { id: 'rund', name: 'Rundumschlag', text: 'Zwei Schläge, kurz warten, dann noch einer. Trifft alle ringsum.', n: 3, ab: 1.9, folge: [faust(), faust(), { k: 'warte', ok: (e) => e.t === 'pause', tipp: 'kurz loslassen', frueh: 'Zu früh: nach dem zweiten Schlag kurz loslassen' }, { k: 'klick', ok: (e) => e.t === 'schaden' && e.rund, frist: 1.0, tipp: 'Jetzt!' }] },
     { id: 'sprung', name: 'Sprungangriff', text: 'Aus vier bis acht Metern auf den Gegner zu schlagen: er springt hin.', n: 1, ab: 6, steh: true, folge: [{ k: 'weg', ok: (e) => e.t === 'abstand', frist: 0, tipp: 'ein paar Schritte zurück' }, { k: 'w', ok: (e) => e.t === 'schaden' && e.sprung, frist: 0, tipp: 'zum Gegner hin' }] },
     { id: 'luft', name: 'Luftkombo', text: 'Mit dem Haken hoch, oben zweimal schlagen, mit dem Tritt herunter.', n: 1, ab: 2.0, folge: [{ k: 'r', ok: (e) => e.t === 'schaden' && e.hebt && !e.luft, tipp: 'Aufwärtshaken' }, { k: 'klick', ok: (e) => e.t === 'schaden' && e.luft && !e.fin }, { k: 'klick', ok: (e) => e.t === 'schaden' && e.luft && !e.fin }, { k: 'f', ok: (e) => e.t === 'schaden' && e.luft && e.fin, tipp: 'Abschluss' }] },
@@ -64,7 +64,12 @@
       const n = U().n; if (alle) { S.partner.forEach(weg); S.partner = []; } S.partner = S.partner.filter((e) => { if (e.dead || !G.includes(e)) return false; return true; });
       while (S.partner.length > n) weg(S.partner.pop()); let k = 0; while (S.partner.length < n && k++ < 5) { const e = hole(S.partner.length, n); if (e) S.partner.push(e); }
     }
-    function waehle(nr) { S.nr = (nr + UEBUNGEN.length) % UEBUNGEN.length; S.sauber = 0; S.i = 0; S.frist = S.rest = 0; S.pause = 0; stelleAuf(true); zeichne(); lade(); merkStand(); }
+    function zuruecksetzen() {
+      p.attackBuffer = p.attack = p.ziel = null;
+      p.combo = p.stufe = p.attackCd = p.comboTimer = 0;
+      Z().wunsch = Z().kette = null;
+    }
+    function waehle(nr) { zuruecksetzen(); S.nr = (nr + UEBUNGEN.length) % UEBUNGEN.length; S.sauber = 0; S.i = 0; S.frist = S.rest = 0; S.pause = 0; stelleAuf(true); zeichne(); lade(); merkStand(); }
     function lade() { if (U().fokus) Z().fokus = 3; }
     function merkStand() { const z = Z().zaehler; zael = { perfekt: z.perfekt, welle: z.welle, abschluss: z.abschluss }; hielt = p.haeltGegner; netzSumme = S.partner.reduce((a, e) => a + (e.webStufe || 0), 0); letzter = p.attack; }
 
@@ -72,7 +77,7 @@
     function neu(warum) { S.i = 0; S.frist = S.rest = 0; if (warum) melde(warum); stand(); }
     function ereignis(e) {
       if (!S.an || S.pause > 0) return; const u = U(), s = u.folge[S.i];
-      if (s.ok(e)) { S.i++; if (S.i >= u.folge.length) { geschafft(); return; } const n = u.folge[S.i]; S.frist = S.rest = n.frist === undefined ? 2.6 : n.frist; o.ton('schritt'); stand(); return; }
+      if (s.ok(e)) { S.i++; if (u.id === 'kette' && S.i === 3) melde('Jetzt den Tritt treffen!', true); if (S.i >= u.folge.length) { geschafft(); return; } const n = u.folge[S.i]; S.frist = S.rest = n.frist === undefined ? (u.id === "kette" && S.i === 3 ? 3.8 : 2.6) : n.frist; o.ton('schritt'); stand(); return; }
       if (e.t !== 'schaden') return;
       if (s.frueh) { neu(s.frueh); return; }
       if (S.i > 0) { const g = K[s.k][art()], w = e.typ === 'kick' ? 'ein Tritt' : e.typ === 'uppercut' ? 'der Haken' : e.typ === 'web' ? 'ein Netz' : 'ein Schlag'; const war = S.i; neu(); if (u.folge[0].ok(e)) { S.i = 1; S.frist = S.rest = 2.6; stand(); } melde(`Das war ${w}. Schritt ${war + 1} ist: ${g}`); }
@@ -85,9 +90,9 @@
     }
     function start() {
       if (S.an) return true; const grund = o.gesperrt(); if (grund) { o.popup(grund); return false; }
-      feld(); S.an = true; o.blockiere(true); if (o.frei) o.frei(true); el.hidden = false; const offen = UEBUNGEN.findIndex((u) => !S.fertig[u.id]); p.hp = o.hpMax(); o.updateHUD(); waehle(offen < 0 ? 0 : offen); return true;
+      feld(); S.an = true; document.getElementById('hud')?.classList.add('amPier'); o.blockiere(true); if (o.frei) o.frei(true); el.hidden = false; const offen = UEBUNGEN.findIndex((u) => !S.fertig[u.id]); p.hp = o.hpMax(); o.updateHUD(); waehle(offen < 0 ? 0 : offen); return true;
     }
-    function ende(still) { if (!S.an) return; S.an = false; S.partner.forEach(weg); S.partner = []; if (el) el.hidden = true; o.blockiere(false); if (!still) o.popup('Training beendet'); }
+    function ende(still) { if (!S.an) return; S.an = false; document.getElementById('hud')?.classList.remove('amPier'); S.partner.forEach(weg); S.partner = []; if (el) el.hidden = true; o.blockiere(false); if (!still) o.popup('Training beendet'); }
 
     function takt(dt) {
       if (!S.an) return; const u = U(), draussen = p.pos.x > P.x1 + 7 || p.pos.x < P.x0 - 4 || p.pos.z < P.z0 - 6 || p.pos.z > P.z1 + 6; S.ruhe = draussen ? S.ruhe + dt : 0;
@@ -105,7 +110,7 @@
       }
       const beschaeftigt = o.finisherAn() || p.attack && !p.attack.hitDone;
       if (liegen && !beschaeftigt) { if ((S.nach = (S.nach || 0) + dt) > (S.pause > 0 ? 1.1 : 1.8)) { S.nach = 0; S.partner.filter((e) => !e.dead && G.includes(e)).forEach((e) => { if (e.pos.y < -1 || Math.hypot(e.pos.x - P.mx, e.pos.z - P.mz) > 34) weg(e); }); S.partner = S.partner.filter((e) => !e.dead && G.includes(e)); stelleAuf(false); merkStand(); } } else S.nach = 0;
-      if (S.pause > 0) { if ((S.pause -= dt) <= 0 && !beschaeftigt) { if (S.sauber >= 3) waehle(S.nr + 1); else { S.i = 0; S.frist = S.rest = 0; for (const e of S.partner) { e.webT = 0; e.webStufe = 0; if (e.cocoon) e.cocoon.visible = false; } if (u.steh || u.id === 'netz') stelleAuf(true); lade(); stand(); el.querySelector('.um').textContent = ''; } merkStand(); } else if (S.pause <= 0) S.pause = .1; balken(0); return; }
+      if (S.pause > 0) { if ((S.pause -= dt) <= 0 && !beschaeftigt) { if (S.sauber >= 3) waehle(S.nr + 1); else { S.i = 0; S.frist = S.rest = 0; for (const e of S.partner) { e.webT = 0; e.webStufe = 0; if (e.cocoon) e.cocoon.visible = false; } zuruecksetzen(); stelleAuf(true); lade(); stand(); el.querySelector('.um').textContent = ''; } merkStand(); } else if (S.pause <= 0) S.pause = .1; balken(0); return; }
       /* Ereignisse, die nicht ueber einen Treffer kommen */
       const z = Z().zaehler; if (z.perfekt > zael.perfekt) { zael.perfekt = z.perfekt; ereignis({ t: 'perfekt' }); } if (z.welle > zael.welle) { zael.welle = z.welle; ereignis({ t: 'welle' }); } if (z.abschluss > zael.abschluss) { zael.abschluss = z.abschluss; ereignis({ t: 'finale' }); }
       if (p.haeltGegner !== hielt) { const h = hielt; hielt = p.haeltGegner; if (hielt) ereignis({ t: 'griff' }); else if (h && (h.geworfen > 0 || Math.hypot(h.vel.x, h.vel.z) > 5)) ereignis({ t: 'wurf' }); else if (h && S.i > 0) neu('Losgelassen: ein zweites Mal G wirft ihn'); }
@@ -117,7 +122,7 @@
     }
     function balken(v, blau) { const b = el.querySelector('.ub'); b.firstElementChild.style.transform = 'scaleX(' + Math.max(0, Math.min(1, v)).toFixed(3) + ')'; b.classList.toggle('blau', !!blau); }
     return Object.assign(S, { start, ende, takt, waehle, liste: UEBUNGEN,
-      treffer(e, art2) { if (!S.an) return; const a = p.attack; if (art2 === 'web' || !a || a === letzter || a.type === 'web') return; letzter = a; ereignis({ t: 'schaden', typ: a.type, fin: !!a.finisher, kette: a.kette || 0, rund: !!a.rund, hebt: !!a.hebt, luft: !!a.duell, sprung: !!(a.tritt && a.tritt.schnell) }); },
+      treffer(e, art2) { if (!S.an || !S.partner.includes(e)) return; const a = p.attack; if (art2 === 'web' || !a || a === letzter || a.type === 'web') return; letzter = a; ereignis({ t: 'schaden', typ: a.type, fin: !!a.finisher, kette: a.kette || 0, rund: !!a.rund, hebt: !!a.hebt, luft: !!a.duell, sprung: !!(a.tritt && a.tritt.schnell) }); },
       /* Hinweis unten in der Mitte: am Eingang starten, sonst beenden */
       kandidat() { if (p.dead) return null; if (S.an) return { text: '', tun: () => ende() }; if (p.pos.x < P.x1 + 6 && p.pos.x > P.x0 && p.pos.z > P.z0 && p.pos.z < P.z1 && Math.abs(p.pos.y - P.y) < 1.5) return { text: 'Training starten', tun: () => start() }; return null; } });
   };

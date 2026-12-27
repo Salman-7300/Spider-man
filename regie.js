@@ -478,7 +478,7 @@ window.CITY_REGIE = function (T, o) {
       if (e.dead || e.target !== 'player' || e.flieht || e.anWand) continue;
       const dx = e.pos.x - a.p.x, dz = e.pos.z - a.p.z, d = Math.hypot(dx, dz);
       if (d > 8.5 || Math.abs(e.pos.y - a.p.y) > 2.6) continue;
-      const g = (e === a.ziel ? 2.6 : e.warnT > 0 || e.attack ? 2 : 1) * klemm(1.25 - d / 8.5, .1, 1);
+      const g = (e.warnT > 0 || e.attack ? 3.2 : e === a.ziel ? 2.45 : e.boss ? 2.8 : 1) * klemm(1.25 - d / 8.5, .1, 1);
       sx += dx * g; sz += dz * g; sg += g; n++; weit = Math.max(weit, d);
       /* Steht einer zwischen Kamera und Held? Dann weicht die Kamera zur freien Seite aus. */
       const laengs = (dx * kx + dz * kz) / kl, quer = (dx * kz - dz * kx) / kl;
@@ -499,11 +499,16 @@ window.CITY_REGIE = function (T, o) {
       }
       if (frei && a.ruhe > .3) R.gier = klemm(frei, -1, 1) * K.freiTempo * dt;
     }
-    const f = 1 - Math.exp(-dt * 3.4);
+    const f = 1 - Math.exp(-dt * 4.7);
+    const gruppe = klemm((n-1)/3,0,1);
+    R.gruppe = (R.gruppe||0)+(gruppe-(R.gruppe||0))*f;
+    // Bei manueller Steuerung sofort loslassen, sonst Ausweichbewegungen dämpfen.
+    R.schwenk = a.ruhe<.24||!n ? 0 : (R.schwenk||0)+(R.gier/Math.max(.001,dt)-(R.schwenk||0))*(1-Math.exp(-dt*7));
+    R.gier=R.schwenk*dt;
     R.x += (zx - R.x) * f; R.z += (zz - R.z) * f; R.weit += (weit - R.weit) * f;
     const w = R.w * a.bewegt;
-    return { w, dx: R.x * a.bewegt, dz: R.z * a.bewegt, dy: -K.tiefer * w, gier: R.gier * a.bewegt, neig: R.neig * a.bewegt,
-      dist: (-K.naeher + .26 * Math.max(0, R.weit - 2.6)) * w, fov: -K.fov * w };
+    return { w, dx: R.x * a.bewegt, dz: R.z * a.bewegt, dy: (-K.tiefer+.29*R.gruppe) * w, gier: R.gier * a.bewegt, neig: R.neig * a.bewegt,
+      dist: (-K.naeher + .89*R.gruppe + .23 * Math.max(0, R.weit - 2.6)) * w, fov: (-K.fov+4.6*R.gruppe) * w };
   }
   /* Ersatz fuer den alten Leuchtring: Parade, Landung, Netzeinschlag */
   function funkeln(p, staerke, farbe) { aufschlag(p, 0, 0, klemm(staerke * .42, .22, .95), farbe); }

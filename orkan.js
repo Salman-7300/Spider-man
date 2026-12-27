@@ -142,6 +142,27 @@
     function stilTrifft(e, a) {
       const s = a.stil, m = A.mitte(e), von = SP.wo === 'hand' && !s.wind ? spitze.clone() : s.wind ? V(p.pos.x, p.pos.y + .9, p.pos.z) : faust(s.arm), x = e.pos.x - p.pos.x, z = e.pos.z - p.pos.z, l = Math.hypot(x, z) || 1; imStil = true;
       try {
+        // Donnerkette. Nur verbundene Gegner in Sicht, jeder wird einmal getroffen.
+        if (!a.donnerGez && (s.spezial || (a.stufe>=2 && !s.wind && !a.finisher))) {
+          a.donnerGez=true;
+          const gesehen=new Set([e]);let start=m;
+          for(let n=0;n<(s.spezial?3:2);n++){
+            let ziel=null,ab=6.7;
+            for(const q of G){
+              if(gesehen.has(q)||!A.lebt(q)||q.gehalten||q.unsichtbar)continue;
+              const punkt=A.mitte(q),d=start.distanceTo(punkt);
+              if(d>=ab||!o.frei(start.x,start.y,start.z,punkt.x,punkt.y,punkt.z))continue;
+              ab=d;ziel=q;
+            }
+            if(!ziel)break;
+            const punkt=A.mitte(ziel);gesehen.add(ziel);
+            blitz(start,punkt,.075-n*.012,.26,n+1,1.4); A.kugel(punkt,.66,.42);
+            A.schaden(ziel,Math.max(5,12-3*n),'punch');
+            if(!ziel.boss)ziel.staggerT=Math.max(ziel.staggerT||0,.37);
+            K.zaehler.kette=(K.zaehler.kette||0)+1; start=punkt;
+          }
+          if(gesehen.size>1)klang.donner(9);
+        }
         if (s.wind) { A.welle(p.pos, 5, .4, 0xb8b0e8); klang.boe(); for (const q of G.slice()) { if (!A.lebt(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 5.2 && (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / d > .45) { A.stosse(q, dx / d, dz / d, 13 - d, 4); if (q !== e) A.schaden(q, 6, 'punch'); } } o.ruck(.10); }
         else { blitz(von, m, .10, .22, 2, 1.2); blitz(m, V(m.x + x / l * 1.6 + zu(), m.y + zu(), m.z + z / l * 1.6 + zu()), .05, .18, 1, 1.5); A.kugel(m, .9, .7); A.spritzer(m, 6, 5, .04); klang.knistern(); if (A.lebt(e)) A.schaden(e, 4, 'punch'); }
         if (s.schwung) for (const q of G.slice()) { if (q === e || !A.lebt(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 3 && (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / d > .1) { A.schaden(q, 10, 'punch'); q.staggerT = Math.max(q.staggerT || 0, .7); blitz(von, A.mitte(q), .06, .2, 1); } }

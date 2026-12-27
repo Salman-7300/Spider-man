@@ -1,0 +1,69 @@
+/* Lesbare Instrumente, das Bild bleibt frei */
+#hud #score,#hud #best,#hud #ruf,#hud #heldLevel,#hud #help {display:none!important}
+#hud #topleft {width:238px;box-sizing:border-box;left:16px;top:15px;border:none;border-radius:4px;padding:9px 11px;background:linear-gradient(112deg,#061321f2,#0e2031cc);box-shadow:0 3px 14px #0002}
+#hud .life {display:flex;gap:7px;align-items:center;font-size:14px}
+#hud .life strong{font:800 15px/1 system-ui;font-variant-numeric:tabular-nums}
+#hud .life svg{height:13px;width:13px}
+#hud #hpwrap{height:7px;flex:1;transform:none;border-radius:6px;overflow:hidden}
+#hud #hpwrap:after{display:none}
+#hud #hpbar{background:linear-gradient(90deg,#ff675a,#ffac74)}
+#hud #fokus{margin:6px 0 0;padding:0}
+#hud #fokus .fbalken i{flex:1;width:auto;height:4px}
+#hud #fokus .fhilfe{display:flex;justify-content:space-between;align-items:center;gap:2px;letter-spacing:-.18px;font:550 10px/1.3 system-ui;opacity:.82;color:#d4e5ef}
+#hud #fokus .fhilfe span{display:inline-flex;align-items:center;white-space:nowrap;gap:2px}
+#hud #fokus .fhilfe b{margin:0;color:#83dcff;min-width:9px}
+#hud #symb{margin:3px 0 0;font-size:10px}
+#hud #symb:empty{display:none}
+#hud #hint{position:absolute;bottom:15px;right:17px;border:none;color:white;pointer-events:auto;cursor:pointer;background:#081525d6;font:600 12px system-ui}
+#hud #heldLeiste{left:16px;bottom:15px;gap:4px;max-width:48vw;flex-wrap:wrap}
+#hud #heldLeiste>div{box-sizing:border-box;width:auto;min-width:44px;height:31px;border:0;border-radius:4px;background:#071523e0;flex-direction:row;align-items:center;justify-content:center;gap:4px;padding:0 7px;box-shadow:none}
+#hud #heldLeiste i{height:3px!important;top:auto;background:var(--held,#80deff);width:var(--ladung,0%);transition:width .12s}
+#hud #heldLeiste span{font-size:10px;margin:0;color:#fff}
+#hud #heldLeiste b{font-size:12px;color:var(--held,#ffe0ac)}
+#hud #heldLeiste .zu {opacity:.72}
+#hud #heldLeiste .an {background:#16425b}
+#hud #objective{font:650 13px/1.38 system-ui;letter-spacing:.1px;max-width:min(40vw,480px);padding:10px 16px 10px 13px;text-align:left;border:0;border-left:3px solid #ffc66a;background:linear-gradient(100deg,#071627ee,#0c2036d9);overflow-wrap:anywhere}
+#objective:not(:empty)::before{content:"AKTUELLES ZIEL";display:block;font:800 9px/1.4 system-ui;letter-spacing:1.55px;color:#ffca76;margin-bottom:3px}
+#hud #uebung{background:#07192df5;border-radius:6px;border-bottom-width:2px;box-sizing:border-box}
+#overlay{background-image:linear-gradient(94deg,#030c1bf5 1%,#051428bf 24%,transparent 60%),linear-gradient(0deg,#020817ed,transparent 23%),url("assets/city-dusk.webp")}
+#overlay .menu-shell{width:clamp(345px,min(36vw,65vh),550px);padding-block:3.6vh}
+#overlay #title{width:79%;margin:0 0 clamp(16px,4vh,44px)}
+.lage160{display:grid;gap:5px;border-left:2px solid #ffbd62;padding:3px 12px;color:white;font:550 13px/1.38 system-ui;text-align:left}
+.lage160 strong{text-transform:uppercase;letter-spacing:2px;color:#ffc770;font:800 11px/1.18 system-ui}
+#stadtStand{margin:0 0 1.7vh}
+#stadtDetail{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#overlay .start-action,#overlay .menu-nav{width:100%}
+#overlay .menu-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0}
+#overlay .menu-nav button{padding:0 9px;min-height:clamp(34px,5.25vh,59px);font-size:clamp(11px,1vw,15px);background:#091729b8;border:1px solid #daeaff24;border-radius:3px;gap:6px;line-height:1.12;text-align:left}
+#overlay .menu-nav svg{flex-shrink:0}
+#overlay .menu-nav button::after{display:none}
+#overlay .menu-nav button:hover,#overlay .menu-nav button:focus-visible{background:#172d46e8;border-color:#ffc770}
+#overlay #schwerKnopf{flex-wrap:wrap;align-content:center;column-gap:4px;row-gap:0}
+#overlay #schwerWert{color:#ffd590}
+#controls .control-tabs{display:flex;flex-wrap:wrap;gap:4px}
+#controls .control-tabs button{font-size:clamp(11px,1.15vw,15px);flex:auto}
+#panel-team .lage160{background:#14263c;padding:12px 15px;margin-bottom:12px}
+#panel-team #heldBefehle{margin-top:10px}
+@media(max-width:980px){
+ #hud #topleft{transform:scale(.84);transform-origin:top left;top:9px;left:8px}
+ #hud #objective{font-size:11px;max-width:39vw}
+ #hud #uebung{max-width:44vw}
+ #hud #heldLeiste{gap:3px;left:8px}
+ #hud #heldLeiste>div{min-width:28px;padding:0 4px;height:25px}
+}
+@media(max-width:760px),(max-height:490px){
+ #overlay .menu-shell{width:min(100%,360px)}
+ #overlay #title{width:min(56%,185px)}
+ #hud #heldLeiste{top:auto;bottom:10px}
+ #hud #heldLeiste span,#hud #fokus .fhilfe,body.touch #hud #hint{display:none}
+ #hud #topleft{width:158px}
+ #hud #uebung{top:45px;max-width:94vw;width:min(410px,94vw)}
+ #hud #uebung .us{min-width:30px}
+ #hud #objective{top:48px;max-width:56vw}
+}
+@media(max-width:480px){#overlay{--edge:17px}#overlay .menu-nav button{font-size:11px}#hud #heldLeiste{max-width:42vw}}
+@media(prefers-reduced-motion:reduce){#hud #heldLeiste i{transition:none}}
+#hud.amPier :is(#wechsel,#heldLeiste,#heldHilfe,#fokus .fhilfe,#heldStreif){display:none!important}
+#hud:not(.amPier) #wechsel{transform:scale(.82);transform-origin:left bottom;bottom:60px}
+#hud #combo{transform:scale(.85);transform-origin:right top}
+#hud #hint:focus-visible{outline:2px solid #ffc874}

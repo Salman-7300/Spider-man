@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.56.0</title>
+<title>City Swing 1.60.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -305,6 +305,7 @@
   }
 </style>
 <link rel="stylesheet" href="city-ui.css?v=1139">
+<link rel="stylesheet" href="puls.css?v=160">
 <style>
 #transit{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:rgba(6,19,32,.96);color:white;padding:10px 17px;border-radius:6px;border-left:4px solid #78e7c2;box-shadow:0 6px 24px #0005;font:650 clamp(12px,1vw,16px)/1.4 system-ui;text-align:center;max-width:85vw;width:max-content;white-space:pre-wrap}
 #transit button{display:none;background:#d8fff2;border:0;border-radius:4px;color:#0b1c21;font-weight:700;padding:10px;margin:6px 3px;pointer-events:auto}
@@ -331,6 +332,7 @@
         </g>
       </svg>
     </h1>
+    <div class="lage160" id="stadtStand"><strong>Puls der Stadt</strong><span id="stadtDetail">East Bank · Freie Erkundung</span></div>
     <div class="start-action">
       <div id="ladewrap"><div id="ladebar"></div></div>
       <div id="ladetext" role="status">Figuren werden geladen …</div>
@@ -355,7 +357,7 @@
       </button>
       <button data-menu="controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.4m3.9 0h.4m4 0h.4m4 0h.4M5 12h.4m3.9 0h.4m4 0h.4m4 0h.4M8 15h8"/></svg>
-        Steuerung
+        Alle Befehle
       </button>
       <button data-menu="settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>
@@ -371,7 +373,7 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.56.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.60.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -380,9 +382,20 @@
     <div class="control-tabs" role="tablist" aria-label="Steuerungsbereich">
       <button role="tab" id="tab-move" data-tab="move" aria-controls="panel-move" aria-selected="true">Bewegung</button>
       <button role="tab" id="tab-web" data-tab="web" aria-controls="panel-web" aria-selected="false">Netze & Kampf</button>
+      <button role="tab" id="tab-team" data-tab="team" aria-controls="panel-team" aria-selected="false">Held &amp; Auftrag</button>
       <button role="tab" id="tab-city" data-tab="city" aria-controls="panel-city" aria-selected="false">Stadt & Menü</button>
       <button role="tab" id="tab-pad" data-tab="pad" aria-controls="panel-pad" aria-selected="false">Gamepad & Touch</button>
     </div>
+    <section id="panel-team" role="tabpanel" aria-labelledby="tab-team" hidden>
+      <div class="lage160"><strong id="zielStand">Freie Erkundung</strong><span id="zielDetail">Mit J findest du einen Auftrag.</span></div>
+      <dl class="key-list">
+        <div><dt><kbd>J</kbd></dt><dd>Auftrag auswählen oder einen Funkspruch annehmen. Die Zielmarke führt dich zum Einsatz.</dd></div>
+        <div><dt><kbd>X</kbd> / <kbd>U</kbd></dt><dd>Helden wechseln oder Verstärkung rufen. Mit Y löst du bei vollem Balken einen Duo-Angriff aus.</dd></div>
+        <div><dt><kbd>P</kbd> / <kbd>K</kbd></dt><dd>Fortschritt und Ruf ansehen oder Fähigkeiten ausbauen.</dd></div>
+        <div><dt><kbd>Klick</kbd> × 2 → <kbd>F</kbd></dt><dd>Nach zwei Treffern mit F abschließen. Sehne schießt im Rückwärtssalto, Basalt treibt Fels aus dem Boden und Orkan leitet Blitze weiter.</dd></div>
+      </dl>
+      <dl class="key-list" id="heldBefehle"></dl>
+    </section>
     <section id="panel-move" role="tabpanel" aria-labelledby="tab-move">
       <dl class="key-list">
         <div><dt><kbd>W A S D</kbd></dt><dd>Laufen und an Wänden in Bewegungsrichtung klettern</dd></div>
@@ -428,6 +441,7 @@
     </section>
     <section id="panel-city" role="tabpanel" aria-labelledby="tab-city" hidden>
       <dl class="key-list">
+        <div><dt><kbd>C</kbd></dt><dd><strong>Rad &amp; E-Scooter</strong> · An einem Leihfahrzeug auf dem Gehweg auf- oder absteigen. Mit WASD fahren und lenken, mit S oder Leertaste bremsen. Umschalt gibt Tempo.</dd></div>
         <div><dt><kbd>C</kbd></dt><dd><strong>Selbst fahren</strong> · An einem geparkten Wagen oder vor einem langsamen Auto einsteigen. <kbd>W</kbd> Gas, <kbd>S</kbd> Bremse und Rückwärtsgang, <kbd>A</kbd> / <kbd>D</kbd> lenken, <kbd>Leertaste</kbd> Handbremse, <kbd>E</kbd> Hupe, <kbd>Q</kbd> Blaulicht im Streifenwagen, <kbd>R</kbd> zurück auf die Straße, <kbd>C</kbd> aussteigen. In voller Fahrt springst du nach oben heraus.</dd></div>
         <div><dt><kbd>C</kbd> · vier Arten</dt><dd><strong>Tür öffnen</strong> mit kurzem Druck · <strong>Tür abreißen</strong>: <kbd>C</kbd> halten · <strong>Durchs Fenster</strong>: im Sprint <kbd>C</kbd> · <strong>Mit dem Netz</strong>: aus 3 bis 9 Metern vor dem Wagen <kbd>C</kbd>.</dd></div>
         <div><dt><kbd>X</kbd></dt><dd><strong>Heldenwechsel</strong> · Der Partner springt für dich ein, wer eben gekämpft hat, hilft noch kurz mit. Halten: anderen Partner wählen</dd></div>
@@ -535,7 +549,7 @@
   <!-- Spinnensinn: Zeiger in Richtung der Gefahr, auch wenn sie im Ruecken liegt -->
   <div id="sinn"></div>
   <div id="crosshair"></div>
-  <div id="hint"><kbd>H</kbd> Hilfe <kbd>J</kbd> Auftrag <kbd>P</kbd> Fortschritt <kbd>K</kbd> Level <kbd>X</kbd> Heldenwechsel <kbd>U</kbd> Held rufen <kbd>N</kbd> Musik <kbd>C</kbd> Handeln <kbd>Esc</kbd> Menü</div>
+  <button id="hint" type="button" data-menu="controls" aria-label="Befehle anzeigen"><kbd>H</kbd> Befehle</button>
   <div id="help">H öffnet die Steuerung. Esc öffnet das Menü.</div>
   <div id="vignette"></div>
 </div>
@@ -679,27 +693,27 @@
 <script src="feinbild.js?v=2"></script>
 <script src="glanz.js?v=9"></script>
 <script src="klar.js?v=2"></script>
-<script src="helden.js?v=17"></script>
+<script src="helden.js?v=18"></script>
 <script src="boss.js?v=5"></script>
-<script src="schatten.js?v=2"></script>
+<script src="schatten.js?v=3"></script>
 <script src="kraft.js?v=6"></script>
 <script src="bollwerk.js?v=1"></script>
-<script src="kobalt.js?v=11"></script>
+<script src="kobalt.js?v=12"></script>
 <script src="filmtrick.js?v=2"></script>
 <script src="bossfilm.js?v=1"></script>
 <script src="kapitel3.js?v=1"></script>
-<script src="film.js?v=7"></script>
+<script src="film.js?v=8"></script>
 <script src="ruestung.js?v=1"></script>
-<script src="orkan.js?v=9"></script>
+<script src="orkan.js?v=10"></script>
 <script src="bogen.js?v=1"></script>
-<script src="sehne.js?v=6"></script>
+<script src="sehne.js?v=7"></script>
 <script src="fels.js?v=1"></script>
 <script src="dachpose.js?v=1"></script>
 <script src="steig.js?v=1"></script>
 <script src="berg.js?v=2"></script>
 <script src="basalt.js?v=2"></script>
-<script src="abriss.js?v=2"></script>
-<script src="ladung.js?v=1"></script>
+<script src="abriss.js?v=3"></script>
+<script src="ladung.js?v=2"></script>
 <script src="lager.js?v=1"></script>
 <script src="strasse.js?v=4"></script>
 <script src="koennen.js?v=7"></script>
@@ -709,7 +723,7 @@
 <script src="heldenauftrag.js?v=2"></script>
 <script src="gefaehrte.js?v=1"></script>
 <script src="helfer.js?v=9"></script>
-<script src="wechsel.js?v=3"></script>
+<script src="wechsel.js?v=4"></script>
 <script src="foto.js?v=1"></script>
 <script src="reflex.js?v=1"></script>
 <script src="nachrichten.js?v=1"></script>
@@ -733,7 +747,7 @@
 <script src="schutz.js?v=2"></script>
 <script src="newyork.js?v=11"></script>
 <script src="westufer.js?v=3"></script>
-<script src="uebung.js?v=2"></script>
+<script src="uebung.js?v=3"></script>
 <script src="innen.js?v=2"></script>
 <script src="netz.js?v=2"></script>
 <script src="wasser.js?v=1"></script>
@@ -744,10 +758,10 @@
 <script src="strom.js?v=3"></script>
 <script src="helikopter.js?v=2"></script>
 <script src="gangart.js?v=1"></script>
-<script src="rad.js?v=2"></script>
+<script src="rad.js?v=3"></script>
 <script src="bus.js?v=1"></script>
-<script src="parken.js?v=1"></script>
-<script src="taxi.js?v=2"></script>
+<script src="parken.js?v=2"></script>
+<script src="taxi.js?v=3"></script>
 <script src="einstieg.js?v=1"></script>
 <script src="auto.js?v=6"></script>
 <script src="passanten.js?v=11"></script>
@@ -757,21 +771,21 @@
 <script src="leute.js?v=12"></script>
 <script src="auftrag.js?v=4"></script>
 <script src="gegner.js?v=3"></script>
-<script src="fluss.js?v=1"></script>
+<script src="fluss.js?v=2"></script>
 <script src="gangkampf.js?v=2"></script>
 <script src="nieder.js?v=1"></script>
 <script src="heldenkampf.js?v=1"></script>
-<script src="intro.js?v=2"></script>
-<script src="introbuch.js?v=2"></script>
+<script src="intro.js?v=3"></script>
+<script src="introbuch.js?v=3"></script>
 <script src="erste.js?v=1"></script>
 <script src="symbiont.js?v=4"></script>
-<script src="regie.js?v=6"></script>
-<script src="kampf.js?v=7"></script>
+<script src="regie.js?v=7"></script>
+<script src="kampf.js?v=8"></script>
 <script src="finisher.js?v=2"></script>
 <script src="klang.js?v=1"></script>
 <script src="musik.js?v=3"></script>
-<script src="stimmen.js?v=8"></script>
+<script src="stimmen.js?v=9"></script>
 <script src="mund.js?v=1"></script>
-<script src="game.js?v=1428"></script>
+<script src="game.js?v=1429"></script>
 </body>
 </html>
