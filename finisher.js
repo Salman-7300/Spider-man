@@ -83,7 +83,20 @@ window.CITY_FINISHER = function (T, o) {
   form.in = (u) => Math.pow(u, 2.1);
   function lage(L, t) {
     let i = 0; while (i < L.length - 2 && t >= L[i + 1].t) i++; const a = L[i], b = L[Math.min(i + 1, L.length - 1)], u = klemm(b.t > a.t ? (t - a.t) / (b.t - a.t) : 1, 0, 1), k = form[b.e || ''](u), P = { a: a.w, z: b.w, k };
-    for (const n of ['h', 's', 'k', 'hl', 'hr', 'fl', 'fr']) P[n === 'k' ? 'kopf' : n] = a.w[n].map((x, j) => x + (b.w[n][j] - x) * k);
+    // Durchgehende Gelenkgeschwindigkeit zwischen gleich gerichteten
+    // Schlüsselposen. Richtungswechsel, Anschläge und Halte bleiben fest.
+    function tangente(l,m,r,n,j) {
+      if(!l || !r || l.e==='in' || m.e || r.e || r.t<=m.t || m.t<=l.t)return 0;
+      const x=(m.w[n][j]-l.w[n][j])/(m.t-l.t);
+      const y=(r.w[n][j]-m.w[n][j])/(r.t-m.t);
+      return x*y>0 ? 2*x*y/(x+y) : 0;
+    }
+    for (const n of ['h','s','k','hl','hr','fl','fr']) P[n==='k'?'kopf':n]=a.w[n].map((x,j)=>{
+      const linear=x+(b.w[n][j]-x)*k;
+      if(b.e || u===0 || u===1 || n==='fr' || n==='fl')return linear;
+      const d=(b.t-a.t)*u*(1-u);
+      return linear+d*((1-u)*tangente(L[i-1],a,b,n,j)-u*tangente(a,b,L[i+2],n,j));
+    });
     P.b = a.w.b + (b.w.b - a.w.b) * k; P.d = a.w.d + (b.w.d - a.w.d) * k; P.o = a.w.o.map((x, j) => x + (b.w.o[j] - x) * k); return P;
   }
   function boden(x, z, y) { const b = o.boden(x, z, y + .5); return Math.abs(b - y) < .6 ? b : y; }
@@ -147,6 +160,7 @@ window.CITY_FINISHER = function (T, o) {
     if (art === 'ruf') { if (w.tu) w.tu(); return; }
     const e = F.e, H = F.heldJetzt, dx = Math.sin(H.y), dz = Math.cos(H.y), kn = e.visual.knochen, kr = o.kraft();
     const punkt = (h) => V(e.visual.root.position.x, F.o.y + h * F.g, e.visual.root.position.z);
+    if(['ko','wurf','faust','blech','wand'].includes(art))F.impact=F.t;
     if (art === 'griff') { o.SFX.punch(); o.hitstop(.02); }
     else if (art === 'wusch') o.SFX.swoosh();
     else if (art === 'tipp') { o.SFX.punch(); if (o.regie) o.regie.treffer('leicht', handOrt(o.held().knochen, F.t < .25 ? 'rightfoot' : 'leftfoot'), F.f.x, F.f.z, e, kr); }
@@ -198,6 +212,12 @@ window.CITY_FINISHER = function (T, o) {
     if (o.kraft() < .2 || !F.heldJetzt) return; const t = F.vor < 1 ? 0 : F.t; let K = F.B.kamera[0], n = 0; F.B.kamera.forEach((k, i) => { if (t >= k[0]) { K = k; n = i; } }); const ende = Math.min(K[1], F.B.dauer), u = klemm((t - K[0]) / Math.max(.1, ende - K[0]), 0, 1), w = u * (2 - u), m = (a, b, i) => a[i] + (b[i] - a[i]) * w;
     const folge = K[7] === 'folge', held = K[7] === 'held' || folge, y = K[7] === 'held' ? F.heldJetzt.y : F.y, O = held ? F.heldJetzt.v : F.o, fx = Math.sin(y), fz = Math.cos(y), lx = fz * F.seite, lz = -fx * F.seite, setze = (v, a, b, sp) => v.set(O.x + fx * m(a, b, 0) + lx * m(a, b, 1) * (sp ? F.seite * F.s : 1), F.o.y + m(a, b, 2), O.z + fz * m(a, b, 0) + lz * m(a, b, 1) * (sp ? F.seite * F.s : 1));
     setze(kp, K[2], K[3]); setze(kz, K[4], K[5], true); if (F.X.quer && !held) { /* Der Querversatz im Ziel gilt ohne Kameraseite, die Kamera nimmt ihn mit. */ const q = F.X.quer, c = F.seite; kp.x += F.l.x * q * w * (1 - c); kp.z += F.l.z * q * w * (1 - c); }
+    // Der Bogen und der Rückstoß liegen vor der Kollisionsprüfung.
+    const delta=F.impact===undefined?1:t-F.impact;
+    const schub=delta<.39?Math.sin(17*delta)*Math.exp(-9*delta):0;
+    const kraft=o.kraft(),bogen=Math.sin(Math.PI*u)*kraft;
+    kp.x+=lx*.215*bogen;kp.z+=lz*.215*bogen;
+    kp.y+=.087*bogen;kp.lerp(kz,-.114*schub*kraft);
     const innen = kz.clone(); innen.y = Math.max(innen.y, F.o.y + 1.1); begrenze(innen, kp); if (kp.y < F.o.y + .3) kp.y = F.o.y + .3; M.lookAt(kp, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); const ein = F.kamEin = Math.min(1, (F.kamEin || 0) + dt / .20), g = ein * ein * (3 - 2 * ein), fov = K[6];
     const ruck = cam.position.clone().sub(F.kamAlt || cam.position); const weg = Math.min(cam.position.distanceTo(kz), kp.distanceTo(kz)); cam.position.lerp(kp, g); if (g < 1) { const da = cam.position.distanceTo(kz); if (da < weg && da > .05) cam.position.sub(kz).multiplyScalar(weg / da).add(kz); /* beim Hinschwenken bleibt der Blick auf der Figur */ M.lookAt(cam.position, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); } cam.quaternion.slerp(q1, 1 - (1 - ein) * (1 - ein) * (1 - ein)); const f = cam.fov; cam.fov = f + (fov - f) * g; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); F.kamPos = cam.position.clone();
     /* Wer zwischen Kamera und Geschehen steht, ist fuer dieses Bild unsichtbar. */

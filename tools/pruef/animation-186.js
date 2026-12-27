@@ -101,12 +101,27 @@ const assert=require('node:assert/strict');
       v.root.updateMatrixWorld(true);
       v.root.traverseVisible(mesh=>{
         if(!mesh.isSkinnedMesh)return;
-        const {position,skinIndex}=mesh.geometry.attributes;
+        const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+        // Die GPU normalisiert gepackte GLB-Gewichte. In Three r128 liest
+        // boneTransform dagegen bei Uint8 die ganzen Zahlen von 0 bis 255.
+        // Nur den Messwert umrechnen, ohne das Spielmodell zu verändern.
+        const g=skinWeight.array, div=!skinWeight.normalized?1:
+          g instanceof Uint8Array?255:g instanceof Uint16Array?65535:1;
+        let probe=mesh;
+        if(div!==1){
+          const gewichte=new Float32Array(skinWeight.count*4);
+          for(let j=0;j<skinWeight.count;j++)for(let k=0;k<4;k++){
+            const offset=skinWeight.isInterleavedBufferAttribute?j*skinWeight.data.stride+skinWeight.offset:j*4;
+            gewichte[j*4+k]=g[offset+k]/div;
+          }
+          probe=Object.create(mesh);
+          probe.geometry={attributes:{position,skinIndex,skinWeight:new THREE.BufferAttribute(gewichte,4)}};
+        }
         for(let i=0;i<position.count;i++){
           const name=mesh.skeleton.bones[skinIndex.getX(i)].name.toLowerCase()
             .replace(/^mixamorig\d*:?/,'').replace(/_\d+$/,'').replace(/toe.*$/,'foot').replace(/hand.*$/,'hand');
           if(!(name in tief))continue;
-          mesh.boneTransform(i,punkt);
+          probe.boneTransform(i,punkt);
           punkt.applyMatrix4(mesh.matrixWorld);
           tief[name]=Math.min(tief[name],punkt.y-p.pos.y);
         }

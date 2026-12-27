@@ -7,6 +7,7 @@ const {runtime, THREE} = require('./animation-test-runtime.cjs');
 
 function figur() {
   const r = runtime();
+  r.run(r.source.slice(r.source.indexOf('const standStile='),r.source.indexOf('function bewegungsPose(')));
   const v = r.makeVisual(['idle','fall','land','schwungbogen','jump']);
   const p = r.env.player;
   const ort = k => v.knochen[k].getWorldPosition(new THREE.Vector3());
@@ -92,4 +93,24 @@ test('Drei-Punkt-Landung hält Faust, Knie und Fuß am Aufsetzpunkt, auch auf ei
   v.poseAufprall(a);
   assert.ok(ort('righthand').y-a.ort.y>.4);
   assert.ok(ort('hips').y-a.ort.y>.56);
+});
+
+test('Fünf individuelle Landungen auf derselben Fläche ohne Versatz der Spielfigur',()=>{
+  const posen=new Set();
+  for(const id of ['haupt','sehne','basalt','kobalt','orkan']){
+    const {v,p,ort}=figur();
+    const a={dauer:.84,kraft:.91,gross:true,winkel:-.73,ort:p.pos.set(15,26,-8).clone()};
+    for(let i=0;i<=50;i++){
+      a.t=i/60;
+      v.play('land',{speed:0},1/60);
+      v.poseAufprall(a,id);
+      for(const k of ['lefttoe_end','righttoe_end','rightleg','righthand']){
+        const hoehe=ort(k).y-a.ort.y;
+        assert.ok(hoehe>=0,id+' '+k+' / '+hoehe);
+      }
+      if(i===14)posen.add(ort('hips').toArray().map(x=>x.toFixed(3)).join(','));
+      assert.ok(p.pos.equals(a.ort));
+    }
+  }
+  assert.equal(posen.size,5);
 });

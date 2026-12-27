@@ -133,7 +133,14 @@
         [28.21,'bremst',sitz,OST],[28.73,'reisst',sitz,OST],[29.21,'bremst',sitz,OST],
         [29.46,'greift',sitz,OST],[29.69,'greift',sitz,OST],[30.13,'staunen',sitz,OST],
         [46,'fuehrt',sitz,OST],[50,'bremst',sitz,OST],[52.15,'fuehrt',sitz,OST],[53,'staunen',sitz,OST],
-        [53.76,'gerade',[-1.43,0,-1.04],.25],[54.1,'gerade',[-1.52,0,-1.03],0]],route(A.t).a);
+        [53.76,'gerade',[-1.43,0,-1.04],.25],[54.1,'gerade',[-1.52,0,-1.03],0]],route(A.t).a,0,0,(p,t)=>{
+          // Erst die Strecke, dann die rote Tafel. Der Ruck trifft den
+          // Körper vor dem Kopf, die linke Hand bleibt am Bremshebel.
+          const stutz=stoss(5.83,6.12,6.45,t)+.7*stoss(9,9.24,9.72,t);
+          const blick=stoss(6.26,6.88,7.44,t)+stoss(8.7,9.12,10.36,t);
+          p.s[0]+=.091*stutz;p.h[3]-=.088*stutz;
+          p.k[0]-=.133*stutz;p.k[1]-=.18*blick;p.s[1]-=.083*blick;
+        });
     }
     const M=[0,0,-1.03],weg=[[54.1,'gerade',M,0],[54.8,'gerade',M,0],
       [55.44,'fangen',[.015,0,-.196],-.105],[55.83,'stolpert',[.02,0,.48],-.225],
@@ -142,7 +149,7 @@
       [58.22,'blickkontakt',[-.34,0,1.65],-1.57],[58.95,'befreit',[-.316,0,1.65],-1.57],
       [59.24,'lehnen',[-.43,0,1.65],-1.62],[59.67,'haelt',[-.454,0,1.65],-1.59],
       [60.59,'lehnen',[-.433,0,1.65],-1.58],[62.73,'haelt',[-.44,0,1.65],-1.59],[65,'haelt',[-.44,0,1.65],-1.59]];
-    // Auftritte im Bahnsteigsystem. Während der Stützphase bleibt das Ziel
+    // Schritte im Bahnsteigsystem. Während der Stützphase bleibt das Ziel
     // im Raum stehen. Nur der freie Fuß bekommt einen Bogen über die Schwelle.
     const tritte=[
       [[54.8,.12,-.98],[55.24,.134,-.421],[56.02,.198,.996],[56.77,-.285,1.754]],
@@ -162,6 +169,10 @@
     }
     const ausstieg=(v,dt,A)=>spiele(v,A.t,weg,1,Y,(p,t,ort,w)=>{
       fussPlan(p,tritte,t,ort,w,.43);
+      // Sie prüft erst seine Hände. Beim Wiedersehen folgt der Blick.
+      const hand=stoss(56.86,57.47,58.4,t),seufzen=stoss(58.53,59.16,60.73,t);
+      p.k[0]+=.193*hand-.081*seufzen;p.s[0]+=.082*hand;
+      p.h[3]+=.056*seufzen;p.s[2]-=.05*seufzen;
       if(t<56.82){
         const g=rampe(54.78,55.22,t)*rampe(56.82,56.43,t);
         p.s[1]+=.145*g*Math.sin((t-54.91)*8.21);
@@ -179,7 +190,10 @@
       [[55.2,-1.34,2.1],[56.92,-1.177,1.821],[60.24,-1.022,1.81]]];
     const retten=(v,dt,A)=>spiele(v,A.t,abfangen,1,Y,(p,t,ort,w)=>{
       fussPlan(p,stuetz,t,ort,w,.39);
-      const zittern=.011*rampe(60,58.8,t);
+      const zittern=.013*rampe(60,58.8,t);
+      const atem=stoss(56.97,57.72,58.96,t);
+      p.s[0]+=.109*atem;p.k[0]+=.13*atem;
+      p.s[1]-=.059*stoss(58.14,58.64,59.48,t);
       p.hr[2]+=zittern*Math.sin(37*t);p.hl[2]+=zittern*Math.sin(34*t);
     });
     // Beiden Sohlen bleibt auf der Frontstufe Platz. Die eigentliche Last
@@ -323,44 +337,56 @@
     const alle={...kabine,salto,kobalt}, ziel=V(12,Y+.74,1.28);
     const bogen=ab=>({bogen:t=>({kampf:true,zielt:t+ab<47.36,frei:t+ab>=47.51,los:t+ab>=47.36&&t+ab<47.51,nachhalten:t+ab>=47.36&&t+ab<47.51,inHand:true,spann:rampe(39.81,41.39,t+ab),ziel,kant:.075+.175*rampe(41.24,39.46,ab+t)+.119*stoss(47.36,47.51,47.72,ab+t),sofort:t+ab<39.96})});
     const szenen=[
-      { ab: 0, ...set(kabine,fest([19,12,39],[-5,7,24],[0,6,-14],[-4,5,-14],52,49,.028)) },
-      { ab: 1.26, ...set(kabine,fest([7,.58,4.9],[4.4,1.17,1.3],[-1,1,-1.42],[-.9,.99,-1.44],51,48),{fahrt:beiA}) },
+      { ab: 0, ...set(kabine,fest([-23,5.6,22],[-13,3.8,14],[1,4,-21],[-2,2,-16],52,46,-.038)) },
+      { ab: 1.26, ...set(kabine,fest([10,-.27,1.9],[3.3,.77,.15],[-1,.81,-1.42],[-.28,1.06,-1.42],43,49,-.035),{fahrt:beiA}) },
       { ab: 2.67, ...dach(fest(rad(ort,[1.65,1.54,1.172]),rad(ort,[.893,1.58,1.09]),rad(ort,[.04,1.465,0]),rad(ort,[.079,1.506,0]),31,27)) },
-      { ab: 5.1, ...set(kabine,fest([.094,1.416,-.42],[-.404,1.322,-.652],[-1.48,1.136,-1.49],[-1.452,1.218,-1.503],37,42),{fahrt:beiA}) },
+      { ab: 5.1, ...set(kabine,fest([-.026,1.398,-.347],[-.601,1.289,-.74],[-1.385,1.207,-1.504],[-1.396,1.262,-1.506],36,33),{fahrt:beiA}) },
       { ab: 7.52, ...set(kabine,fest([-2.29,1.37,-1.51],[-3.14,1.42,-1.42],[-6.74,1.12,-1.48],[-7.54,1.17,-1.39],62,56,.042),{fahrt:beiA}) },
-      { ab: 9.02, ...set(kabine,fest([-2.07,1.49,-.93],[-1.65,1.37,-.76],[-.46,1.18,-.97],[-.41,1.16,-.727],48,34),{fahrt:beiA}) },
-      { ab: 10.37, ...set(kabine,fest([-7.8,1.98,3.32],[-4.15,1.02,1.895],[1,1.11,-1.46],[.38,1.28,-1.38],44,36,-.043),{fahrt:beiB}) },
+      { ab: 9.02, ...set(kabine,fest([-1.472,1.37,-.36],[-1.149,1.198,-.477],[-.434,1.118,-.623],[-.433,1.141,-.612],42,34),{fahrt:beiA}) },
+      { ab: 10.37, ...set(kabine,fest([-10,.58,.791],[-4.53,.967,-1.023],[1,.81,-1.46],[.38,1.026,-1.38],45,39,-.038),{fahrt:beiB}) },
       { ab: 12.35, ...dach(fest(rad(ort,[1.076,1.64,1.12]),rad(ort,[2.76,1.18,1.17]),rad(ort,[.07,1.52,0]),rad(ort,[.06,1.27,0]),33,42)) },
       { ab: 15.5, spuren: [T1(4.35, 1, { sohle: .9, tempo: [[0, 1], [1.05, .62], [1.4, .8]] })], platz: 0, licht: { az: 1.1, hoch: .5, kraft: 1.15, farbe: 0xc4d6ff, fuell: 1.55 }, kamera: { art: 'schaut', von: [-139.46, 55.74, -89.27], bis: [-139.27, 55.43, -87.77], breit: .1, auf: [.5, 0, .7], aufBis: [.34, 0, .67], fov: [62, 66], hand: .5 } },
       { ab: 16.57, spuren: [T1(5.41, .92)], platz: 0, licht: { az: 1.1, hoch: .5, kraft: 1.15, farbe: 0xc4d6ff, fuell: 1.55 }, kamera: { art: 'folgt', ab: [3.57, -2.63, 1.356], abBis: [-1.26, -3.58, .38], auf: [.314, 0, .719], fov: [66, 62], hand: .6, roll: [-.05, .08] } },
       { ab: 18.9, spuren: [T1(8.95, .95)], platz: 0, licht: { az: 1.1, hoch: .5, kraft: 1.15, farbe: 0xc4d6ff, fuell: 1.55 }, kamera: { art: 'folgt', ab: [5.6, -2.0, -.4], abBis: [3.4, 1.9, .5], auf: [-1.2, 0, 1.0], fov: [56, 50], hand: .5, roll: [.06, -.05] } },
-      { ab: 20.48, ...set({...kabine,kobalt},fest([-4.4,2.35,2.05],[-1.427,1.045,.747],[-1.06,1.88,-1.42],[-.508,1.046,-1.42],47,42,.047),{fahrt:beiB}) },
+      { ab: 20.48, ...set({...kabine,kobalt},fest([-3.14,1.983,1.741],[-1.479,1.066,.33],[-1.06,1.592,-1.42],[-.508,1.046,-1.42],46,39,.047),{fahrt:beiB}) },
       { ab: 22.44, ...set({...kabine,salto},fest([4.16,3.816,2.84],[2.216,.738,1.419],[.42,4.14,-1.41],[.385,.904,-1.42],57,39,.047),{fahrt:beiA}) },
       { ab: 24.05, ...set(alle,fest([2.875,.86,-.286],[3.561,1.13,-2.636],[.34,1.062,-1.41],[.36,.988,-1.42],42,39),{fahrt:beiA}) },
-      { ab: 25.7, ...set(alle,fest([5.931,2.847,-3.895],[2.746,1.806,-3.31],[-1.081,1.484,-1.46],[.19,1.049,-1.41],58,39,.038),{fahrt:beiA}) },
+      { ab: 25.7, ...set(alle,fest([4.391,1.458,-3.887],[2.477,.741,-3.18],[.212,1.082,-1.426],[.355,1.12,-1.41],51,41,.038),{fahrt:beiA}) },
       { ab: 27.64, ...set(alle,fest([1.69,.776,.98],[1.036,1.028,.304],[.34,.94,-1.488],[.413,1.223,-1.469],44,39),{fahrt:beiA}) },
       { ab: 29, ...set(alle,fest([-.26,1.147,-2.558],[-.401,1.426,-2.386],[-1.13,.99,-1.667],[-1.275,1.14,-1.583],37,42),{fahrt:beiA}) },
       { ab: 30.42, ...set(alle,fest([2.81,1.69,-1.43],[4.24,1.53,-1.47],[7,1.21,-1.47],[8,1.16,-1.49],58,54,-.055),{fahrt:beiB}) },
       { ab: 31.97, ...set({...alle,orkan},fest([.17,.791,4.369],[1.357,2.49,5.543],[2.7,.922,2.7],[2.7,2.146,2.7],39,51,.031),{speer:true}) },
       { ab: 34.11, ...set({...alle,orkan},fest([6.22,3.16,8.514],[.171,5.445,7.038],[2.7,3.009,2.691],[2.7,5.781,2.7],57,43,.044),{speer:true}) },
-      { ab: 35.77, ...set({...alle,orkan},fest([12,12,32],[17,18,44],[6,2.41,1],[9,2.785,.51],52,49),{speer:true}) },
+      { ab: 35.77, ...set({...alle,orkan},fest([.85,5.95,5.741],[4.553,6.78,4.974],[2.7,6.347,2.7],[2.71,6.29,2.72],43,46,-.047),{speer:true}) },
       { ab: 37.67, ...set({...alle,orkan},fest([4.887,4.253,6.265],[1.117,.829,5.279],[2.7,3.353,2.7],[2.7,.567,2.7],61,41),{speer:true}) },
       { ab: 39.29, ...set({...alle,sehne:schuss},fest([4.795,.858,5.775],[3.088,1.616,5.454],[3.264,1.066,3.809],[3.372,1.381,3.697],44,40),bogen(39.29)) },
-      { ab: 41.55, ...set({...alle,sehne:schuss},fest([3,5,-12],[-.72,2.5,-14.5],[-5,-1.3,-8.34],[-5,-2.6,-8.34],54,48,.09),bogen(41.55)) },
+      { ab: 41.55, ...set({...alle,sehne:schuss},fest([13,20,40],[9,17,35],[9,.94,-1.42],[8,.53,-1.42],54,51,-.018),bogen(41.55)) },
+      { ab: 42.64, ...set({...alle,sehne:schuss},fest([1.62,2.98,-12],[-.72,1.67,-14.5],[-5,-1.3,-8.34],[-5,-2.61,-8.34],53,46,.063),bogen(42.64)) },
       { ab: 43.34, ...set({...alle,basalt:fels,sehne:schuss},fest([-6.799,-5.057,-4.72],[-4.4,-5.077,-4.906],[-5,-4.742,-7.001],[-5,-4.103,-7.09],53,45,-.04),bogen(43.34)) },
       { ab: 45.59, ...set({...alle,basalt:fels,sehne:schuss},fest([-2.528,-4.806,-4.275],[-3.14,-3.298,-4.261],[-5,-4.281,-7.026],[-5,-2.289,-7.15],43,45,.03),bogen(45.59)) },
       { ab: 47, ...set({...alle,sehne:schuss},fest([2.84,1.554,5.048],[3.55,1.59,5.147],[3.264,1.354,3.783],[3.72,1.379,3.625],46,41,-.058),bogen(47)) },
+      { ab: 47.45, ...set({...alle,sehne:schuss},{...fest([-.94,.287,1.24],[-1.06,.371,.48],[.121,0,-.076],[.27,-.036,-.1],36,44,-.066),pfeil:true},bogen(47.45)) },
       { ab: 47.77, ...set(alle,fest([9.549,1.526,2.597],[10.49,.79,2.26],[12,.72,1.29],[12,.58,1.17],39,41)) },
       { ab: 48.57, ...set(alle,fest([8,3.68,6.41],[6,2.13,5.49],[14,.12,-1.65],[8,.43,-2.94],54,48)) },
-      { ab: 49.86, ...set({...alle,basalt:fels},fest([1.58,20.44,.78],[-.8,15.95,-.43],[2,0,-4.47],[-.4,0,-4.69],51,48,.053)) },
+      { ab: 49.86, ...set({...alle,basalt:fels},fest([4.17,15.92,4.19],[-3.63,11.44,-.08],[2.8,.47,-4.21],[-1.11,.64,-4.57],55,51,.079)) },
       { ab: 51.96, ...set({...alle,basalt:fels,sehne:schuss},fest([-7.81,2.57,-4.93],[-13.55,1.59,-4.825],[-1.7,1.13,-5.17],[-5.47,1.18,-5.6],63,58,.077)) },
       { ab: 52.51, ...set({...alle,basalt:fels},fest([-3.95,-3.23,-4.13],[-4.37,-2.61,-4.82],[-5,-2.396,-7.11],[-5,-2.74,-7.04],45,39,.019)) },
       { ab: 53.43, ...set(alle,fest([4.81,1.22,5.82],[.81,1.49,4.26],[1.36,1.45,-.446],[-.49,1.15,.84],48,43,.03)) },
-      { ab: 56.53, ...set({...kabine,salto:retten},fest([-1.583,1.419,3.24],[-1.218,1.521,2.842],[-.595,1.343,1.635],[-.603,1.397,1.641],35,34)) },
+      { ab: 56.53, ...set({...kabine,salto:retten},fest([-1.71,1.483,3.09],[-1.423,1.55,2.691],[-.595,1.417,1.635],[-.571,1.437,1.641],33,30)) },
       { ab: 59.53, ...set({...kabine,salto:retten},fest([.061,1.546,2.936],[-.175,1.334,3.194],[-.64,1.375,1.625],[-.661,1.344,1.658],36,34)) },
       { ab: 61.91, ...set({...kabine,salto:retten},fest([-.475,1.568,3.687],[-1.459,1.209,5.689],[-.68,1.31,1.66],[-.668,1.146,1.643],39,40)) },
       { ab: 63.6, stadt: [-142, 54.4, -97], platz: 0, spuren: [], speer: true, bogen: () => ({ frei: true, inHand: true }), licht: { az: .7, hoch: .35, kraft: 1.35, farbe: 0xffc39a, fuell: 1.35 }, stellt: { salto: inReihe('salto', 'introLauert'), kobalt: inReihe('kobalt', 'introHuefte'), sehne: inReihe('sehne', 'introLaessig'), orkan: inReihe('orkan', 'introHaelt'), basalt: inReihe('basalt', 'introBreit') }, kamera: { art: 'fest', von: [-139.61, 55.37, -96.13], bis: [-138.26, 55.59, -97.1], auf: [-142.4, 55.35, -96.4], aufBis: [-142.4, 55.85, -96.95], fov: [60, 59], hand: .25 } },
       { ab: 68.6, spuren: [], stadt: [-125, 0, 54], platz: S, stellt: { salto: (v, t) => spiele(v, t, [[0, 'gerade', [-125, 0, 54.2], 0], [9, 'gerade', [-125, 0, 54.2], 0]]) }, kamera: { art: 'fest', von: [-125, 60, -18], bis: [-125, 2.9, 48.6], auf: [-122, 40, 60], aufBis: [-125, 1.5, 54.2], fov: [58, 58], hand: .1 } }];
+    // Nur an einer freien Seite um den Blickpunkt fahren. Enge Kabinen
+    // bleiben auf geraden Bahnen, damit die Kamera keine Wände streift.
+    const boegen={0:[.5,1.42,1.38],20.48:[.21,-.19,.47],24.05:[.44,-.18,.21],
+      25.7:[.37,-.16,-.44],34.11:[.15,-.13,.53],35.77:[.16,-.687,.56],
+      39.29:[.19,.18,.24],45.59:[.38,.14,-.143],49.86:[-.38,.34,1.08],56.53:[-.16,.052,.09]};
+    for(const z of szenen)if(z.bahn){
+      if(boegen[z.ab])z.kamera.bogenfahrt=boegen[z.ab];
+      if(z.ab===41.55 || z.ab===49.86)z.kamera.breite=2;
+      z.kamera.bl=z.ab===41.55||z.ab===0||z.ab===49.86?0:.32;
+    }
     for(let i=0;i<szenen.length;i++)szenen[i].bis=szenen[i+1]?.ab??DAUER;
     const schall=(a,b,c)=>(I,A,o,X)=>{ X.noise(a,b,c); };
     const stof=(k)=>(I,A,o,X)=>{
@@ -368,6 +394,19 @@
       X.tone(88,.32,'sine',.37*k,.31);
     };
     const faden=(I,A,o,X)=>{if(X.thwip)X.thwip();else X.web?.()};
+    // Radsätze, Materialspannung und Relais. Nach dem Ausschalten der
+    // Motoren bleibt kurz nur das Laufgeräusch der Wagen.
+    const schienenstoss=k=>(I,A,o,X)=>{
+      X.noise(.104,.125*k,0,{tp:1400});
+      X.tone(116,.134,'sine',.107*k,.35);
+      X.noise(.073,.104*k,0,{tp:1780,bei:.106});
+    };
+    const brueckenlast=k=>(I,A,o,X)=>{
+      X.noise(.49,.24*k,0,{tp:288});
+      X.noise(.264,.085*k,1993,{bei:.079});
+      X.tone(62,.57,'sine',.196*k,.61);
+    };
+
     return {
       dauer:DAUER, szenen, route, abschuss, abzweig, wagen, uhr:.925, hoehe:Y, platz:S, radius:31, logoAb:65.16,
       aufbau:o=>window.CITY_NACHTLINIE(T,o,Y),
@@ -375,9 +414,7 @@
       blende:t=>Math.max(1-weich(t/.51),weich((t-63.28)/.32)*(1-weich((t-63.6)/.49))),
       ganoven:{},
       titel:[[.27,2.18,'EAST RIVER','Kraftwerk  /  01:32 Uhr','#ffa94b'],[5.21,2.22,'MIRA','Zugfahrerin der U1 · Saltos Schwester','#ffdb95'],
-        [10.45,1.71,'GEGENZUG','U2 · Dasselbe Gleis','#ffae52'],[16.12,1.81,'SALTO','Netz und Tempo','#77eaff'],
-        [20.63,1.69,'KOBALT','Flug und Technik','#ffbf63'],[32.13,1.87,'ORKAN','Blitz und Donner','#c5a6ff'],
-        [39.5,1.86,'SEHNE','Pfeil und Bogen','#c1fe63'],[43.69,1.89,'BASALT','Stein und Glut','#ff925b']],
+        [10.45,1.71,'GEGENZUG','U2 · Dasselbe Gleis','#ffae52']],
       text:[
         [2.99,2.009,"SALTO","#77eaff","Hey, ich bin's. Ist alles okay?"],
         [5.16,3.648,"MIRA","#ffdc95","Die Bremse greift nicht. Ich hab den ganzen Zug voll Leute."],
@@ -399,18 +436,27 @@
       ereignis:[
         [.13,(I,A,o,X)=>{X.noise(4,.07,0,{tp:428}); X.tone(56,2.54,'sine',.048,.82)}],
         ...[1.42,1.63,2.41,2.62].map(t=>[t,(I,A,o,X)=>X.tone(770,.115,'sine',.049,1.08)]),
+        [1.32,schienenstoss(1.05)],[1.84,schienenstoss(.88)],[2.37,schienenstoss(.63)],
+        [5.92,schienenstoss(.47)],[6.58,schienenstoss(.52)],[7.53,schall(1.45,.132,590)],
+        [7.71,schienenstoss(.88)],[8.46,schienenstoss(.71)],
         [9.07,schall(2.42,.09,1400)],[10.43,(I,A,o,X)=>{for(const f of [238,311])X.tone(f,.91,'sawtooth',.021,.94)}],
         [15.85,schall(1.37,.094,620)],[20.59,schall(2.07,.116,990)],[20.97,stof(.89)],
         [22.57,schall(.74,.11,510)],[23.36,stof(1.06)],...abschuss.map(t=>[t,faden]),
+        [26.11,schienenstoss(.57)],[26.98,schienenstoss(.52)],
         [27.51,schall(2.57,.097,1802)],[29.24,stof(.52)],[30.43,schall(1.53,.129,540)],
-        [33.37,schall(1.29,.116,920)],[34.6,stof(.66)],[35.14,schall(2.88,.173,1960)],[38.31,stof(1.5)],
-        [41.68,schall(1.8,.145,270)],[42.69,stof(.93)],[44.74,stof(.96)],[45.89,schall(1.03,.158,170)],[46.92,stof(1.07)],
+        [33.37,schall(1.29,.116,920)],[34.6,stof(.66)],[35.14,schall(2.88,.173,1960)],[35.86,brueckenlast(.95)],[36.16,schall(.42,.074,3020)],
+        [36.93,(I,A,o,X)=>{X.noise(.089,.138,3440);X.tone(149,.55,'triangle',.117,.23)}],
+        [37.53,schienenstoss(.61)],[38.31,stof(1.5)],
+        [41.68,schall(1.8,.145,270)],[42.69,stof(.93)],[43.42,brueckenlast(.75)],[44.74,stof(.96)],[45.19,brueckenlast(.65)],[45.89,schall(1.03,.158,170)],[46.92,stof(1.07)],
         [47.36,(I,A,o,X)=>{X.noise(.212,.21,1630);X.tone(795,.51,'triangle',.053,.39)}],
         [47.865,(I,A,o,X)=>{X.noise(.156,.18,2244);X.tone(1457,.56,'sine',.054,.94)}],
-        [48.35,stof(.52)],[49.87,schall(2.51,.17,530)],[51.22,stof(.69)],[51.97,schall(1.41,.145,1310)],
+        [48.35,stof(.52)],[48.58,schienenstoss(.95)],[49.16,schienenstoss(.62)],
+        [49.87,schall(2.51,.17,530)],[50.18,schienenstoss(.69)],[50.96,schienenstoss(.86)],
+        [51.22,stof(.69)],[51.63,schienenstoss(1.2)],[51.97,schall(1.41,.145,1310)],
+        [52.54,brueckenlast(.82)],[53.3,schienenstoss(.4)],
         [54.1,stof(.39)],[54.38,schall(.59,.088,960)],[55.28,stof(.18)],[55.784,stof(.17)],[56.26,stof(.12)],
         [64.45,(I,A,o)=>o.musik('titel')]
-      ]
+      ].sort((a,b)=>a[0]-b[0])
     };
   };
   let HAL = null; window.CITY_INTROBUCH.haltung = () => HAL; window.CITY_INTROBUCH.setzeHaltung = (h) => { HAL = h; };

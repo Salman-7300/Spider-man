@@ -390,6 +390,18 @@
       const S = { h: [0, 0, .95 + .035 * s, .06 + kipp, 0, K.roll * .5], s: [.05, 0, 0], k: [.02, 0], hl: [.10, .46, .92 + .02 * c], hr: [.08, -.46, .92 - .02 * c], fl: [-.02, .13, .10 + .03 * s, .95], fr: [-.24, -.14, .26 - .03 * s, 1.15] };
       const neig = K.sturz ? 1.55 + 1.35 : 1.50 - klemm(K.steig || 0, -1.35, 1.35), F = { h: [0, 0, .95 + .02 * s, neig, 0, K.roll], s: [-.10, 0, 0], k: [K.sturz ? -.3 : -1.0, 0], hl: [-.13, .33, .80], hr: [-.13, -.33, .80], fl: [-.05, .085, .03, 1.30], fr: [-.11, -.085, .06, 1.35] };
       for (const q in S) P[q] = mische(S[q], F[q], u); P.b = u; P.kopf = P.k;
+      // Schubvektor ausgleichen. Der kurveninnere Stiefel zieht an, die
+      // äußere Hand stabilisiert. Zielen und Tragen haben danach Vorrang.
+      if(!K.sturz){
+        const bank=klemm(K.roll,-.84,.84), sink=klemm(-p.vel.y/13,0,1)*(1-u);
+        P.s[2]-=.19*bank;P.kopf[1]-=.23*bank;
+        P.h[3]-=.12*sink;
+        for(const i of [-1,1]){
+          const a=i>0?P.hl:P.hr, f=i>0?P.fl:P.fr;
+          a[1]+=i*(.18*sink+.25*Math.max(0,i*bank));a[2]-=.25*bank*i;
+          f[0]+=i*.14*bank;f[2]+=.17*Math.max(0,-i*bank)+.09*sink;
+        }
+      }
       if (K.arm) { const y = p.facing, dx = K.arm.ort.x - p.pos.x, dy = K.arm.ort.y - p.pos.y - 1.42, dz = K.arm.ort.z - p.pos.z, l = Math.hypot(dx, dy, dz) || 1, vx = (dx * Math.sin(y) + dz * Math.cos(y)) / l, lx = (dx * Math.cos(y) - dz * Math.sin(y)) / l, i = K.arm.hand === 'L' ? 1 : -1, w = klemm(K.arm.t / .10, 0, 1) * (1 - u), z = [vx * .60, i * .19 + lx * .60, 1.40 + dy / l * .60]; const n = i > 0 ? 'hl' : 'hr'; P[n] = mische(P[n], z, w); P.s = mische(P.s, [0, i * -.35, 0], w); }
       if (o.traegt && o.traegt()) { P.hl = mische(P.hl, [.40, .10, 1.28], .95); P.hr = mische(P.hr, [.38, -.12, 1.02], .95); }
       if (K.brenn || K.brennAus > 0) beideHaende(P, K.brenn ? K.brenn.ort : treffEnde, (K.brenn ? K.brenn.ein : K.brennAus / .16) * (1 - u * .4));

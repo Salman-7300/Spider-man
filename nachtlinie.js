@@ -5,6 +5,27 @@
   window.CITY_NACHTLINIE=function(T,o,Y){
     const V=(...a)=>new T.Vector3(...a), pi=Math.PI;
     const clamp=n=>Math.max(0,Math.min(1,n)), ease=(a,b,t)=>{const u=clamp((t-a)/(b-a));return u*u*(3-2*u)};
+    // Lautstärke der Vokale aus Miras drei Aufnahmen in bahn164.bin.
+    // 25 Werte je Sekunde, Band 175–2100 Hz, zwischen den Werten überblenden.
+    const stimmen=[
+      [5.16,'001562157aa97464369862102bffeb421010000014226a414dfccedb5229b3128c722346cedbddded62578510000'],
+      [8.95,'0018799db8bec56bdeec88824ced9aa7200000001787982012adb647db2000266431000000'],
+      [56.94,'00019efec71019efc841266554100000001352005b54995102665431000'],
+    ].map(([ab,spur])=>[ab,Array.from(spur,c=>parseInt(c,16)/15)]);
+    function miene(q,t){
+      if(!q.filmMiene)return;
+      let mund=0;
+      for(const [ab,spur] of stimmen){
+        const x=(t-ab+.024)*25, i=Math.floor(x);
+        if(i>=0&&i<spur.length)mund=spur[i]+((spur[i+1]||0)-spur[i])*(x-i);
+      }
+      const hoch=ease(4.93,5.75,t)*(1-ease(10.49,12,t))+.68*ease(25,27,t)*(1-ease(31,32,t));
+      const frei=ease(56.7,57.56,t)*(1-ease(59.04,59.64,t));
+      const blick=ease(6.23,6.52,t)-ease(7.21,7.53,t)-ease(56.6,57.02,t)+ease(57.28,57.6,t);
+      const lid=x=>ease(x-.064,x,t)*(1-ease(x+.022,x+.117,t));
+      const blinzeln=lid(6.158)+lid(8.832)+lid(29.419)+lid(57.92)+ease(59.364,59.56,t);
+      q.filmMiene.set(mund,.81*hoch-.72*frei,blick,blinzeln);
+    }
     const root=new T.Group(), welt=new T.Group(), Batch=window.WEB_HERO_VISUALS.werkstatt.Batch;
     root.name='KraftwerkFilm'; root.position.y=Y; o.szene.add(root,welt);
     function gruppe(g=root){const q=new T.Group(); g.add(q);return q}
@@ -296,6 +317,20 @@
       }
       m.box(.082,.107,2.49,.018,.624,0,rand);
       e.box(.03,.047,1.279,.055,.487,0,band);
+      // Stoßfänger, Wartungsfugen, Lampenfassungen und Frontgitter
+      for(const s of [-1,1]){
+        for(let i=0;i<5;i++){
+          m.box(.028,.017,.336,.076,.24+i*.028,s*.928,rand);
+          m.box(.044,.018,.046,.026,.577,s*(.092+.125*i),alu);
+          m.box(11.25,.014,.014,-5.7,.067+i*.046,s*1.404,stahl);
+        }
+        m.beam([.052,.73,s*1.283],[-.12,2.014,s*1.264],.049,.021,alu);
+        m.box(.108,.17,.424,.04,.418,s*.94,dunk);
+        m.box(.101,.032,.47,.051,.514,s*.94,alu);
+        m.box(.147,.14,.483,.064,-.15,s*.99,rand);
+        e.box(.082,.043,.202,.095,.559,s*1.026,gelb);
+        for(let i=0;i<7;i++)m.box(.044,.011,.451,.05,.19+.034*i,s*.328,rand);
+      }
       m.box(.31,.366,2.636,-.148,2.198,0,lack);
       gl.box(.026,1.416,2.562,-.03,1.335,0,0xffffff);
       for(let s of [-1,1])m.beam([.015,.643,s*.91],[.015,.949,s*.25],.026,.03,rand);
@@ -341,9 +376,10 @@
     }
     const blauZug=zug(0), gelbZug=zug(1);
     // Die Fahrerin trägt die Dienstmütze auch beim Aussteigen.
-    const kappe=gruppe(),stoff=new Batch();kreis(stoff,.123,.064,0,.01,0,0x132339);
+    const kopfBindung=new T.Quaternion(-.14184,.00332,.02318,.98961).normalize();
+    const kappe=gruppe(),stoff=new Batch();kreis(stoff,.133,.085,0,.007,0,0x132339);
     kreis(stoff,.119,.012,0,-.01,0,0xd78f32);stoff.box(.187,.018,.112,0,-.027,.092,rand);
-    stoff.box(.038,.037,.014,0,.016,.122,0xffcd6a);kreis(stoff,.134,.022,0,.046,0,0x293f69);fertig(stoff,kappe);
+    stoff.box(.038,.037,.014,0,.016,.122,0xffcd6a);kreis(stoff,.137,.024,0,.044,0,0x293f69);fertig(stoff,kappe);
     // Je einer der gelben Griffe bei -3.44, -5.52, -7.60 und -9.68 m,
     // jeweils um 57 cm versetzt. Haltepunkte sind im Wagen befestigt.
     const gaesteDaten=[
@@ -403,14 +439,19 @@
         m.quaternion.setFromUnitVectors(achse,d.normalize());m.updateMatrix();o.setMatrixAt(o.count++,m.matrix);
       },ende(){o.visible=o.count>0;o.instanceMatrix.needsUpdate=true}};
     }
-    const seil=pool(272,0xeaffff), blauLicht=pool(135,0x537dff,.39),blitz=pool(141,0xc0fbff),partikel=pool(109,0xffbb60);
+    const seil=pool(272,0xeaffff), blauLicht=pool(135,0x537dff,.39),blitz=pool(141,0xc0fbff),partikel=pool(146,0xffbb60);
     const ladungen=Array.from({length:6},()=>licht(0,0,0,0x81edff,1.58));
     const stromLicht=licht(0,0,0,0x71a1ff,3.8),wucht=licht(0,0,0,0xff9947,1);
     const jet=Array.from({length:2},()=>[geo(new T.ConeGeometry(1,1,12),uni(0x279eff,.49)),
       geo(new T.ConeGeometry(1,1,12),uni(0xfff3db)),licht(0,0,0,0x57b8ff,1.08)]);
     const pfeil=gruppe(), p=new Batch();
     p.box(.823,.026,.026,0,0,0,0xd7ff85);p.box(.357,.064,.043,-.195,0,0,0x87ce35);
-    p.box(.136,.071,.071,.358,0,0,kalt);fertig(p,pfeil,hell);
+    p.box(.136,.071,.071,.358,0,0,kalt);
+    for(const i of [-1,1]){
+      p.beam([-.43,0,.09*i],[-.18,0,.019*i],.018,.039,0xb6fc43);
+      p.beam([.368,0,0],[.283,.072*i,0],.024,.027,kalt);
+    }
+    fertig(p,pfeil,hell);
     const matte=gruppe(), anker=[];
     for(const x of [-111,-104,-97]){
       for(let s of [-1,1]){
@@ -491,16 +532,19 @@
     const staerke=()=>o.impuls?.()??1;
     // Länge und Endpunkte bleiben lesbar, auch wenn die Kamera am Speer vorbeifährt.
     function bogen(a,b,t){
-      const lang=Math.min(1,a.distanceTo(b)*.125), k=staerke(), breite=.018+lang*.019;
+      const lang=Math.min(1,a.distanceTo(b)*.125), k=staerke(), breite=.019+lang*.028;
       let vor=a;
       for(let i=1;i<=23;i++){
-        const j=i/23, f=t*(9+14*k)+i*437, e=(.043+lang*.53)*Math.sin(j*pi)*(.41+.59*k);
+        // Feinere Verästelungen, je näher der Bogen an die Faust kommt.
+        const j=1-(1-i/23)**1.64, f=t*(4+9*k)+i*437, e=(.043+lang*.53)*Math.sin(j*pi)*(.41+.59*k);
         const q=a.clone().lerp(b,j).add(V(Math.cos(f)*.61*e,Math.sin(f*1.7)*e,Math.sin(2.13*f)*.71*e));
         blitz.strich(vor,q,breite);blauLicht.strich(vor,q,breite*2.7);
         if(k>.4&&i%4===0)blitz.strich(vor,vor.clone().add(V(Math.cos(f)*1.62*e,-.98*e,.71*e)),breite*.41);
         vor=q;
       }
     }
+    // Gerichtete Notlampen und Korona bleiben an der Lok bzw. am Speer.
+    const notlicht=[licht(.1,1.03,0,0x36dcff,2,blauZug[0]),licht(.1,1.03,0,0xff8826,2,gelbZug[0])];
     const split=pool(60,0x714634);
     function geröll(t,r){
       split.start();
@@ -521,7 +565,7 @@
       for(let i=0;i<n;i++){
         const u=(t*2.906+i*.483)%1,f=53.4*i;
         const q=a.clone().add(V(richtung*u*(.5+1.36*Math.abs(Math.cos(f))),u*(1.85+1.47*Math.sin(f))-2.27*u*u,.88*u*Math.cos(f*2)));
-        partikel.strich(q,q.clone().add(V(richtung*.164,.08-.221*u,.069*Math.cos(f))),k*(.027-.019*u));
+        partikel.strich(q,q.clone().add(V(richtung*.164,.08-.221*u,.069*Math.cos(f))),k*(.041-.03*u)*staerke());
       }
     }
     function antrieb(v,t,r){
@@ -547,7 +591,7 @@
       const t=A.t,v=A.figs;
       for(const p of [seil,blauLicht,blitz,partikel])p.start();
       geröll(t,r);gewebe(v.salto,r,t,A.B.abschuss);antrieb(v.kobalt,t,r);
-      if(t>=20.96&&t<53.47){
+      if((t>20.96&&t<53.47)&&staerke()>.01){
         for(let s of [-1,1]){
           sprueht(V(r.a-.19,-.379,-1.42+1.367*s),t,t>23.34?.94:0,-1);
           sprueht(V(r.b+.21,-.287,r.z+1.37*s),t,.84);
@@ -560,6 +604,17 @@
         stromLicht.position.copy(rechts);stromLicht.scale.setScalar((.46+.24*staerke()*Math.abs(Math.sin(16*t)))*(1-ease(38.26,38.85,t)));
         const a=V(r.a-.91,2.82,-1.42),z=V(r.b+.91,2.82,r.z);
         if(t<38.27){
+          const speicher=ease(34.15,35.86,t)*(1-ease(37.72,38.26,t));
+          if(speicher>0 && staerke()>.05){
+            // Die Ladung wickelt sich um den erhobenen Arm und zerfällt
+            // beim Abschalten vom Handgelenk zur Speerspitze.
+            let alt=rechts;
+            for(let i=1;i<=27;i++){
+              const u=i/27, w=u*14-t*5, k=speicher*Math.sin(pi*u)*.39;
+              const q=rechts.clone().add(V(k*Math.cos(w),1.31*u,k*Math.sin(w)));
+              blitz.strich(alt,q,.022*speicher);blauLicht.strich(alt,q,.073*speicher);alt=q;
+            }
+          }
           bogen(a,rechts,t);bogen(z,links,t+.314);
           // Ladungsimpulse ziehen von den Motoren in Orkans Hände.
           for(let i=0;i<6;i++){
@@ -571,7 +626,7 @@
         }
         if(t>37.78&&t<38.47)bogen(rechts,V(2.48,0,2.94),t);
       }
-      if(t>41.44&&t<47.06)for(let x of [-10.91,.86])sprueht(V(x,r.hub-1.11,-6.83),t,.87,Math.sign(x));
+      if(t>41.44&&t<47.06&&staerke()>.01)for(let x of [-10.91,.86])sprueht(V(x,r.hub-1.11,-6.83),t,.87,Math.sign(x));
       pfeil.visible=t>=47.36&&t<48.43;
       if(t<47.36&&t>=39.29&&v.sehne?.root.visible)p0=punkt(v.sehne,'lefthand');
       if(pfeil.visible){
@@ -592,6 +647,7 @@
     let eingerichtet=false;
     const setze=(g,{x,z,w})=>{g.position.set(x,0,z);g.rotation.y=w;};
     return {
+      kino:window.CITY_KINOLICHT?.(T,root,welt,gaeste),
       root,tor,phone,bruecke,gaeste,blauZug,gelbZug,pfeil,signal,
       bild(A,zeigt){
         const {t,figs:v}=A;
@@ -609,7 +665,12 @@
         for(const [i,m] of griffe.entries())m.rotation.z=.123*ease(5.45,6.04,t)+.81*ease(28.17+i,28.76+i,t)-.114*ease(28.76+i,28.94+i,t)+.109*ease(28.96+i,29.21+i,t);
         for(let i=0;i<2;i++)zeiger[i].position.x=(i?1:-1)*(.271-.153*ease(4.6,12.41,t));
         for(const m of lichter)m.material.opacity=.55+.44*Math.sin(5.96*t);
-        for(const m of kopflicht)m.scale.setScalar(.433+.85*r.strom);
+        for(const m of kopflicht)m.scale.setScalar(.64+.46*r.strom);
+        for(const m of notlicht){
+          m.visible=t>=41.55&&t<42.64||t>=49.86&&t<51.96;
+          m.material.opacity=t<43?.93:.67;
+          m.scale.set(t<43?9.47:4.08,t<43?4.25:1.75,1);
+        }
         warnDisplay.visible=t<51.52;
         for(const m of motoren)m.visible=r.strom>.07&&(r.strom>.9||Math.sin(54*t)>-.3);
         bruecke.position.y=r.hub;stein.position.y=r.hub-1.738-r.druckHoehe;
@@ -623,9 +684,13 @@
         }
         kappe.visible=!!v.mira&&zeigt.has(v.mira);
         if(kappe.visible){
-          const q=v.mira;const yaw=q.root.rotation.y;
-          kappe.position.copy(punkt(q,'head')).add(V(.014*Math.sin(yaw),.145,.014*Math.cos(yaw)));
-          kappe.rotation.set(0,yaw,0);
+          const q=v.mira;
+          miene(q,t);
+          // Der Hals zeigt schon in der Bindepose nach vorn. Die Inverse
+          // des Kopfknochens richtet den Schirm auf das Gesicht aus.
+          q.knochen.head.getWorldQuaternion(kappe.quaternion);
+          kappe.quaternion.multiply(kopfBindung);
+          kappe.position.copy(punkt(q,'head')).add(V(0,.162,.001).applyQuaternion(kappe.quaternion));
           q.handForm?.('L','halten');if(!phone.visible)q.handForm?.('R','locker');
           if(t<52.6){
             const w=griffe[0].rotation.z;

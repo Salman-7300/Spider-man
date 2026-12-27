@@ -1655,7 +1655,7 @@ const STIMMEN = typeof window !== 'undefined' && window.CITY_STIMMEN ? window.CI
   held: () => (HELDEN ? HELDEN.jetzt : 'haupt'), name: (h) => (HELDEN ? HELDEN.held(h).name : ''), film: () => !!(FILM && FILM.an), leute: () => civilians,
   telefoniert: (c) => !!(c.handy && c.handy.visible && (c.ruhePose === 'telefon' || c.vorhaben && c.vorhaben.tut === 'telefon')),
   wer: (p) => { for (const c of civilians) if (c.pos === p) return { c, frau: /civilian[2468]$/.test(c.visual && c.visual.modell || ''), alt: !!(c.visual && c.visual.root && c.visual.root.userData.alt) }; for (const e of enemies) if (e.pos === p) return e.boss ? null : { c: e, gegner: true }; return null; },
-  mund: () => MUND, redet: (c) => c.state === 'walk' && !!(c.visual && (c.sozialPartner || c.ruhePose === 'reden' && !(c.speed > .1) || c.handy && c.handy.visible && c.ruhePose === 'telefon')),
+  mund: () => MUND, redet: (c) => c.state === 'walk' && !!(c.visual && (c.sozialPartner && !c.gafft && c.gehZustand==='sozial' && c.ruhePose==='froh' || c.ruhePose === 'reden' && !(c.speed > .1) || c.handy && c.handy.visible && c.ruhePose === 'telefon')),
   /* Welche Figur gehoert zu dieser Stimme: im Film die Darsteller, sonst Held, Helfer oder Boss */
   figur: (s) => { if(INTRO?.an)return INTRO.an.figs[s==='haupt'?'salto':s]; const F = FILM && FILM.an, A = F && F.A; if (A && A.boss && (s === 'enforcer' || s === 'schatten')) return A.boss.vis; if (A && A.helfer && F.helfer && F.helfer.id === s) return A.helfer.vis; if (HELDEN && HELDEN.jetzt === s) return heroVisual; return HELFER && HELFER.an && HELFER.an.id === s ? HELFER.an.v : null; },
   zeige: (h, t, d) => { if (HELFER && HELDEN) HELFER.zeige(HELDEN.held(h).name, '#' + HELDEN.held(h).farbe.toString(16).padStart(6, '0'), t, d + .5); } }) : null;
@@ -1863,12 +1863,16 @@ function zeichneBild() {
   if (FEINBILD) FEINBILD.uhrAn();
   /* Beim Wechsel der Grafikstufe kann ein Bild scheitern, waehrend die neuen
      Shader entstehen: aufraeumen, melden, naechstes Bild. */
+  const aufnahme = INTRO?.an?.Z?.bahn ? INTRO.an : null;
+  const setLicht = aufnahme?.set?.kino;
   try {
+    setLicht?.vor(aufnahme, camera, sun, himmel, untenLicht, scene.fog, scene, introSpeer, regieKraft());
     if (kette) REGIE.bild.zeichne('hoch');
     else if (FEINBILD && FEINBILD.moeglich()) FEINBILD.zeichne(scene, camera);
     else renderer.render(scene, camera);
   } catch (e) { if (window.__WEBHERO_TEST__) throw e; schrittFehler(e); }
   finally {
+    setLicht?.nach();
     if (FEINBILD) FEINBILD.uhrAus();
     if (VERDECKT) VERDECKT.aktiv = false;
     if (NETZSTUFEN) NETZSTUFEN.nach();
@@ -13618,11 +13622,14 @@ function makeGlbVisual(m) {
       const wechsel=plan ? Math.sin(Math.PI*plan.phase) : 0;
       const impuls=Math.sin(Math.PI*glatt((alter-.06)/.66))*(.5+.5*fahrt);
       const sk=plan?.von==='L'?1:plan?.von==='R'?-1:seitenMix;
-      const verwindung=(seitenMix*(.15+.09*schwung)+.12*wind)*(1-.8*wechsel)-sk*.05*wechsel;
+      // Das Seil bremst zunächst die Schultern, das Becken schwingt nach.
+      // Bei einem neuen Anker wird der Impuls ausgeblendet, bevor der Griff wechselt.
+      const federzug=Math.sin(Math.PI*glatt((alter-.105)/.516))*zugLast*fahrt*(1-wechsel);
+      const verwindung=(seitenMix*(.15+.09*schwung+.073*federzug)+.167*wind)*(1-.8*wechsel)-sk*.05*wechsel;
       const streck=zugLast*(.14+.15*tief);
-      drehZuRuhe(knochen.hips,.085-.23*auf-.12*schwung+.085*wechsel,
+      drehZuRuhe(knochen.hips,.085-.29*auf-.12*schwung+.085*wechsel-.114*federzug,
         .82*verwindung,.11*wind+.095*seitenMix,k);
-      drehZuRuhe(knochen.spine,.012+.21*auf-.14*ab-.07*impuls,
+      drehZuRuhe(knochen.spine,.012+.21*auf-.14*ab-.07*impuls+.083*federzug,
         -.64*verwindung,-.06*seitenMix,k);
       drehZuRuhe(knochen.spine1,-.078+.08*wechsel,-.95*verwindung,.06*wind,k);
       drehZuRuhe(knochen.spine2,-.067+.13*wechsel,-.88*verwindung,
@@ -13676,11 +13683,11 @@ function makeGlbVisual(m) {
         // Führknie beim Hochpendeln anziehen. Das gestreckte Bein und
         // der freie Arm laufen dem Drehimpuls des Beckens hinterher.
         const beugung=clamp((1-griff)*(.32+.62*zugBein+.17*schwung)+.18*ab+
-          .14*impuls+.12*wechsel,.014,1);
+          .14*impuls+.12*wechsel+.18*federzug*(1-griff)+.088*wind*sign,.014,1);
         // Im Abschwung bleiben die Beine hinter dem Rumpf. Am Tiefpunkt
         // streckt sich das Stützbein, das freie Knie führt den Aufschwung.
         const hinten=.10+.31*Math.max(0,-nach)+.13*schwung+.15*impuls
-          -zugBein*(.30+.54*beugung)-.115*tief+.04*vorZug+.11*griff*wechsel;
+          -zugBein*(.30+.54*beugung)-.115*tief+.04*vorZug+.11*griff*wechsel+.159*griff*federzug-.07*sign*wind;
         const tiefe=.764-.447*beugung-.12*ab-.053*auf+.067*tief;
         const ziel = huefte.clone().addScaledVector(oben, -tiefe)
           .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.079 + beugung*.148+.062*wechsel) + .112*wind - .103*seitZug);
@@ -13800,7 +13807,13 @@ function makeGlbVisual(m) {
       const hip = knochen.hips; if (!hip || !knochen.leftfoot || !knochen.rightfoot || !knochen.head) return false;
       const t = E.t, k = E.k, weich = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
       const hoch = weich(t / .05), aus = weich((E.dauer - t) / .22), n = Math.max(0, t - .085);
-      const env = hoch * Math.exp(-4.6 * n) * Math.cos(5.4 * n) * k, kopf = hoch * Math.exp(-5.6 * n) * Math.cos(8.2 * n) * k, w = weich(t / .035) * aus;
+      // Der Rumpf reagiert sofort. Der Kopf folgt mit kurzer Verzögerung,
+      // bevor der zweite Fuß die Bewegung abfängt.
+      const last=E.art==='bauch' ? 1.18 : E.art==='haken' ? .86 : 1;
+      const r=n/last, hzeit=Math.max(0,t-.11);
+      const env=hoch*Math.exp(-4.6*r)*Math.cos(5.4*r)*k;
+      const kopf=weich((t-.028)/.068)*Math.exp(-5.6*hzeit)*Math.cos(8.2*hzeit)*k;
+      const w=weich(t/.035)*aus;
       if (w < .004) return false;
       const m = bewegungsPose(this), D = V3(E.dx, 0, E.dz), S = V3(E.dz, 0, -E.dx).multiplyScalar(E.s), vor = V3(Math.sin(blick), 0, Math.cos(blick)), quer = V3(-vor.z, 0, vor.x);
       const punkt = (f, x, y) => p.clone().addScaledVector(vor, g * f).addScaledVector(quer, g * x).setY(p.y + g * y);
@@ -13827,11 +13840,15 @@ function makeGlbVisual(m) {
         gliedZiel(ob, kn, fuss, z, punkt(.7, i * .3, .5), w, null, 0, true); const zehen = vor.clone().addScaledVector(quer, .3 * i).normalize(); setzeFuss(s, zehen, V3(0, -1, 0).addScaledVector(zehen, -.41 - .3 * Math.sin(Math.PI * u)), w);
       }
       /* Arme: sie bleiben zurueck, wenn der Koerper weggerissen wird */
-      const arme = clamp(env * 1.25, 0, 1) * w;
-      if (arme > .02) for (const s of ['left', 'right']) {
+      const schutz=weich((t-.158)/.134)*aus;
+      const arme=clamp(env*1.25,0,1)*w;
+      if(schutz>.01)welt(knochen.spine2,nachH,-.084*schutz*k);
+      if (arme > .02 || schutz>.01) for (const s of ['left', 'right']) {
         const i = s === 'left' ? -1 : 1, arm = knochen[s + 'arm'], el = knochen[s + 'forearm'], hand = knochen[s + 'hand']; if (!arm || !el || !hand) continue; for (const b of [arm, el, hand]) m.merke(b);
         const griff = bauch ? punkt(.30, i * .10, .98) : dv > .5 ? punkt(.46, i * .34, 1.06 + .10 * i * E.s) : haken ? punkt(.24 + .1 * i * E.s, i * .52, 1.06 + .16 * i * E.s) : punkt(.20 - .06 * i * E.s, i * .54, 1.02 + .20 * kopf + .06 * i * E.s);
-        gliedZiel(arm, el, hand, griff, punkt(-.2, i * .62, .85), arme, null, 0, true);
+        const hochziehen=schutz*(i===E.s?.87:.5);
+        if(hochziehen>0)griff.lerp(punkt(.264,i*.209,bauch?1.09:1.381),weich((t-.139)/.16));
+        gliedZiel(arm,el,hand,griff,punkt(-.12,i*.48,.86),Math.max(arme,hochziehen),null,0,true);
       }
       return true;
     },
@@ -14046,11 +14063,13 @@ function makeGlbVisual(m) {
       if (z < 0.001) return;
       const seite = richtung === 'links' ? -1 : richtung === 'rechts' ? 1 : 0;
       const vor = richtung === 'hinten' ? 0.28 : seite ? -0.12 : -0.4;
+      const rest=Math.sin(Math.PI*clamp((t-.3)/.7,0,1))*clamp(staerke??1,0,1);
       // Keep the authored arm pose. A directional torso overlay fades to
       // zero instead of resetting the rig to Euler zero at either endpoint.
       drehZuRuhe(knochen.spine1, vor, seite * 0.16, seite * 0.25, z * 0.7);
       drehZuRuhe(knochen.spine2, vor * 0.6, seite * 0.1, seite * 0.14, z * 0.6);
-      drehZuRuhe(knochen.head, vor * 0.5, -seite * 0.08, seite * 0.08, z * 0.55);
+      drehZuRuhe(knochen.head,vor*.64,-seite*.19,seite*.11,rest*.69);
+      drehZuRuhe(knochen.neck,vor*.26,seite*.12,seite*.079,z*.43);
     },
     /* Kletter-Pose: flach an der Wand, Arme und Beine greifen abwechselnd */
     poseKlettern(phase) {
@@ -15581,9 +15600,12 @@ function makeGlbVisual(m) {
       // Becken vor der tatsächlichen Ebene platzieren. Die Orientierung
       // bleibt auch am Scheitel der Ecke unabhängig vom Kamerawinkel.
       if (!m.basis) m.basis=bones.hips.position.clone();
-      const depth=.232+.017*load*pulse+.004*breath+.053*ecke+.014*turn-.018*land;
+      // Erst das Becken vom belasteten Fuß wegdrücken, dann die Schulter
+      // eindrehen. Die Hand- und Fußziele werden erst danach gelöst.
+      const anheben=Math.sin(2*Math.PI*(m.phase-.16))*load*(1-.5*turn);
+      const depth=.232+.023*load*pulse+.004*breath+.053*ecke+.014*turn-.018*land;
       const hp=ref.clone().addScaledVector(N,clamp(plane+depth-ref.dot(N),-1.25,1.25)*w)
-        .addScaledVector(across,lerp(-.056*wave,-.039*last,quer)*load*w)
+        .addScaledVector(across,(lerp(-.056*wave,-.039*last,quer)*load-.017*anheben)*w)
         .addScaledVector(up,(lerp(.021,.012,quer)*load*Math.sin(m.phase*4*Math.PI)+.005*breath-.046*land)*w);
       bones.hips.position.copy(bones.hips.parent.worldToLocal(hp));
       const clip=m.gesichert;
@@ -15598,7 +15620,9 @@ function makeGlbVisual(m) {
       drehUmWeltachse(bones.hips,U,Math.atan2(Math.sin(yaw),Math.cos(yaw))*w);
       drehUmWeltachse(bones.hips,N,-(direction-.065*m.lenken)*w);
       drehUmWeltachse(bones.spine1,N,-.084*m.lenken*w);
-      drehUmWeltachse(bones.spine2,up,.096*zug*quer*load*w);
+      drehUmWeltachse(bones.spine1,up,-.063*anheben*w);
+      drehUmWeltachse(bones.spine2,up,(.096*zug*quer*load+.158*anheben)*w);
+      drehUmWeltachse(bones.neck,up,-.046*anheben*w);
       drehUmWeltachse(bones.neck,N,-.115*m.lenken*w);
       if (quer>0) drehUmWeltachse(bones.neck,across,-.12*quer*w);
       root.updateMatrixWorld(true);
@@ -16162,23 +16186,26 @@ function makeGlbVisual(m) {
       const B=knochen, U=WELT_HOCH;
       const F=new THREE.Vector3(Math.sin(winkel),0,Math.cos(winkel)), L=U.clone().cross(F);
       const glatt=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
-      const druck=glatt(t/(.123+.031*kraft));
+      const stil=koerperStil(id), schwer=id==='basalt', leicht=id==='sehne';
+      const druck=glatt(t/((.123+.031*kraft)*Math.sqrt(stil.masse)));
       const loesen=glatt((t/dauer-.47)/.48);
       const tief=druck*(1-loesen), k=tief*(gross?1:.53+.27*kraft);
-      const masse=id==='basalt'?1.25:id==='sehne'?.84:1;
+      const masse=stil.masse;
       const auf=glatt((t/dauer-.16)/(.32*masse));
       const feder=glatt((t/dauer-.49)/.19)*(1-glatt((t/dauer-.68)/.31));
       const ziel=(x,y,z)=>ort.clone().addScaledVector(L,x).addScaledVector(U,y).addScaledVector(F,z);
       const pos=b=>b.getWorldPosition(new THREE.Vector3());
-      const hip=ziel(.052*k,.89-(.465+.048*kraft)*k+.041*auf*k,-.045*k);
+      const rest=glatt((t/dauer-.38)/.18)*(1-glatt((t/dauer-.56)/.38));
+      const hip=ziel((.052+.11*stil.dreh)*k,.89-(.465+.048*kraft)*k+.041*auf*k+
+        rest*(schwer?-.024:leicht?.069:.035),-.045*k);
       const achse=new THREE.Quaternion().setFromAxisAngle(L,.16+.55*k)
         .multiply(new THREE.Quaternion().setFromAxisAngle(U,winkel));
       flugBecken(hip,achse);
       drehZuRuhe(B.spine,.18+.18*k,.115*k,0,1);
       drehZuRuhe(B.spine1,.08+.17*k-.046*feder,.085*k,.072*k,1);
-      drehZuRuhe(B.spine2,.15*k,.20*k,.12*k,1);
+      drehZuRuhe(B.spine2,.15*k-.074*rest,(.20-stil.dreh*.47)*k,.12*k,1);
       drehZuRuhe(B.neck,-.15-.20*k-.29*auf*k,-.19*k,0,1);
-      drehZuRuhe(B.head,-.105-.23*k,-.14*k,0,1);
+      drehZuRuhe(B.head,-.105-.23*k-.12*rest,-.14*k+stil.dreh*.33*rest,0,1);
       root.updateMatrixWorld(true);
       for(const s of ['left','right']){
         const front=s==='left', i=front ? 1 : -1;
@@ -16186,7 +16213,10 @@ function makeGlbVisual(m) {
         const arm=B[s+'arm'], ell=B[s+'forearm'], hand=B[s+'hand'];
         drehZuRuhe(B[s+'shoulder'],0,i*.16*k,-i*.08*k,1);
         const hinten=!front ? k : 0;
-        const f=ziel(i*(.175+.079*k),front ? .104 : .122+.056*hinten,
+        // Der flachere Stiefel von Salto braucht beim Abstützen etwas
+        // mehr Weg bis zur Straße als die anderen vier Modelle.
+        const sohle=gross && stil===standStile.haupt ? k*(front?.009:.006) : 0;
+        const f=ziel(i*(.175+(.079+stil.breite-.192)*k),(front ? .104 : .122+.056*hinten)-sohle,
                      front ? .235+.054*k : -.235-.298*hinten);
         gliedZiel(bein,knie,fuss,f,front ? ziel(.42,.52,.62) : ziel(-.23,-.52,.23),
           1,U,ort.y+.092);
@@ -16195,7 +16225,7 @@ function makeGlbVisual(m) {
           U.clone().negate().applyAxisAngle(L,kippe),1);
         drehZuRuhe(B[s+'toebase'],front?0:-.48*hinten,0,0,1);
         const zielHand=ziel(i*.385,.92,.16+i*.14);
-        if(front)zielHand.lerp(ziel(.625,.75+.16*auf,-.115),k).addScaledVector(F,-.116*feder*masse);
+        if(front)zielHand.lerp(ziel(.625+stil.seite,.75+.16*auf+rest*(leicht?.22:schwer?-.13:.073),-.115+stil.dreh*.41),k).addScaledVector(F,-.116*feder*masse);
         else if(gross)zielHand.lerp(ziel(-.197,.141,.465),glatt(k));
         else zielHand.lerp(ziel(-.40,.46,.39),k);
         gliedZiel(arm,ell,hand,zielHand,ziel(.62*i,.53,-.18),1,U,ort.y+.1);
@@ -17093,23 +17123,38 @@ function makeGlbVisual(m) {
       pose.huefte = hip;
       pose.ursprung.copy(hip.position);
       const seitenwechsel=a.arm==='L'?-1:1;
+      const stil=koerperStil(a.koerper);
+      // Ein Konter beginnt im Ausweichschritt, eine Folge über dem schon
+      // gesetzten Bein. Der Kontaktpunkt bleibt der des Spiels.
+      const pariert=!!a.ausKonter;
+      const folgen=b.verkette ? (a.stufe%2 ? 1:-1) : 0;
+      const auslage=pariert ? .133 : folgen ? .068 : .012;
+      const abtauchen=(pariert?.132:folgen?.062:.014)*laden;
+      const schluss=a.finisher || a.wucht;
+      const halte=ein*aus;
+      const sprung=kurve((a.t-treff)/.087)*(1-kurve((a.t-treff-.087)/.24));
       // Das hintere Bein gibt den Impuls. Die Hüfte führt vor der
       // Schulter, der Kopf bleibt beim Nachschwingen am Gegner.
       const druck=kurve((phase-.16)/.59)*(1-kurve((a.t-treff-.012)/.27));
       const last = tritt ? -.034+.10*impuls : .035+.104*druck-.055*laden;
-      const mitte = punkt(last, tritt ? -.095-.029*laden : seitenwechsel*(.063*laden-.032*druck),
-        tritt ? .807-.052*laden+(a.feger ? -.097 : .029)*impuls : .796-.074*laden+(a.hebt?.069:.021)*druck);
+      const mitte = punkt(last+.039*(stil.masse-1)*impuls, tritt ? -.095-.029*laden : seitenwechsel*((.063+auslage*.46)*laden-.032*druck),
+        tritt ? .807-.052*laden+(a.feger ? -.097 : .029)*impuls : .796-.074*laden-abtauchen+(a.hebt?.069:.021)*druck);
       hip.position.lerp(hip.parent.worldToLocal(mitte), ein*aus);
       hip.updateMatrixWorld(true);
       const schlag = a.arm === 'L' ? 'left' : 'right';
       if (!tritt) {
-        const hueftDreh=seitenwechsel*(.19*druck-.145*laden-.061*rueck)*ein*aus;
+        const hueftDreh=seitenwechsel*((.19+(schluss?.069:.012))*druck-(.145+auslage)*laden-.061*rueck)*halte;
+        const schulter=knochen[schlag+'shoulder'];
+        if(schulter){
+          pose.merke(schulter);
+          drehUmWeltachse(schulter,WELT_HOCH,seitenwechsel*(.134*impuls-.109*laden)*halte);
+        }
         const dreh = seitenwechsel*((haken?.35:.23)*impuls-(haken?.2:.12)*laden+.092*rueck)*ein*aus;
         pose.merke(hip); pose.merke(knochen.spine);
         pose.merke(knochen.spine1); pose.merke(knochen.neck);
         drehUmWeltachse(hip,WELT_HOCH,hueftDreh);
         drehUmWeltachse(knochen.spine,seite,-(.09*laden+(a.hebt?-.07:.095)*impuls)*ein*aus);
-        drehUmWeltachse(knochen.spine,vor,seitenwechsel*(.117*laden-.085*impuls)*ein*aus);
+        drehUmWeltachse(knochen.spine,vor,seitenwechsel*((.117+auslage)*laden-.085*impuls-.053*sprung)*halte);
         drehUmWeltachse(knochen.spine1, WELT_HOCH, dreh);
         drehUmWeltachse(knochen.neck, WELT_HOCH, -(dreh+hueftDreh)*.77);
       }
@@ -17159,7 +17204,9 @@ function makeGlbVisual(m) {
       if (tritt) {
         const w=ein*aus;
         pose.merke(knochen.spine1); pose.merke(knochen.neck);
-        const dreh=(rund?.31:.14)*impuls-.14*laden;
+        const dreh=((rund?.41:.21)*impuls-.21*laden+.112*sprung)*w;
+        pose.merke(knochen.spine);
+        drehUmWeltachse(knochen.spine,vor,(-.135*impuls+.073*laden)*w);
         drehUmWeltachse(knochen.spine1,WELT_HOCH,dreh);
         drehUmWeltachse(knochen.neck,WELT_HOCH,-dreh*.7);
         // Linke Hand deckt die Wange, rechter Arm gleicht den Bogen aus.
@@ -17168,7 +17215,7 @@ function makeGlbVisual(m) {
           if(!arm||!ell||!hand)continue;
           pose.merke(arm);pose.merke(ell);pose.merke(hand);
           const i=s==='left'?-1:1;
-          const zielArm=i<0 ? punkt(.265,-.205,1.28) :
+          const zielArm=i<0 ? punkt(.265,-.205-.16*rueck,1.28+.122*impuls) :
             punkt(.27-.63*impuls,.235+.31*impuls,1.23-.225*impuls);
           gliedZiel(arm,ell,hand,zielArm,punkt(-.13,.53*i,.77),w,null,0,true);
           drehZuRuhe(hand,0,0,0,w);
@@ -17186,7 +17233,11 @@ function makeGlbVisual(m) {
           sign*(.195+(aktiv?.072*laden:0)),aktiv?1.235-.081*laden:1.28+.055*impuls);
         const pol = punkt(.1,sign*(aktiv && haken ? .68 : .43),aktiv && haken ? 1.16 : .72);
         if (aktiv) {
+          griff.addScaledVector(seite,sign*(auslage+.087*(stil.masse-1))*laden);
+          griff.y-=(pariert?.123:schluss?.086:.038)*laden;
           griff.lerp(ziel,impuls);
+          // Erst nach dem Treffer ausdrehen, dann zur Deckung zurück.
+          if(!a.schatten)griff.addScaledVector(seite,-sign*sprung*(schluss?.145:.065));
           if(a.schatten){
             if(a.schatten.paar)griff.addScaledVector(seite,sign*.122*impuls);
             griff.addScaledVector(seite,sign*(a.hebt?.19:.14)*laden);
@@ -17199,6 +17250,9 @@ function makeGlbVisual(m) {
             griff.addScaledVector(seite,sign*(.056*bogen-.067*rueck));
           }
           if (a.hebt) griff.y -= .27*bogen;
+        } else {
+          griff.y+=.109*impuls-.096*folgen*laden;
+          griff.addScaledVector(vor,-.064*impuls+.082*sprung);
         }
         gliedZiel(arm,ellen,hand,griff,pol,w,null,0,true);
         drehZuRuhe(hand,0,0,0,w);
@@ -19516,7 +19570,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.67.0 · Unter Spannung';
+const BAU_STAND = '1.71.0 · Auf Kollisionskurs';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -21494,12 +21548,20 @@ function updateCamera(dt) {
      Flugrichtung - geglaettet ueber flugGlatt, damit er im Bogen nicht
      hin und her springt, und nur bei Tempo. */
   const vorausWeit = wand ? 0 : clamp((speed - 8) / 22, 0, 1) * (player.onGround ? 0.9 : 1.45);
-  vorausGlatt = lerp(vorausGlatt, vorausWeit, Math.min(1, dt * 2.5));
+  vorausGlatt = lerp(vorausGlatt, vorausWeit, 1-Math.exp(-dt*2.55));
   const target = _v1.copy(player.pos); target.y += wand ? 1.28 : 1.7;
   if (vorausGlatt > 0.01) {
     target.x += Math.sin(flugGlatt) * vorausGlatt;
     target.z += Math.cos(flugGlatt) * vorausGlatt;
   }
+  // In der Luft Blickraum vor dem Scheitel und beim Fallen. Bei einer
+  // manuellen Kamerabewegung, in Häusern und vor Wänden sofort freigeben.
+  const luftig=!wand && autoStufe>0 && !kamZwang && !MISSION_INTERIOR.active && !finale &&
+    !player.onGround && !player.attack && !player.dead && !mausAktiv && mausRuhe>.25;
+  const hochZiel=luftig ? clamp(player.vel.y*.039,-.54,.56)*bewegt : 0;
+  KAM_POSE.vorHoehe=lerp(KAM_POSE.vorHoehe||0,hochZiel,1-Math.exp(-dt*(luftig?4.5:9)));
+  if(wand || kamZwang || mausAktiv || !bewegt)KAM_POSE.vorHoehe=0;
+  target.y+=KAM_POSE.vorHoehe;
   if (rahmen && rahmen.w > .01) { target.x += rahmen.dx; target.z += rahmen.dz; target.y += rahmen.dy; }
   /* Vorausschau darf den Blickpunkt nicht durch eine Fassade schieben.
      Sonst beginnt auch eine genaue Kamerapruefung bereits IM Haus. */
@@ -25363,7 +25425,8 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
                    k.art === 'symkombo' || k.art === 'stampfen' || k.art === 'spin_l' || !!k.tritt;
   player.attack = { type: wieTritt ? 'kick' : 'punch', t: 0, arm, art: k.art,
                     hitDone: false, finisher, stufe, dauer, puls:k.spezial && !stil, wucht: !!k.wucht,
-                    hebt: !!k.hebt, amBoden: player.onGround, netzHaken:!!gebunden };
+                    hebt: !!k.hebt, amBoden: player.onGround, netzHaken:!!gebunden,
+                    koerper:HELDEN?.jetzt, ausKonter:!!target && player.konterT>0 && player.konterZiel===target };
   if (k.frei) { player.attack.frei = true; player.attack.muster = type === 'punch'; }
   if (player.symAn && amBoden && !gebunden && !neu) player.attack.schatten=k;
   if (stil) { player.attack.stil = k; if (stil.beginn) stil.beginn(player.attack, target); }
@@ -29913,6 +29976,15 @@ function bodenHaltung(v, tempo, dt) {
   const standFrei=1-(player.standMix||0);
   const gewicht = (0.052 + 0.044 * Math.sin(elapsed * 1.65)) * m.stand * standFrei;
   const sprint = clamp((tempo - 7) / 4, 0, 1);
+  if (player.anim==='run' && !player.duckt && !player.brems && !player.ein) {
+    const h=koerperStil(HELDEN?.jetzt);
+    const w=clamp(tempo/4,0,1)*(1-m.deckung);
+    const schritt=Math.sin(2*Math.PI*LAUF.ph)*w*LAUF.w, last=Math.cos(4*Math.PI*LAUF.ph)*w*LAUF.w;
+    // Das Gewicht folgt dem vorhandenen Fußzyklus, auch nach einem Stopp.
+    m.dreh(k.spine2,(h.vor-.023)*w+.064*(h.masse-1)*last,
+      h.dreh*.41*w+.083*schritt*h.zug, .12*m.kurve*w*(1.15-h.masse));
+    m.dreh(k.neck,-(h.vor-.023)*w,-.32*h.dreh*w-.045*schritt,0);
+  }
   const tief = clamp(player.duckMisch || 0, 0, 1);
   // Der lange Zyklus enthält bereits eine Rennvorlage. Bei 7 m/s
   // die Brust aufrichten, erst beim Sprint eine stärkere Vorlage zulassen.
@@ -42573,7 +42645,10 @@ function updateCivilians(dtBild) {
     if (c.saCd > 0) c.saCd -= dt;
     if (!c.vorhaben) saUnterwegs(c, dt);
     const dHeld = Math.hypot(player.pos.x - c.pos.x, player.pos.z - c.pos.z);
-    const sichtbar = dHeld < 9 && Math.abs(player.pos.y - c.pos.y) < 6;
+    // Im Gespräch geht ein vorbeilaufender Held vorerst unter. Aus der
+    // Nähe reagieren beide mit einem Blick, die Hände bleiben frei.
+    const imDialog=!!c.sozialPartner;
+    const sichtbar = dHeld < (imDialog?3.2:9) && Math.abs(player.pos.y - c.pos.y) < (imDialog?3:6);
     /* ---- Der Held landet neben einer Gruppe ----
        Dann wird das Gespraech nicht abgebrochen, sondern unterbrochen:
        sie treten einen Schritt zurueck und schauen hin. Ist er wieder
@@ -42600,7 +42675,7 @@ function updateCivilians(dtBild) {
         c.staunT = rand(1.6, 3.4) * (0.6 + (c.neugier || 0.5));
         /* Gefilmt und gerufen wird nur beim Helden. Ein Krankenwagen
            bekommt keine Zurufe. */
-        c.filmt = sichtbar && Math.random() < 0.45 * (c.neugier || 0.5) * 2;
+        c.filmt = sichtbar && !imDialog && Math.random() < 0.45 * (c.neugier || 0.5) * 2;
         if (sichtbar && Math.random() < 0.25 * (c.neugier || 0.5) * 2)
           popupWorld(typeof heldRuf === 'function' ? heldRuf(pick(RUFE)) : pick(RUFE), c.pos, '#ffe9a8');
       }
@@ -42613,7 +42688,7 @@ function updateCivilians(dtBild) {
     /* Ein Teil der Leute laeuft auch ohne den Helden mit dem Handy
        herum - genau das machen Leute auf der Strasse. */
     if (c.handyLaeufer === undefined) c.handyLaeufer = Math.random() < 0.18;
-    c.handy.visible = !!((c.gafft && c.filmt) ||
+    c.handy.visible = !imDialog && !!((c.gafft && c.filmt) ||
       (c.handyLaeufer && !c.geisel && c.state === 'walk' &&
        !(c.schirm && c.schirm.visible)));
 
@@ -42739,7 +42814,7 @@ function updateCivilians(dtBild) {
     } else c.poseT = 0;
 
     /* Wer tippt oder telefoniert, hat das Geraet auch in der Hand. */
-    if (!c.gafft && speed <= 0.1 && (c.ruhePose === 'tippen' || c.ruhePose === 'telefon'))
+    if (!imDialog && !c.gafft && speed <= 0.1 && (c.ruhePose === 'tippen' || c.ruhePose === 'telefon'))
       c.handy.visible = !(c.schirm && c.schirm.visible);
     /* Wer auf der Bank sitzt, haelt weder Handy noch Schirm - die Arme
        liegen im Schoss (poseSitzen). */
@@ -42755,7 +42830,8 @@ function updateCivilians(dtBild) {
          winkt oder redet - jeder in seiner eigenen Haltung. */
       if (c.jubelt === undefined) c.jubelt = Math.random() < 0.3;
       if (!c.gaffPose) c.gaffPose = pick(['umschauen', 'warten', 'froh', 'winken', 'reden']);
-      if (!c.filmt && !(ruf > 45 && c.jubelt)) c.ruhePose = c.gaffPose;
+      if (imDialog) c.ruhePose = 'idle';
+      else if (!c.filmt && !(ruf > 45 && c.jubelt)) c.ruhePose = c.gaffPose;
     } else c.gaffPose = null;
     /* Erst JETZT steht die Haltung fest. Wer winkt, jubelt oder redet,
        steckt das Handy weg - ausser er filmt gerade, dann ist das Handy
@@ -43024,7 +43100,7 @@ function updateCivilians(dtBild) {
        warten, sich umsehen. Vorher standen 22 Figuren in derselben Pose. */
     let zAnim;
     if (LEUTE && speed <= 0.1 && LEUTE.posiert(c)) zAnim = 'idle';
-    else if (c.gafft && !c.filmt && ruf > 45 && c.jubelt &&
+    else if (c.gafft && !imDialog && !c.filmt && ruf > 45 && c.jubelt &&
         c.visual.hatClip && c.visual.hatClip('jubel')) zAnim = 'jubel';
     /* ---- Gehen oder Rennen ----
        Passanten spielten IMMER die Rennbewegung, egal ob sie mit 1,6 m/s
@@ -43034,6 +43110,9 @@ function updateCivilians(dtBild) {
        Tempo, welche Bewegung ueberhaupt laeuft. */
     else if (speed > 3.2) zAnim = 'run';
     else if (speed > 0.1) zAnim = 'walk';
+    // „froh“ und „umschauen“ beschreiben Gesprächsrollen. Die Ganzkörper-
+    // Clips werfen den Kopf zurück und verhindern den Blickkontakt.
+    else if(imDialog && c.gehZustand==='sozial' && c.ruhePose!=='winken')zAnim='idle';
     else zAnim = c.ruhePose || 'idle';
     // Mehrere mitgelieferte Clips enthalten eine Hocke, sitzende
     // Gespräche oder Schritte. Nur der Oberkörper soll zum Handy greifen.
@@ -43092,6 +43171,7 @@ function updateCivilians(dtBild) {
       } else if (c.visual.haltAufrecht) c.visual.haltAufrecht(c.schirm, 0.12);
     }
     if (LEUTE) LEUTE.haltung(c, dt, dRaum, speed);
+    if (dRaum < 16 && c.visual.mimik) FACETTEN?.antwort?.(c,dt,elapsed);
     if (GANG) GANG.nach(c, dt, dRaum, speed, saSitzt(c) || !!c.geisel);
     /* ---- Die Geisel sitzt auf der Kiste, gefesselt ----
        Zweiter Human-Playtest: "schwebt sichtbar und ist nicht gefesselt".
@@ -47252,6 +47332,19 @@ function updateEnemies(dtBild) {
     else if (e.schlagPlan && e.warnT>0 && e.onGround) e.visual.gegnerStand?.(e,e.schlagPlan,false);
     else if(e.attack?.start && e.attack.blick!=null && e.onGround && !e.boss)e.visual.gegnerHieb?.(e,e.attack);
     if (e.ein && e.onGround && !e.attack && !geht && !(e.warnT > 0) && !(e.blockT > 0) && !(e.paradeT > 0) && e.visual.einschlag) e.visual.einschlag(e.ein, e.pos, e.visual.root.rotation.y, (e.typ && e.typ.groesse) || 1);
+    if(!e.boss && !e.gehalten && e.onGround && e.visual.knochen && !e.ein && !e.attack &&
+       !e.nachPose && !e.finish && !e.dead && !(e.staggerT>0) && !e.anWand && e.pos.distanceToSquared(player.pos)<100){
+      const kn=e.visual.knochen, lage=bewegungsPose(e.visual);
+      const winkel=Math.atan2(player.pos.x-e.pos.x,player.pos.z-e.pos.z)-e.visual.root.rotation.y;
+      const aufmerksam=!!(e.warnT>0||e.paradeT>0||e.blockT>0||e.aggro);
+      const ziel=aufmerksam?clamp(Math.atan2(Math.sin(winkel),Math.cos(winkel)),-.48,.48):0;
+      e.augDreh=lerp(e.augDreh||0,ziel,1-Math.exp(-dt*11));
+      const schwer=e.typ.art==='brecher'||e.typ.art==='waechter';
+      const atem=(aufmerksam&&!geht?.031:.009)*Math.sin(elapsed*(schwer?3.9:5.3)+(e.phase||0));
+      lage.dreh(kn.neck,-atem,e.augDreh*.41,0);
+      lage.dreh(kn.head,atem*.49,e.augDreh*.54,-e.augDreh*.081);
+      if(!geht && !(e.warnT>0))lage.dreh(kn.spine2,atem,e.augDreh*.11,0);
+    }
     if (e.nachPose) NIEDER.nach(e, dt, bewegungsPose(e.visual));
     if (e.visual.schild) GEGNER_LOOK.schild(e.visual, (e.schildW = lerp(e.schildW || 0, e.blockT > 0 || e.paradeT > 0 ? 1 : 0, 1 - Math.exp(-dt * 16))));
     // HP-Balken zur Kamera & ausblenden wenn voll
@@ -58258,6 +58351,7 @@ function introEinrichten() {
       const v=makeCharacterVisual('civilian',{zivi:{modell}});
       if(!v.marionette)return null;
       CITY_LOOK?.dressCivilian?.(v,2,true,0,true);
+      FACETTEN?.fahrerin?.(v);
       if(v.gepaeck)v.gepaeck.visible=false;
       v.root.visible=false; scene.add(v.root);
       return introFig.mira=v;
@@ -58319,7 +58413,7 @@ function introEinrichten() {
       metropole?.verkehr?.(cars,player.pos,true);
       return { x: player.pos.x, y: player.pos.y, z: player.pos.z, blick: player.facing, zeit: TAG.zeit, regen: REGEN.staerke, an: REGEN.an };
     }, zeit: (z) => { TAG.zeit = z; }, spielerNach: (v) => { player.pos.copy(v); },
-    buehne(an) { if(!an) STIMMEN?.still(); heroVisual.root.visible = !an; if (an) { REGEN.an = false; REGEN.staerke = 0; clearMovementKeys(); } hud.classList.toggle('vorspann', an); },
+    buehne(an) { if(!an) STIMMEN?.still(); heroVisual.root.visible = !an; if (an) { REGEN.an = false; REGEN.staerke = 0; clearMovementKeys(); } hud.classList.toggle('vorspann', an);document.body.classList.toggle('nachtlinie',an); },
     wirkung: { treff: treffEffekt, staub: staubWolke, bruch: bruchStart, faden: (a, b) => flashWebShot(a, b, null), ruck: (k) => { camShake = Math.max(camShake, k); }, wolke: (q, art, gr, v, z) => { if (TRICK) TRICK.wolke(q, art, gr, v, z); }, splitter: (...a) => { if (TRICK) TRICK.splitter(...a); }, ring: (...a) => { if (MANOEVER && MANOEVER.ring) MANOEVER.ring(...a); } }, trick: TRICK, boden: groundY, musik: (a) => { if (!RADIO) return; if (a === 'epos') RADIO.epos(0, true); else if (RADIO.sieg) RADIO.sieg(); },
     dunkel(k) { if (!blende) { if (!(k > 0)) return; blende = el('introBlende'); } blende.style.opacity = k; blende.style.display = k > .004 ? 'block' : 'none'; },
     logo(t, rest) { if (!logo) { if (t < 0) return; const svg = document.querySelector('#overlay h1'); logo = el('introLogo', (svg ? svg.innerHTML.replace(/sunset/g, 'sunsetIntro') : 'CITY SWING') + '<p>FÜNF HELDEN. EINE STADT.</p>'); } logo.className = t >= 0 && rest > .5 ? 'an' : ''; } });

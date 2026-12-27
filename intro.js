@@ -201,15 +201,37 @@
         if (K.richtung !== undefined) vor.set(Math.sin(K.richtung), 0, Math.cos(K.richtung)); else { ruhigerOrt(N, f, t + .5, .5, m2); vor.copy(m2); ruhigerOrt(N, f, t - .5, .5, m2); vor.sub(m2).setY(0); if (vor.lengthSq() < .01) vor.set(0, 0, 1); vor.normalize(); } quer.set(vor.z, 0, -vor.x);
         const q = K.ab ? misch(K.ab, K.abBis, u) : null, z = misch(K.auf || [0, 0, 1.1], K.aufBis || K.auf, u); if (K.art === 'folgt') kp.copy(m1).addScaledVector(vor, q[0]).addScaledVector(quer, q[1]).setY(m1.y + q[2]); else kp.set(...misch(K.von, K.bis, u)); kz.copy(m1).addScaledVector(vor, z[0]).addScaledVector(quer, z[1]); kz.y = m1.y + z[2];
       } else if (K.art === 'dreht') { const c = misch(K.um, K.umBis, u), w = K.w[0] + (K.w[1] - K.w[0]) * u, r = K.r[0] + (K.r[1] - K.r[0]) * u, h = K.h[0] + (K.h[1] - K.h[0]) * u; kp.set(c[0] + Math.sin(w) * r, c[1] + h, c[2] + Math.cos(w) * r); const z = misch(K.auf || [0, 0, 0], K.aufBis || K.auf, u); kz.set(c[0] + z[0], c[1] + z[1], c[2] + z[2]); }
-      if(Z.bahn){kp.y+=A.B.hoehe;kz.y+=A.B.hoehe;}
+      if(Z.bahn){
+        const b=K.bogenfahrt;
+        if(b)kp.addScaledVector(quer.set(...b),Math.sin(Math.PI*u));
+        if(K.pfeil && A.set.pfeil.visible){
+          kp.add(A.set.pfeil.position);kz.add(A.set.pfeil.position);
+        }
+        kp.y+=A.B.hoehe;kz.y+=A.B.hoehe;
+      }
       // Kamera und Blickpunkt fahren mit demselben Wagen mit.
       if(Z.fahrt){const [x,z]=Z.fahrt(A.t);kp.x+=x;kz.x+=x;kp.z+=z;kz.z+=z;}
       kp.add(A.delta); kz.add(A.delta);
+      if(Z.bahn && A.set.kino) A.set.kino.fokus.copy(kz);
       if (K.eng) begrenze(kz.clone(), kp);
       if (!Z.zug && kp.y < 4 && o.boden) { const y = o.boden(kp.x, kp.z, 2) + .22; if (kp.y < y) kp.y = y; }
-      const ha = (K.hand === undefined ? .4 : K.hand) * .016, hz = kp.distanceTo(kz); A.uhr = (A.uhr || 0) + Math.min(dt, .1); const q = A.uhr; kz.x += (Math.sin(q * 2.3) + .6 * Math.sin(q * 5.1 + 1)) * ha * hz * .35; kz.y += (Math.sin(q * 2.9 + 2) + .6 * Math.sin(q * 6.3)) * ha * hz * .35; kz.z += (Math.sin(q * 2.1 + 4) + .6 * Math.sin(q * 4.7 + 2)) * ha * hz * .35;
-      const s = o.wackeln()*(o.impuls?.()??1); if (s > 0) { kp.x += zu() * s * .2; kp.y += zu() * s * .2; kp.z += zu() * s * .2; }
-      cam.position.copy(kp); M.lookAt(kp, kz, hoch); cam.quaternion.setFromRotationMatrix(M); A.fov = K.fov[0] + ((K.fov[1] === undefined ? K.fov[0] : K.fov[1]) - K.fov[0]) * u; cam.fov = A.fov; if (K.roll) cam.rotateZ(K.roll[0] + (K.roll[1] - K.roll[0]) * u); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      const ha = (K.hand === undefined ? .4 : K.hand) * .016 * (o.impuls?.()??1), hz = kp.distanceTo(kz); A.uhr = (A.uhr || 0) + Math.min(dt, .1); const q = A.uhr; kz.x += (Math.sin(q * 2.3) + .6 * Math.sin(q * 5.1 + 1)) * ha * hz * .35; kz.y += (Math.sin(q * 2.9 + 2) + .6 * Math.sin(q * 6.3)) * ha * hz * .35; kz.z += (Math.sin(q * 2.1 + 4) + .6 * Math.sin(q * 4.7 + 2)) * ha * hz * .35;
+      const s = o.wackeln()*(o.impuls?.()??1); if (Z.bahn && o.impuls?.()!==0) {
+        // Kurzer Rückstoß mit gedämpfter Rückkehr. Gleiche Bahn bei jeder Bildrate.
+        for(const hit of [21.105,23.41,35.86,38.17,45.03,47.87,52.53]){
+          const d=A.t-hit;
+          if(d>=0&&d<.48) {
+            const a=(o.impuls?.()??1)*Math.sin(25*d)*Math.exp(-9*d);
+            kp.addScaledVector(m1.subVectors(kp,kz),.118*a);kp.y+=.077*a;
+          }
+        }
+      } else if (s > 0) { kp.x += zu() * s * .2; kp.y += zu() * s * .2; kp.z += zu() * s * .2; }
+      cam.position.copy(kp); M.lookAt(kp, kz, hoch); cam.quaternion.setFromRotationMatrix(M); A.fov = K.fov[0] + ((K.fov[1] === undefined ? K.fov[0] : K.fov[1]) - K.fov[0]) * u; // Die beiden Zugspitzen müssen auch auf 16:9 gleichzeitig sichtbar sein.
+      if(K.breite && cam.aspect>0){
+        const winkel=Math.tan(A.fov*Math.PI/360)*Math.max(1,K.breite/cam.aspect);
+        A.fov=Math.min(101,360/Math.PI*Math.atan(winkel));
+      }
+      cam.fov = A.fov; if (K.roll) cam.rotateZ((K.roll[0] + (K.roll[1] - K.roll[0]) * u)*(o.impuls?.()??1)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       if (A.schnitt) { A.schnitt = false; A.neu = true; o.film().lichtWahl(F, Z.licht || null, kp.clone(), kz.clone()); }
       const L = o.linse; if (L) { const b = K.bl === undefined ? 0 : K.bl; L.an = b > 0 ? 1 : 0; if (b > 0) { let d = hz; if (K.fokus) { const v = A.figs[K.fokus]; if (v) { f_.set(0, 0, -1).applyQuaternion(cam.quaternion); d = kn(v, 'head').sub(cam.position).dot(f_); } } d = Math.max(.4, d); L.fokus = A.neu ? d : L.fokus + (d - L.fokus) * .3; L.staerke = 1.3; L.rand = .10 + .10 * (1 - b); L.blende = .0055 + .0095 * b; } else L.staerke = 0; A.neu = false; }
     }

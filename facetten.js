@@ -175,6 +175,9 @@
       const y=augenhoehe(augen);
       if(y<1.38 || y>1.82) return;
       const merkmale=new T.Vector4(y, wahl(nr,0)*2-1, wahl(nr,1)*2-1,wahl(nr,2)*29);
+      // x Mundwinkel, y Brauen, z Blick, w Zusammenkneifen.
+      // Ein Vektor pro Kopf. Alle Materialien der Person lesen denselben Takt.
+      const reaktion=new T.Vector4(0,0,0,0);
       const spiel=new T.Vector4(wahl(nr,3)*2-1, wahl(nr,4),grimmig?-1:wahl(nr,6),wahl(nr,7));
       for(const o of teile) {
         const klasse=/hair/i.test(o.name)?'haar':/eyes/i.test(o.name)?'auge':/lash/i.test(o.name)?'wimper':'haut';
@@ -184,9 +187,10 @@
         einbinden(m,klasse,sh=>{
           sh.uniforms.csGesicht={value:merkmale};
           sh.uniforms.csSpiel={value:spiel};
+          sh.uniforms.csMiene={value:reaktion};
           sh.uniforms.csHut={value:bedeckt?1:0};
           sh.uniforms.csZeit=uhr;
-          sh.vertexShader='uniform vec4 csGesicht,csSpiel; uniform float csZeit,csHut; varying vec3 csOrt;\n'+
+          sh.vertexShader='uniform vec4 csGesicht,csSpiel,csMiene; uniform float csZeit,csHut; varying vec3 csOrt;\n'+
             sh.vertexShader.replace(anfang,anfang+`
             {
               vec3 f=position-vec3(0.,csGesicht.x,0.);
@@ -209,11 +213,13 @@
               ` : `
                 float phase=mod(u,3.4+csSpiel.y*2.7);
                 float blinzeln=smoothstep(0.,.062,phase)*(1.-smoothstep(.067,.162,phase));
+                blinzeln=max(blinzeln,csMiene.w);
                 float a=abs(f.x);
                 float vorne=smoothstep(.063,.107,f.z);
                 ${klasse==='auge' ? `
                   transformed.y-=blinzeln*(f.y*.96+.002);
                   transformed.z-=.007*blinzeln;
+                  transformed.x+=.0032*csMiene.z*(1.-blinzeln);
                 ` : `
                   float lid=(1.-smoothstep(.012,.026,abs(a-.032)))*(1.-smoothstep(.010,.027,abs(f.y)))*vorne;
                   transformed.y-=blinzeln*lid*(f.y*.96+.002);
@@ -221,9 +227,11 @@
                   float mund=vorne*(1.-smoothstep(.024,.043,abs(f.y+.065)))*(1.-smoothstep(.042,.062,a));
                   float wange=smoothstep(.009,.032,a);
                   float laecheln=csSpiel.z<0.?-.51:.14+csSpiel.z*.6+.32*sin(u*1.35);
+                  laecheln=clamp(laecheln+csMiene.x,-1.,1.);
                   transformed.y+=.0075*mund*wange*laecheln;
                   transformed.x+=.0025*sign(f.x)*mund*wange*laecheln;
                   float braue=vorne*(1.-smoothstep(.004,.019,abs(f.y-.027)))*(1.-smoothstep(.045,.065,a));
+                  transformed.y+=.009*braue*csMiene.y;
                   transformed.y+=braue*(csSpiel.z<0.?((a-.032)*.27):.003*sin(.87*u+f.x*19.));
                   transformed.z+=.008*csSpiel.x*vorne*(1.-smoothstep(.008,.028,a))*(1.-smoothstep(.012,.04,abs(f.y+.03)));
                 `}
@@ -247,8 +255,56 @@
           }`);
         });
       }
-      return { versatz:merkmale.w, tempo:.79+spiel.y*.4, seite:spiel.x };
+      return { reaktion, versatz:merkmale.w, tempo:.79+spiel.y*.4, seite:spiel.x };
     }
+    // Die Fahrerin hat ein eigenes Modell ohne Kieferknochen. Der einzige
+    // zusätzliche Shader läuft nur auf ihrer Haut und ihren Augen im Intro.
+    // In der Ruhepose liegen die Lippen 63 mm unter der Augenmitte.
+    function fahrerin(v) {
+      if(!v || v.filmMiene || v.modell!=='civilian2')return;
+      const teile=[];
+      v.root.traverse(m=>{if(m.isSkinnedMesh && /^(body|eyes)$/i.test(m.name))teile.push(m);});
+      const augen=teile.find(m=>/^eyes$/i.test(m.name));
+      if(!augen)return;
+      const y=augenhoehe(augen);
+      if(!(y>1.54&&y<1.58))return;
+      const mimik=new T.Vector4();
+      for(const o of teile){
+        const auge=/eyes/i.test(o.name);
+        if(!o.material?.isMeshStandardMaterial)continue;
+        const m=o.material=kopie(o.material);
+        einbinden(m,auge?'mira-auge':'mira-haut',sh=>{
+          sh.uniforms.csSpielerin={value:mimik};
+          sh.uniforms.csAugenY={value:y};
+          sh.vertexShader='uniform vec4 csSpielerin; uniform float csAugenY;\n'+
+            sh.vertexShader.replace(anfang,anfang+`
+            {
+              float f=position.y-csAugenY, a=abs(position.x);
+              float nah=smoothstep(.071,.117,position.z);
+              float blinzeln=csSpielerin.w;
+              ${auge?`
+                transformed.y-=blinzeln*(f*.94+.002);
+                transformed.z-=.006*blinzeln;
+                transformed.x+=.0032*csSpielerin.z*(1.-blinzeln);
+              `:`
+                float lid=(1.-smoothstep(.012,.026,abs(a-.032)))*(1.-smoothstep(.010,.027,abs(f)))*nah;
+                transformed.y-=blinzeln*lid*(f*.96+.002);
+                transformed.z+=blinzeln*lid*.004;
+                float braue=nah*(1.-smoothstep(.005,.021,abs(f-.024)))*(1.-smoothstep(.041,.062,a));
+                transformed.y+=.0075*braue*csSpielerin.y;
+                float kiefer=(1.-smoothstep(-.071,-.059,f))*smoothstep(-.144,-.103,f)*nah*(1.-smoothstep(.016,.052,a));
+                transformed.y-=.0115*kiefer*csSpielerin.x;
+                transformed.z-=.0038*kiefer*csSpielerin.x;
+                float mund=nah*(1.-smoothstep(.013,.029,abs(f+.063)))*(1.-smoothstep(.026,.043,a));
+                transformed.x-=.0028*mund*sign(position.x)*csSpielerin.x;
+                transformed.y-=.0042*mund*smoothstep(.007,.022,a)*csSpielerin.y;
+              `}
+            }`);
+        });
+      }
+      v.filmMiene=mimik;
+    }
+
     function passant(v,nr) {
       if(!v || v.procedural || v.mimik || !/^civilian[2-8]?$/.test(v.modell)) return;
       const teile=[];
@@ -368,7 +424,7 @@
         teil.frustumCulled=false;
         teile.push(teil);
       }
-      gesicht(teile,nr,true);
+      v.miene=gesicht(teile,nr,true);
       for(const q of teile) {
         q.material.skinning=false;
         q.material.color.multiplyScalar(.97);
@@ -470,15 +526,38 @@
         }`);
       });
     }
+    function antwort(c,dt,t) {
+      const ges=c.visual?.mimik;
+      if(!ges?.reaktion)return;
+      const d=ges.reaktion;
+      const paar=c.gehZustand==='sozial' && !c.gafft && c.sozialPartner;
+      const spricht=paar && c.ruhePose==='froh';
+      const nervoes=c.state==='flee'||c.autoWeg>0||c.geisel||c.state==='hurt';
+      const freut=c.jubelt && c.gafft || c.vorhaben?.art==='mit';
+      const schaut=c.handy?.visible ? 0 : paar ? Math.sin(t*2.9)*.18 : Math.sin(t*1.14+ges.versatz)*.54;
+      const r=1-Math.exp(-dt*(nervoes?18:7));
+      d.x+=((nervoes?-1.49:freut?.73:spricht?.46:paar?.11:0)-d.x)*r;
+      d.y+=((nervoes?.95:spricht?.43+.21*Math.sin(t*6):paar?.18:0)-d.y)*r;
+      d.z+=(schaut-d.z)*r;
+      d.w+=((nervoes?.23:freut?.15:0)-d.w)*r;
+    }
     function bild(t,stufe,feinde) {
       uhr.value=t;
       hoch.value=stufe==='niedrig' ? 0 : 1;
       for(const e of feinde) {
         const a=e.visual?.profil;
+        const d=e.visual?.miene?.reaktion;
+        if(d){
+          const druck=Math.min(1,Math.max(0,(e.kippT||0)/.34));
+          const angriff=e.warnT>0||e.attack;
+          const wach=e.blockT>0||e.paradeT>0;
+          d.set(-.37*druck, druck*.72-(angriff?.53:wach?.31:0),
+            wach?Math.sin(7*t)*.34:0, Math.max(druck**2*.91,angriff?.24:wach?.13:0));
+        }
         if(a && e.hpMax>0) a.daten.w=Math.min(1,Math.max(0,1-e.hp/e.hpMax));
       }
     }
-    return { anzug,passant,gegner,bild,zurueck,alltag };
+    return { anzug,fahrerin,passant,gegner,bild,zurueck,alltag,antwort };
   }
   global.CITY_FACETTEN=facetten;
 })(typeof window==='undefined'?globalThis:window);

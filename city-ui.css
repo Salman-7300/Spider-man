@@ -232,3 +232,21 @@ body.filmt #erste { opacity:0; }
 .touch #rennHud .uhr { font-size:34px; } .touch #rennTafel .ziele { display:none; } .touch #funk { top:38%; }
 body.filmt #funk, body.filmt #rennTafel, body.filmt #rennKarte { visibility:hidden; }
 @media (prefers-reduced-motion:reduce) { #funk { transition:none; } #rennKarte.rein { animation:none; } }
+
+/* Nachtlinie. Kleine Ortsangaben im oberen Balken lassen die Hände frei. */
+body.nachtlinie #film .titel {
+  display:flex; align-items:center; gap:1.05em; left:3.4%; top:0; bottom:auto;
+  height:10.5%; transform:none; transition:opacity .28s ease;
+  font-size:clamp(10px,1.92vh,24px); pointer-events:none;
+}
+body.nachtlinie #film .titel strong {
+  line-height:1.1; font-family:inherit; font-style:normal;
+  font-size:1.12em; font-weight:800; letter-spacing:.14em; color:var(--ton);
+}
+body.nachtlinie #film .titel strong::after { display:none; }
+body.nachtlinie #film .titel span { font-size:1em; color:#e0e6ea; letter-spacing:.028em; font-weight:500; }
+body.nachtlinie #film .rede { bottom:5.25%; transform:translate(-50%,50%); font-size:clamp(12px,2.38vh,28px); line-height:1.25; }
+@media (max-aspect-ratio: 1/1) {
+  body.nachtlinie #film .titel { flex-direction:column; gap:.3em; justify-content:center; align-items:flex-start; max-width:67vw; }
+  body.nachtlinie #film .rede { font-size:clamp(12px,3.55vw,20px); }
+}

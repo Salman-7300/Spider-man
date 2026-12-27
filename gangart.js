@@ -88,7 +88,8 @@
       else if (a === 'verschraenkt') { if (!voll(c, 'left') && !voll(c, 'right') || g.vS) { g.vS = !voll(c, 'left') && !voll(c, 'right'); hin(1, .205, -.055, H + B * .52, 'arme'); hin(-1, .165, -.075, H + B * .44, 'arme'); } }
       else if (a === 'huefte') hin(eine, -.005, .170, H + .085, 'huefte');
       /* Beim Reden geht die freie Hand mit */
-      const s = -eine, n = s > 0 ? 'left' : 'right'; g.gW = klemm((g.gW || 0) + (geste && !zu && !voll(c, n) ? dt : -dt) * 2.6, 0, 1); const e = gl(0, 1, g.gW); if (e < .02) return;
+      const s = voll(c,eine>0?'right':'left') ? eine : -eine;
+      const n = s > 0 ? 'left' : 'right'; g.gW = klemm((g.gW || 0) + (geste && !zu && !voll(c, n) ? dt : -dt) * 2.6, 0, 1); const e = gl(0, 1, g.gW); if (e < .02) return;
       const t = o.zeit() * 5.2 + g.u(3) * 9, f = c.facing, sn = Math.sin(f), cs = Math.cos(f), welt = (q, z) => z.set(sn * q[0] - cs * q[1] * s, q[2], cs * q[0] + sn * q[1] * s), F = FORM.geste;
       v.greif(n, _hand(c, s, .26 + .045 * Math.sin(t), .16 + .06 * Math.sin(t * .63), H + B * (.34 + .13 * Math.sin(t * .81))), .94 * e); if (v.handForm && e > .4) v.handForm(s > 0 ? 'L' : 'R', F[0], welt(F[1], _f1), welt(F[2], _f2), e);
     }
@@ -105,6 +106,23 @@
         for (const [s, f] of [['left', b], ['right', 1 - b]]) { const q = s === 'left' ? 1 : -1, x = f * sp * e; if (K[s + 'upleg']) { drehe(v, K[s + 'upleg'], weltDreh(r, -x * 1.15, q * .10 * e, q * (.025 + .05 * f) * e)); drehe(v, K[s + 'leg'], weltDreh(r, x * 2.1, 0, 0)); drehe(v, K[s + 'foot'], weltDreh(r, -x * .95, q * .10 * e, -q * (.025 + .05 * f) * e)); } }
         drehe(v, K.spine1 || K.spine, weltDreh(r, 0, 0, (b - .5) * .05 * e)); } else g.stW = Math.max(0, (g.stW || 0) - dt * 5);
       if (fern < 28) schaue(c, v, g, dt, false, posiert && c.vorhaben.art !== 'fan' || handy && g.blick !== 'held' || c.gafft && c.filmt);
+      // Dieselbe Rollenverteilung wie bei der Sprache. Die Zuhörerin
+      // nickt gegen Ende der Phrase. Keine zweite Animation über Handy,
+      // Sitzpose oder einer belegten Hand.
+      const dialog=fern<17 && !c.gafft && !posiert && !ruhig && !rennt && !handy && !schirm &&
+        c.gehZustand==='sozial' && c.sozialPartner && c.ruhePose!=='winken';
+      if(dialog){
+        const spricht=c.ruhePose==='froh', t=c.sozialT||0;
+        const u=(t+.18*(c.saPlatz||0))%2.24, los=gl(.07,.32,u)*(1-gl(1.48,1.96,u));
+        g.rede=spricht && los>.2 ? .18 : 0;
+        const nah=c.sozialPartner;
+        const weite=Math.max(.65,c.pos.distanceTo(nah.pos));
+        const zielHoehe=(nah.visual?.root?.scale?.y||1)-(v.root.scale.y||1);
+        const neig=.085+klemm(-Math.atan2(nah.pos.y-c.pos.y+zielHoehe*1.52,weite),-.12,.15);
+        const nick=spricht?.041*Math.sin(6.7*u):.133*Math.sin(11.9*(u-.82))*gl(.82,1.,u)*(1-gl(1.24,1.57,u));
+        if(K.head)drehe(v,K.head,weltDreh(r,neig+nick*los,0,(spricht?.032:-.054)*los));
+        if(K.spine2)drehe(v,K.spine2,weltDreh(r,(spricht?.052:-.019)*los,.047*los*Math.sin(4*u),0));
+      }
       const zu = fern > 17 || posiert || ruhig || rennt || handy || schirm || c.isst > 0 || c.jogger || c.geisel; if (v.greif && (!zu || g.armW > .02 || g.gW > .02)) haende(c, v, g, dt, tempo, zu);
       if (g.rede > 0) g.rede -= dt;
     };

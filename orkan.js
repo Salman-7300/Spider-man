@@ -227,6 +227,16 @@
       if (!v || !v.marionette || !v.knochen) return; const u = klemm(Math.hypot(p.vel.x, p.vel.z) / 24, 0, 1), s = Math.sin(A.zeit * 2.1), c = Math.cos(A.zeit * 1.7); P.b = K.sturz ? 1 : .0;
       if (K.sturz) Object.assign(P, { h: [0, 0, .95, .55, 0, 0], s: [.25, 0, 0], kopf: [.2, 0], hl: [.30, .20, 1.75], hr: [.28, -.18, 1.78], fl: [.12, .13, .35, .6], fr: [-.22, -.14, .30, 1.2] });
       else Object.assign(P, { h: [0, 0, .95 + .03 * s, .10 + .42 * u, 0, K.roll], s: [-.12, 0, 0], kopf: [-.12 - .30 * u, 0], hl: [-.10 - .22 * u, .62, 1.18 + .04 * c], hr: [-.12 - .24 * u, -.62, 1.14 - .04 * c], fl: [.10 - .30 * u, .13, .16 + .02 * s, .55 + .3 * u], fr: [-.28 - .22 * u, -.14, .46 - .02 * s, 1.1] });
+      // Orkan reitet auf dem Aufwind. Erst dreht die Brust, dann folgt
+      // der Speerarm. Beim Abstieg fächern beide Arme nach außen auf.
+      if(!K.sturz){
+        const b=klemm(K.roll,-.9,.9), wind=klemm(-p.vel.y/11,-1,1);
+        P.s[1]=-.21*b+.11*c;P.kopf[1]=-.22*b-.074*c;
+        P.hl[0]+=.16*c;P.hl[2]+=.22*b+.17*wind;
+        P.hr[0]-=.12*c;P.hr[2]-=.23*b-.15*wind;
+        P.fl[0]+=.19*wind;P.fr[2]+=.10*Math.sin(A.zeit*2.1-.72);
+        P.hl[1]+=.14*Math.max(0,wind);P.hr[1]-=.14*Math.max(0,wind);
+      }
       if (o.traegt && o.traegt()) { P.hl = [.40, .10, 1.28]; P.hr = [.38, -.12, 1.02]; }
       if (A.arm) { const y = p.facing, dx = A.arm.ort.x - p.pos.x, dy = A.arm.ort.y - p.pos.y - 1.42, dz = A.arm.ort.z - p.pos.z, l = Math.hypot(dx, dy, dz) || 1, w = klemm(A.arm.t / .1, 0, 1); P.hr = A.mische(P.hr, [(dx * Math.sin(y) + dz * Math.cos(y)) / l * .6, -.19 + (dx * Math.cos(y) - dz * Math.sin(y)) / l * .6, 1.4 + dy / l * .6], w); }
       A.haltung(v, P, K.ein);
