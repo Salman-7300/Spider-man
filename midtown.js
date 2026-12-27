@@ -39,13 +39,13 @@ function fernverkehr(T,gruppe,merge){
     return m;
   }
   baue('pkw');baue('taxi');
-  return (autos,stand)=>{
+  return (autos,stand,nahfilm=false)=>{
     for(const m of karossen.values())m.count=0;
     for(const auto of autos){
       const o=auto.mesh,m=auto.typ&&karossen.get(auto.typ.art);
       if(!o)continue;
       const prev=ersatz.get(o);
-      const fern=m && !auto.aus && !auto.notfall && !auto.flucht && o.visible && m.count<m.instanceMatrix.count &&
+      const fern=m && !nahfilm && !auto.aus && !auto.notfall && !auto.flucht && o.visible && m.count<m.instanceMatrix.count &&
         o.userData.visualKind==='modern-car' && o.position.distanceToSquared(stand)>(prev?108*108:127*127);
       if(!fern){
         if(prev){for(const [teil,maske] of prev)teil.layers.mask=maske;ersatz.delete(o);}

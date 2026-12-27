@@ -30,3 +30,18 @@ test('Alter Stand: Erfahrung bleibt, Punkte kommen zurueck, das Alte liegt gesic
 test('Die Fertigkeiten des Haupthelden wirken ueber PROG.skills und passen zu den Stufen in game.js', () => {
   const { C, PROG } = bau(); PROG.heldStand.haupt.ep = summe(C, 6); C.kaufe('haupt', 'zipweite'); C.kaufe('haupt', 'zipweite'); assert.strictEqual(PROG.skills.zipweite, 2); const g = lies('game.js'); for (const t of C.BAUM.haupt.teile) if (t.alt) { const m = g.match(new RegExp('  ' + t.id + ": \\{ zweig: '\\w+', name: '[^']+', stufen: (\\d), wert: \\[([^\\]]+)\\]")); assert.ok(m, t.id); assert.strictEqual(+m[1], t.stufen); assert.strictEqual(m[2].split(',').length, t.stufen + 1); }
 });
+
+test('Taste 4 nutzt die alten Freischaltungen auch nach einem Neustart', () => {
+  const { PROG } = bau();
+  const pruefe = { haupt:['spuersinn','Spürsinn'], orkan:['auge','Sturmzug'], basalt:['horcht','Felswall'], kobalt:['drohne','Späherdrohne'], sehne:['horch','Horchpfeil'] };
+  for (const [id,[key]] of Object.entries(pruefe)) {
+    PROG.heldStand[id] = { v: 2, ep: 30000, s: { [key]: 1 }, pr: {ko:0,auf:0,kombo:0} };
+  }
+  const { C, h } = bau(JSON.parse(JSON.stringify(PROG)));
+  for (const [id, [key,name]] of Object.entries(pruefe)) {
+    h.jetzt = id;
+    const vier = C.module().filter(m => m.taste === 4);
+    assert.equal(vier.length,1); assert.equal(vier[0].name,name);
+    assert.equal(C.hat(key),1); assert.equal(C.anzeige().filter(m=>m.k==='4').length,1);
+  }
+});

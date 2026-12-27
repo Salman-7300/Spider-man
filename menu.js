@@ -21,7 +21,7 @@
     if (hooks.pause) hooks.pause();
     if (id === 'fortschritt' && hooks.progress) hooks.progress();
     const panel = doc.getElementById(id);
-    const first = panel.querySelector('button, input, select');
+    const first = panel.querySelector('[aria-selected=true]') || panel.querySelector('button, input, select');
     if (first) first.focus();
   }
   for (const button of doc.querySelectorAll('[data-menu]')) {
@@ -37,7 +37,7 @@
     }
   }
   for (const tab of tabs) {
-    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('click', () => { selectTab(tab); tab.focus(); });
     tab.addEventListener('keydown', e => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
@@ -63,3 +63,91 @@
   }, true);
   return { open, closeAll, isBlocking: () => !!active(), setHooks: value => { hooks = value; } };
 });
+
+/* Held und Eingabegerät sind unabhängig. Die Beschriftung der Aktionsknöpfe
+   kommt aus derselben Quelle wie die Touch-Oberfläche. */
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const box = document.getElementById('heldLeisteAn');
+  if (box) {
+    try { box.checked = localStorage.getItem('city.fertigkeiten') === 'an'; } catch (_) {}
+    box.addEventListener('change', () => {
+      try { localStorage.setItem('city.fertigkeiten',box.checked ? 'an' : 'aus'); } catch (_) {}
+    });
+  }
+  function liste(id, werte) {
+    const feld = document.getElementById(id);
+    if (!feld) return;
+    feld.textContent = '';
+    for (const [taste, aktion] of werte) {
+      const row = document.createElement('div'), t = document.createElement('dt'), a = document.createElement('dd');
+      t.textContent = taste; a.textContent = aktion;
+      row.append(t,a); feld.append(row);
+    }
+  }
+  window.CITY_BEFEHLE = (id, name, hilfe, n, module) => {
+    const salto = id === 'haupt', bewegung = [], kampf = [];
+    const titel = document.getElementById('heldTitel');
+    if (!titel) return;
+    titel.textContent = name;
+    document.querySelectorAll('[data-salto]').forEach(x=>x.hidden=!salto);
+    const moves = {
+      basalt:'Säulen aus dem Boden treiben', sehne:'Rückwärtssalto mit Pfeilschuss',
+      orkan:'Kettenblitze weiterleiten', kobalt:'Düsentritt mit Schub'
+    };
+    for (const eintrag of hilfe) {
+      const [taste] = eintrag;
+      if (taste==='4 5 6') continue;
+      (/^(Leertaste|Shift|V$|W A S D|An der Wand)/.test(taste) ? bewegung : kampf).push(eintrag);
+    }
+    if (!salto) {
+      kampf.push(['Strg','Ausweichen'],['2 × Klick → F',moves[id] || 'Kombination abschließen']);
+    }
+    for (const m of module) kampf.push([m.k,m.n+(m.aktiv?'':' (im Fähigkeitenbaum)')+' · '+m.text]);
+    const vier=module.find(m=>m.k==='4');
+    liste('flugBefehle',bewegung);
+    liste('heldBefehle',kampf);
+    const fokus = [n.tFokusHeil,n.tFokusEnde,n.tFokusWelle];
+    const befehl = (key, fallback) => hilfe.find(([a])=>a===key || a.startsWith(key+' ') || a.endsWith('/ '+key))?.[1] || fallback;
+    const faehigkeiten = [
+      ['LB / L1',n.tNetz,befehl('Q','Netzschuss auf das Ziel')],
+      ['RB / R1',n.tZip,befehl('E','Zum Ziel ziehen')],
+      ['R3',n.tWurf,befehl('G','Packen und werfen')],
+      ['RT / R2',n.tSchwung,{haupt:'Zum Schwingen halten, beim Loslassen die Drehung wählen',kobalt:'Triebwerke in der Luft zuschalten',sehne:'Mit dem Seil die Höhe wechseln',basalt:'Gedrückt halten und für den Riesensprung loslassen',orkan:'Auf dem Wind reiten'}[id]],
+      ['Steuerkreuz ↓',n.tKatapult,befehl('V','Halten zum Spannen und loslassen zum Start')]
+    ].filter(x=>x[1] && x[1]!=='–');
+    liste('padBefehle',[
+      ['Sticks','Links bewegen, rechts die Kamera drehen. L3 zum Sprinten.'],
+      ['A / ✕','Springen'],['B / ○','Ausweichen'],['X / □',befehl('Klick',befehl('Linksklick','Schlagen'))],
+      ['Y / △',befehl('F','Im Kampf treten').split(' / ')[0]],
+      ['LT / L2',befehl('R','Aufwärtshaken').split(' / ').pop()],
+      ...faehigkeiten.map(([taste,bez,aktion])=>[taste,bez+' · '+aktion]),
+      ...(vier?[['L3 halten + LB / L1',vier.n+' · '+vier.text]]:[]),
+      ['Steuerkreuz ← ↑ →',fokus.join(' · ')],
+      ['View / Share','Handeln und Fahrzeuge benutzen'],
+      ['Im Auto','Linker Stick lenkt, RT gibt Gas, LT bremst. A zieht die Handbremse, X hupt und B steigt aus.'],
+      ['Menü / Options','Einstellungen öffnen oder den Vorspann überspringen']
+    ]);
+    const handy = [
+      ['Stick links','Zum Laufen ziehen. Für den Sprint ganz auslenken.'],
+      ['Rechts wischen','Kamera drehen'],
+      ['Sprung · Rolle','Abspringen oder ausweichen'],
+      ['Schlag',befehl('Klick',befehl('Linksklick','Für eine Schlagfolge mehrmals tippen'))],
+      ['Tritt',befehl('F','Im Kampf treten').split(' / ')[0]],
+      ['Haken',befehl('R','Aufwärtshaken').split(' / ').pop()],
+      ...faehigkeiten.map(([,bez,aktion])=>[bez,aktion]),
+      [n.tSymbiont,befehl('T','Verwandlung bei voller Ladung')],
+      ['Fokus',fokus.join(' · ') + '. Die Tasten erscheinen, sobald du genug Fokus hast.'],
+      ...(vier?[[vier.n,vier.text+(vier.aktiv?'':' Die Taste erscheint nach dem Freischalten.')]]:[]),
+      ['Wechsel · Duo','Partner einwechseln oder bei vollem Balken zu zweit angreifen'],
+      ['Handeln','In der Nähe ansprechen, einsteigen oder absteigen. Zum Fahren den Stick ziehen.']
+    ];
+    if (id==='basalt'||id==='kobalt') handy.push([id==='basalt'?'Berg':'Bollwerk',befehl('B','Form wechseln')]);
+    liste('handyBefehle',handy);
+    const kurz=document.getElementById('thilfeListe');
+    if(kurz) {
+      const dl=document.createElement('dl');dl.className='key-list';dl.id='kurzBefehle';kurz.replaceChildren(dl);
+      liste('kurzBefehle',handy);
+    }
+  };
+}
+

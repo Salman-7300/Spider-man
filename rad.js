@@ -67,14 +67,37 @@
     /* Wo faehrt man auf dieser Strasse? Rechts neben der aeusseren Spur, an geparkten Wagen vorbei */
     function linieFuer(achse, linie, dir) { const M = o.spuren(quer(achse), linie, dir); if (!M.length) return null; const lane = M.reduce((a, b) => Math.abs(b - linie) > Math.abs(a - linie) ? b : a), z = Math.sign(lane - linie); return { lane, z, q: linie + z * 5.5 }; }
     function auswahl() {
-      const p = o.held(); for (let v = 0; v < 16; v++) {
-        const achse = zf() < .5 ? 'x' : 'z', A = o.linien(quer(achse)), pq = achse === 'x' ? p.z : p.x, ps = achse === 'x' ? p.x : p.z, nah = A.filter((l) => Math.abs(l - pq) < 62); if (!nah.length) continue; const linie = nah[Math.floor(zf() * nah.length)], seite = zf() < .5 ? 1 : -1, s = ps + seite * (50 + zf() * 48), dir = zf() < .82 ? -seite : seite, G = o.grenzen(achse); if (s < G[0] + 14 || s > G[1] - 14 || o.linien(achse).some((l) => Math.abs(l - s) < 14)) continue;
-        const Li = linieFuer(achse, linie, dir); if (!Li) continue; const [x, z] = achse === 'x' ? [s, Li.q] : [Li.q, s]; if (o.gesperrt(x, z) || o.sichtbar(x, z, 135) || !o.asphalt(x, z) || o.parkt(x, z, 4) || S.liste.some((r) => Math.hypot(r.x - x, r.z - z) < 9)) continue; return Object.assign({ achse, linie, dir, s, x, z_: z }, Li);
-      } return null;
+      const p=o.held();
+      // Wähle eine Zufahrt am aktuellen Block. Nah nur außerhalb des Bilds.
+      const optionen=[];
+      for(const achse of ['x','z']){
+        const pq=p[quer(achse)], ps=p[achse], G=o.grenzen(achse);
+        for(const linie of o.linien(quer(achse))){
+          if(Math.abs(linie-pq)>48) continue;
+          for(const dir of [-1,1]){
+            const li=linieFuer(achse,linie,dir);
+            if(!li || S.liste.filter(r=>r.linie===linie&&r.achse===achse&&r.dir===dir&&Math.abs(r.s-ps)<40).length>=2)continue;
+            const aufSpur=S.liste.filter(r=>r.linie===linie&&r.achse===achse&&r.dir===dir).length;
+            for(let d=15+zf()*4;d<76;d+=5){
+              const s=ps-dir*d;
+              if(s<G[0]+14||s>G[1]-14||o.linien(achse).some(l=>Math.abs(l-s)<13))continue;
+              const [x,z]=punkt({achse},s,li.q);
+              if(!o.hinterKamera?.(x,z) && o.sichtbar(x,z,135))continue;
+              if(o.gesperrt(x,z)||!o.asphalt(x,z)||o.parkt(x,z,4)||
+                S.liste.some(r=>Math.hypot(r.x-x,r.zz-z)<10)||
+                o.cars.some(c=>!c.aus&&c.mesh&&Math.abs(c.mesh.position.x-x)<2&&Math.abs(c.mesh.position.z-z)<3.8))continue;
+              const kosten=d+1.6*Math.abs(linie-pq)+aufSpur*58+(o.ampel(achse)==='gruen'?0:7)+zf()*4;
+              optionen.push({achse,linie,dir,s,x,z_:z,...li,kosten});break;
+            }
+          }
+        }
+      }
+      return optionen.sort((a,b)=>a.kosten-b.kosten)[0];
     }
     function neu() {
       const q = auswahl(); if (!q) return false; const p = o.held(); let b = null, bd = 74; for (const c of o.leute) { if (!L.frei(c) || c.begleiter || c.hund || c.jogger || c.bahnsteig !== undefined || (c.visual.traegt || []).some((t) => t.visible) || c.schirm && c.schirm.visible) continue; const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z); if (d > bd && !o.sichtbar(c.pos.x, c.pos.z, 230)) { bd = d; b = c; } } if (!b) return false;
-      const art = zf() < .70 ? 'rad' : 'roller', F = gefaehrt(art), R = { c: b, F, art, achse: q.achse, linie: q.linie, dir: q.dir, s: q.s, q: q.q, lane: q.lane, z: q.z, zielQ: q.q, v: 3, soll: art === 'rad' ? 4.6 + zf() * 1.6 : 5.2 + zf() * .9, tritt: zf() * 6, x: 0, steht: 0, neig: 0 };
+      const art = !S.liste.some(r=>r.art==='rad') ? 'rad' :
+        !S.liste.some(r=>r.art==='roller') ? 'roller' : (S.zaehler.los%2 ? 'roller' : 'rad'), F = gefaehrt(art), R = { c: b, F, art, achse: q.achse, linie: q.linie, dir: q.dir, s: q.s, q: q.q, lane: q.lane, z: q.z, zielQ: q.q, v: 3, soll: art === 'rad' ? 4.6 + zf() * 1.6 : 5.2 + zf() * .9, tritt: zf() * 6, x: 0, steht: 0, neig: 0 };
       o.setze(b, ...punkt(R, R.s, R.q)); R.w = L.beginne(b, 'rad', { R }); R.w.pose = 'rad'; R.w.alt = 'rad'; R.w.an = true; R.w.g = 1; b.facing = richtung(R); S.liste.push(R); S.zaehler.los++; stelle(R, 0); return true;
     }
     function weg(R, wie) {
@@ -87,7 +110,12 @@
       let d = 99, spur = null; const nimm = (x) => { if (x < d) d = x; };
       for (const l of o.linien(R.achse)) { const a = (l - R.s) * R.dir; if (a > 7.5 && a < 40) { const h = a - 10.4; if (h > -1.2 && h < 26 && o.ampel(R.achse) !== 'gruen' && !(o.ampel(R.achse) === 'gelb' && h < R.v * .7)) { nimm(Math.max(0, h)); R.rot = true; } } }
       const P = o.held(), vorn = (x, z) => R.achse === 'x' ? [(x - R.s) * R.dir, z - R.q] : [(z - R.s) * R.dir, x - R.q];
-      for (const c of o.cars) { if (c.aus || !c.mesh) continue; const m = c.mesh.position; if (Math.abs(m.x - R.x) > 22 || Math.abs(m.z - R.zz) > 22) continue; const [a, b] = vorn(m.x, m.z), hl = (c.typ ? c.typ.laenge : 4.4) / 2, laengs = c.axis === R.achse && !c.bogen, w = c.wrack ? hl * Math.abs(Math.sin(c.mesh.rotation.y - richtung(R))) + .92 + .36 : (laengs ? 1.0 : hl) + .36; if (a > 0 && Math.abs(b) < w) nimm(a - (laengs ? hl : 1) - .95); }
+      function pruefeAuto(c) { if (c.aus || !c.mesh) return; const m = c.mesh.position; if (Math.abs(m.x - R.x) > 22 || Math.abs(m.z - R.zz) > 22) return; const [a, b] = vorn(m.x, m.z), hl = (c.typ ? c.typ.laenge : 4.4) / 2, laengs = c.axis === R.achse && !c.bogen, w = c.wrack ? hl * Math.abs(Math.sin(c.mesh.rotation.y - richtung(R))) + .92 + .36 : (laengs ? 1.0 : hl) + .36; if (a > 0 && Math.abs(b) < w) nimm(a - (laengs ? hl : 1) - .95); }
+      if (o.radAutos) {
+        for (const c of o.radAutos(R.x,R.zz)) pruefeAuto(c);
+        const eigene=o.eigenAutos?.();
+        if (eigene) for (const c of eigene) pruefeAuto(c);
+      } else for (const c of o.cars) pruefeAuto(c);
       for (const c of o.leuteNah(R.x, R.zz)) { if (c === R.c || c.state === 'hurt') continue; const [a, b] = vorn(c.pos.x, c.pos.z); if (a > .2 && a < 12 && Math.abs(b) < .75 && Math.abs(c.pos.y) < 1) nimm(a - 1.3 - (c.vorhaben && c.vorhaben.art === 'rad' ? .7 : 0)); }
       { const [a, b] = vorn(P.x, P.z); if (P.y < 1.8 && a > 0 && a < 12 && Math.abs(b) < .9) { nimm(a - 1.4); R.vorHeld = true; } }
       return d;
@@ -97,12 +125,12 @@
       const F = R.F; F.g.position.set(x, 0, z); F.g.rotation.y = ry; F.neig.rotation.z = -R.neig * .8; const w = R.v * dt / F.r; F.hinten.rotation.x += w; F.vorn.rotation.x += w; if (F.kurbel) { if (R.tritt_ !== false) R.tritt += R.v * dt * 1.32; F.kurbel.rotation.x = Math.PI / 2 - R.tritt; }
       const c = R.c; c.pos.x = x; c.pos.z = z; c.pos.y = 0; c.vel && c.vel.set(0, 0, 0); c.facing = ry; if (c.visual.root) { c.visual.root.position.set(x, 0, z); c.visual.root.rotation.y = ry; }
     }
-    let uhr = 1;
+    let uhr = .2;
     S.takt = function (dt) {
-      const p = o.held(), stop = o.pause(); if ((uhr -= dt) <= 0) { uhr = .7; const t = o.tag(), hell = t > .26 && t < .86; S.soll = stop ? 0 : Math.round((hell ? 9 : 4) * (o.regen() > .35 ? .35 : 1)); if (S.liste.length < S.soll && p.y > -2 && p.y < 90) neu(); }
+      const p = o.held(), stop = o.pause(); if ((uhr -= dt) <= 0) { uhr = S.liste.length<2 ? .4 : .85; const t = o.tag(), hell = t > .26 && t < .86; S.soll = stop ? 0 : Math.max(4,Math.round((hell ? 8 : 6) * (o.regen() > .35 ? .65 : 1))); if (S.liste.length < S.soll && p.y > -2 && p.y < 90) neu(); }
       for (let i = S.liste.length - 1; i >= 0; i--) {
         const R = S.liste[i], c = R.c; if (c.vorhaben !== R.w || c.state !== 'walk') { weg(R, 'sturz'); continue; }
-        const dp = Math.hypot(R.x - p.x, R.zz - p.z); if (dp > GRENZE && !o.sichtbar(R.x, R.zz, 170) || dp > 210) { weg(R); continue; }
+        const dp = Math.hypot(R.x - p.x, R.zz - p.z); if (dp > (p.y < 8 ? 68 : GRENZE) && !o.sichtbar(R.x, R.zz, 170) || dp > 210) { weg(R); continue; }
         if (dp > 70 && (R.n = (R.n || 0) + 1) % 2) { R.rest = (R.rest || 0) + dt; continue; } const d = dt + (R.rest || 0); R.rest = 0;
         /* Geparkter Wagen voraus? Rechtzeitig nach links, danach wieder an den Rand. */
         if ((R.pT = (R.pT || 0) - d) <= 0) { R.pT = .35; const [hx, hz] = punkt(R, R.s + R.dir * 6.5, R.linie + R.z * 5.1), [nx, nz] = punkt(R, R.s, R.linie + R.z * 5.1), un = !!o.unfallNah && (o.unfallNah(hx, hz) || o.unfallNah(nx, nz)), eng = !un && (o.parkt(hx, hz, 4.4) || o.parkt(nx, nz, 3.6)); R.unfall = un; const soll = R.linie + R.z * (un ? 6.15 : eng ? 3.35 : 5.5);      /* an einer Unfallstelle ganz rechts vorbei */ if (Math.abs(soll - R.zielQ) > .1) { const frei = !eng || !o.cars.some((k) => { if (k.aus || k.axis !== R.achse || k.dir !== R.dir || Math.abs(k.lane + (k.quer || 0) - soll) > 1.7) return false; const l = (k.s - R.s) * R.dir; return l > -9 - (k.tempoJetzt || 0) * .6 && l < 6; }); if (frei) { R.zielQ = soll; R.wart = false; if (eng) S.zaehler.ausweichen++; } else R.wart = true; } else R.wart = false; }
@@ -110,7 +138,7 @@
         const G = o.grenzen(R.achse), ende = R.unfall && R.steht > 5 ? 0 : R.dir > 0 ? G[1] - 9 - R.s : R.s - G[0] - 9; if (ende < 1 || o.gesperrt(...punkt(R, R.s + R.dir * 5, R.q))) { if (!o.sichtbar(R.x, R.zz, 170) || R.steht > 4) { if (o.sichtbar(R.x, R.zz, 60)) { R.dir = -R.dir; const N = linieFuer(R.achse, R.linie, R.dir); if (N) { R.lane = N.lane; R.z = N.z; R.zielQ = N.q; } R.steht = 0; } else { weg(R); continue; } } frei = 0; }
         const ziel = Math.min(R.soll, Math.sqrt(Math.max(0, frei) * 3.6)); R.tritt_ = ziel > R.v - .4 && R.v > .1; R.v += klemm(ziel - R.v, -4.2 * d, 1.5 * d); if (R.v < .06 && ziel < .1) { R.v = 0; if (!R.steht && R.rot) S.zaehler.rot++; R.steht += d; if (R.vorHeld && R.steht > 1.6 && !(R.klingel > 0)) { R.klingel = 5; if (o.klingel) o.klingel(R.F.g.position); } } else R.steht = 0; R.vorHeld = false; if (R.klingel > 0) R.klingel -= d;
         R.s += R.dir * R.v * d; const zq = R.zielQ - R.q; R.q += klemm(zq * 1.6, -1.1, 1.1) * d * klemm(R.v / 2, 0, 1); stelle(R, d);
-        if (R.steht > 45 && !o.sichtbar(R.x, R.zz, 170)) weg(R);
+        if (R.steht > 12 && !o.sichtbar(R.x, R.zz, 170)) weg(R);
       }
       for (let i = S.liegt.length - 1; i >= 0; i--) { const q = S.liegt[i]; q.t -= dt; q.k = Math.min(1, q.k + dt * 2.6); const u = q.k * q.k; q.F.neig.rotation.z = q.z * 1.42 * u; q.F.neig.position.y = .10 * u; if (q.t <= 0 && (!o.sichtbar(q.F.g.position.x, q.F.g.position.z, 90) || q.t < -10 && Math.hypot(q.F.g.position.x - p.x, q.F.g.position.z - p.z) > 16)) { q.F.g.visible = false; q.F.neig.rotation.z = 0; q.F.neig.position.y = 0; frei_.push(q.F); S.liegt.splice(i, 1); } }
     };

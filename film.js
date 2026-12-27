@@ -224,9 +224,23 @@
     /* ---- Bild: Balken, Titel, Text, Blitz ---- */
     let dom = null; function bild() {
       if (dom || typeof document === 'undefined') return dom; const e = document.createElement('div'); e.id = 'film'; e.innerHTML = '<i class="oben"></i><i class="unten"></i><div class="blitz"></div><div class="titel"><strong></strong><span></span></div><p class="rede"><b></b><span></span></p><em>Leertaste: überspringen</em><div class="qte"><kbd>C</kbd><span>Jetzt!</span></div>'; document.body.appendChild(e);
-      const q = (s) => e.querySelector(s); dom = { e, titel: q('.titel'), gross: q('.titel strong'), klein: q('.titel span'), rede: q('.rede'), wer: q('.rede b'), was: q('.rede span'), blitz: q('.blitz'), qte: q('.qte') }; e.addEventListener('pointerdown', () => S.taste('Tipp')); return dom;
+      const q = (s) => e.querySelector(s); dom = { e, titel: q('.titel'), gross: q('.titel strong'), klein: q('.titel span'), rede: q('.rede'), wer: q('.rede b'), was: q('.rede span'), blitz: q('.blitz'), qte: q('.qte') }; const skip = q('em');
+      skip.setAttribute('role','button');
+      skip.tabIndex = 0;
+      skip.setAttribute('aria-label','Film überspringen');
+      skip.addEventListener('keydown', ev => {
+        if (ev.key==='Enter'||ev.key===' ') { ev.stopPropagation(); ev.preventDefault(); S.taste('Space'); }
+      });
+      e.addEventListener('pointerdown', ev => { if (ev.target===skip) ev.preventDefault(); S.taste(ev.target===skip?'Space':'Tipp'); });
+      return dom;
     }
-    function zeigDom(an) { const d = bild(); if (d) { d.e.className = an ? 'an' : ''; d.titel.className = 'titel'; d.rede.className = 'rede'; d.qte.className = 'qte'; } if (typeof document !== 'undefined') document.body.classList.toggle('filmt', !!an); }
+    function zeigDom(an) { const d = bild(); if (d) { d.e.className = an ? 'an' : '';
+      if (an) {
+        const mobil=document.body.classList.contains('touch'), knopf=d.e.querySelector('em');
+        knopf.textContent=mobil?'Überspringen  ›':'Leertaste · Überspringen';
+        d.qte.querySelector('kbd').textContent=mobil?'Tippen':'C';
+      }
+      d.titel.className = 'titel'; d.rede.className = 'rede'; d.qte.className = 'qte'; } if (typeof document !== 'undefined') document.body.classList.toggle('filmt', !!an); }
     function blitzBild(art) { const d = bild(); if (!d) return; d.blitz.className = 'blitz'; void d.blitz.offsetWidth; d.blitz.className = 'blitz ' + art; }
 
     /* ---- Klang: ein paar Toene, die Spannung machen ---- */

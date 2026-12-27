@@ -157,7 +157,7 @@
           const wl = .72 * glatt((S.zh - .5) / .4), sw = a3.sub(D).dot(F); a4.copy(D).addScaledVector(F, .10 + .45 * sw).addScaledVector(HOCH, -reich * .86).addScaledVector(L, .13); glied(kn.leftarm, kn.leftforearm, kn.lefthand, a4.clone(), a2.copy(F).multiplyScalar(-1).addScaledVector(L, .5).clone(), wl); a3.copy(F).multiplyScalar(.42).addScaledVector(HOCH, -.88).addScaledVector(L, .10).normalize(); hand(kn, H, 'left', a3.clone(), a4.copy(L).multiplyScalar(-1).addScaledVector(F, .18).clone(), wl);
         }
         if (greifB > .01 && S.zh > 0 && S.zh < 1 && !C.frei) { ort(u1, a1); ort(kn.hips, a2); a2.sub(a1).normalize().multiplyScalar(-1); a4.copy(a1).addScaledVector(L, .15).addScaledVector(a2, .13).addScaledVector(F, -.12); glied(kn.leftarm, kn.leftforearm, kn.lefthand, a4.clone(), a3.copy(L).addScaledVector(HOCH, .9).addScaledVector(F, .3).clone(), greifB); }
-        if (S.zh > .4 && v.faust) v.faust('L', .80);
+        if (S.zh > .4) v.handForm?.('L','bogen',null,null,.98);
 
         /* ---- Bogen: in der Hand starr mit ihr verbunden, sonst flach auf dem Ruecken ---- */
         bogen.visible = true; const wo = zuf.g; lies(kn, H, 'left', a1, a2, a3); ort(kn.lefthand, wo).addScaledVector(a1, .078).addScaledVector(a2, .026); m4.makeBasis(V().crossVectors(a3, a1), a3, a1); q3.setFromRotationMatrix(m4); const qH = q3.clone();
@@ -178,7 +178,19 @@
           else if (S.ph === 'greif') { const u = glatt(S.t / ZEIT.greif); ziel.lerpVectors(Wl, K, u).addScaledVector(cl, -.10 * Math.sin(u * Math.PI)).addScaledVector(cu, .06 * Math.sin(u * Math.PI)); fi.copy(ob).lerp(fK, u).normalize(); po.lerp(V().copy(cl).multiplyScalar(-.7).addScaledVector(cu, .9).addScaledVector(ch, -.35), u); faust = .15 + .30 * u; }
           else if (S.ph === 'auf') { const u = glatt(S.t / ZEIT.auf); ziel.lerpVectors(K, Wn, u).addScaledVector(cl, -.20 * Math.sin(u * Math.PI)).addScaledVector(ch, -.10 * Math.sin(u * Math.PI)); fi.copy(fK).lerp(zuf.f2, Math.min(1, u * 1.3)).normalize(); po.lerp(V().copy(cl).multiplyScalar(-.7).addScaledVector(cu, .9), 1 - u); bogenweg = 1 - u; }
           else { ziel.copy(ort(kn.righthand, a2)); fi.copy(zuf.f2); faust = .3; }
-          if (S.ph !== 'leer') { glied(kn.rightarm, kn.rightforearm, kn.righthand, ziel, po, wr); hand(kn, H, 'right', fi, V().copy(pR).lerp(cl, bogenweg).normalize(), wr); if (v.faust) v.faust('R', faust); }
+          if (S.ph !== 'leer') { glied(kn.rightarm, kn.rightforearm, kn.righthand, ziel, po, wr); // Die Zughand folgt dem Unterarm, nur die Finger haken in die Sehne ein.
+            if (S.ph==='bereit') {
+              const arm=ort(kn.righthand,a2).clone().sub(ort(kn.rightforearm,a1)).normalize();
+              const d=klemm(arm.dot(fi),-1,1);
+              if(d<.97) {
+                fi.lerp(arm,klemm(1-.24/Math.acos(d),0,.84)*w).normalize();
+                const haken=N.clone().addScaledVector(fi,-nLang).addScaledVector(pR,-.010);
+                glied(kn.rightarm,kn.rightforearm,kn.righthand,haken,po,wr);
+              }
+            }
+            hand(kn, H, 'right', fi, V().copy(pR).lerp(cl, bogenweg).normalize(), wr);
+            if(S.ph==='bereit')v.handForm?.('R','zug',null,null,.98);
+            else if(v.faust)v.faust('R',faust); }
           if (S.ph === 'bereit' || S.ph === 'auf') {
             auf.visible = true; if (S.ph === 'bereit' && wr > .9) { auf.quaternion.setFromUnitVectors(HOCH, zuf.f2); auf.position.copy(N).addScaledVector(zuf.f2, NOCKE); }
             else { lies(kn, H, 'right', a1, a2, a3); const h = V().copy(ort(kn.righthand, a4)).addScaledVector(a1, nLang).addScaledVector(a2, .010), u = S.ph === 'auf' ? glatt((S.t / ZEIT.auf - .15) / .85) : 1, r0 = V().copy(cu).multiplyScalar(-.92).addScaledVector(ch, .28).addScaledVector(cl, .28).normalize(); q3.setFromUnitVectors(HOCH, r0); auf.quaternion.copy(q3).slerp(q2.setFromUnitVectors(HOCH, zuf.f2), u); r0.copy(HOCH).applyQuaternion(auf.quaternion); auf.position.copy(h).addScaledVector(r0, NOCKE); }

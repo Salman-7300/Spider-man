@@ -29,6 +29,22 @@
     const FE = window.CITY_FELS(T, { gruppe: g, kamera: o.kamera, boden: o.boden, staub: o.staub }); K.fels = FE;
     const saeule = (x, y, z, h, w) => { K.zaehler.saeulen++; return FE.pfeiler(x, y, z, h, w); };
     K.saeule = saeule;
+    K.wall = [];
+    // Das ganze Flugsegment prüfen, damit schnelle Geschosse nicht hindurchspringen.
+    K.blockt = (a,b) => {
+      if (!K.wall.length) return false;
+      const dx=b.x-a.x, dz=b.z-a.z, l=dx*dx+dz*dz;
+      for (const s of K.wall) {
+        if (s.t < .095 || s.t > s.d-.1) continue;
+        const u=klemm(((s.x-a.x)*dx+(s.z-a.z)*dz)/(l||1),0,1);
+        const x=a.x+u*dx, y=a.y+(b.y-a.y)*u, z=a.z+u*dz;
+        if (y<s.y || y>s.y+s.h || (s.x-x)**2+(s.z-z)**2>s.r*s.r*.238) continue;
+        FE.brocken(V(x,y,z),4,3,.07);
+        K.zaehler.geblockt=(K.zaehler.geblockt||0)+1;
+        return true;
+      }
+      return false;
+    };
     /* Ein Ring aus Pfeilern, leicht nach aussen geneigt */
     function ring(m, r, zahl, h, warte, dauer) { const w0 = Math.random() * 6.28; for (let i = 0; i < zahl; i++) { const w = w0 + i / zahl * 6.28 + zu() * .08, rr = r + zu() * .35, x = m.x + Math.cos(w) * rr, z = m.z + Math.sin(w) * rr, y = o.boden(x, z, m.y + .8); if (Math.abs(y - m.y) > 1.4) continue; saeule(x, y, z, h * (.65 + Math.random() * .6), { r: .55 + Math.random() * .45, warte: warte + Math.random() * .05, dauer: dauer || 1.5, kx: Math.cos(w) * .30, kz: Math.sin(w) * .30 }); } }
     K.ring = ring;
@@ -222,7 +238,15 @@
       else if (K.sturz) Object.assign(P, { h: [0, 0, .95, .30, 0, 0], s: [-.10, 0, 0], kopf: [.35, 0], hl: [.16, .10, 1.98], hr: [.16, -.10, 1.98], fl: [-.10, .15, .34, 1.1], fr: [-.24, -.15, .44, 1.3], b: 1 });
       else if (auf > .05) Object.assign(P, { h: [0, 0, .95, .22 + .20 * u, 0, 0], s: [-.05, 0, 0], kopf: [-.30, 0], hl: [-.26, .40, .92], hr: [.34, -.24, 1.62], fl: [.32, .13, .56, .2], fr: [-.34, -.13, .10, 1.2], b: 1 });
       else Object.assign(P, { h: [0, 0, .93, .12 + .1 * u, 0, 0], s: [.10, 0, 0], kopf: [.22, 0], hl: [.12, .62, 1.44 + .05 * s], hr: [.10, -.62, 1.40 - .05 * s], fl: [.24, .16, .30 + .02 * s, .1], fr: [-.10, -.16, .20 - .02 * s, .7], b: .7 });
+      // Vor dem Aufschlag abfangen, Hände versetzt und Knie angewinkelt.
+      if(!K.ramme && !K.sturz && auf<0 && !K.traegt){
+        const druck=klemm(-auf*1.35,0,1);
+        P.s=[.11+.18*druck,-.13*druck,0];
+        P.hl=[.26,.49,1.34+.20*druck]; P.hr=[.04,-.44,1.15-.19*druck];
+        P.fl=[.31,.20,.28+.21*druck,.12];P.fr=[-.18,-.21,.18,.62+druck*.29];
+      }
       A.haltung(v, P, K.ein);
+      if(!K.traegt)for(const seite of ['L','R'])v.handForm?.(seite,K.sturz||K.ramme?'faust':'halten',null,null,K.ein);
     };
     let hocke = 0; const PH = {};
     function hockePose(dt, v) {
@@ -241,7 +265,7 @@
       if (!da && RIESE && RIESE.an) RIESE.weg(true); if (!da && (K.flug || K.traegt || K.griff || K.laden >= 0)) K.ende(false); if (p.dead) { if (K.flug) ende(false); if (K.traegt) ablegen(); K.laden = -1; }
       if (K.spaeter && (K.spaeter.t -= dt) <= 0) { const f = K.spaeter.f; K.spaeter = null; f(); } if (K.folge) { for (const q of K.folge) if (!q.weg && (q.t -= dt) <= 0) { q.weg = true; q.f(); } if (K.folge && K.folge.every((q) => q.weg)) K.folge = null; }
       if (o.heber && o.heber.takt) o.heber.takt();
-      FE.takt(dt); wuerfeTakt(dt); fliegerTakt(dt); A.takt(dt, da); if (!da) return;
+      FE.takt(dt); for (let i=K.wall.length-1;i>=0;i--) if(K.wall[i].t>=K.wall[i].d-.1) K.wall.splice(i,1); wuerfeTakt(dt); fliegerTakt(dt); A.takt(dt, da); if (!da) return;
       if (K.haltT > 0 && p.onGround && !K.flug) { p.vel.x *= Math.max(0, 1 - 12 * dt); p.vel.z *= Math.max(0, 1 - 12 * dt); }
       if (K.steinT >= 0) {
         K.steinT += dt; const q = wuerfe[8], u = klemm((K.steinT - .12) / W.stein.lade, 0, 1);
@@ -270,8 +294,8 @@
     function bebenKlein() { const m = p.pos.clone(); geste('reihe'); K.spaeter = { t: .27, f: () => { wucht(m, 6, 26, 11); ring(m, 2.6, 9, 1.3, 0, 1.3); klang.stampf(.9); } }; }
     K.anzeige = () => { const H = K.traegt; return [{ k: 'Q', n: H ? 'Werfen' : 'Stein', v: H ? 1 : K.steinT >= 0 ? klemm(K.steinT / W.stein.lade, 0, 1) : 1 - K.steinCd / W.stein.cd, an: K.steinT >= 0 || !!H }, { k: 'E', n: H ? 'Werfen' : 'Packen', v: H ? 1 : 1 - K.blockCd / W.block.cd, an: !!H }, { k: 'G', n: p.onGround ? 'Reihe' : 'Einschlag', v: 1 - K.reiheCd / W.reihe.cd, zu: K.reiheCd > 0 && p.onGround }, { k: 'T', n: 'Beben', v: 1 - K.bebenCd / W.beben.cd, zu: K.bebenCd > 0 }, { k: '␣', n: 'Sprung', v: K.laden >= 0 ? klemm(K.laden / W.sprung.lade, 0, 1) : 1, an: K.laden >= 0 }, { k: 'B', n: RIESE && RIESE.an ? 'Berg' : 'Bergform', v: RIESE ? (RIESE.an ? RIESE.rest / RIESE.dauer : RIESE.glut) : 0, an: !!(RIESE && RIESE.an), zu: !(RIESE && (RIESE.an || RIESE.glut >= 1)) }]; };
     K.hinweise = { deckung: ['Deckung brechen'], wand: null, netz: null, ramme: null, luftEnde: ['Einschlag', 'F', 'Y', 'Tritt'], salve: ['Schulterstoß', 'Klick', 'X', 'Schlag'], feger: ['Stampftritt'], abschluss: ['Stampftritt'], luft: ['Einschlag'], finale: ['Säulenfaust'] };
-    K.knoepfe = { tSchwung: 'Sprung', tNetz: 'Stein', tZip: 'Packen', tWurf: 'Reihe', tSymbiont: 'Beben', tKatapult: 'Riesig', tGleiten: 'Schneller' };
-    K.hilfe = [['Leertaste halten', 'Kraft sammeln, loslassen: Riesensprung'], ['V', 'Riesensprung mit voller Kraft'], ['In der Luft: Klick oder G', 'von oben einschlagen'], ['E', 'Gegner, Auto oder Felsblock packen; nochmal: werfen'], ['Q', 'Steinwurf, halten für einen großen'], ['G', 'Bodenschlag, eine Reihe Säulen nach vorn'], ['T', 'Erdbeben'], ['B', 'Bergform (wenn die Glut voll ist)'], ['Klick', 'schwere Fäuste, auf Abstand Schulterstoß'], ['F / R', 'Stampftritt / Haken'], ['An der Wand', 'Steintritte: hoch, runter, seitwärts'], ['1', 'Erdkraft: heilen (ein Fokus-Feld)'], ['2', 'Säulenfaust'], ['3', 'Bergsturz (zwei Felder)']];
+    K.knoepfe = { tSchwung: 'Laden', tNetz: 'Stein', tZip: 'Packen', tWurf: 'Reihe', tSymbiont: 'Beben', tKatapult: 'Weitsatz', tGleiten: 'Tempo' };
+    K.hilfe = [['Leertaste halten', 'Kraft sammeln, loslassen: Riesensprung'], ['V', 'Riesensprung mit voller Kraft'], ['In der Luft: Klick oder G', 'von oben einschlagen'], ['E', 'Gegner, Auto oder Felsblock packen; nochmal: werfen'], ['Q', 'Stein werfen. Halten, um einen größeren Felsbrocken zu werfen.'], ['G', 'Bodenschlag, eine Reihe Säulen nach vorn'], ['T', 'Erdbeben'], ['B', 'Bergform (wenn die Glut voll ist)'], ['Klick', 'schwere Fäuste, auf Abstand Schulterstoß'], ['F / R', 'Stampftritt / Haken'], ['An der Wand', 'Steintritte: hoch, runter, seitwärts'], ['1', 'Erdkraft: heilen (ein Fokus-Feld)'], ['2', 'Säulenfaust'], ['3', 'Bergsturz (zwei Felder)']];
     K.worte = [[/Stoppe es mit drei Treffern – Rammen zählt/, 'Drei Treffer mit Steinen (Q) oder einem Auto (E)'], [/ein Netz \(Q\) hält ihn fest/, 'ein Stein (Q) stoppt ihn'], [/Netz oder Schlag/, 'Stein oder Schlag'], [/Netz \(Q\)/g, 'Stein (Q)'], [/^🕸️ /, '✋ '], [/an die Wand netzen/, 'mit dem Bodenschlag (G) umwerfen'], [/Flieg durch alle Ringe/, 'Spring durch alle Ringe']];
 
     /* ======================= Ausbau (koennen.js) ======================= */
@@ -282,7 +306,18 @@
       W.sprung.hoch = W0.sprung.hoch * s; W.sprung.vor = W0.sprung.vor * s; W.sprung.lade = W0.sprung.lade * (1 - .12 * hat('beine')); W.beben.dmg = W0.beben.dmg * b; W.beben.cd = W0.beben.cd - 3 * hat('beben'); W.sturz.dmg = W0.sturz.dmg * a; W.sturz.weit = W0.sturz.weit * (1 + .08 * hat('aufprall')); W.landung.dmg = W0.landung.dmg * a; W.saeule.dmg = W0.saeule.dmg * (1 + .2 * hat('berg')); W.berg.dmg = W0.berg.dmg * (1 + .2 * hat('berg'));
     };
     K.modul = function (id) {
-      if (id === 'horcht') { let n = 0; for (const e of G) if (A.lebt(e) && Math.abs(e.pos.y - p.pos.y) < 14 && e.pos.distanceTo(p.pos) < 60 && o.markiere && o.markiere(e, 24)) n++; A.welle(p.pos, 34, 1.1); A.welle(p.pos, 18, .8); klang.grollen(); o.schlagBild(); o.popup(n ? n + (n > 1 ? ' Gegner gespürt' : ' Gegner gespürt') : 'Der Boden ist still'); return true; }
+      if (id === 'horcht') {
+        if (!p.onGround || K.traegt || K.flug) { o.popup('Freien Stand am Boden suchen'); return false; }
+        const x = Math.sin(p.facing), z = Math.cos(p.facing), a = p.pos, plaetze = [];
+        for (let i = -2; i <= 2; i++) {
+          const d = 2.85 - i * i * .12, X = a.x + x*d + z*i*.95, Z = a.z + z*d - x*i*.95, y = o.boden(X,Z,a.y+.9);
+          if (Math.abs(y-a.y) < .75 && o.frei(a.x,a.y+.9,a.z,X,y+.9,Z)) plaetze.push({X,y,Z,i});
+        }
+        if (!plaetze.some(s=>!s.i)) { o.popup('Mehr Platz vor dir nötig'); return false; }
+        geste('reihe'); klang.stampf(.65); o.schlagBild();
+        for (const {X,y,Z,i} of plaetze) K.wall.push(saeule(X,y,Z,2.55-.18*Math.abs(i), { r:1.32, warte:.12+.065*Math.abs(i), dauer:5, einzeln:true }));
+        return true;
+      }
       if (id === 'haut') { K.haut = 8; K.zaehler.haut = (K.zaehler.haut || 0) + 1; ring(p.pos, 1.1, 6, 1, 0, .9); A.kugel(V(p.pos.x, p.pos.y + 1, p.pos.z), 2, .8); klang.stampf(.6); if (o.sag) o.sag('haut'); return true; } return false;
     };
     /* Steinhaut: wer zuschlaegt, tut sich selbst weh */

@@ -210,13 +210,19 @@
          tempo dreht der Wagen eng, bei Tempo weit und ruhig. Die Raeder
          schlagen erst zuegig, dann langsamer ein und laufen schneller zurueck,
          als sie einschlagen. */
-      const av = Math.abs(vl), max = Math.min(W.lenk, Math.atan(W.quer * (E.hand ? 1.5 : 1) * W.stand / Math.max(9, av * av))), soll0 = E.lenk * max;
-      const zurueck = Math.abs(soll0) < Math.abs(w.lenk) || soll0 * w.lenk < 0;
-      w.lenk += (soll0 - w.lenk) * (1 - Math.exp(-dt * (zurueck ? 13 : 7.5 - 2.5 * klemm(av / 25, 0, 1))));
+      const av = Math.abs(vl), max = Math.min(W.lenk, Math.atan(W.quer * (E.hand ? 1.5 : 1) * W.stand / Math.max(9, av * av))), eingabe = klemm(E.lenk,-1,1);
+      // Kleine Korrekturen um die Mitte, voller Einschlag bleibt verfügbar.
+      // Normiert filtern, damit beim Beschleunigen nie ein alter, zu großer
+      // Radeinschlag in die schnelle Kurve mitgenommen wird.
+      const zielLenk = eingabe * (.46 + .54 * Math.abs(eingabe));
+      const rate = E.hand ? 11 : !eingabe ? 17 : zielLenk*w.lenkwunsch < 0 ? 13 : 7.3 - 2*klemm(av/24,0,1);
+      w.lenkwunsch = (w.lenkwunsch||0) + (zielLenk-(w.lenkwunsch||0))*(-Math.expm1(-rate*dt));
+      const soll0 = w.lenkwunsch * max;
+      w.lenk = soll0;
       let soll = vl / W.stand * Math.tan(w.lenk) * (E.hand && av > 5 ? 1.55 : 1);
       /* Wer nicht lenkt, dem zieht der Wagen sanft gerade in die Strasse. */
-      if (Math.abs(E.lenk) < .05 && !E.hand && vl > 4) { const q = Math.PI / 2, ab = yaw - Math.round(yaw / q) * q; if (Math.abs(ab) < .24) soll -= ab * Math.min(2.2, .5 + av * .10); }
-      w.dGier += (soll - w.dGier) * (1 - Math.exp(-dt * (E.hand ? 5 : 12)));
+      if (Math.abs(E.lenk) < .05 && !E.hand && vl > 4) { const q = Math.PI / 2, ab = yaw - Math.round(yaw / q) * q; if (Math.abs(ab) < .26) soll -= ab * Math.min(2.6,.7+av*.12) * klemm((.26-Math.abs(ab))/.14,0,1); }
+      w.dGier += (soll - w.dGier) * (1 - Math.exp(-dt * (E.hand ? 5 : !eingabe ? 17 : 12)));
       /* ---- An der Wand ----
          Streifend: die Nase dreht sich in die Fahrtrichtung, der Wagen legt sich
          an die Mauer und faehrt weiter. Festgefahren: mit Gas und Lenkung dreht
@@ -230,7 +236,7 @@
       } else { w.schub = 0; if (av > 3) w.fest = 0; }
       c.vx = fx * vl + fz * vq; c.vz = fz * vl - fx * vq; yaw += w.dGier * dt;
       fx = Math.sin(yaw); fz = Math.cos(yaw); let l2 = c.vx * fx + c.vz * fz, q2 = c.vx * fz - c.vz * fx;
-      const griff = (E.hand ? 1.7 : W.griff) * (Math.abs(q2) > 5 ? .55 : 1), qVor = q2; q2 *= Math.exp(-griff * dt); l2 += Math.sign(l2) * Math.abs(qVor - q2) * .35;
+      const griff = (E.hand ? 1.7 : W.griff * 1.22) * (Math.abs(q2) > 5 ? .55 : 1), qVor = q2; q2 *= Math.exp(-griff * dt); l2 += Math.sign(l2) * Math.abs(qVor - q2) * .35;
       w.rutsch = Math.abs(q2); c.vx = fx * l2 + fz * q2; c.vz = fz * l2 - fx * q2; w.gier = yaw;
       if (o.kippen) { const ab = o.kippen().fahre(c, hb, hl, fx, fz, dt); if (ab > 0) { c.vx *= 1 - ab; c.vz *= 1 - ab; if (F.auto === c) { o.wackel(.05 + ab * .5); if (ab > .12) { w.schaden += 2; verbeulen(c, p.x + fx * hl, p.z + fz * hl, 6.5); } } } }
       /* Fahren in kleinen Teilschritten, damit bei Tempo keine Wand uebersprungen wird. */
@@ -291,6 +297,8 @@
         if (a === c || a.aus || !a.mesh) continue; const q = a.mesh.position; if (Math.abs(q.x - p.x) > 13 || Math.abs(q.z - p.z) > 13 || Math.abs(q.y - p.y) > 2) continue;
         if (a.schub) a.schub.t = Math.max(a.schub.t, .6);
         const [ab, al] = halb(a), ax = Math.sin(a.mesh.rotation.y), az = Math.cos(a.mesh.rotation.y), r = hb + ab - .12; let tief = 0, nx = 0, nz = 0, kx = 0, kz = 0;
+        // Umkreise der beiden Kapseln können sich gar nicht berühren.
+        if ((q.x-p.x)**2+(q.z-p.z)**2 > (hl+al)**2) continue;
         for (const s of [-1, 0, 1]) for (const t of al > 3 ? [-1, -.5, 0, .5, 1] : [-1, 0, 1]) {
           const x = p.x + fx * (hl - hb) * s, z = p.z + fz * (hl - hb) * s, u = q.x + ax * (al - ab) * t, v = q.z + az * (al - ab) * t, d = Math.hypot(x - u, z - v);
           if (r - d > tief) { tief = r - d; nx = (x - u) / (d || 1); nz = (z - v) / (d || 1); kx = (x + u) / 2; kz = (z + v) / 2; }

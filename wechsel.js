@@ -42,7 +42,9 @@
     S.wechsle = function () {
       if (S.laeuft || S.E || S.D) return false; const nein = o.nein(); if (nein) { o.melde(nein); return false; } const nach = S.partner(); if (!nach) { o.melde('Noch springt niemand für dich ein'); return false; } if (S.cd > 0) { S.ruckT = .3; return false; }
       const HF = o.helfer(), von = H.jetzt, war = { p: p.pos.clone(), y: p.facing, steht: steht() }, da = HF && HF.an && HF.frei() && HF.an.id === nach && HF.an.ein ? HF.an.pos.clone() : null; if (HF && HF.an && !HF.frei() && HF.an.id === nach) { o.melde(name(nach) + ' ist schon im Kampf'); return false; } S.laeuft = true;
-      H.waehle(nach).then((ok) => { S.laeuft = false; if (!ok) { o.melde(name(nach) + ' ist noch unterwegs'); return; } fertig(von, nach, war, da); }).catch(() => { S.laeuft = false; }); return true;
+      const alt=war.steht && !HF?.figur?.(von) && HF?.lade ? HF.lade(von) : null;
+      const wechsel=alt ? Promise.resolve(alt).then(()=>H.waehle(nach)) : H.waehle(nach);
+      wechsel.then((ok) => { S.laeuft = false; if (!ok) { o.melde(name(nach) + ' ist noch unterwegs'); return; } fertig(von, nach, war, da); }).catch(() => { S.laeuft = false; }); return true;
     };
     function fertig(von, nach, war, da) {
       const HF = o.helfer(), kampf = o.kampf(), e = war.steht ? zielNah(13) : null; S.cd = kampf ? 3.2 : 1.6; S.zaehler.gewechselt++; wunsch = von; o.einst.partner = von; o.speichern(); S.gesehen.add(nach); naht[nach] = 2; holT = 2; p.iFrames = Math.max(p.iFrames || 0, 1.1);
@@ -52,9 +54,22 @@
       let y = boden(x, z, war.p.y + 1); if (Math.abs(y - war.p.y) > 1.3 || !o.frei(war.p.x, war.p.y + 1, war.p.z, x, y + 1, z)) { x = war.p.x + .9 * dz; z = war.p.z - .9 * dx; y = boden(x, z, war.p.y + 1); }
       /* Abgang: Der Alte gibt dem Ziel noch einen mit und springt zur Seite weg,
          damit er dem Neuen nicht im Bild steht. Danach kaempft er mit. */
-      let F = null, ab = null, seite = 1; if (HF && HF.figur(von) && (!HF.an || HF.frei())) { const a0 = Math.atan2(dx, dz); HF.uebernimmFrei(von, war.p, a0, kampf ? 9 : 1.2); F = HF.an; for (const [q, v] of [[1, .4], [-1, .4], [1, -1.4], [-1, -1.4], [0, -3.2]]) { const w = q ? 3.5 : 0, X = war.p.x + dz * q * w + dx * v, Z = war.p.z - dx * q * w + dz * v, Y = boden(X, Z, war.p.y + 1); if (Math.abs(Y - war.p.y) < 1.1 && o.frei(war.p.x, war.p.y + 1, war.p.z, X, Y + 1, Z)) { ab = V(X, Y, Z); seite = q || 1; break; } } if (F) { F.ry = a0; F.naechster = 1.4; if (e && F.v && F.v.attackOneShot) F.v.attackOneShot(0, 'kick', .5); } }
+      let F = null, ab = null, seite = 1; if (HF && HF.figur(von) && (!HF.an || HF.frei())) { const a0 = Math.atan2(dx, dz); HF.uebernimmFrei(von, war.p, a0, kampf ? 9 : 1.2); F = HF.an; for (const [q, v] of [[1, .4], [-1, .4], [1, -1.4], [-1, -1.4], [0, -3.2]]) { const w = q ? 3.5 : 0, X = war.p.x + dz * q * w + dx * v, Z = war.p.z - dx * q * w + dz * v, Y = boden(X, Z, war.p.y + 1); if (Math.abs(Y - war.p.y) < 1.1 && o.frei(war.p.x, war.p.y + 1, war.p.z, X, Y + 1, Z)) { ab = V(X, Y, Z); seite = q || 1; break; } } if (F) { F.ry = a0; F.naechster = 1.4; if (e && F.v && !F.v.handAn && F.v.attackOneShot) F.v.attackOneShot(0, 'kick', .5); } }
       const ART = { haupt: [.40, 3.6, 4.6], kobalt: [.36, 4.4, 3.6], orkan: [.18, 0, 0], sehne: [.38, 3.2, 4.0], basalt: [.42, 5.0, 2.2] }[nach] || [.38, 4, 3.6], start = da ? da.sub(V(x, y, z)) : V(-dx * 1.2 - dz * ART[2] * seite, ART[1], -dz * 1.2 + dx * ART[2] * seite); if (!da) while (start.lengthSq() > 1 && !o.frei(x, y + 1, z, x + start.x, y + 1 + start.y, z + start.z)) start.multiplyScalar(.7);
       S.E = { t: 0, vor: e ? .20 : .06, F, ab, e0: e, d: da ? .34 : ART[0], von: war.p.clone(), nach: V(x, y, z), weg: start, e, id: nach, kampf, hop: da ? 1.4 : 0, b: e ? Math.atan2(e.pos.x - x, e.pos.z - z) : a }; p.vel.set(0, 0, 0); p.attack = null; p.facing = S.E.b; S.nah = { t: 0, d: e ? 1.15 : .8 }; streif(nach); if (e) { o.zeitlupe(.32); o.brichAb(e); e.staggerT = Math.max(e.staggerT || 0, 1.1); }
+      // Ein freier Streifen zum Abklatschen. Bei engem Raum bleibt der Sprung.
+      if (F?.v?.handAn && o.visual()?.handAn && ab && (!e || l>3.1)) {
+        const seite=V(dz,0,-dx), punkt=war.p.clone().addScaledVector(seite,1.56);
+        if (Math.abs(boden(punkt.x,punkt.z,punkt.y+.6)-punkt.y)<.22 && o.frei(war.p.x,war.p.y+1,war.p.z,punkt.x,punkt.y+1,punkt.z)) {
+          const E=S.E; E.klatsch=seite; E.vor=.49; E.d=e?.31:.37; E.hop=0;
+          E.b=Math.atan2(dx,dz); E.weg.copy(seite).multiplyScalar(.92);
+          F.z='duo'; F.abklatschen=true; F.pos.copy(E.von); F.ry=E.b+.4; F.vel.set(0,0,0); S.nah.d=1.14;
+          if(!e) E.nach.copy(E.von).addScaledVector(V(dx,0,dz),1.25);
+          if(E.ab.clone().sub(E.von).dot(seite)>0) E.ab.copy(E.von).addScaledVector(V(dx,0,dz),-1.6);
+          if(!o.frei(E.von.x,E.von.y+1,E.von.z,E.ab.x,E.ab.y+1,E.ab.z) || Math.abs(boden(E.ab.x,E.ab.z,E.ab.y+1)-E.ab.y)>.35) E.ab=null;
+          return;
+        }
+      }
       o.heldSchlag({ haupt: 'kick', kobalt: 'sturzland', orkan: 'sturzland', sehne: 'wurf', basalt: 'sturzland' }[nach] || 'kick', S.E.vor + S.E.d + .30);
       if (nach === 'haupt') { const q = V(x, y, z).add(start); o.faden(V(q.x, q.y + 1.6, q.z), V(q.x + dx * 6, q.y + 12, q.z + dz * 6)); o.SFX.thwip && o.SFX.thwip(); }
     }
@@ -96,20 +111,63 @@
         basalt: (k) => { if (k === 0) { o.bruch(D.C, 1.6); o.staub(D.C, 3.4); A().welle(D.C, 9, .6); o.ruck(.55); SFX.ton && SFX.ton('knall', { v: .5, rate: .55 }); } alle((e) => { if (k < 2) o.staub(e.pos, .9); }); }
       }[D.von], GRIFF = { haupt: 'wurf', kobalt: 'wurf', orkan: 'uppercut', sehne: 'wurf', basalt: 'sturzland' }[D.von];
       const l = [[.62, () => { D.z = 1; o.heldSchlag(GRIFF, D.von === 'basalt' ? .6 : .95); }]]; for (let k = 0; k < 6; k++) l.push([.74 + k * .15, () => VOR(k)]);
-      l.push([1.56, () => { D.z = 2; const F = D.F; if (F) { const y = D.mit === 'kobalt' ? 5.5 : D.mit === 'sehne' ? 4.2 : 3.6; F.v.attackOneShot && F.v.attackOneShot(0, D.mit === 'haupt' ? 'kick' : 'sturzland', .95); HF.satz(F, V(D.C.x - D.d.x * 1.15, D.C.y, D.C.z - D.d.z * 1.15), .46, y, null); } }],
+      // Flugkurve, Angriff und Landepunkt des zweiten Helden.
+      const [hoch,abstand,versatz,art,dauer] = {
+        haupt:[1.65,1.15,.85,'kick',.45], kobalt:[3.35,1.84,-.64,'sturzland',.48],
+        orkan:[1.08,1.5,.18,'uppercut',.34], sehne:[1.84,2.32,1.42,'wurf',.47],
+        basalt:[.52,1.12,-.14,'sturzland',.38]
+      }[D.mit];
+      const paarID=[D.von,D.mit].sort().join('+');
+      const effekt=(phase)=>{
+        if(!D.F)return;
+        const ort=(id)=>handV(id===D.von?v():D.F.v,id==='sehne'?'L':'R');
+        const z=V(D.C.x,D.C.y+1.14,D.C.z);
+        const punkt=(s,h)=>V(z.x+D.d.z*s,D.C.y+h,z.z-D.d.x*s);
+        const faden=(ziel)=>o.faden(ort('haupt'),ziel);
+        const blitz=(a,b)=>HF.kraft('orkan')?.blitz?.(a,b,.068,.25,2);
+        const schuss=(a,b)=>HF.bild('kobalt')?.streut?.(null,a,b);
+        const pfeil=(a,b)=>HF.kraft('sehne')?.helferin?.pfeil?.(a,b,{art:'normal',dmg:0,tempo:58,fall:0,durch:8,treffer:()=>{}});
+        const stein=(a,h)=>o.fels?.()?.pfeiler?.(a.x,D.C.y,a.z,h,{r:.72,warte:0,dauer:1.05,einzeln:true});
+        const seite=phase?1:-1, oben=punkt(seite*1.85,2.65);
+        switch(paarID){
+          case 'haupt+kobalt': faden(oben); schuss(ort('kobalt'),oben); schuss(oben,z);break;
+          case 'haupt+orkan': faden(oben); blitz(ort('orkan'),oben); blitz(oben,z);break;
+          case 'haupt+sehne': faden(punkt(-seite*1.52,1.4)); pfeil(ort('sehne'),punkt(seite*1.52,1.4));break;
+          case 'basalt+haupt': stein(punkt(seite*1.74,0),2.6); faden(oben); o.faden(oben,z);break;
+          case 'kobalt+orkan': blitz(ort('orkan'),ort('kobalt')); schuss(ort('kobalt'),z); blitz(z,oben);break;
+          case 'kobalt+sehne': pfeil(ort('sehne'),z); schuss(ort('kobalt'),z); schuss(oben,z);break;
+          case 'basalt+kobalt': stein(punkt(seite*1.68,0),1.65); schuss(ort('kobalt'),punkt(seite*1.68,1.7)); A().spritzer(punkt(seite*1.68,1.7),10,5,.07);break;
+          case 'orkan+sehne': for(let i=-1;i<=1;i++){const a=punkt(i*1.28+seite*.21,4.4);pfeil(a,z);blitz(a,z);}break;
+          case 'basalt+orkan': stein(punkt(seite*1.85,0),2.63); blitz(ort('orkan'),oben); blitz(oben,z);break;
+          case 'basalt+sehne': stein(punkt(seite*1.54,0),1.8); pfeil(ort('sehne'),punkt(seite*1.54,1.8));pfeil(punkt(seite*1.54,1.8),z);break;
+        }
+      };
+      l.push([1.56, () => { D.z = 2; const F=D.F; if(F){
+        if(D.mit==='sehne')F.zielF=V(D.C.x,D.C.y+1,D.C.z);
+        F.v.attackOneShot?.(0,art,.81);
+        const q=V(D.C.x-D.d.x*abstand+D.d.z*versatz,D.C.y,D.C.z-D.d.z*abstand-D.d.x*versatz);
+        if(!o.frei(D.C.x,D.C.y+1,D.C.z,q.x,q.y+1,q.z) || Math.abs(boden(q.x,q.z,q.y+1)-q.y)>.65)q.copy(D.pB);
+        HF.satz(F,q,dauer,hoch,null);
+      }}], [1.65,()=>effekt(0)],[1.89,()=>effekt(1)],
         [1.76, () => o.heldSchlag(D.von === 'haupt' || D.von === 'sehne' ? 'kick' : 'uppercut', .62)], [2.06, () => { D.z = 3; schlag(D); }], [3.2, () => ende(D)]); return l.sort((a, b) => a[0] - b[0]);
     }
     function schlag(D) {
       const HF = o.helfer(), F = D.F || HF.schein(D.mit, o.visual(), p), m = V(D.C.x, D.C.y + 1.1, D.C.z), A = HF.kraft(D.von).A, B = HF.kraft(D.mit).A; HF.bild(D.mit).finale(F, m, D.C.clone()); A.welle(D.C, 12, .85); B.welle(D.C, 8, .6); A.spritzer(m, 34, 12, .07); B.spritzer(m, 34, 14, .07); if (D.von === 'basalt' || D.mit === 'basalt') o.bruch(D.C, 1.8); else o.bruch(D.C, 1.1); o.staub(D.C, 3); o.ruck(.62); o.halt(.12); o.zeitlupe(.6); o.SFX.ton && o.SFX.ton('knall', { v: .6, rate: .72 }); o.SFX.wucht && o.SFX.wucht(1);
       let ko = 0; S.duoSchlag = true; try { for (const q of D.L) { const e = q.e; if (!lebt(e)) continue; const dx = e.pos.x - D.C.x, dz = e.pos.z - D.C.z, l = Math.hypot(dx, dz) || 1; e.iFrames = 0; o.brichAb(e); o.schaden(e, e.boss ? Math.max(70, e.hpMax * .085) : Math.max(85, e.hpMax * .62), 'kick'); if (e.dead) ko++; if (!e.boss) B.stosse(e, dx / l, dz / l, 10 + Math.random() * 4, 6.5); else e.staggerT = Math.max(e.staggerT || 0, 1.6); } } finally { S.duoSchlag = false; }
-      o.halt(.066);o.zeitlupe(.30);
+
       o.punkte(120 + ko * 40, 'Duo: ' + D.name); if (o.nachricht) o.nachricht(D.mit);
     }
-    function ende(D) { const F = D.F, HF = o.helfer(); S.D = null; p.iFrames = 1; S.cd = Math.max(S.cd, .6); if (F && HF.an === F) { F.z = 'kampf'; F.t = 0; F.da = 0; F.bleibt = 5; F.naechster = 1; } titelWeg(); }
+    function ende(D) { const F = D.F, HF = o.helfer(); S.D = null; p.iFrames = 1; S.cd = Math.max(S.cd, .6); if (F && HF.an === F) { F.zielF=null; F.z = 'kampf'; F.t = 0; F.da = 0; F.bleibt = 5; F.naechster = 1; } titelWeg(); }
 
     /* ---- Fuehrt den Helden durch Auftritt und Duo-Angriff ---- */
     S.fuehrt = function (dt) {
-      const E = S.E; if (E) { E.t += dt; const u = klemm((E.t - E.vor) / E.d, 0, 1); if (!E.los && E.t > E.vor * .7) { E.los = true; const HF = o.helfer(); if (E.e0 && lebt(E.e0) && E.F && E.F.pos.distanceTo(E.e0.pos)<2.55) { o.schaden(E.e0, 9, 'kick'); if (E.F.K && E.F.K.A) E.F.K.A.spritzer(mitte(E.e0), 10, 6, .05); o.SFX.kick && o.SFX.kick(); } if (E.F && E.ab && HF.an === E.F) HF.satz(E.F, E.ab, .46, 1.3, null); } p.pos.lerpVectors(E.von, E.nach, weich(u)); p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = E.b; p.anim = u < 1 ? 'air' : 'idle'; if (E.id === 'orkan') p.anim = 'idle'; if (u >= 1) { S.E = null; landet(E); } return true; }
+      const E = S.E; if (E) { E.t += dt; const u = klemm((E.t - E.vor) / E.d, 0, 1); if (E.klatsch && !E.ton && E.t>=.32) {
+          E.ton=true; o.SFX.noise?.(.046,.18,1650);
+          E.F.K?.A?.spritzer(E.von.clone().addScaledVector(E.klatsch,.46).add(V(Math.sin(E.b)*.13,1.48,Math.cos(E.b)*.13)),4,1.25,.019);
+        }
+        if (!E.los && E.t > E.vor * (E.klatsch?1:.7)) {
+          E.los = true;
+          if(E.klatsch){E.F.abklatschen=false; E.F.z='kampf'; E.F.t=0; if (E.e) o.heldSchlag(E.id==='haupt'?'kick':'uppercut',E.d+.2);} const HF = o.helfer(); if (E.e0 && lebt(E.e0) && E.F && E.F.pos.distanceTo(E.e0.pos)<2.55) { o.schaden(E.e0, 9, 'kick'); if (E.F.K && E.F.K.A) E.F.K.A.spritzer(mitte(E.e0), 10, 6, .05); o.SFX.kick && o.SFX.kick(); } if (E.F && E.ab && HF.an === E.F) HF.satz(E.F, E.ab, .46, 1.3, null); } p.pos.lerpVectors(E.von, E.nach, weich(u)); p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = E.b; p.anim = u < 1 ? 'air' : 'idle'; if (E.klatsch) p.anim=E.t<.26||u>.1?'run':'idle'; else if (E.id === 'orkan') p.anim = 'idle'; if (u >= 1) { S.E = null; landet(E); } return true; }
       const D = S.D; if (!D) return false; if (p.dead) { S.D = null; titelWeg(); return false; } D.t += dt; const u = klemm(D.t / .28, 0, 1), HF = o.helfer(), n = D.z === 2 ? klemm((D.t - 1.76) / .28, 0, 1) : D.z === 3 ? 1 : 0;
       if (!D.F && D.t > .02) { HF.uebernimmFrei(D.mit, D.pB.clone().add(V(-D.d.x * 5, 8, -D.d.z * 5)), Math.atan2(D.d.x, D.d.z), 6, 'duo'); D.F = HF.an; if (D.F) HF.satz(D.F, D.pB.clone(), .34, 0, () => { HF.bild(D.mit).auftritt(D.F, V(D.pB.x, D.pB.y + .4, D.pB.z)); o.staub(D.pB, 1.5); o.ruck(.2); D.F.v.attackOneShot && D.F.v.attackOneShot(0, 'sturzland', .6); }); }
       p.pos.lerpVectors(D.pVon, D.pA, weich(u)); if (n > 0) { const q = V(D.C.x + D.d.x * 1.2, D.pA.y, D.C.z + D.d.z * 1.2); p.pos.lerp(q, weich(n)); } p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = Math.atan2(-D.d.x, -D.d.z); p.anim = u < 1 ? 'air' : 'kampfstand'; D.hop = Math.sin(u * Math.PI) * .7;
@@ -121,8 +179,77 @@
       while (S.D === D && D.i < D.plan.length && D.t >= D.plan[D.i][0]) D.plan[D.i++][1](); if (D.t > 5 && S.D === D) ende(D); return true;
     };
     /* Der Flug beim Auftritt ist nur im Bild: die Kamera bleibt am Boden */
-    S.nachBild = function (v) { const E = S.E; if (E) { const u = 1 - klemm((E.t - E.vor) / E.d, 0, 1), f = weich(u); v.root.position.addScaledVector(E.weg, f); v.root.position.y += E.hop * Math.sin(Math.PI * u) ** 2; v.root.updateMatrixWorld(true); if (E.id === 'orkan') v.root.visible = false; } else if (S.D && S.D.hop > .01) { v.root.position.y += S.D.hop; v.root.updateMatrixWorld(true); } };
+    S.nachBild = function (v) { const E = S.E; if (E) { const u = 1 - klemm((E.t - E.vor) / E.d, 0, 1), f = weich(u); if (E.klatsch) {
+          v.root.visible=true; v.root.rotation.set(0,E.b-.42*f,0);
+          v.root.position.addScaledVector(E.klatsch,.52*weich(klemm(1-E.t/.27,0,1)));
+        }
+        v.root.position.addScaledVector(E.weg, f); v.root.position.y += E.hop * Math.sin(Math.PI * u) ** 2; v.root.updateMatrixWorld(true); if (!E.klatsch && E.id === 'orkan') v.root.visible = false; } else if (S.D && S.D.hop > .01) { v.root.position.y += S.D.hop; v.root.updateMatrixWorld(true); } };
 
+    // Beide Kräfte laufen beim Finale am selben Punkt zusammen. Alle Stränge
+    // werden in einem einzigen, wiederverwendeten Linienpuffer gezeichnet.
+    let spur=null;
+    const farben={haupt:[.55,.93,1],kobalt:[1,.62,.22],orkan:[.63,.43,1],sehne:[.55,1,.14],basalt:[1,.23,.036]};
+    function duoSpur(D) {
+      if(!D?.F || D.t<.67 || D.t>2.31){if(spur)spur.visible=false;return;}
+      if(!spur){
+        const geo=new T.BufferGeometry();
+        for(const n of ['position','color']) geo.setAttribute(n,new T.BufferAttribute(new Float32Array(2*4*24*2*3),3));
+        spur=new T.LineSegments(geo,new T.LineBasicMaterial({transparent:true,opacity:.85,vertexColors:true,depthWrite:false,blending:T.AdditiveBlending}));
+        spur.frustumCulled=false;spur.name='Duo · Kraftlinien';o.szene.add(spur);
+      }
+      const g=spur.geometry,a=g.attributes.position,b=g.attributes.color,t=D.t,mitte=D.C;
+      const end=weich(klemm((t-1.82)/.24,0,1)), raus=klemm((t-2.06)/.25,0,1);
+      const ziel=V(),vor=V(),punkt=V(),seite=V(D.d.z,0,-D.d.x);
+      let k=0;
+      for(let seiteNr=0;seiteNr<2;seiteNr++){
+        const id=seiteNr?D.mit:D.von;
+        const u=klemm((t-(seiteNr?1.36:.67))/(seiteNr?.40:.76),0,1);if(u<=0)continue;
+        const von=handV(seiteNr?D.F.v:o.visual(),id==='sehne'?'L':'R');
+        const farbe=farben[id],linien=id==='haupt'?4:id==='kobalt'?2:3;
+        for(let l=0;l<linien;l++){
+          const w=(l-(linien-1)*.5);
+          ziel.copy(mitte).addScaledVector(seite,w*1.12*(1-end));ziel.y+=1+(id==='haupt'?l*.44:0)*(1-end);
+          for(let j=0;j<=24;j++){
+            const f=(raus+(1-raus)*j/24)*u, bogen=Math.sin(Math.PI*f),phase=5*t+l*2.09;
+            punkt.lerpVectors(von,ziel,f);
+            if(id==='haupt')punkt.y+=bogen*(w*.42-.27);
+            if(id==='kobalt')punkt.addScaledVector(seite,bogen*w*.18);
+            if(id==='sehne'){punkt.y+=bogen*(.75+w*.4);punkt.addScaledVector(seite,w*bogen*.63);}
+            if(id==='orkan'){
+              punkt.addScaledVector(seite,.27* Math.sin(phase*2+37*j)*bogen);
+              punkt.y+=bogen*(.58+.39*Math.sin(phase+43*j));
+            }
+            if(id==='basalt'){punkt.y=mitte.y+.07+.14*Math.abs(Math.sin(j*24+phase))+f*f*.27;punkt.addScaledVector(seite,bogen*(w+.15*Math.sin(j*71+l)));}
+            if(j){
+              a.setXYZ(k,vor.x,vor.y,vor.z);a.setXYZ(k+1,punkt.x,punkt.y,punkt.z);
+              for(let i=0;i<2;i++)b.setXYZ(k+i,...farbe);
+              k+=2;
+            }
+            vor.copy(punkt);
+          }
+        }
+      }
+      spur.material.opacity=.86*(1-raus);a.needsUpdate=b.needsUpdate=true;g.setDrawRange(0,k);spur.visible=k>0;
+    }
+    // Nach den beiden Animationsmischern denselben Handkontakt festhalten.
+    S.haende = () => {
+      duoSpur(S.D);
+      const E=S.E;if(!E?.klatsch || E.t>.55 || o.helfer()?.an!==E.F)return;
+      const w=weich(klemm((E.t-.04)/.27,0,1))*weich(klemm((.55-E.t)/.17,0,1));
+      const alt=E.F.v,neu=o.visual();
+      if(!alt?.knochen?.leftarm || !neu?.knochen?.rightarm)return;
+      // Verschiedene Schulterbreiten und Rüstungen, ein gemeinsames Ziel.
+      const z=alt.knochen.leftarm.getWorldPosition(V()).lerp(neu.knochen.rightarm.getWorldPosition(V()),.5);
+      z.add(V(Math.sin(E.b)*.115,.048,Math.cos(E.b)*.115));
+      const hand=(v,s,richtung)=>{
+        if(!v?.root?.visible)return;
+        v.root.updateMatrixWorld(true);
+        v.handAn?.(s,z.clone().addScaledVector(E.klatsch,-.033*richtung),w,.16);
+        v.handForm?.(s,'flach',V(0,1,0),E.klatsch.clone().multiplyScalar(richtung),w);
+        v.root.updateMatrixWorld(true);
+      };
+      hand(E.F.v,'L',1);hand(o.visual(),'R',-1);
+    };
     /* ---- Kamera: seitlich um die Mitte, beim Schlag tiefer und naeher ---- */
     /* Abstand eines Dings zur Sichtlinie, am Boden gemessen; hinter dem Ziel zaehlt es nicht */
     const weg = (q, a, b) => { const x = b.x - a.x, z = b.z - a.z, L = x * x + z * z || 1, u = ((q.x - a.x) * x + (q.z - a.z) * z) / L; return u < .05 || u > 1.3 ? 99 : Math.hypot(q.x - a.x - x * u, q.z - a.z - z * u); };
@@ -130,15 +257,16 @@
     S.kamera = function (cam, begrenze, dt) {
       const N = S.nah; if (N) { N.t += dt; const u = N.t / N.d; if (u >= 1 || S.D) S.nah = null; else { if (!N.v) { N.v = cam.position.clone().sub(p.pos); const l = Math.hypot(N.v.x, N.v.z); if (l > 5.5) N.v.multiplyScalar(5.5 / l); N.y = p.pos.y; } N.y += (p.pos.y - N.y) * Math.min(1, dt * 9); const g = weich(klemm(u / .16, 0, 1)) * weich(klemm((1 - u) / .38, 0, 1)) * o.kraft2(), b = p.facing; kp.set(p.pos.x + N.v.x * .88, N.y + 1.1 + Math.max(.1, N.v.y - 1.1) * .60, p.pos.z + N.v.z * .88); kz.set(p.pos.x + Math.sin(b) * .8, N.y + 1.25, p.pos.z + Math.cos(b) * .8); { const E = S.E; if (E && !E.hop) { const f = 1 - klemm((E.t - E.vor * .5) / E.d, 0, 1), h = Math.min(f, klemm(E.t / .18, 0, 1)); kz.addScaledVector(E.weg, .16 * h); } } begrenze(V(p.pos.x, N.y + 1.3, p.pos.z), kp); cam.position.lerp(kp, g); M.lookAt(cam.position, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += (52 - cam.fov) * g; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (g > .4 && o.wagen) for (const m of o.wagen()) if (m.visible && (weg(m.position, p.pos, cam.position) < 2.2 || m.position.distanceTo(cam.position) < 4.6)) { m.visible = false; o.versteckt.add(m); } } }
       /* Steht der Mitstreiter genau vor der Kamera, wird er kurz ausgeblendet */
-      { const HF = o.helfer(), F = HF && HF.an; if (!S.D && F && F.frei && F.v && F.v.root.visible && F.pos.distanceTo(cam.position) < 3.2 && weg(F.pos, p.pos, cam.position) < .75) { F.v.root.visible = false; o.versteckt.add(F.v.root); } }
+      { const HF = o.helfer(), F = HF && HF.an; if (!S.D && !S.E?.klatsch && F && F.frei && F.v && F.v.root.visible && F.pos.distanceTo(cam.position) < 3.2 && weg(F.pos, p.pos, cam.position) < .75) { F.v.root.visible = false; o.versteckt.add(F.v.root); } }
       const D = S.D; if (D && o.kraft2() > .2) {
         const C = D.C; kz.set(C.x, C.y + 1.25, C.z); if (!D.seite) { const a = V(C.x - D.d.z * 7, C.y + 1.8, C.z + D.d.x * 7), b = V(C.x + D.d.z * 7, C.y + 1.8, C.z - D.d.x * 7); const sperrt = (q) => (o.wagen ? o.wagen().filter((m) => weg(m.position, kz, q) < 2.6).length : 0) * 1.5; D.seite = begrenze(kz.clone(), a) - sperrt(a) >= begrenze(kz.clone(), b) - sperrt(b) ? 1 : -1; }
         /* Ein ruhiger Bogen von der Schulter des Partners bis zur Landung. */
         const t = D.t, d = D.d, sx = -d.z * D.seite, sz = d.x * D.seite, an = (v, l, h) => kp.set(C.x + d.x * v + sx * l, C.y + h, C.z + d.z * v + sz * l), F = D.F, u = (a, b) => weich(klemm((t - a) / (b - a), 0, 1)); D.fov = 50;
         // Eine Kamerafahrt über die freie Seite, ohne Sprung beim Einschlag.
         const ein=u(.04,1.30),bogen=u(.8,2.1),aus=u(2.1,3.2);
-        const winkel=-1.24+ein*1.04+bogen*.72-aus*.18;
-        const radius=5.45-.48*ein-.85*bogen+2.25*aus;
+        const bahn={kobalt:.34,orkan:.52,basalt:-.29,haupt:.18,sehne:-.16}[D.mit]||0;
+        const winkel=-1.24+ein*1.04+bogen*(.72+bahn)-aus*.18;
+        const radius=5.45-.48*ein-.85*bogen+2.25*aus+(D.mit==="kobalt"||D.mit==="sehne"?1.5:0)*u(1.1,1.64)*(1-u(1.85,2.4));
         an(Math.sin(winkel)*radius,Math.cos(winkel)*radius,1.82-.6*ein-.32*bogen+1.25*aus);
         const sprung = F ? klemm(F.v.root.position.y-C.y,0,2.4) : 0;
         kz.set(C.x,C.y+1.13+sprung*.31*u(1.25,1.73)*(1-u(1.8,2.17)),C.z);

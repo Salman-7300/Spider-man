@@ -64,10 +64,59 @@
     /* ---- Sprechen ---- */
     const laufend = []; let vorn = 0;
     function nahe(pos) { const p = o.ohr(), dx = pos.x - p.x, dy = (pos.y || 0) - p.y, dz = pos.z - p.z, d = Math.hypot(dx, dy, dz); return { v: 1 / (1 + (d / 7) * (d / 7)), pan: o.pan(dx, dz), d }; }
+    // Nur bei den fünf Helden: lange digitale Leerstellen zwischen Sätzen
+    // verkürzen. Anlaute und echte Atemgeräusche bleiben erhalten.
+    const stimmenFarbe = {
+      haupt: [165,1.8,-1.9,1.015], sehne: [220,1.65,-2.05,1],
+      basalt: [132,3.15,-3.3,.951], orkan: [156,1.7,-1.55,.986],
+      kobalt: [275,-1.55,-1.4,1.026]
+    };
+    const schnitte = new WeakMap();
+    function sprechpausen(c,b) {
+      if(!b.getChannelData || !c.createBuffer || b.duration<.8) return b;
+      if(schnitte.has(b)) return schnitte.get(b);
+      const a=b.getChannelData(0), n=Math.round(b.sampleRate*.01), stellen=[];
+      let s=0;
+      for(let i=0;i+n<a.length;i+=n) {
+        let spitze=0; for(let j=i;j<i+n;j+=3) spitze=Math.max(spitze,Math.abs(a[j]));
+        if(spitze<.0022) continue;
+        if(s && i-s>n*32) stellen.push([s+n*11,i-n*11]);
+        s=i+n;
+      }
+      if(!stellen.length){schnitte.set(b,b);return b;}
+      const neu=c.createBuffer(b.numberOfChannels,b.length-stellen.reduce((s,[x,y])=>s+y-x,0),b.sampleRate);
+      for(let k=0;k<b.numberOfChannels;k++) {
+        const quelle=b.getChannelData(k), ziel=neu.getChannelData(k); let pos=0,alt=0;
+        for(const [x,y] of stellen){
+          ziel.set(quelle.subarray(alt,x),pos);pos+=x-alt;alt=y;
+          for(let j=0;j<n;j++)ziel[pos-1-j]*=j/n;
+        }
+        ziel.set(quelle.subarray(alt),pos);
+      }
+      schnitte.set(b,neu);return neu;
+    }
+    function farbe(c,q,g,h) {
+      const profil=stimmenFarbe[h];
+      if(!profil || !c.createBiquadFilter){q.connect(g);return;}
+      let a=q;
+      const eq=(typ,f,k,v)=>{const b=c.createBiquadFilter();b.type=typ;b.frequency.value=f;b.Q.value=k;b.gain.value=v;a.connect(b);a=b;};
+      eq('highpass',h==='kobalt'?105:65,.66,0);
+      eq('peaking',profil[0],.78,profil[1]); eq('highshelf',5750,.8,profil[2]);
+      if(h==='kobalt')eq('peaking',1700,1.2,1.65);
+      if(h==='basalt')eq('peaking',2400,1.1,1.5);
+      if(c.createDynamicsCompressor){
+        const d=c.createDynamicsCompressor();
+        d.threshold.value=-16;d.ratio.value=1.95;d.knee.value=9;d.attack.value=.012;d.release.value=.15;
+        a.connect(d);a=d;
+      }
+      a.connect(g);
+    }
     function sprich(stimme, text, x) {
       x = x || {}; if (!K.da || S.stumm() || !an(x.art)) return 0; const e = zeile(stimme, text); if (!e) { K.zaehler.fehlt++; return 0; } const c = S.kontext(); if (!c) return 0; const N = x.pos ? nahe(x.pos) : { v: 1, pan: x.pan || 0, d: 0 }; if (N.d > 34) return 0; const v0 = x.v === undefined ? .8 : x.v;
       const L = { e, stimme, text, art: x.art, pos: x.pos || null, v: v0, bis: uhr + e[2] + .25, vorn: !!x.vorn, wer: x.wer || null, vis: x.vis || null, g: null, p: null, q: null }; laufend.push(L); if (L.vorn) vorn++; K.zaehler.gesagt++; K.zaehler[x.art] = (K.zaehler[x.art] || 0) + 1; K.zuletzt = { stimme, text, art: x.art };
-      hole(e).then((b) => { if (!b || L.aus) return; const q = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; q.buffer = b; q.playbackRate.value = x.rate || 1; g.gain.value = v0 * N.v * S.pegel('stimmen'); q.connect(g); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate = x.rate || 1; q.start(L.ab); }).catch(() => {});
+      hole(e).then((b) => { if (!b || L.aus) return; const q = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; const profil=stimmenFarbe[stimme];
+        if(profil && x.art==='held') b=sprechpausen(c,b);
+        q.buffer=b; q.playbackRate.value=x.rate || (profil && x.art==='held' ? profil[3] : 1); g.gain.value = v0 * N.v * S.pegel('stimmen'); farbe(c,q,g,stimme); let a = g; if (p) { p.pan.value = N.pan; g.connect(p); a = p; } a.connect(S.ziel(c, { aussen: !!x.pos })); L.q = q; L.g = g; L.p = p; L.b = b; L.ab = c.currentTime + (x.bei || 0); L.rate=q.playbackRate.value; if(profil && b.duration) L.bis=uhr+(x.bei||0)+b.duration/L.rate+.17; q.start(L.ab); }).catch(() => {});
       if (x.bei) L.bis += x.bei; return e[2];
     }
     function stopp(L) { L.aus = true; L.bis = 0; if (L.g && L.q) { const t = S.kontext().currentTime; L.g.gain.setTargetAtTime(0, t, .04); try { L.q.stop(t + .2); } catch (e) { /* schon zu Ende */ } } }
@@ -114,7 +163,7 @@
     K.helfer = function (name, text) { const s = vonWem(name); return s && K.da ? sprich(s, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(s) }) : 0; };
 
     /* Feste Zeile einer Figur, etwa in einem Heldenauftrag */
-    K.sprich = function (stimme, text) { if (!K.da || !an('held')) return 0; for (const L of laufend) if (L.vorn && L.art === 'held') stopp(L); const d = sprich(stimme, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(stimme) }); if (d) heldRuhe = uhr + d + 4.5; return d; };
+    K.sprich = function (stimme, text) { if (!K.da || !an('held')) return 0; for (const L of laufend) if (L.vorn && L.art === 'held') stopp(L); const d = sprich(stimme, glatt(text), { art: 'held', vorn: true, v: 1.2, vis: o.figur && o.figur(stimme) }); if (d) heldRuhe = uhr + d + (eilig ? 4.5 : 6.8); return d; };
     /* ---- Sprueche des gespielten Helden ---- */
     const pause = {}, reihum = {}; let heldRuhe = 0;
     K.held = function (anlass, x) {

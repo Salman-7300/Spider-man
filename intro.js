@@ -21,14 +21,20 @@
     };
     S.laden = () => laedt || (laedt = Promise.all([fetch(o.datei).then((r) => { if (!r.ok) throw new Error('intro ' + r.status); return r.arrayBuffer(); }).then(S.lese), Promise.resolve(o.figurenLaden())]).then(() => true).catch((e) => { console.warn('Vorspann nicht geladen', e && e.message); laedt = null; return false; }));
     S.bereit = () => !!paket && o.figurenDa(); S.paket = () => paket;
-    const at = (a, i, k, n) => a[klemm(i, 0, n - 1) * k], qa = new T.Quaternion(), qb = new T.Quaternion();
+    const at = (a, i, k, n) => a[klemm(i, 0, n - 1) * k], qa = new T.Quaternion(), qb = new T.Quaternion(), qc = new T.Quaternion();
     /* Ort einer Figur im Mitschnitt, tief = nur der Punkt am Boden */
     function ort(N, f, t, v) { const x = klemm(t * N.fps, 0, N.n - 1.001), i = Math.floor(x), u = x - i, O = f.O; return v.set(O[i * 3] + (O[i * 3 + 3] - O[i * 3]) * u, O[i * 3 + 1] + (O[i * 3 + 4] - O[i * 3 + 1]) * u, O[i * 3 + 2] + (O[i * 3 + 5] - O[i * 3 + 2]) * u); }
     const ruhig = V(), w_ = V(); function ruhigerOrt(N, f, t, breit, v) { v.set(0, 0, 0); for (let i = -4; i <= 4; i++) v.add(ort(N, f, t + i / 4 * breit, w_)); return v.multiplyScalar(1 / 9); }
     /* Haltung einer Figur zur Zeit t setzen */
     function setze(v, N, f, t) {
       const x = klemm(t * N.fps, 0, N.n - 1.001), i = Math.floor(x), u = x - i, r = v.root, m = v.introKn || (v.introKn = new Map()); if (!m.size) r.traverse((b) => { if (b.isBone && !m.has(b.name)) m.set(b.name, b); });
-      const lies = (D, q) => { const a = i * 4; qa.set(D[a], D[a + 1], D[a + 2], D[a + 3]).normalize(); qb.set(D[a + 4], D[a + 5], D[a + 6], D[a + 7]).normalize(); q.copy(qa).slerp(qb, u); };
+      const lies = (D, q) => { const a = i * 4; qa.set(D[a], D[a + 1], D[a + 2], D[a + 3]).normalize(); qb.set(D[a + 4], D[a + 5], D[a + 6], D[a + 7]).normalize(); if (f === N.figs.salto && i>0 && i+2<N.n) {
+          // Der Nachbarfilter bleibt an Bildgrenzen stetig und behält die Trefferzeit.
+          qc.fromArray(D,a-4).normalize().slerp(qb,.5);
+          q.copy(qa).slerp(qc,.22);
+          qc.fromArray(D,a+8).normalize().slerp(qa,.5);
+          q.slerp(qb.slerp(qc,.22),u);
+        } else q.copy(qa).slerp(qb, u); };
       ort(N, f, t, r.position); lies(f.D, r.quaternion); const h = v.knochen.hips, H = f.H, a = i * 3; h.position.set(H[a] + (H[a + 3] - H[a]) * u, H[a + 1] + (H[a + 4] - H[a + 1]) * u, H[a + 2] + (H[a + 5] - H[a + 2]) * u);
       if (v.introFest !== f) { v.introFest = f; for (const [n, q] of Object.entries(f.fest)) { const b = m.get(n); if (b) b.quaternion.set(q[0], q[1], q[2], q[3]); } } for (const [n, D] of f.Q) { const b = m.get(n); if (b) lies(D, b.quaternion); }
       r.visible = !f.da || f.da[Math.min(N.n - 1, Math.round(x))] === '1'; r.updateMatrixWorld(true);
@@ -37,15 +43,50 @@
     /* ---------- Feuer, Licht und Faeden, die nur der Film braucht ---------- */
     const g = new T.Group(); g.name = 'Vorspann'; let flammen = null, strahlen = [], faeden = [];
     function feuerBauen() {
-      if (flammen) return; const geo = new T.ConeGeometry(1, 1, 10, 4, true); geo.translate(0, -.5, 0); geo.rotateX(Math.PI); const P = geo.attributes.position, C = new Float32Array(P.count * 3), c = new T.Color(); for (let i = 0; i < P.count; i++) { const u = klemm(P.getY(i), 0, 1); c.setRGB(1, .86 - .55 * u, .62 - .55 * u).multiplyScalar(Math.pow(1 - u, 1.3)); C.set([c.r, c.g, c.b], i * 3); } geo.setAttribute('color', new T.BufferAttribute(C, 3));
+      if (flammen) return; const geo = new T.CylinderGeometry(.035, 1, 1, 12, 6, true); geo.translate(0, .5, 0); const P = geo.attributes.position, C = new Float32Array(P.count * 3), c = new T.Color(); for (let i = 0; i < P.count; i++) { const u = klemm(P.getY(i), 0, 1); c.setRGB(.86 - .76*u, .97 - .5*u, 1).multiplyScalar(Math.pow(1 - u, 1.3)); C.set([c.r, c.g, c.b], i * 3); } geo.setAttribute('color', new T.BufferAttribute(C, 3));
       const mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false }); flammen = []; for (let i = 0; i < 6; i++) { const m = new T.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; g.add(m); flammen.push(m); }
       const zyl = new T.CylinderGeometry(1, 1, 1, 7, 1, true); for (let i = 0; i < 6; i++) { const m = new T.Mesh(zyl, new T.MeshBasicMaterial({ color: 0xffb45c, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 7; m.visible = false; g.add(m); strahlen.push({ m, t: 0 }); }
-      const fm = new T.MeshBasicMaterial({ color: 0xe9f2ff, transparent: true, opacity: .92 }); for (let i = 0; i < 4; i++) { const m = new T.Mesh(zyl, fm); m.frustumCulled = false; m.visible = false; g.add(m); faeden.push({ m, t: 0 }); }
+      const fm = new T.MeshBasicMaterial({ color: 0xe9f2ff, transparent: true, opacity: .92 }); for (let i = 0; i < 4; i++) { const m = new T.Mesh(zyl, fm); m.frustumCulled = false; m.visible = false; g.add(m); faeden.push({ m, t: 0, gewebe:window.CITY_GEFLECHT?.(T,g) }); }
     }
     const hoch = V(0, 1, 0), d_ = V(), e_ = V(), f_ = V(); function legStab(m, a, b, dick) { d_.subVectors(b, a); const l = d_.length() || .01; m.position.copy(a).addScaledVector(d_, .5); m.quaternion.setFromUnitVectors(hoch, d_.multiplyScalar(1 / l)); m.scale.set(dick, l, dick); }
     const kn = (v, n) => v.knochen[n].getWorldPosition(V());
+    let platten=null;
+    const brock=new T.Object3D();
+    function kraterBild(ort,t) {
+      if(!ort){if(platten)platten.visible=false;return;}
+      if(!platten){
+        platten=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshStandardMaterial({roughness:.97,flatShading:true}),42);
+        for(let i=0;i<42;i++) platten.setColorAt(i,new T.Color([0x313236,0x27282b,0x444345,0x393734][i%4]));
+        platten.frustumCulled=false; platten.receiveShadow=platten.castShadow=true; g.add(platten);
+      }
+      platten.visible=t>.48;if(!platten.visible)return;
+      for(let i=0;i<42;i++){
+        const a=i*2.39996, f=(i*17%43)/43, r=(i*23%41)/41, u=klemm((t-.48-.23*r)/(.56+f*.42),0,1);
+        const d=.35+r*.62+(1.15+f*1.47)*(1-(1-u)**2), h=4*u*(1-u)*(.18+.97*r)*(Math.sin(a)>.28?.33:1), w=(.09+.19*(1-r))*klemm(u*11,0,1);
+        brock.position.set(ort[0]+Math.cos(a)*d,ort[1]+h+w*.17,ort[2]+Math.sin(a)*d);
+        brock.scale.set(w*1.35,w*.32,w*.87);
+        brock.rotation.set(.32*r+Math.PI*u*(i%3),a+u,.42*f+u*Math.PI*(i%2));
+        brock.updateMatrix();platten.setMatrixAt(i,brock.matrix);
+      }
+      platten.instanceMatrix.needsUpdate=true;
+    }
     function brennt(v, s, zeit) {
-      const K = v.knochen, L = [['leftfoot', 'leftleg', .07, .8], ['rightfoot', 'rightleg', .07, .8], ['lefthand', 'leftforearm', .045, .42], ['righthand', 'rightforearm', .045, .42]]; for (let i = 0; i < 6; i++) { const m = flammen[i], l = L[i]; if (!l || s <= .02 || !K[l[0]] || !v.root.visible) { m.visible = false; continue; } K[l[0]].getWorldPosition(e_); K[l[1]].getWorldPosition(f_); d_.subVectors(e_, f_).normalize(); m.position.copy(e_).addScaledVector(d_, i < 2 ? .05 : .09); m.quaternion.setFromUnitVectors(hoch, d_); const len = l[3] * s * (.8 + .2 * Math.sin(zeit * 71 + i * 2.1)); m.scale.set(l[2] * (.7 + .3 * s), len, l[2] * (.7 + .3 * s)); m.visible = true; }
+      const K=v.knochen;
+      for(let j=0;j<6;j++){
+        const m=flammen[j], seite=j%2?'right':'left', hand=j>=4, kern=j>=2 && !hand;
+        const b=K[seite+(hand?'hand':'foot')];
+        m.visible=false; if(!b || !v.root.visible || s<.03 || (hand && s<.7)) continue;
+        b.getWorldPosition(m.position);
+        if (!hand && K[seite+'toebase']) m.position.lerp(K[seite+'toebase'].getWorldPosition(e_),.32);
+        m.position.y-=hand?.02:.065;
+        const f=hand?.28:kern?.58:1, puls=.95+.05*Math.sin(zeit*47+j%2*2);
+        const len=Math.min(f*s*puls,Math.max(0,m.position.y-.035));
+        if(len<.02)continue;
+        d_.set((j%2?-1:1)*(hand?.21:.045),-1,-.09).normalize();
+        m.quaternion.setFromUnitVectors(hoch,d_);
+        const rad=(hand?.034:kern?.047:.099)*Math.min(1,s*1.6);
+        m.scale.set(rad,len,rad);m.visible=true;
+      }
     }
     S.strahl = (a, b, dick) => { const q = strahlen.find((s) => s.t <= 0) || strahlen[0]; legStab(q.m, a, b, dick); q.d = dick; q.t = .15; q.m.visible = true; };
 
@@ -125,18 +166,31 @@
           for(const name of ['lefthand','righthand','lefttoebase','righttoebase']){
             const b=r.knochen[name];if(!b)continue;
             const diff=z.clone().sub(b.getWorldPosition(V()));
-            if(diff.length()<nah){nah=diff.length();fix.copy(diff)}
+            if(diff.length()<nah){nah=diff.length();fix.copy(diff);fix.arm=name.endsWith("hand")?(name.startsWith("l")?"L":"R"):null;fix.gegner=v}
           }
           fix.y=0;fix.setLength(klemm(fix.length()-.23,0,.58));
           A.kontakt.set(zeit,fix);setze(r,N,N.figs.salto,t);setze(v,N,N.figs[ziel],t);
         }
-        r.root.position.addScaledVector(fix,weich(1-Math.abs(d)/.27));r.root.updateMatrixWorld(true);
+        const w=weich(1-Math.abs(d)/.27);
+        r.root.position.addScaledVector(fix,w);r.root.updateMatrixWorld(true);
+        if(fix.arm && fix.gegner?.root.visible){
+          const k=fix.gegner.knochen, z=(k.spine2||k.hips).getWorldPosition(V());
+          const hand=r.knochen[fix.arm==='L'?'lefthand':'righthand'];
+          const kontakt=weich(klemm(1-Math.abs(d)/(d<0?.17:.21),0,1));
+          if(hand && hand.getWorldPosition(V()).distanceTo(z)<1.02){
+            z.addScaledVector(r.root.position.clone().sub(z).setY(0).normalize(),.21);
+            r.handAn?.(fix.arm,z,kontakt,.19);
+          }
+          r.handForm?.(fix.arm,'faust',null,null,w);
+          r.handForm?.(fix.arm==='L'?'R':'L','faust',null,null,.72*w);
+          r.root.updateMatrixWorld(true);
+        }
       }
     }
     S.start = function (fertig) {
       if (!S.moeglich()) return false; feuerBauen(); const B = window.CITY_INTROBUCH(T, { V, klemm, weich, zu, paket }), F_ = S.an = { I: S, B, t: 0, i: -1, figs: {}, extra: {}, war: o.merke(), fertig, takt: 0, evZeiger: new Map(), ei: 0, kp: V(), kz: V(), fov: 50, dunkel: 1 };
       F_.turm=dachBauen(-140.95,-88,54.41,true);F_.wache=dachBauen(-138,43.2,29.84,false);
-      F_.delta=V();F_.kontakt=new Map();
+      for(const f of faeden) f.t=0; F_.delta=V();F_.kontakt=new Map();
       F_.reihe=F_.turm ? F_.turm.g.position.clone().sub(V(-143,54.41,-97)).sub(F_.turm.verschiebung) : V();
       for (const n of FIG) { const v = o.figur(n); if (v) F_.figs[n] = v; } if (o.figurenSpaeter) o.figurenSpaeter(); for (const [n, art] of Object.entries(B.ganoven)) { const v = o.ganove(art); if (v) F_.figs[n] = v; } o.szene.add(g); o.zeit(B.uhr); o.buehne(true); S.zaehler.gezeigt++;
       const ok = o.film().fremd({ dauer: B.dauer, weich: false, text: B.text, titel: B.titel || [], schritt, pose(v) { v.root.visible = false; }, takt, kamera, ende }); if (!ok) { raeum(); return false; } return true;
@@ -147,7 +201,7 @@
     function subjekt(A, Z) { if (Z.stadt) return ruhig.set(Z.stadt[0], Z.stadt[1], Z.stadt[2]); for (const s of Z.spuren || []) { const N = paket.nimm[s.nimm], n = s.fig[0]; if (N && N.figs[n]) return ort(N, N.figs[n], nimmZeit(A, Z, s), ruhig); } return null; }
     const nimmZeit = (A, Z, s) => { const t = A.t - Z.ab; let z = s.von + t * (s.rate || 1); if (s.tempo) { z = s.von; for (let i = 0; i < s.tempo.length; i++) { const [a, r] = s.tempo[i], b = i + 1 < s.tempo.length ? s.tempo[i + 1][0] : 1e9; if (t > a) z += (Math.min(t, b) - a) * r; } } return z; };
     function takt(dt, F, leute, wagen) {
-      const A = S.an; if (!A || !A.Z) return; const Z = A.Z, zeigt = new Set(); A.takt += dt; for (const n of FIG) if (!A.figs[n]) { const v = o.figur(n); if (v) A.figs[n] = v; } for (const v of Object.values(A.figs)) v.brennt = 0;
+      const A = S.an; if (!A || !A.Z) return; const Z = A.Z, zeigt = new Set(); A.netz=null; kraterBild(Z.krater,A.t-Z.ab); A.takt += dt; for (const n of FIG) if (!A.figs[n]) { const v = o.figur(n); if (v) A.figs[n] = v; } for (const v of Object.values(A.figs)) v.brennt = 0;
       for (const s of Z.spuren || []) {
         const N = paket.nimm[s.nimm]; if (!N) continue; const t = nimmZeit(A, Z, s); for (const n of s.fig) { const v = A.figs[(s.als && s.als[n]) || n], f = N.figs[n]; if (!v || !f) continue; setze(v, N, f, t); if (s.versatz) { v.root.position.add(d_.set(...s.versatz)); v.root.updateMatrixWorld(true); } 
         if (s.nimm==='T1') {
@@ -165,7 +219,7 @@
         }
         /* Funken, Staub und Klang aus dem Mitschnitt */
         const alt = A.evZeiger.has(s) ? A.evZeiger.get(s) : t - .001; A.evZeiger.set(s, t); if (!s.stumm) for (const e of N.ev) if (e[0] > alt && e[0] <= t) geschieht(e, s);
-        const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; A.netz = null; if (st && s.fig.includes('salto')) { const h = kn(A.figs.salto, st[0] === 'L' ? 'lefthand' : 'righthand'); A.netz = [h, h.clone().lerp(e_.set(st[1], st[2], st[3]), st[4])]; }
+        const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; if (st && s.fig.includes('salto')) { A.figs.salto.handForm?.(st[0],'faust',null,null,.96); const h = kn(A.figs.salto, st[0] === 'L' ? 'lefthand' : 'righthand'); A.netz = [h, h.clone().lerp(e_.set(st[1], st[2], st[3]), st[4])]; }
       }
       for (const [n, h] of Object.entries(Z.stellt || {})) { const v = A.figs[n]; if (!v) continue; h(v, A.t - Z.ab, A);
         if(A.delta.lengthSq()>0){v.root.position.add(A.delta);v.root.updateMatrixWorld(true);fusspunkt(v,A.boden,1)}
@@ -187,7 +241,12 @@
       const q0 = A.alt === undefined ? -1 : A.alt; A.alt = A.t; for (const e of A.B.ereignis) if (e[0] > q0 && e[0] <= A.t) e[1](S, A, o, X);
       const fl = A.figs.kobalt, br = Z.brennt === undefined ? 0 : typeof Z.brennt === 'function' ? Z.brennt(A.t - Z.ab) : Z.brennt; if (fl) brennt(fl, zeigt.has(fl) ? br : 0, A.takt);
       for (const q of strahlen) if (q.t > 0) { q.t -= dt; const u = Math.max(0, q.t / .15); q.m.material.opacity = u; q.m.scale.x = q.m.scale.z = q.d * (.4 + .6 * u); if (q.t <= 0) q.m.visible = false; }
-      faeden[0].m.visible = !!A.netz; if (A.netz) legStab(faeden[0].m, A.netz[0], A.netz[1], .017); for (let i = 1; i < 4; i++) { const q = faeden[i]; if (q.t > 0) { q.t -= dt; if (q.f) { const [a, b] = q.f(); legStab(q.m, a, b, .016); } if (q.t <= 0) q.m.visible = false; } }
+      for (let i=0;i<faeden.length;i++) {
+        const q=faeden[i], enden=i ? ((q.t-=dt)>0 && q.f ? q.f() : null) : A.netz;
+        q.m.visible=!!enden;
+        if(enden){legStab(q.m,enden[0],enden[1],.008); q.gewebe?.stelle(...enden);}
+        else if(q.gewebe) q.gewebe.m.visible=false;
+      }
       if (Z.platz !== 0 && leute) { const c0 = Z.platz || A.B.platz, r = Z.radius || A.B.radius; for (const c of leute) if (c.visual && c.visual.root.visible && Math.hypot(c.pos.x - c0[0], c.pos.z - c0[2]) < r) { c.visual.root.visible = false; if (c.zeichen) c.zeichen.visible = false; } for (const c of wagen || []) if (c.mesh && c.mesh.visible && Math.hypot(c.mesh.position.x - c0[0], c.mesh.position.z - c0[2]) < r + 3) c.mesh.visible = false; }
       if (A.B.blende) o.dunkel(A.B.blende(A.t)); if (o.logo) o.logo(A.t - A.B.logoAb, A.B.dauer - A.t);
     }

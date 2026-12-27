@@ -215,3 +215,43 @@
     return aus;
   };
 })();
+
+/* Ein gemeinsamer, wiederverwendeter Fächer aus fünf radialen Zugfäden
+   und gekrümmten Querbrücken. Ein Drawcall pro sichtbarem Strang. */
+window.CITY_GEFLECHT = function(T,gruppe){
+  const n=5, seg=32, geo=new T.BufferGeometry();
+  const pos=new T.BufferAttribute(new Float32Array(n*seg*3*2*3),3);
+  geo.setAttribute('position',pos);
+  const m=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xc9f0ff,transparent:true,opacity:.83,depthWrite:false}));
+  m.name='Netz · Querfäden';m.frustumCulled=false;m.visible=false;m.renderOrder=4;gruppe.add(m);
+  const v=()=>new T.Vector3(), a=v(),b=v(),c=v(),u=v(),seit=v(),hoch=v(),mitte=v();
+  const punkte=Array.from({length:2*n},v);
+  function stelle(von,bis,lauf){
+    const len=u.subVectors(bis,von).length();m.visible=len>.38;if(!m.visible)return;
+    u.multiplyScalar(1/len);seit.set(0,0,1);if(Math.abs(u.z)>.94)seit.set(1,0,0);
+    seit.cross(u).normalize();hoch.crossVectors(u,seit);
+    let k=0;
+    for(let i=0;i<=seg;i++){
+      const t=i/seg, s=t<.5?2*t*t:1-2*(1-t)*(1-t);
+      if(lauf)lauf(mitte,s);else mitte.lerpVectors(von,bis,s);
+      const h=s*len, e=(1-s)*len;
+      const radius=Math.min(.99,Math.min(e,h)*5)*(.021+.074*Math.exp(-h*2.7)+.38*Math.exp(-e*.73))+.35*Math.exp(-e*7);
+      const j=(i%2)*n;
+      for(let f=0;f<n;f++){
+        const w=f*Math.PI*2/n+.71*Math.sin(6*s+.4)+s*6+.83*Math.sin(h*2.9)*Math.exp(-h*.33);
+        b.copy(mitte).addScaledVector(seit,radius*Math.cos(w)).addScaledVector(hoch,radius*Math.sin(w));
+        punkte[j+f].copy(b);
+        if(i){a.copy(punkte[n-j+f]);pos.setXYZ(k++,a.x,a.y,a.z);pos.setXYZ(k++,b.x,b.y,b.z)}
+      }
+      if(i && (h<1.6||e<3.2||i%3===0))for(let f=0;f<n;f++){
+        a.copy(punkte[j+f]);b.copy(punkte[j+(f+1)%n]);
+        c.lerpVectors(a,b,.5).lerp(mitte,.29).addScaledVector(u,-(.26+.23*Math.sin(2*i+f))*radius);
+        pos.setXYZ(k++,a.x,a.y,a.z);pos.setXYZ(k++,c.x,c.y,c.z);
+        pos.setXYZ(k++,c.x,c.y,c.z);pos.setXYZ(k++,b.x,b.y,b.z);
+      }
+    }
+    geo.setDrawRange(0,k);pos.needsUpdate=true;
+  }
+  return {m,stelle};
+};
+

@@ -35,3 +35,35 @@ test('Zehn Paare, alle Rufe vertont', () => {
   const { w } = baue(), N = w.CITY_WECHSEL.NAMEN; assert.equal(Object.keys(N).length, 10); assert.equal(new Set(Object.values(N)).size, 10); const nur = (t) => t.toLowerCase().replace(/[^a-zäöüß0-9]+/g, ' ').trim(), J = JSON.parse(lies('assets/ton/stimmen.json')).stimmen;
   for (const art of Object.values(w.CITY_WECHSEL.RUFE)) for (const [id, l] of Object.entries(art)) { const da = new Set(Object.keys(J[id]).map(nur)); for (const t of l) assert.ok(da.has(nur(t)), id + ': ' + t); }
 });
+
+test('Zehn Duos, zehn Inszenierungen. Beide Rollen erreichen das Finale ohne doppelte Treffer.', () => {
+  const ids = ['haupt','kobalt','orkan','sehne','basalt'], namen = new Set();
+  for (const a of ids) for (const b of ids) {
+    if (a===b) continue;
+    const szene=new THREE.Scene(), B=baue([a,b],{szene});
+    B.H.jetzt=a;
+    const e=B.feind(0,5);
+    B.S.balken=1;
+    assert.ok(B.S.duo()); namen.add(B.S.D.name);
+    B.lauf(1.81); B.S.haende();
+    assert.equal(B.S.D.mit,b);
+    const spur=szene.getObjectByName('Duo · Kraftlinien');
+    assert.ok(spur.visible && spur.geometry.drawRange.count>0);
+    assert.ok(spur.geometry.attributes.position.array.every(Number.isFinite));
+    B.lauf(1.65); B.S.haende();
+    assert.equal(B.log.filter(x=>x==='finale').length,1);
+    assert.ok(!B.S.D && !spur.visible && e.hp<100);
+  }
+  assert.equal(namen.size,10);
+});
+test('Netzfasern folgen dem Durchhang, bleiben endlich und verwenden den Puffer erneut', () => {
+  const w={}; vm.runInNewContext(lies('netz.js'),{window:w});
+  const g=new THREE.Group(), fach=w.CITY_GEFLECHT(THREE,g), geo=fach.m.geometry;
+  const oben=new THREE.Vector3(0,20,0), unten=new THREE.Vector3();
+  fach.stelle(unten,oben,(v,t)=>v.set(4*t*(1-t),20*t,0));
+  const pos=geo.attributes.position;
+  assert.ok(fach.m.visible && geo.drawRange.count<=pos.count);
+  assert.ok(pos.array.every(Number.isFinite)); assert.ok(pos.array.some((x,i)=>i%3===0 && x>.9));
+  fach.stelle(unten,unten);assert.ok(!fach.m.visible);
+  fach.stelle(unten,oben);assert.equal(g.children.length,1);assert.equal(geo.attributes.position,pos);
+});

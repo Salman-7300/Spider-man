@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.60.0</title>
+<title>City Swing 1.61.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -310,6 +310,20 @@
 #transit{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:rgba(6,19,32,.96);color:white;padding:10px 17px;border-radius:6px;border-left:4px solid #78e7c2;box-shadow:0 6px 24px #0005;font:650 clamp(12px,1vw,16px)/1.4 system-ui;text-align:center;max-width:85vw;width:max-content;white-space:pre-wrap}
 #transit button{display:none;background:#d8fff2;border:0;border-radius:4px;color:#0b1c21;font-weight:700;padding:10px;margin:6px 3px;pointer-events:auto}
 #transit.wahl button{display:inline-block}
+</style><style>
+#controls [hidden]{display:none!important}
+#controls .control-tabs{display:flex;flex-wrap:wrap;gap:4px;padding-block:6px}
+#controls .control-tabs button{font-size:clamp(12px,1vw,14px);padding:10px 11px}
+#controls .key-list:empty{display:none}
+#controls .key-list>div{border-bottom:1px solid #afc5e212;padding:10px 0}
+#controls .key-list{margin:0}
+#controls .key-list dt{color:#a6e9fa;font-weight:650}
+#controls #heldTitel{font-size:14px;letter-spacing:.15em}
+#film em{cursor:pointer;min-height:32px;padding:0 12px;display:flex;align-items:center;font-size:clamp(12px,1vw,16px);opacity:.85}
+#film em:hover,#film em:focus-visible{color:#ffb64e;opacity:1}
+body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:rgba(6,15,28,.66);border-radius:0 0 8px 8px}
+#heldLeisteAn{width:21px;height:21px;accent-color:#ffb64e}
+@media(max-width:620px){#controls .control-tabs button{flex:1 0 28%;font-size:12px;padding:8px 3px} #controls .key-list>div{grid-template-columns:32% 1fr;gap:12px}}
 </style></head>
 <body>
 
@@ -373,42 +387,50 @@
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.60.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.61.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
   <div class="box">
-    <p class="eyebrow">ALLES IM GRIFF</p><h2 id="controls-title">Steuerung</h2>
+    <p class="eyebrow" id="heldTitel">SALTO</p><h2 id="controls-title">Steuerung</h2>
     <div class="control-tabs" role="tablist" aria-label="Steuerungsbereich">
       <button role="tab" id="tab-move" data-tab="move" aria-controls="panel-move" aria-selected="true">Bewegung</button>
-      <button role="tab" id="tab-web" data-tab="web" aria-controls="panel-web" aria-selected="false">Netze & Kampf</button>
-      <button role="tab" id="tab-team" data-tab="team" aria-controls="panel-team" aria-selected="false">Held &amp; Auftrag</button>
+      <button role="tab" id="tab-web" data-tab="web" aria-controls="panel-web" aria-selected="false">Kampf</button>
+      <button role="tab" id="tab-team" data-tab="team" aria-controls="panel-team" aria-selected="false">Team &amp; Aufträge</button>
       <button role="tab" id="tab-city" data-tab="city" aria-controls="panel-city" aria-selected="false">Stadt & Menü</button>
-      <button role="tab" id="tab-pad" data-tab="pad" aria-controls="panel-pad" aria-selected="false">Gamepad & Touch</button>
+      <button role="tab" id="tab-touch" data-tab="touch" aria-controls="panel-touch" aria-selected="false">Handy</button>
+      <button role="tab" id="tab-pad" data-tab="pad" aria-controls="panel-pad" aria-selected="false">Controller</button>
     </div>
     <section id="panel-team" role="tabpanel" aria-labelledby="tab-team" hidden>
       <div class="lage160"><strong id="zielStand">Freie Erkundung</strong><span id="zielDetail">Mit J findest du einen Auftrag.</span></div>
       <dl class="key-list">
-        <div><dt><kbd>J</kbd></dt><dd>Auftrag auswählen oder einen Funkspruch annehmen. Die Zielmarke führt dich zum Einsatz.</dd></div>
-        <div><dt><kbd>X</kbd> / <kbd>U</kbd></dt><dd>Helden wechseln oder Verstärkung rufen. Mit Y löst du bei vollem Balken einen Duo-Angriff aus.</dd></div>
-        <div><dt><kbd>P</kbd> / <kbd>K</kbd></dt><dd>Fortschritt und Ruf ansehen oder Fähigkeiten ausbauen.</dd></div>
-        <div><dt><kbd>Klick</kbd> × 2 → <kbd>F</kbd></dt><dd>Nach zwei Treffern mit F abschließen. Sehne schießt im Rückwärtssalto, Basalt treibt Fels aus dem Boden und Orkan leitet Blitze weiter.</dd></div>
+        <div><dt><kbd>X</kbd></dt><dd><strong>Heldenwechsel</strong> · Der Partner springt für dich ein, wer eben gekämpft hat, hilft noch kurz mit. Halten: anderen Partner wählen</dd></div>
+        <div><dt><kbd>Y</kbd></dt><dd><strong>Duo-Angriff</strong> · Bei vollem Balken schlagt ihr gemeinsam zu. Jeder Treffer füllt ihn, jedes Paar hat seinen eigenen Angriff</dd></div>
+        <div><dt><kbd>U</kbd></dt><dd>Einen anderen Helden zu Hilfe rufen · noch einmal U: nächster Held · ist er da, schickt U ihn heim</dd></div>
+        <div><dt><kbd>J</kbd></dt><dd>Auftrag oder Funkspruch annehmen · zweimal J: laufenden Auftrag abbrechen · im Zeitrennen: aufhören</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Fortschritt, Fertigkeiten und Geschichte ansehen</dd></div>
+        <div><dt><kbd>K</kbd></dt><dd><strong>Helden-Level</strong> · Jeder Held sammelt eigene Erfahrung. Jedes Level gibt einen Punkt für seinen Baum. In der Base geht es auch am Podest mit C.</dd></div>
       </dl>
-      <dl class="key-list" id="heldBefehle"></dl>
     </section>
     <section id="panel-move" role="tabpanel" aria-labelledby="tab-move">
       <dl class="key-list">
-        <div><dt><kbd>W A S D</kbd></dt><dd>Laufen und an Wänden in Bewegungsrichtung klettern</dd></div>
+        <div><dt><kbd>W A S D</kbd></dt><dd>Laufen</dd></div>
         <div><dt><kbd>Maus</kbd></dt><dd>Kamera drehen</dd></div>
-        <div><dt><kbd>Leertaste</kbd></dt><dd>Springen · erneut drücken: Doppelsprung · an der Wand: abspringen</dd></div>
+        <div><dt><kbd>Leertaste</kbd></dt><dd>Springen und von Wänden abspringen</dd></div>
+        <div><dt><kbd>Shift</kbd></dt><dd>Sprinten</dd></div>
+        <div><dt><kbd>Alt</kbd></dt><dd>Langsam gehen</dd></div>
+        <div><dt><kbd>Y</kbd> an der Wand</dt><dd>Festhalten und mit den Richtungstasten klettern</dd></div>
+      </dl>
+      <dl class="key-list" id="flugBefehle"></dl>
+      <dl class="key-list" data-salto>
         <div><dt><kbd>Leertaste halten</kbd> / <kbd>Rechte Maus halten</kbd></dt><dd>Netzschwung · rechte Maus auch aus dem Stand · loslassen zum Abspringen</dd></div>
         <div><dt><kbd>W</kbd> / <kbd>S</kbd> · <kbd>A</kbd> / <kbd>D</kbd></dt><dd>Beim Loslassen des Netzes vorwärts / rückwärts oder nach links / rechts drehen. Diagonal für eine Schraube. Ohne Richtung wechselt der Salto automatisch.</dd></div>
-        <div><dt><kbd>Shift</kbd></dt><dd>Sprinten · an der Wand mit W/A/D: Wandlauf · in der Luft: gleiten</dd></div>
-        <div><dt><kbd>Alt</kbd> / <kbd>X</kbd></dt><dd>Gehen / ducken · X + Alt: schleichen · X + Shift: kriechen</dd></div>
-        <div><dt><kbd>Y</kbd> (neben X)</dt><dd>Ohne Richtung an der Wand stehen · mit W/A/S/D klettern · S länger für den Abstieg kopfüber</dd></div>
+        <div><dt><kbd>Shift</kbd> in der Luft</dt><dd>Netzflügel öffnen und gleiten</dd></div>
       </dl>
     </section>
     <section id="panel-web" role="tabpanel" aria-labelledby="tab-web" hidden>
+      <dl class="key-list" id="heldBefehle"></dl>
+      <div data-salto>
       <dl class="key-list">
         <div><dt><kbd>Linke Maus</kbd> / <kbd>F</kbd></dt><dd>Schlagen / treten. Nach drei Fausttreffern mit F abschließen oder bis zum sechsten Treffer weiterschlagen.</dd></div>
         <div><dt><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></dt><dd><strong>Fokus</strong> · Treffer füllen drei Felder. 1 heilt um 40 (ein Feld), 2 startet das Finale am nächsten Gegner (ein Feld), 3 wirft eine Netzwelle auf alle ringsum (zwei Felder).</dd></div>
@@ -438,51 +460,26 @@
         <div><dt><kbd>Klick</kbd> → <kbd>F</kbd></dt><dd><strong>Schattenriss</strong> ab Stufe 2. Weiterklicken für Sichel, Scherenhieb und Fersenschlag. Mit F als <strong>Meteor</strong> hinabstürzen oder mit Q ein <strong>Schwarzes Loch</strong> erzeugen, das Gegner zum Einschlag zieht.</dd></div>
       </dl>
       <p class="panel-note">Heli-Schwung: oberhalb der Dächer den Hubschrauber ins Fadenkreuz nehmen und die Schwungtaste halten. Reichweite: 80 m, freie Sicht erforderlich.</p>
+      </div>
     </section>
     <section id="panel-city" role="tabpanel" aria-labelledby="tab-city" hidden>
       <dl class="key-list">
-        <div><dt><kbd>C</kbd></dt><dd><strong>Rad &amp; E-Scooter</strong> · An einem Leihfahrzeug auf dem Gehweg auf- oder absteigen. Mit WASD fahren und lenken, mit S oder Leertaste bremsen. Umschalt gibt Tempo.</dd></div>
-        <div><dt><kbd>C</kbd></dt><dd><strong>Selbst fahren</strong> · An einem geparkten Wagen oder vor einem langsamen Auto einsteigen. <kbd>W</kbd> Gas, <kbd>S</kbd> Bremse und Rückwärtsgang, <kbd>A</kbd> / <kbd>D</kbd> lenken, <kbd>Leertaste</kbd> Handbremse, <kbd>E</kbd> Hupe, <kbd>Q</kbd> Blaulicht im Streifenwagen, <kbd>R</kbd> zurück auf die Straße, <kbd>C</kbd> aussteigen. In voller Fahrt springst du nach oben heraus.</dd></div>
-        <div><dt><kbd>C</kbd> · vier Arten</dt><dd><strong>Tür öffnen</strong> mit kurzem Druck · <strong>Tür abreißen</strong>: <kbd>C</kbd> halten · <strong>Durchs Fenster</strong>: im Sprint <kbd>C</kbd> · <strong>Mit dem Netz</strong>: aus 3 bis 9 Metern vor dem Wagen <kbd>C</kbd>.</dd></div>
-        <div><dt><kbd>X</kbd></dt><dd><strong>Heldenwechsel</strong> · Der Partner springt für dich ein, wer eben gekämpft hat, hilft noch kurz mit. Halten: anderen Partner wählen</dd></div>
-        <div><dt><kbd>Y</kbd></dt><dd><strong>Duo-Angriff</strong> · Bei vollem Balken schlagt ihr gemeinsam zu. Jeder Treffer füllt ihn, jedes Paar hat seinen eigenen Angriff</dd></div>
-        <div><dt>Stärken</dt><dd>SALTO in der Luft · KOBALT auf Abstand · ORKAN gegen Gruppen · SEHNE gegen Ahnungslose · BASALT gegen Schwere</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>Person ansprechen, helfen, Türen öffnen oder ein Fahrzeug benutzen. Der Hinweis in der Mitte zeigt dir die Aktion.</dd></div>
+        <div><dt>Rad und E-Scooter</dt><dd>Mit W anfahren, A und D lenken. S oder Leertaste bremst. Shift erhöht das Tempo.</dd></div>
+        <div><dt>Am Steuer</dt><dd>W gibt Gas, S bremst und legt den Rückwärtsgang ein. Mit A und D lenken. Leertaste zieht die Handbremse, E hupt. R stellt den Wagen zurück. Im Streifenwagen schaltet Q das Blaulicht ein.</dd></div>
         <div><dt><kbd>O</kbd></dt><dd><strong>Fotomodus</strong> · Stadt anhalten, Kamera frei bewegen, Posen, Filter, Unschärfe, Tageszeit. Enter oder Klick speichert das Bild</dd></div>
-        <div><dt><kbd>U</kbd></dt><dd>Einen anderen Helden zu Hilfe rufen · noch einmal U: nächster Held · ist er da, schickt U ihn heim</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>Nächster Musiktitel · gedrückt halten: Musik ganz aus und wieder an</dd></div>
-        <div><dt><kbd>J</kbd></dt><dd>Auftrag oder Funkspruch annehmen · zweimal J: laufenden Auftrag abbrechen · im Zeitrennen: aufhören</dd></div>
-        <div><dt><kbd>C</kbd></dt><dd>Handeln, wenn unten in der Mitte ein Hinweis steht: Verletzten helfen · Tür mit Lampe betreten oder verlassen · Person ansprechen</dd></div>
-        <div><dt><kbd>P</kbd></dt><dd>Fortschritt, Fertigkeiten und Geschichte ansehen</dd></div>
-        <div><dt><kbd>K</kbd></dt><dd><strong>Helden-Level</strong> · Jeder Held sammelt eigene Erfahrung. Jedes Level gibt einen Punkt für seinen Baum. In der Base geht es auch am Podest mit C.</dd></div>
-        <div><dt><kbd>B</kbd></dt><dd><strong>Schwere Rüstung</strong> · Nur KOBALT: BOLLWERK fliegt aus der Base zu dir. Langsamer, dafür härtere Schläge, Rammstoß auf F und Streukanone auf Q. Noch einmal B zieht sie wieder aus. Leertaste überspringt den Film.</dd></div>
-        <div><dt><kbd>4</kbd> / <kbd>5</kbd> / <kbd>6</kbd></dt><dd><strong>Module</strong> aus dem Baum · KOBALT: Späherdrohne, Störimpuls, Kernstrahl · ORKAN: Sturmauge, Donnerhaut · Hauptheld: Spürsinn, Netzfallen</dd></div>
-        <div><dt><strong>Drohne</strong></dt><dd><kbd>W A S D</kbd> fliegen, <kbd>Leertaste</kbd> / <kbd>C</kbd> Höhe, <kbd>Shift</kbd> schnell, <kbd>Q</kbd> Suchwelle, <kbd>4</kbd> zurückholen. Gegner im Bild werden markiert und gezählt.</dd></div>
-        <div><dt><kbd>C</kbd> bei Leuten</dt><dd>Grüßen, abklatschen, nach Hinweisen fragen, beruhigen. Wer etwas will, hat ein Zeichen über dem Kopf: Selfie, Autogramm, Ballon oder Katze zurückbringen.</dd></div>
-        <div><dt><strong>Ruf</strong></dt><dd>Wer Leute anfährt, verliert Ruf und Punkte. Bei schlechtem Ruf laufen sie weg, du heilst langsamer und sammelst weniger Erfahrung. Hilf den Verletzten mit <kbd>C</kbd>, dann verzeiht dir die Stadt.</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Pause und Hauptmenü · dort findest du Kamera, Grafik und Ton</dd></div>
         <div><dt><kbd>H</kbd> / <kbd>M</kbd></dt><dd>Steuerung öffnen / Ton umschalten</dd></div>
         <div><dt><kbd>Enter</kbd></dt><dd>Nach K.o. wieder einsteigen</dd></div>
       </dl>
-      <p class="panel-note">Duellanten blocken und weichen häufiger aus. Stürmer schließen schnell auf. Tritte, Netze und gutes Timing helfen gegen ihre unterschiedlichen Stärken.</p>
     </section>
     <section id="panel-pad" role="tabpanel" aria-labelledby="tab-pad" hidden>
-      <dl class="key-list">
-        <div><dt><kbd>Linker Stick</kbd> / <kbd>Rechter Stick</kbd></dt><dd>Bewegen / Kamera</dd></div>
-        <div><dt><kbd>A</kbd> / <kbd>X</kbd> / <kbd>Y</kbd> / <kbd>B</kbd></dt><dd>Springen / schlagen / im Kampf treten / ausweichen (Xbox-Bezeichnungen)</dd></div>
-        <div><dt><kbd>Steuerkreuz ←</kbd> / <kbd>↑</kbd> / <kbd>→</kbd></dt><dd>Fokus: heilen / Finale / Netzwelle</dd></div>
-        <div><dt><kbd>Steuerkreuz ↓</kbd></dt><dd>Katapult halten. Außerhalb des Kampfes am Boden auch mit Y.</dd></div>
-        <div><dt><kbd>Back</kbd> · im Auto</dt><dd>Ein- und aussteigen. RT Gas, LT Bremse, linker Stick lenken, A Handbremse, X Hupe, B aussteigen. Auf dem Handy lenkst du mit dem Knüppel und steigst mit „Handeln“ ein und aus.</dd></div>
-        <div><dt><kbd>RT halten</kbd></dt><dd>Netzschwung · beim Loslassen mit linkem Stick Salto wählen · diagonal für eine Schraube · neutral für Automatik</dd></div>
-        <div><dt><kbd>LB</kbd> / <kbd>RB</kbd> / <kbd>LT</kbd></dt><dd>Netzschuss / Zip / Aufwärtshaken</dd></div>
-        <div><dt><kbd>LB</kbd> → <kbd>X</kbd> / <kbd>Y</kbd></dt><dd>Zughaken oder Netzschleuder. Auf dem Touchscreen erst Netz, dann Schlag oder Tritt antippen.</dd></div>
-        <div><dt><kbd>LB</kbd> → <kbd>RB</kbd> / <kbd>LT</kbd></dt><dd>Netzramme oder Aufwärtshaken. Auf dem Touchscreen erst Netz, dann Zip oder Haken antippen.</dd></div>
-        <div><dt><kbd>X</kbd> → <kbd>Y</kbd></dt><dd>Beinfeger. Für die Netzsalve zweimal X und dann LB drücken.</dd></div>
-        <div><dt><kbd>LT</kbd> → <kbd>X</kbd></dt><dd>In der Luft bis zu drei Schläge mit X. LT hebt euch einmal höher. Mit Y oder LB abschließen. Auf dem Touchscreen Haken, Schlag und dann Tritt oder Netz antippen.</dd></div>
-        <div><dt><kbd>X</kbd> → <kbd>Y</kbd></dt><dd>Verwandelt hebt der Schattenriss den Gegner hoch. In der Luft löst Y den Meteor aus und LB zieht Gegner zusammen.</dd></div>
-        <div><dt><kbd>L3</kbd> / <kbd>R3</kbd></dt><dd>Sprinten oder gleiten / packen und werfen</dd></div>
-        <div><dt><kbd>Menü</kbd></dt><dd>Einstellungen</dd></div>
-      </dl>
-      <p class="panel-note">Auf Handy und Tablet: linker Bildschirmstick zum Bewegen, rechts wischen für die Kamera. Die beschrifteten Aktionstasten und die Hilfe „?“ erscheinen im Spiel.</p>
+      <p class="panel-note">Xbox-Belegung · Die Zeichen daneben zeigen die entsprechende Position am PlayStation-Controller.</p>
+      <dl id="padBefehle" class="key-list"></dl>
+    </section>
+    <section id="panel-touch" role="tabpanel" aria-labelledby="tab-touch" hidden>
+      <dl id="handyBefehle" class="key-list"></dl>
     </section>
     <button data-close="controls" class="modal-close">Zurück zum Menü</button>
   </div>
@@ -608,6 +605,7 @@
         <option value="helden">Nur Helden, Bosse und Filme</option>
         <option value="aus">Aus</option>
       </select></div>
+    <div class="zeile"><label for="heldLeisteAn">Fähigkeiten unten links anzeigen</label><input id="heldLeisteAn" type="checkbox"></div>
     <div class="zeile"><label for="setAutokam">Kamera folgt</label>
       <select id="setAutokam">
         <option value="an">Immer – auch beim Laufen</option>
@@ -693,7 +691,7 @@
 <script src="feinbild.js?v=2"></script>
 <script src="glanz.js?v=9"></script>
 <script src="klar.js?v=2"></script>
-<script src="helden.js?v=18"></script>
+<script src="helden.js?v=19"></script>
 <script src="boss.js?v=5"></script>
 <script src="schatten.js?v=3"></script>
 <script src="kraft.js?v=6"></script>
@@ -702,28 +700,28 @@
 <script src="filmtrick.js?v=2"></script>
 <script src="bossfilm.js?v=1"></script>
 <script src="kapitel3.js?v=1"></script>
-<script src="film.js?v=8"></script>
+<script src="film.js?v=9"></script>
 <script src="ruestung.js?v=1"></script>
-<script src="orkan.js?v=10"></script>
-<script src="bogen.js?v=1"></script>
-<script src="sehne.js?v=7"></script>
+<script src="orkan.js?v=11"></script>
+<script src="bogen.js?v=2"></script>
+<script src="sehne.js?v=8"></script>
 <script src="fels.js?v=1"></script>
 <script src="dachpose.js?v=1"></script>
 <script src="steig.js?v=1"></script>
 <script src="berg.js?v=2"></script>
-<script src="basalt.js?v=2"></script>
+<script src="basalt.js?v=3"></script>
 <script src="abriss.js?v=3"></script>
 <script src="ladung.js?v=2"></script>
 <script src="lager.js?v=1"></script>
 <script src="strasse.js?v=4"></script>
-<script src="koennen.js?v=7"></script>
+<script src="koennen.js?v=8"></script>
 <script src="drohne.js?v=4"></script>
 <script src="rettung.js?v=1"></script>
 <script src="unfall.js?v=2"></script>
 <script src="heldenauftrag.js?v=2"></script>
 <script src="gefaehrte.js?v=1"></script>
-<script src="helfer.js?v=9"></script>
-<script src="wechsel.js?v=4"></script>
+<script src="helfer.js?v=10"></script>
+<script src="wechsel.js?v=5"></script>
 <script src="foto.js?v=1"></script>
 <script src="reflex.js?v=1"></script>
 <script src="nachrichten.js?v=1"></script>
@@ -740,16 +738,16 @@
 <script src="zubehoer.js?v=4"></script>
 <script src="karosse.js?v=1"></script>
 <script src="city-visuals.js?v=1245"></script>
-<script src="midtown.js?v=1130"></script>
+<script src="midtown.js?v=1131"></script>
 <script src="quartiere.js?v=1201"></script>
 <script src="mission-interiors.js"></script>
-<script src="menu.js"></script>
+<script src="menu.js?v=1"></script>
 <script src="schutz.js?v=2"></script>
 <script src="newyork.js?v=11"></script>
 <script src="westufer.js?v=3"></script>
 <script src="uebung.js?v=3"></script>
 <script src="innen.js?v=2"></script>
-<script src="netz.js?v=2"></script>
+<script src="netz.js?v=3"></script>
 <script src="wasser.js?v=1"></script>
 <script src="wagen.js?v=3"></script>
 <script src="kippen.js?v=2"></script>
@@ -758,12 +756,12 @@
 <script src="strom.js?v=3"></script>
 <script src="helikopter.js?v=2"></script>
 <script src="gangart.js?v=1"></script>
-<script src="rad.js?v=3"></script>
+<script src="rad.js?v=4"></script>
 <script src="bus.js?v=1"></script>
-<script src="parken.js?v=2"></script>
-<script src="taxi.js?v=3"></script>
+<script src="parken.js?v=3"></script>
+<script src="taxi.js?v=4"></script>
 <script src="einstieg.js?v=1"></script>
-<script src="auto.js?v=6"></script>
+<script src="auto.js?v=7"></script>
 <script src="passanten.js?v=11"></script>
 <script src="sturz.js?v=2"></script>
 <script src="gewissen.js?v=1"></script>
@@ -775,8 +773,8 @@
 <script src="gangkampf.js?v=2"></script>
 <script src="nieder.js?v=1"></script>
 <script src="heldenkampf.js?v=1"></script>
-<script src="intro.js?v=3"></script>
-<script src="introbuch.js?v=3"></script>
+<script src="intro.js?v=4"></script>
+<script src="introbuch.js?v=4"></script>
 <script src="erste.js?v=1"></script>
 <script src="symbiont.js?v=4"></script>
 <script src="regie.js?v=7"></script>
@@ -784,8 +782,8 @@
 <script src="finisher.js?v=2"></script>
 <script src="klang.js?v=1"></script>
 <script src="musik.js?v=3"></script>
-<script src="stimmen.js?v=9"></script>
+<script src="stimmen.js?v=10"></script>
 <script src="mund.js?v=1"></script>
-<script src="game.js?v=1429"></script>
+<script src="game.js?v=1430"></script>
 </body>
 </html>

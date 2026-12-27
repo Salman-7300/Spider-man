@@ -44,7 +44,7 @@
       { id: 'kette', z: 0, r: 1, stufen: 3, name: 'Lange Kette', text: 'Der Kettenblitz springt je Stufe einen Gegner weiter.' },
       { id: 'spannung', z: 0, r: 1, stufen: 3, name: 'Hohe Spannung', text: 'Alle Blitze treffen je Stufe 10 % härter.' },
       { id: 'sturm', z: 0, r: 2, stufen: 3, name: 'Schweres Gewitter', braucht: 'kette', text: 'Das Gewitter hält je Stufe zwei Sekunden länger.' },
-      { id: 'auge', z: 0, r: 3, lv: 8, kosten: 2, name: 'Sturmauge', taste: 4, text: 'Der Himmel zeigt dir alle Gegner im Umkreis von 60 Metern, auch hinter Wänden.' },
+      { id: 'auge', z: 0, r: 3, lv: 8, kosten: 2, name: 'Sturmzug', taste: 4, text: 'Zieht bis zu sechs Gegner vor dir zusammen. Dein nächster Nahkampftreffer löst innerhalb von drei Sekunden einen verstärkten Kettenblitz aus.' },
       { id: 'zorn', z: 0, r: 4, stufen: 2, name: 'Zorn des Himmels', braucht: 'sturm', text: 'Das Gewitter ist je Stufe vier Sekunden schneller wieder da.' },
       { id: 'speer', z: 1, r: 1, stufen: 4, name: 'Geschmiedete Spitze', text: 'Der Speer trifft je Stufe 10 % härter.' },
       { id: 'wurf', z: 1, r: 1, stufen: 3, name: 'Weiter Wurf', text: 'Der Speer fliegt je Stufe 10 % weiter und schneller.' },
@@ -76,7 +76,7 @@
       { id: 'faust', z: 0, r: 1, stufen: 4, name: 'Schwere Hand', text: 'Schulterstoß und Bodenschlag treffen je Stufe 10 % härter.' },
       { id: 'reihe', z: 0, r: 1, stufen: 3, name: 'Lange Reihe', text: 'Der Bodenschlag stößt je Stufe zwei Säulen mehr hervor und ist schneller wieder da.' },
       { id: 'beben', z: 0, r: 2, stufen: 3, name: 'Tiefes Beben', braucht: 'reihe', text: 'Das Erdbeben trifft je Stufe 12 % härter und ist drei Sekunden schneller bereit.' },
-      { id: 'horcht', z: 0, r: 3, lv: 8, kosten: 2, name: 'Ohr am Boden', taste: 4, text: 'Er spürt jeden Schritt: alle Gegner im Umkreis von 60 Metern werden markiert.' },
+      { id: 'horcht', z: 0, r: 3, lv: 8, kosten: 2, name: 'Felswall', taste: 4, text: 'Errichte am Boden einen Felswall für fünf Sekunden. Der Wall fängt Wurfgeschosse und Drohnenschüsse ab.' },
       { id: 'berg', z: 0, r: 4, stufen: 2, name: 'Der ganze Berg', braucht: 'beben', text: 'Säulenfaust und Bergsturz treffen je Stufe 20 % härter.' },
       { id: 'wurf', z: 1, r: 1, stufen: 4, name: 'Guter Wurfarm', text: 'Steine, Blöcke, Gegner und Autos treffen je Stufe 12 % härter, Autos dazu 8 % weiter.' },
       { id: 'griffig', z: 1, r: 1, stufen: 3, name: 'Griffig', text: 'Der große Stein ist je Stufe 15 % schneller bereit, der Felsblock 25 %.' },
@@ -168,7 +168,7 @@
       if (h === 'haupt' && C.hat('zweiteluft', h) && p.hp > 0 && p.hp < o.hpMax() * .2 && !(cd.zweiteluft > 0)) { cd.zweiteluft = 120; p.hp = Math.min(o.hpMax(), p.hp + o.hpMax() * .35); p.iFrames = Math.max(p.iFrames || 0, 1.0); o.popup('Zweite Luft!'); o.klang('kauf'); C.puls(p.pos, 5, 0x35e6dc); C.zaehler.notfall++; } };
 
     /* ================= Tasten 4, 5, 6 ================= */
-    const DAUER = { drohne: 6, emp: 20, kernstrahl: 26, auge: 22, haut: 28, spuersinn: 18, falle: 16 };
+    const DAUER = { drohne: 6, emp: 20, kernstrahl: 26, auge: 14, horcht: 16, haut: 28, spuersinn: 18, falle: 16 };
     C.module = (h) => (BAUM[h || o.jetzt()] || { teile: [] }).teile.filter((t) => t.taste);
     C.taste = function (n) {
       const h = o.jetzt(), t = C.module(h).find((q) => q.taste === n); if (!t) return false; if (!C.hat(t.id, h)) { const w = C.darf(h, t.id), q = C.pruefung(h, t); o.popup(t.name + ': ' + (!w ? 'freischalten mit K' : w === 'Prüfung läuft' ? q.text + ' ' + q.ist + '/' + q.n : w)); return true; }
@@ -177,7 +177,7 @@
     };
     /* Kleine Levelanzeige links unten: 0..1 bis zum naechsten Level */
     C.stufe = () => { const h = o.jetzt(); if (!BAUM[h]) return null; const L = C.level(h); return { n: L.n, v: L.von ? L.rest / L.von : 1, frei: C.punkte(h) }; };
-    C.anzeige = () => C.module().filter((t) => C.hat(t.id)).map((t) => ({ k: String(t.taste), n: ({ drohne: 'Drohne', emp: 'Störimpuls', kernstrahl: 'Kernstrahl', auge: 'Sturmauge', haut: 'Donnerhaut', spuersinn: 'Spürsinn', falle: 'Netzfallen' })[t.id] || t.name, v: 1 - (cd[t.id] || 0) / (DAUER[t.id] || 10), zu: cd[t.id] > 0, an: o.laeuft(t.id) }));
+    C.anzeige = () => C.module().filter((t) => C.hat(t.id)).map((t) => ({ k: String(t.taste), n: ({ drohne: 'Drohne', emp: 'Störimpuls', kernstrahl: 'Kernstrahl', auge: 'Sturmzug', haut: 'Donnerhaut', spuersinn: 'Spürsinn', falle: 'Netzfallen' })[t.id] || t.name, v: 1 - (cd[t.id] || 0) / (DAUER[t.id] || 10), zu: cd[t.id] > 0, an: o.laeuft(t.id) }));
 
     /* ================= Welle, Markierung, Fallen ================= */
     const g = new T.Group(); g.name = 'Koennen'; o.szene.add(g); const ringe = [];

@@ -69,14 +69,27 @@
       };
       for(const s of ['lefthand','righthand']){
         const w=punkt.get(s),knauf=punkt.get(s+'middle1').clone().lerp(punkt.get(s+'ring1'),.5),quer=punkt.get(s+'index1').clone().sub(punkt.get(s+'pinky1'));
-        teil(s,w,knauf,.050,0x393e4c,1.46,quer);
-        teil(s,w.clone().lerp(knauf,.19),w.clone().lerp(knauf,.32),.059,0x9c5d32,1.2,quer);
+        // Unterarmschiene und Kugelgelenk überlappen sich auch bei
+        // abgewinkelter Hand. Die Schiene wird vom Unterarm getragen.
+        const arm=s.replace('hand','forearm'), el=punkt.get(arm);
+        if(el){
+          const bei=u=>w.clone().lerp(el,u);
+          teil(arm,bei(.56),bei(-.04),.073,0x454451,1.11,quer);
+          teil(arm,bei(.24),bei(.16),.079,0x956741,1.14,quer);
+          teil(arm,bei(.13),bei(.10),.075,0xfa8532,1.12,quer);
+          teil(arm,bei(.08),bei(-.08),.068,0x454555,1.09,quer);
+        }
+        teil(s,w.clone().lerp(knauf,-.23),knauf,.052,0x494958,1.37,quer);
+        teil(s,w.clone().lerp(knauf,-.15),w.clone().lerp(knauf,.32),.059,0x625260,1.12,quer);
+        teil(s,knauf.clone().lerp(w,.4),knauf,.043,0x52515c,1.45,quer);
         for(const [finger,r] of [['thumb',.026],['index',.021],['middle',.022],['ring',.020],['pinky',.018]]){
           const n=s+finger;
+          const ballen=punkt.get(n+1);
+          teil(s,w.clone().lerp(ballen,.34),ballen,r*1.24,0x54505a);
           for(let j=1;j<=3;j++){
             const start=punkt.get(n+j),ende=j<3?punkt.get(n+(j+1)):start.clone().lerp(punkt.get(n+2),-.79);
             teil(n+j,start,ende,r*(1-(j-1)*.08),j===1?0x626371:0x403e46);
-            if(j<3)teil(n+j,ende.clone().lerp(start,.04),ende,r*.8,0xdb7437);
+            if(j<3)teil(n+j,ende.clone().lerp(start,.04),ende,r*.79,0xc37840);
           }
         }
       }
