@@ -46,6 +46,11 @@
       const blinzeln=lid(6.158)+lid(8.832)+lid(29.419)+lid(57.92)+ease(59.364,59.56,t);
       const alarm=ease(5.77,6.12,t)*(1-ease(6.26,6.76,t));
       const bremse=ease(28.6,29.24,t)*(1-ease(29.48,30.23,t));
+      // Augen gehen dem Kopf voraus, beim Bremsen spannen sich die Wangen an.
+      const pult=ease(6.11,6.27,t)-ease(6.85,7.15,t)+ease(27.42,27.7,t)-ease(28.3,28.46,t);
+      const ruck=Math.max(0,t-28.7);
+      q.regie199?.set(.6*alarm-.93*pult-.32*frei,Math.min(1,bremse+.38*hoch+.18*frei),
+        Math.sin(14*ruck)*Math.exp(-2.2*ruck)+.12*Math.sin(2.9*t));
       q.filmMiene.set(Math.min(1,lips(q,t,mund)+.095*alarm+.12*bremse),.84*hoch-.9*frei+.34*alarm-.56*bremse,
         blick+.42*bremse-.23*alarm,Math.min(1,blinzeln+.27*bremse+.045*frei));
     }

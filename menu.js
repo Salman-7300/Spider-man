@@ -99,6 +99,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       if (taste==='4 5 6') continue;
       (/^(Leertaste|Shift|V$|W A S D|An der Wand)/.test(taste) ? bewegung : kampf).push(eintrag);
     }
+    kampf.unshift(['Klick → A oder D + Klick','Nach dem ersten Treffer seitlich drücken und erneut schlagen. Weiterklicken für deine Spezialfolge. Ein Gegner in dieser Richtung hat Vorrang.']);
     if (!salto) {
       kampf.push(['Strg','Ausweichen'],['2 × Klick → F',moves[id] || 'Kombination abschließen']);
     }
@@ -117,6 +118,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     ].filter(x=>x[1] && x[1]!=='–');
     liste('padBefehle',[
       ['Sticks','Links bewegen, rechts die Kamera drehen. L3 zum Sprinten.'],
+      ['X / □ → seitlich + X / □','Nach dem ersten Treffer den linken Stick zur Seite neigen und weiterschlagen.'],
       ['A / ✕','Springen'],['B / ○','Ausweichen'],['X / □',befehl('Klick',befehl('Linksklick','Schlagen'))],
       ['Y / △',befehl('F','Im Kampf treten').split(' / ')[0]],
       ['LT / L2',befehl('R','Aufwärtshaken').split(' / ').pop()],
@@ -131,6 +133,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       ['Stick links','Zum Laufen ziehen. Für den Sprint ganz auslenken.'],
       ['Rechts wischen','Kamera drehen'],
       ['Sprung · Rolle','Abspringen oder ausweichen'],
+      ['Seitliche Folge','Nach einem Treffer den Stick seitlich halten und erneut auf Schlag tippen.'],
       ['Schlag',befehl('Klick',befehl('Linksklick','Für eine Schlagfolge mehrmals tippen'))],
       ['Tritt',befehl('F','Im Kampf treten').split(' / ')[0]],
       ['Haken',befehl('R','Aufwärtshaken').split(' / ').pop()],

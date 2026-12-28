@@ -244,6 +244,26 @@
           basis+=kn.y*(.033*linie+.21*csSpiegel+.024);
         }
         basis+=linie*(.085+.15*csRand)*leuchtet*haut;
+        // Intarsien an Rücken und Brust, je ein Motiv für jede Montur.
+        // Eigene Geometrie, Nähte und Helligkeitsverlauf bleiben sichtbar.
+        float t200=h-1.785;
+        float motiv=id<.5?abs(abs(t200+.13*x)+x*.87-.154):
+          id<1.5?min(abs(x-.119),abs(abs(t200)-.103)+smoothstep(.119,.143,x)):
+          id<2.5?abs(vAnzug.x+.38*t200-.052*sign(t200+.014)):
+          id<3.5?abs(abs(t200-.087+.95*x)-.041):
+          abs(max(abs(t200)*.91,.73*x+abs(t200)*.47)-.117);
+        float aa200=clamp(fwidth(motiv),.002,.048);
+        float kern200=brust*(1.-smoothstep(.163,.221,x))*(1.-smoothstep(.121,.191,abs(t200)));
+        float vl200=1.-smoothstep(.011,.014+aa200,motiv);
+        float einlass=1.-smoothstep(.024,.029+aa200,motiv);
+        basis*=1.-kern200*.71*einlass;
+        basis+=kern200*vl200*(linie*(.63+.29*csRand)+vec3(.092));
+        // Zweifarbiger Saum fasst Unterarme und Schienbeine, keine Striche auf den Händen.
+        float rand200=min(abs(x-.585)+.7*(1.-arm),abs(h-.414-.32*x)+arm);
+        float kante200=1.-smoothstep(.023,.037+clamp(fwidth(rand200),.001,.041),rand200);
+        basis+=linie*kante200*(.22+.42*csRand);
+        vec3 kontur200=mix(vec3(.26,.64,1.),linie,.66);
+        basis+=kontur200*fres*(.22+.28*max(csN.y,0.))*(1.-leuchtet);
         gl_FragColor.rgb=mix(gl_FragColor.rgb,basis,haut);
       }`);
     }
@@ -304,7 +324,7 @@
       const merkmale=new T.Vector4(y, wahl(nr,0)*2-1, wahl(nr,1)*2-1,wahl(nr,2)*29);
       // x Mundwinkel, y Brauen, z Blick, w Zusammenkneifen.
       // Ein Vektor pro Kopf. Alle Materialien der Person lesen denselben Takt.
-      const reaktion=new T.Vector4(0,0,0,0);
+      const reaktion=new T.Vector4(0,0,0,0),silbe={value:0};
       const spiel=new T.Vector4(wahl(nr,3)*2-1, wahl(nr,4),grimmig?-1:wahl(nr,6),wahl(nr,7));
       for(const o of teile) {
         const klasse=/hair/i.test(o.name)?'haar':/eyes/i.test(o.name)?'auge':/lash/i.test(o.name)?'wimper':'haut';
@@ -314,10 +334,10 @@
         einbinden(m,klasse,sh=>{
           sh.uniforms.csGesicht={value:merkmale};
           sh.uniforms.csSpiel={value:spiel};
-          sh.uniforms.csMiene={value:reaktion};
+          sh.uniforms.csMiene={value:reaktion};sh.uniforms.csSilbe=silbe;
           sh.uniforms.csHut={value:bedeckt?1:0};
           sh.uniforms.csZeit=uhr;
-          sh.vertexShader='uniform vec4 csGesicht,csSpiel,csMiene; uniform float csZeit,csHut; varying vec3 csOrt;\n'+
+          sh.vertexShader='uniform vec4 csGesicht,csSpiel,csMiene; uniform float csZeit,csHut,csSilbe; varying vec3 csOrt;\n'+
             sh.vertexShader.replace(anfang,anfang+`
             {
               vec3 f=position-vec3(0.,csGesicht.x,0.);
@@ -334,6 +354,9 @@
                 transformed.y+=knick*(.009+.026*csSpiel.x+f.x*csSpiel.y*.23);
                 transformed.z+=knick*(.011*csSpiel.x-.019*csSpiel.w);
                 transformed.x+=.021*knick*csSpiel.x;
+                float spitze=knick*smoothstep(-.05,.098,f.y);
+                transformed.x+=spitze*.007*sin(u*2.7+f.z*21.);
+                transformed.z+=spitze*.004*sin(u*4.3+f.x*16.);
                 float druck=csHut*smoothstep(.016,.09,f.y);
                 transformed.y-=.019*druck;
                 transformed.xz=mix(transformed.xz,vec2(0.,.04),.21*druck);
@@ -365,6 +388,10 @@
                   float nerv=smoothstep(.42,.93,csMiene.y);
                   transformed.y-=.0058*kiefer*vorne*nerv;
                   transformed.z+=.0022*mund*nerv;
+                  float unterlippe=1.-smoothstep(-.082,-.056,f.y);
+                  transformed.y-=.0105*csSilbe*vorne*unterlippe*oben;
+                  transformed.z+=.003*mund*csSilbe;
+                  transformed.x-=.004*sign(f.x)*mund*csSilbe;
                   transformed.y+=.0032*wange*mund*max(0.,laecheln);
                   transformed.y+=braue*(csSpiel.z<0.?((a-.032)*.27):.003*sin(.87*u+f.x*19.));
                   transformed.z+=.008*csSpiel.x*vorne*(1.-smoothstep(.008,.028,a))*(1.-smoothstep(.012,.04,abs(f.y+.03)));
@@ -372,6 +399,12 @@
               `}
             }`);
           sh.fragmentShader='varying vec3 csOrt; uniform vec4 csSpiel;\n'+sh.fragmentShader;
+          if(klasse==='haar')auftrag(sh,vorTon,`{
+            float kamm=csOrt.x*423.+csOrt.z*272.+sin(csOrt.y*36.)*1.63;
+            float licht=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
+            float fasern=(1.-smoothstep(.75,3.8,fwidth(kamm)))*sin(kamm);
+            gl_FragColor.rgb=gl_FragColor.rgb*(1.+.18*fasern)+vec3(.074,.064,.057)*licht*(1.+.36*fasern);
+          }`);
           if(klasse==='haut'||klasse==='auge')portrait193(sh,klasse==='auge','csOrt');
           if(klasse==='haut') auftrag(sh,vorTon,`{
             float a=abs(csOrt.x), y=csOrt.y;
@@ -390,7 +423,7 @@
           }`);
         });
       }
-      return { reaktion, versatz:merkmale.w, tempo:.79+spiel.y*.4, seite:spiel.x };
+      return { reaktion,silbe, versatz:merkmale.w, tempo:.79+spiel.y*.4, seite:spiel.x };
     }
     // Die Fahrerin hat ein eigenes Modell ohne Kieferknochen. Der einzige
     // zusätzliche Shader läuft nur auf ihrer Haut und ihren Augen im Intro.
@@ -404,6 +437,23 @@
       const y=augenhoehe(augen);
       if(!(y>1.54&&y<1.58))return;
       const mimik=new T.Vector4(), lip=v.formMund=new T.Vector3();
+      const regie=v.regie199=new T.Vector3();
+      v.root.traverse(o=>{
+        if(!o.isSkinnedMesh||!/^hair$/i.test(o.name)||!o.material?.isMeshStandardMaterial)return;
+        const m=o.material=kopie(o.material);
+        einbinden(m,'mira-haar',sh=>{
+          sh.uniforms.csMira={value:regie};
+          sh.vertexShader='uniform vec3 csMira;\n'+sh.vertexShader.replace(anfang,anfang+`
+            // Das Haar verjüngt sich erst unter dem Mützenband.
+            float band199=smoothstep(1.603,1.674,position.y);
+            transformed.xz=mix(transformed.xz,vec2(0.,.036),band199*.236);
+            transformed.y-=band199*.013;
+            float locker=smoothstep(.058,.136,abs(position.x))*(1.-smoothstep(1.53,1.67,position.y));
+            transformed.z+=.018*locker*csMira.z;
+            transformed.x+=.007*locker*csMira.z;
+          `);
+        });
+      });
       for(const o of teile){
         const auge=/eyes/i.test(o.name);
         if(!o.material?.isMeshStandardMaterial)continue;
@@ -411,19 +461,25 @@
         m.roughness=auge?.39:.67;
         m.color.multiplyScalar(auge?.73:.97);
         einbinden(m,auge?'mira-auge':'mira-haut',sh=>{
-          sh.uniforms.csSpielerin={value:mimik};sh.uniforms.csLippen={value:lip};
+          sh.uniforms.csSpielerin={value:mimik};sh.uniforms.csMira={value:regie};sh.uniforms.csLippen={value:lip};
           sh.uniforms.csAugenY={value:y};
           sh.vertexShader='varying vec3 mira193;\n'+sh.vertexShader.replace(anfang,anfang+'\n mira193=position-vec3(0.,csAugenY,0.);');
           sh.fragmentShader='varying vec3 mira193;\n'+sh.fragmentShader;
           portrait193(sh,auge,'mira193');
-          sh.vertexShader='uniform vec3 csLippen;uniform vec4 csSpielerin; uniform float csAugenY;\n'+
+          sh.vertexShader='uniform vec3 csMira,csLippen;uniform vec4 csSpielerin; uniform float csAugenY;\n'+
             sh.vertexShader.replace(anfang,anfang+`
             {
               float f=position.y-csAugenY, a=abs(position.x);
               float nah=smoothstep(.071,.117,position.z);
               float blinzeln=csSpielerin.w;
+              float kneif=csMira.y*(1.-blinzeln);
+              float seitlich=1.-smoothstep(.009,.027,abs(a-.032));
+              float lid199=seitlich*(1.-smoothstep(.011,.026,abs(f)))*nah;
+              transformed.y+=lid199*(.0038*csMira.x*(1.-blinzeln)-.24*f*kneif);
+              transformed.y+=.0036*kneif*nah*(1.-smoothstep(.016,.052,length(vec2(f+.039,a-.047))));
               ${auge?`
                 transformed.y-=blinzeln*(f*.94+.002);
+                transformed.y+=.0021*csMira.x*(1.-blinzeln);
                 transformed.z-=.006*blinzeln;
                 transformed.x+=.0032*csSpielerin.z*(1.-blinzeln);
               `:`
@@ -615,10 +671,15 @@
       const breit=/brecher|waechter|stuermer/.test(art);
       const groesse=(breit?.114:-.022)+(.5-wahl(nr,2))*.147;
       const daten=new T.Vector4(groesse,wahl(nr,3)-.5,n%4,0);
-      v.profil={daten, frei, nr};
+      // Zwei lesbare Merkmale pro Rolle. Die Farbe der Einfassung und der Schnitt
+      // bleiben auch aus der Rückenansicht und bei vertauschter Lichtfarbe sichtbar.
+      const signale={g_schlaeger:[.91,.191,.054,0],g_waechter:[.094,.49,.93,1],g_brecher:[1,.49,.038,2],
+        g_flink:[.035,.85,.66,3],g_duellant:[.79,.187,.91,4],g_stuermer:[1,.052,.09,5],g_werfer:[.57,.82,.114,6]};
+      const signal=new T.Vector4(...(signale[art]||signale.g_schlaeger));
+      v.profil={daten, frei, nr,signal};
       const m=mesh.material=kopie(mesh.material);
       einbinden(m,'trupp',sh=>{
-        sh.uniforms.csProfil={value:daten};
+        sh.uniforms.csProfil={value:daten};sh.uniforms.csSignal={value:signal};
         sh.uniforms.csFein=hoch;
         const kopfzeile='varying vec3 csLeib; uniform vec4 csProfil;\n';
         sh.vertexShader=kopfzeile+sh.vertexShader.replace(anfang,anfang+`
@@ -632,7 +693,7 @@
             transformed.y*=1.+brust*csProfil.x*1.35+kopf*csProfil.y*.15;
             transformed.z-=.054*kopf*csProfil.y;
           }`);
-        sh.fragmentShader=kopfzeile+'uniform float csFein;\n'+schramme+sh.fragmentShader;
+        sh.fragmentShader=kopfzeile+'uniform vec4 csSignal; uniform float csFein;\n'+schramme+sh.fragmentShader;
         auftrag(sh,vorTon,`{
           ${glanz}
           float h=csLeib.y,x=abs(csLeib.x);
@@ -650,6 +711,17 @@
           float deckel=smoothstep(2.32,2.38,h);
           float detail=(1.-smoothstep(7.,16.,length(vViewPosition)))*csFein;
           float maske=smoothstep(2.14,2.21,h);
+          float art=csSignal.w;
+          float abstand=art<.5?abs(h-1.727-.59*x):art<1.5?abs(x-.204):
+             art<2.5?abs(abs(h-1.742)-.084):art<3.5?abs(h-1.777+.86*csLeib.x):
+             art<4.5?abs(abs(h-1.773)+.82*x-.176):art<5.5?abs(abs(h-1.785)-.66*x):abs(x-.104);
+          float blech=smoothstep(1.423,1.556,h)*(1.-smoothstep(1.943,2.025,h))*(1.-smoothstep(.27,.39,x));
+          float aa197=clamp(fwidth(abstand),.003,.036);
+          float zier=min(abstand,abs(x-.63)+.09*(1.-smoothstep(1.66,1.8,h)));
+          float band=max(blech,smoothstep(.49,.57,x))*(1.-smoothstep(.024,.031+aa197,zier));
+          float saum=max(blech,smoothstep(.49,.57,x))*(1.-smoothstep(.037,.045+aa197,zier));
+          a=mix(a,vec3(.014,.019,.027),saum*.79);
+          a=mix(a,csSignal.rgb*(.18+.68*sqrt(max(.0,grau)))+.15*csSpiegel,band*.94);
           float gewicht=.14+.36*schulter+.25*maske+.21*schuetzen;
           a+=csSpiegel*gewicht*clamp(grau*3.6,.18,.88);
           if(detail>.001){
@@ -702,6 +774,11 @@
       const freut=c.jubelt && c.gafft || c.vorhaben?.art==='mit';
       const u=t*(ges.tempo||1)+(ges.versatz||0);
       // Sprung statt Pendelbewegung. Die Pupillen bleiben am Ziel stehen.
+      if(ges.silbe){
+        const beat=.49+.32*Math.sin(u*19.7)+.21*Math.sin(u*33.9);
+        const ton=spricht&&!nervoes&&!c.handy?.visible?Math.max(0,beat)*Math.min(1,1.3+Math.sin(u*3.4)):0;
+        ges.silbe.value+=(ton-ges.silbe.value)*(1-Math.exp(-dt*30));
+      }
       const fixiert=Math.sin(7.31*Math.floor(u*(nervoes?2.3:.87))+(ges.versatz||0));
       const schaut=c.handy?.visible ? 0 :
         paar ? Math.sin(u*2.9)*.13 : fixiert*(nervoes?.96:.61);

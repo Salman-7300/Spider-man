@@ -57,7 +57,12 @@
       werfer: { nah: ['vorn', 'jab_r'], weit: ['vorn'], dann: { jab_r: 'jab_l' } },
     };
     S.schlag = function (e, d, folge) {
-      const B = BUCH[e.typ && e.typ.art]; if (!B) return null; let n; if (folge) { n = B.dann[e.letzterHieb]; if (!n) return null; } else { const L = d > 1.5 ? B.weit : B.nah; n = L[Math.floor(Math.random() * L.length)]; if (n && n === e.letzterHieb && L.length > 1) n = L[Math.floor(Math.random() * L.length)]; }
+      const B = BUCH[e.typ && e.typ.art]; if (!B) return null;
+      if (!folge && window.CITY_REBORN){
+        const art=window.CITY_REBORN.taktik(e,p,d),zug=SCHLAG[art];
+        if(zug && e.visual.hatClip?.(zug.clip))return zug;
+      }
+      let n; if (folge) { n = B.dann[e.letzterHieb]; if (!n) return null; } else { const L = d > 1.5 ? B.weit : B.nah; n = L[Math.floor(Math.random() * L.length)]; if (n && n === e.letzterHieb && L.length > 1) n = L[Math.floor(Math.random() * L.length)]; }
       const m = n && SCHLAG[n]; return m && e.visual.hatClip && e.visual.hatClip(m.clip) ? m : null;
     };
     const weich = (x) => { x = klemm(x, 0, 1); return x * x * (3 - 2 * x); };

@@ -131,6 +131,9 @@ function bauen(T, o) {
         float schaum=smoothstep(.04,.89,.45*fein+.37*bruch+.25*w+.2);
         farbe+=vec3(1.,.352,.135)*bahn*(.38+.96*schaum);
         farbe+=vec3(1.,.71,.32)*bahn*pow(schaum,3.);
+        // Die schmalen Reflexe brechen mit der vorhandenen Wellennormale.
+        float funke=smoothstep(.71,.95,schaum)*pow(flucht,12.);
+        farbe+=mix(vec3(.18,.34,.54),vec3(.98,.64,.27),dusk)*funke*(.13+.37*dusk)*(1.-rain);
         farbe+=vec3(.95,.86,.61)*pow(max(dot(r,normalize(sunDir)),0.),114.)*light;
         /* Die Lichter vom Ufer ziehen sich auf den Betrachter zu, nicht
            quer ueber den Fluss: von welcher Stelle am Ufer kommt der Strahl? */
@@ -191,7 +194,12 @@ function bauen(T, o) {
         vec3 pearl=mix(vec3(.088,.125,.246),vec3(.95,.975,1.),light);
         vec3 abendWolke=mix(vec3(.222,.098,.27),vec3(.748,.206,.245),.34*west+.49*(1.-y));
         pearl=mix(pearl,abendWolke,dusk);
+        float saumlicht=(1.-smoothstep(.0,.11,abs(f-.536)))*hoch*wolke*(1.-rain);
+        float gegenlicht=pow(halo,4.);
+        pearl+=saumlicht*gegenlicht*mix(vec3(.21,.17,.13),vec3(.86,.29,.097),dusk)*(.3+.7*light);
+        pearl*=1.-.24*smoothstep(.63,.80,f)*hoch;
         color=mix(color,pearl,wolke*.91);
+        color+=vec3(.165,.042,.074)*dusk*(1.-rain)*(1.-wolke)*smoothstep(.015,.15,y)*(1.-smoothstep(.16,.39,y));
         color+=vec3(1.,.433,.118)*rand*(.12+.54*west)*dusk;
         float off=smoothstep(-.10,.028,sunDir.y)*(1.-rain*.88);
         float radius=mix(.021,.104,dusk);
@@ -199,12 +207,18 @@ function bauen(T, o) {
         color+=mix(vec3(1.,.8,.46),vec3(1.,.39,.085),dusk)*
             (pow(halo,21.)*.33+pow(halo,118.)*.39)*off*(1.-.63*wolke);
         color=mix(color,mix(vec3(1.,.99,.89),vec3(1.,.915,.427),dusk),disk*(1.-.21*wolke)*(1.-rain*.85));
-        float star=hash21(floor(d.xz/(y+.32)*430.));
-        color+=smoothstep(.9986,1.,star)*smoothstep(.1,.45,y)*(1.-light)*(1.-dusk)*(1.-wolke)*.53;
+        vec2 gitter=d.xz/(y+.32)*69.;
+        float star=hash21(floor(gitter));
+        float pixel=max(.023,clamp(fwidth(gitter.y),.02,.36));
+        float stern=1.-smoothstep(.021,.055+pixel,length(fract(gitter)-.5));
+        color+=smoothstep(.96,1.,star)*stern*smoothstep(.065,.43,y)*(1.-light)*(1.-dusk)*(1.-wolke)*min(1.,.17/pixel);
+        color+=vec3(.099,.163,.27)*pow(max(0.,dot(d,-sunDir)),33.)*(1.-light)*(1.-wolke);
         // Dunstband und warmes Gegenlicht nur zur Sonne hin.
         float saume=pow(halo,7.)*(1.-smoothstep(.0,.48,y));
         color+=vec3(.29,.103,.035)*saume*(.23*light+dusk)*off;
         color+=vec3(.017,.062,.122)*pow(1.-y,4.)*blue*(1.-west);
+        // Tiefblau über dem Stadtdunst, ein heller Schleier in Mondnähe.
+        color=mix(color,vec3(.031,.077,.21),.55*(1.-light)*(1.-dusk)*smoothstep(.0,.4,y)*(1.-wolke));
         float mond=1.-smoothstep(.019,.021,length(d+sunDir));
         color+=vec3(.6,.68,.8)*mond*(1.-wolke)*(1.-light);
         gl_FragColor=vec4(mix(color,haze*(1.-y*.44)+vec3(.025,.037,.065)+pearl*(.09*wolke),rain*.71),1.);
@@ -244,7 +258,12 @@ function bauen(T, o) {
         float randlicht=pow(1.-abs(clamp(dot(n,refl),-1.,1.)),3.);
         glass+=vec3(.15,.26,.41)*randlicht*(.16+.63*light);
         glass+=vec3(1.,.51,.18)*glanz*(.11+.41*dusk)*(.62+tint*.38)*(1.-rain);
-        vec3 col=mix(wall,glass,panes*.88);
+        // In der Ferne verschwinden die Fensterkreuze vor der Lichtfläche.
+        float raster=1.-smoothstep(.52,1.67,max(fwidth(win.x),fwidth(win.y)));
+        float bogen=1.-smoothstep(.024,.23,abs(refl.y-.083));
+        glass+=vec3(.93,.284,.074)*bogen*dusk*(.12+.39*glanz)*(1.-rain);
+        glass+=vec3(.08,.127,.21)*light*smoothstep(-.04,.23,refl.y);
+        vec3 col=mix(wall,glass,mix(.32*(1.-abs(n.y)),panes*.88,raster));
         bool spire=base.r>.89;
         if(spire) col=base*vec3(1.,.927,.78)*(1.23-.34*light);
         float fog=smoothstep(121.,range*1.17,dist);
@@ -252,7 +271,11 @@ function bauen(T, o) {
         float sockel=(1.-smoothstep(0.,34.,p.y))*smoothstep(115.,398.,dist);
         col=mix(col,haze,sockel*.75);
         vec3 tiefe=mix(haze,horizon,.285*fog);
-        gl_FragColor=vec4(mix(col,tiefe,.055+(spire?.46:.81)*fog),1.);
+        float oben=smoothstep(12.,112.,p.y);
+        tiefe=mix(tiefe,vec3(.25,.224,.437),.38*dusk*oben);
+        tiefe=mix(tiefe,vec3(.045,.073,.164),.29*(1.-light)*(1.-dusk)*oben);
+        col+=glow*lit*panes*.29*oben*(1.-rain);
+        gl_FragColor=vec4(mix(col,tiefe,.055+(spire?.46:.77-.14*oben*dusk)*fog),1.);
       }`
   });
   const towers=[];

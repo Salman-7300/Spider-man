@@ -25,7 +25,8 @@
           if (mu > .5) { float w = fwidth(y) * 1.2 + .001;
             if (mu < 1.5) m = smoothstep(w, -w, abs(y - .60) - .085); else if (mu < 2.5) m = smoothstep(.43 - w * 8., .43 + w * 8., abs(fract(y * 8.) - .5) * 2.);
             else if (mu < 3.5) m = .5 * smoothstep(.40 - w * 7., .40 + w * 7., abs(fract(y * 6.5) - .5) * 2.) + .5 * smoothstep(.40 - w * 9., .40 + w * 9., abs(fract(q * 9.) - .5) * 2.);
-            else if (mu < 4.5) m = smoothstep(.62 - w, .62 + w, y); else m = smoothstep(.31, .27, length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5)); }
+            else if (mu < 4.5) m = smoothstep(.62 - w, .62 + w, y); else if(mu < 5.5) m = smoothstep(.31, .27, length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5));
+            else if(mu>5.5) m = mu<6.5 ? 1.-smoothstep(.032,.046,abs(abs(y-.46)-.092)) : smoothstep(.47,.49,y-abs(q-.5)*.8); }
           /* Hosenbund: die Ecken sagen nur, ob dort Hose ist. Die Grenze liegt
              scharf in der Mitte dazwischen, sonst verlief das Hemd in die Hose. */
           float bw = fwidth(vFc.a) * .7 + .001, bund = smoothstep(.5 - bw, .5 + bw, vFc.a);
@@ -56,6 +57,8 @@
       let q = (x - m0.x) / gr.x, Y = (y - m0.y) / gr.y, m = 0; const y0 = Y, mu = U.uMuster.value; if (ganz) { Y = (Y - .56) * 3.4; q *= 1.9; }
       if (fein) { lm[0] = q * .5; lm[1] = Math.max(0, Math.min(1, Y)); lm[2] = (z - m0.z) / (gr.z || 1); f2[3] = mu; } else
       if (mu === 1) m = weich(.02, 0, Math.abs(Y - .60) - .085); else if (mu === 2) m = weich(.40, .46, Math.abs(bruch(Y * 8) - .5) * 2); else if (mu === 3) m = .5 * weich(.36, .44, Math.abs(bruch(Y * 6.5) - .5) * 2) + .5 * weich(.36, .44, Math.abs(bruch(q * 9) - .5) * 2); else if (mu === 4) m = weich(.615, .625, Y);
+      else if(mu===6)m=1-weich(.032,.046,Math.abs(Math.abs(Y-.46)-.092));
+      else if(mu===7)m=weich(.47,.49,Y-Math.abs(q-.5)*.8);
       const unten = ganz && b < r + .035, s = y0 < .065 ? .45 : 1, ha = ganz && mn <= b + .001 && g <= r && b <= g ? weich(.02, .06, mx - mn) : 0;
       /* getragener Stoff: etwas grauer als der Farbton, Falten aus der Helligkeit des Bildes */
       const ton = (R, G, L, mit, aus) => { const d = R * .3 + G * .59 + L * .11, h = Math.max(.25, Math.min(1.5, l / mit)) * .94 * (1 - ha); aus[0] = (d + (R - d) * .74) * h + r * H.r * ha; aus[1] = (d + (G - d) * .74) * h + g * H.g * ha; aus[2] = (d + (L - d) * .74) * h + b * H.b * ha; };
@@ -214,7 +217,8 @@
             else if (mu < 2.5 && mu > 1.5) m = smoothstep(.43 - w * 8., .43 + w * 8., abs(fract(y * 8.) - .5) * 2.);
             else if (mu < 3.5 && mu > 2.5) m = .5 * smoothstep(.40 - w * 7., .40 + w * 7., abs(fract(y * 6.5) - .5) * 2.) + .5 * smoothstep(.40 - w * 9., .40 + w * 9., abs(fract(q * 9.) - .5) * 2.);
             else if (mu < 4.5 && mu > 3.5) m = smoothstep(.62 - w, .62 + w, y);
-            else if (mu > 4.5) m = smoothstep(.31 + w * 5., .27 - w * 5., length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5));
+            else if (mu > 4.5 && mu < 5.5) m = smoothstep(.31 + w * 5., .27 - w * 5., length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5));
+            else if(mu>5.5) m = mu<6.5 ? 1.-smoothstep(.032,.046,abs(abs(y-.46)-.092)) : smoothstep(.47,.49,y-abs(q-.5)*.8);
             vec3 grund = mix(vFa.rgb, vFb.rgb, m); float mit = vFc.a; if (ganz) { if (t.b < t.r + .035) { grund = y0 < .065 ? vFc.rgb * .45 : vFc.rgb; mit = .20; } else mit = .55; }
             grund = mix(vec3(dot(grund, vec3(.3, .59, .11))), grund, .74) * .94; vec3 ziel = grund * mix(1., clamp(l / max(mit, .02), .25, 1.5), ganz ? 1. : vHaut.r); if (!ganz) ziel = mix(ziel, t, vHaut.g * smoothstep(.085, .125, (mx - mn) / max(mx, .08)));
             float ha = ganz ? step(mn, t.b + .001) * smoothstep(.02, .06, mx - mn) * step(t.g, t.r) * step(t.b, t.g) : 0.;
@@ -308,7 +312,11 @@
     const gruppe = new T.Group(); gruppe.name = 'Ferne'; gruppe.matrixAutoUpdate = false; const jetzt = []; let zahl = 0;
     S.beginn = function () { for (let i = 0; i < jetzt.length; i++) jetzt[i].visible = false; jetzt.length = 0; zahl++; for (const q of satzR.values()) q.x.count = 0; if (!gruppe.parent) o.scene.add(gruppe);
       if (zahl % 240 === 0) for (const [m, x] of doppel) { let k = m; while (k.parent) k = k.parent; if (k !== o.scene) { gruppe.remove(x); doppel.delete(m); } } };
-    S.ende = function () { for (let i = 0; i < S.versteckt.length; i++) S.versteckt[i].visible = true; S.versteckt.length = 0; };
+    // Die Nahgeometrie ist auch beim Fotomodus und für Kollisionstests verfügbar.
+    const zier=[];
+    S.ende = function () {
+      for(let j=0;j<zier.length;j+=2)zier[j].geometry=zier[j+1];
+      zier.length=0; for (let i = 0; i < S.versteckt.length; i++) S.versteckt[i].visible = true; S.versteckt.length = 0; };
     S.versteckt = [];
     S.weg = function (r) { if (r.visible) { r.visible = false; S.versteckt.push(r); } };
     function zeige(x, r) { x.visible = true; x.matrixWorld.copy(r.matrixWorld); jetzt.push(x); r.visible = false; S.versteckt.push(r); }
@@ -389,10 +397,21 @@
        Jeder nahe Wagen hat vier einzelne Raeder aus demselben Modell. Alle
        gleichen Raeder aller Wagen kommen in EINEN Zeichenaufruf. */
     const satzR = new Map();
-    S.raeder = function (w) {
+    S.raeder = function (w,abstand=0) {
       const L = w.userData.cityMotion && w.userData.cityMotion.wheels; if (!L || !L.length || !S.an) return; let dran = false;
+      // Mittlere Stufe. Die bestehenden vereinfachten Räder und Zierleisten
+      // verwenden, während Türen, Lack, Fahrer und Beleuchtung voll erhalten bleiben.
+      const m=w.userData;
+      m.fern200=abstand>(m.fern200?8.7:10.3);
+      if(m.fern200){
+        const trim=w.children?.[1];
+        if(trim?.name==='Trim'&&trim.geometry?.userData?.fernForm){
+          zier.push(trim,trim.geometry);
+          trim.geometry=trim.geometry.userData.fernForm;
+        }
+      }
       for (let i = 0; i < L.length; i++) {
-        const r = L[i].roll; if (!r || !r.visible || !r.parent || !r.parent.visible || Array.isArray(r.material)) continue; const g = r.geometry; let q = satzR.get(g);
+        const r = L[i].roll; if (!r || !r.visible || !r.parent || !r.parent.visible || Array.isArray(r.material)) continue; const g = m.fern200 && r.geometry.userData?.fernForm || r.geometry; let q = satzR.get(g);
         if (!q) { const x = new T.InstancedMesh(g, r.material, 96); x.name = 'Raeder'; x.userData.figurFern = true; x.frustumCulled = false; x.matrixAutoUpdate = false; x.raycast = () => {}; x.castShadow = r.castShadow; x.receiveShadow = r.receiveShadow; x.instanceMatrix.setUsage(T.DynamicDrawUsage); x.count = 0; x.visible = false; gruppe.add(x); satzR.set(g, q = { x, mat: r.material }); }
         if (q.mat !== r.material || q.x.count >= 96) continue; if (!dran) { dran = true; o.lauf(w, false); }
         r.matrixWorld.toArray(q.x.instanceMatrix.array, q.x.count++ * 16); r.visible = false; S.versteckt.push(r);

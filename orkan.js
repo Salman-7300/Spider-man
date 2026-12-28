@@ -174,7 +174,7 @@
           }
           if(gesehen.size>1)klang.donner(9);
         }
-        if (s.wind) { A.welle(p.pos, 5, .4, 0xb8b0e8); klang.boe(); for (const q of G.slice()) { if (!A.lebt(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 5.2 && (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / d > .45) { A.stosse(q, dx / d, dz / d, 13 - d, 4); if (q !== e) A.schaden(q, 6, 'punch'); } } o.ruck(.10); }
+        if (s.wind) { A.welle(p.pos, 5, .4, 0xb8b0e8); klang.boe(); for (const q of G.slice()) { if (!A.lebt(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 5.2 && (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / d > .45) { if(q!==e||!a.wechsel196||a.finisher)A.stosse(q, dx / d, dz / d, 13 - d, 4); if (q !== e) A.schaden(q, 6, 'punch'); } } o.ruck(.10); }
         else { blitz(von, m, .10, .22, 2, 1.2); blitz(m, V(m.x + x / l * 1.6 + zu(), m.y + zu(), m.z + z / l * 1.6 + zu()), .05, .18, 1, 1.5); A.kugel(m, .9, .7); A.spritzer(m, 6, 5, .04); klang.knistern(); if (A.lebt(e)) A.schaden(e, 4, 'punch'); }
         if (s.schwung) for (const q of G.slice()) { if (q === e || !A.lebt(q)) continue; const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 3 && (dx * Math.sin(p.facing) + dz * Math.cos(p.facing)) / d > .1) { A.schaden(q, 10, 'punch'); q.staggerT = Math.max(q.staggerT || 0, .7); blitz(von, A.mitte(q), .06, .2, 1); } }
         if (s.himmel) { vomHimmel(m, 0, null); A.welle(e.pos, 5, .5); o.staub(e.pos, 1.3); A.flaeche(V(e.pos.x, e.pos.y + .8, e.pos.z), 3.4, 12, 9, 4.5); o.ruck(.2); o.halt(.06); }
@@ -209,7 +209,7 @@
       fragmentShader: 'uniform float z,a;varying vec2 u;void main(){float s=fract(u.x*2.+u.y*1.6-z*2.6);float l=smoothstep(.0,.10,s)*smoothstep(.34,.10,s);float s2=fract(u.x*3.-u.y*1.1-z*3.7+.4);l+=.6*smoothstep(0.,.06,s2)*smoothstep(.18,.06,s2);float r=smoothstep(0.,.2,u.y)*smoothstep(1.,.55,u.y);gl_FragColor=vec4(vec3(.70,.66,.95)*l*r*a*.62,1.);}' });
     const wind = new T.Mesh(new T.CylinderGeometry(.62, .62, 1.5, 32, 8, true), windMat); wind.visible = false; wind.renderOrder = 6; g.add(wind); let windA = 0;
     function boe(kraft) { if (K.boeen >= W.wind.zahl) { klang.leer(); return true; } K.boeen++; K.zaehler.boe++; const d = o.eingabe(); p.vel.y = Math.max(p.vel.y * .3, 0) + W.wind.hoch * (kraft || 1); if (d) { p.vel.x += d.x * W.wind.vor; p.vel.z += d.z * W.wind.vor; const h = Math.hypot(p.vel.x, p.vel.z); if (h > 30) { p.vel.x *= 30 / h; p.vel.z *= 30 / h; } } p.state = 'air'; p.onGround = false; p.luftDreh = null; p.luftSalto = 0; p.sturz = null; windA = 1.4; A.welle(V(p.pos.x, p.pos.y - .1, p.pos.z), 2.4, .45, 0xb8b0e8); klang.boe(); return true; }
-    function ritt() { if (K.flug || !an() || o.gesperrt()) return false; K.flug = true; p.flug = true; p.state = 'air'; p.onGround = false; p.gleiten = false; p.attack = null; p.zip = null; p.luftDreh = null; p.luftSalto = 0; p.sturz = null; p.rollT = 0; p.jumps = 2; K.ein = 0; K.sturz = null; K.zaehler.ritt++; return true; }
+    function ritt() { if (K.flug || !an() || o.gesperrt()) return false; K.flug = true; K.boegen=0;K.aufwind=0; p.flug = true; p.state = 'air'; p.onGround = false; p.gleiten = false; p.attack = null; p.zip = null; p.luftDreh = null; p.luftSalto = 0; p.sturz = null; p.rollT = 0; p.jumps = 2; K.ein = 0; K.sturz = null; K.zaehler.ritt++; return true; }
     function ende(landen) { if (!K.flug) return; K.flug = false; p.flug = false; K.sturz = null; if (!landen) p.state = 'air'; }
     K.ende = ende; const Z = V();
     K.schritt = function (dt) {
@@ -223,7 +223,7 @@
     };
     const knie = window.CITY_KNIEND ? window.CITY_KNIEND(T, p) : null;
     const P = { b: 0 };
-    K.pose = function (v) {
+    K.pose = function (v,dt=1/60) {
       if (!v || !v.marionette || !v.knochen) return; const u = klemm(Math.hypot(p.vel.x, p.vel.z) / 24, 0, 1), s = Math.sin(A.zeit * 2.1), c = Math.cos(A.zeit * 1.7); P.b = K.sturz ? 1 : .0;
       if (K.sturz) Object.assign(P, { h: [0, 0, .95, .55, 0, 0], s: [.25, 0, 0], kopf: [.2, 0], hl: [.30, .20, 1.75], hr: [.28, -.18, 1.78], fl: [.12, .13, .35, .6], fr: [-.22, -.14, .30, 1.2] });
       else Object.assign(P, { h: [0, 0, .95 + .03 * s, .10 + .42 * u, 0, K.roll], s: [-.12, 0, 0], kopf: [-.12 - .30 * u, 0], hl: [-.10 - .22 * u, .62, 1.18 + .04 * c], hr: [-.12 - .24 * u, -.62, 1.14 - .04 * c], fl: [.10 - .30 * u, .13, .16 + .02 * s, .55 + .3 * u], fr: [-.28 - .22 * u, -.14, .46 - .02 * s, 1.1] });
@@ -231,7 +231,16 @@
       // der Speerarm. Beim Abstieg fächern beide Arme nach außen auf.
       if(!K.sturz){
         const b=klemm(K.roll,-.9,.9), wind=klemm(-p.vel.y/11,-1,1);
-        P.s[1]=-.21*b+.11*c;P.kopf[1]=-.22*b-.074*c;
+        // Freier Arm und angewinkeltes Bein folgen verzögert der Böe.
+        K.boegen??=0;K.aufwind??=0;
+        K.boegen+=(b-K.boegen)*(1-Math.exp(-dt*4.6));
+        K.aufwind+=(-wind-K.aufwind)*(1-Math.exp(-dt*6.2));
+        const boe=b-K.boegen, steigt=K.aufwind;
+        P.h[5]-=.22*boe;P.h[3]+=.12*steigt;
+        P.hl[1]+=.15*Math.abs(boe);P.hl[2]+=.27*steigt;
+        P.hr[0]+=.23*boe;P.hr[2]+=.12*steigt;
+        P.fl[2]+=.23*Math.max(0,steigt); P.fr[0]-=.24*steigt;
+        P.s[1]=-.21*b+.11*c-.31*boe;P.kopf[1]=-.22*b-.074*c;
         P.hl[0]+=.16*c;P.hl[2]+=.22*b+.17*wind;
         P.hr[0]-=.12*c;P.hr[2]-=.23*b-.15*wind;
         P.fl[0]+=.19*wind;P.fr[2]+=.10*Math.sin(A.zeit*2.1-.72);

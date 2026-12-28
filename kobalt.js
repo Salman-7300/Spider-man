@@ -353,7 +353,7 @@
 
     /* ======================= Fliegen ======================= */
     function start(schub) {
-      if (K.flug || !an() || o.gesperrt()) return false; K.flug = true; p.flug = true; p.state = 'air'; p.onGround = false; p.gleiten = false; p.attack = null; p.luftDreh = null; p.luftSalto = 0; p.zip = null; p.sprungPuffer = 0; p.rollT = 0; p.sturz = null; p.jumps = 2; K.ein = 0; K.sturz = null; K.dash = null; K.schub = 1;
+      if (K.flug || !an() || o.gesperrt()) return false; K.flug = true; K.bremsflug=0;K.bogen195=0;p.flug = true; p.state = 'air'; p.onGround = false; p.gleiten = false; p.attack = null; p.luftDreh = null; p.luftSalto = 0; p.zip = null; p.sprungPuffer = 0; p.rollT = 0; p.sturz = null; p.jumps = 2; K.ein = 0; K.sturz = null; K.dash = null; K.schub = 1;
       p.vel.y = Math.max(p.vel.y, schub || 6.5); K.zaehler.start++; klang.start(); const y = o.boden(p.pos.x, p.pos.z, p.pos.y); if (p.pos.y - y < 3) { welle(V(p.pos.x, y, p.pos.z), 1.7, .4, 0xb07a42); o.staub(V(p.pos.x, y, p.pos.z), .9); } return true;
     }
     function ende(landen) { if (!K.flug) return; K.flug = false; p.flug = false; K.sturz = null; K.dash = null; K.auslauf = K.haltung ? .22 : 0; if (!landen) { klang.aus(); p.state = 'air'; } }
@@ -367,6 +367,11 @@
       ZIEL.set(0, 0, 0); if (d) { ZIEL.set(d.x, 0, d.z).multiplyScalar(tempo * (1 - Math.abs(vor) * (1 - Math.cos(nick)))); ZIEL.y = -Math.sin(nick) * tempo * vor; }
       if (hebt) ZIEL.y += W.steig * (turbo ? 1.5 : 1); if (senkt) ZIEL.y -= W.sink * (turbo ? 1.5 : 1); if (p.pos.y > W.hoch - 6) ZIEL.y = Math.min(ZIEL.y, W.hoch - p.pos.y);
       K.strahl.an && !turbo && ZIEL.multiplyScalar(.55);
+      // Abbremsen beginnt am Brustpanzer. Erst danach klappen die Stiefel nach vorn.
+      const speed195=Math.hypot(p.vel.x,p.vel.z);
+      const stopp=klemm((speed195-Math.hypot(ZIEL.x,ZIEL.z))/19,0,1);
+      K.bremsflug+= (stopp-K.bremsflug)*(1-Math.exp(-dt*11));
+      K.bogen195+=(K.roll-K.bogen195)*(1-Math.exp(-dt*5.5));
       const traege = d ? (turbo ? 2.3 : 3.1) : 2.7; p.vel.lerp(ZIEL, 1 - Math.exp(-dt * traege));
       if (K.dash) { K.dash.t -= dt; p.vel.x += K.dash.x * 95 * dt; p.vel.z += K.dash.z * 95 * dt; if (K.dash.t <= 0) K.dash = null; }
       if (K.sturz) { K.sturz.t += dt; p.vel.set(p.vel.x * .9, Math.max(-52, p.vel.y - 170 * dt), p.vel.z * .9); p.iFrames = Math.max(p.iFrames || 0, .2); if (K.sturz.t > 5) K.sturz = null; }
@@ -409,10 +414,15 @@
       if(!K.sturz){
         const bank=klemm(K.roll,-.84,.84), sink=klemm(-p.vel.y/13,0,1)*(1-u);
         P.s[2]-=.19*bank;P.kopf[1]-=.23*bank;
-        P.h[3]-=.12*sink;
+        const halt=K.bremsflug||0, rest=bank-(K.bogen195||0);
+        P.h[3]-=.12*sink+.48*halt;
+        P.s[0]+=.17*halt; P.s[1]-=.23*rest;
+        P.kopf[0]+=.21*halt;P.kopf[1]-=.22*rest;
         for(const i of [-1,1]){
           const a=i>0?P.hl:P.hr, f=i>0?P.fl:P.fr;
           a[1]+=i*(.18*sink+.25*Math.max(0,i*bank));a[2]-=.25*bank*i;
+          a[0]+=.27*halt; a[1]+=i*.18*halt; a[2]+=.14*rest*i;
+          f[0]+=.38*halt+.22*i*rest;f[2]+=.21*halt;
           f[0]+=i*.14*bank;f[2]+=.17*Math.max(0,-i*bank)+.09*sink;
         }
       }

@@ -142,8 +142,8 @@
     const schreib = (a, n, s) => { a.updateRange.count = n * s; a.needsUpdate = true; };
     function auswahl(P) {
       const m = P.m, L = P.lage, q = P.Q ? P.q : m.instanceMatrix.array, B = P.mB.array, C = P.mS && P.mS.array, FB = P.fB && P.fB.array, fq = FB && (P.fq || m.instanceColor.array), ST = P.st, nst = ST.length;
-      const px = letzt.p.x, py = letzt.p.y, pz = letzt.p.z, gross = letzt.hoch / aus.pixel;
-      for (let j = 0; j < nst; j++) { const t = ST[j]; t.n = 0; if (t.e) t.weit = Math.max(j ? 40 : 12, t.e * letzt.hoch / .75); } const ab = nst ? ST[0].weit : 1e9;
+      const px = letzt.p.x, py = letzt.p.y, pz = letzt.p.z, klein = letzt.hoch<345, gross = letzt.hoch / (aus.pixel*(klein?1.32:1));
+      for (let j = 0; j < nst; j++) { const t = ST[j]; t.n = 0; if (t.e) t.weit = Math.max(j ? 40 : 12, t.e * letzt.hoch / (klein?1.06:.84)); } const ab = nst ? ST[0].weit : 1e9;
       let b = 0, s = 0; const vd = aus.verdeckt && aus.verdeckt.gilt ? aus.verdeckt : null;
       for (let i = 0, k = 0; i < P.n; i++, k += 4) {
         const x = L[k], y = L[k + 1], z = L[k + 2], r = L[k + 3];

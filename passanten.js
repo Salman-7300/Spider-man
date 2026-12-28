@@ -27,6 +27,7 @@
     else if (uMuster < 3.5 && uMuster > 2.5) m = .5 * smoothstep(.36, .44, abs(fract(y * 6.5) - .5) * 2.) + .5 * smoothstep(.36, .44, abs(fract(q * 9.) - .5) * 2.);
     else if (uMuster < 4.5 && uMuster > 3.5) m = smoothstep(.615, .625, y);
     else if (uMuster < 5.5 && uMuster > 4.5) m = smoothstep(.31, .27, length(fract(vec2(q * 15. + floor(y * 11.) * .5, y * 11.)) - .5));
+    else if(uMuster>5.5) m = uMuster<6.5 ? 1.-smoothstep(.032,.046,abs(abs(y-.46)-.092)) : smoothstep(.47,.49,y-abs(q-.5)*.8);
     vec3 grund = mix(uFa, uFb, m); float mit = uMittel; if (ganz) { if (t.b < t.r + .035) { grund = y0 < .065 ? uFc * .45 : uFc; mit = .20; } else mit = .55; }
     grund = mix(vec3(dot(grund, vec3(.3, .59, .11))), grund, .74) * .94;                 // getragene Kleidung leuchtet nicht
     vec3 ziel = grund * mix(1., clamp(l / mit, .25, 1.5), uWeich);
@@ -147,7 +148,10 @@
     function kleide(v, nr, sitzt) {
       if (!v || !v.root || v.procedural || v.root.userData.passant) return; v.root.userData.passant = nr + 1;
       const A = ART[v.modell] || ART.civilian, u = (k) => hash(nr, k), frau = !!A.frau, alt = u(30) < (A.alt ? .3 : .1); v.root.userData.alt = alt && A.haar === JUNG || A.haar === GRAU;      // graue Haare: die Stimme passt dazu
-      const oben = wahl(A.oben, u(1)), zwei = wahl(OBEN, (u(1) + .27 + u(2) * .5) % 1), muster = A.muster ? A.muster[Math.floor(u(4) * A.muster.length)] : 0, hose = A.gleich ? oben : wahl(A.hose || HOSE, u(5)), schuh = wahl(A.schuh, u(6)), innen = wahl(A.innen || HELL, u(31));
+      const los=u(35);
+      const stil=sitzt||A.kleid||A.gleich?null:los<.115?'stadtwerk':los<.256?'lauf':los<.403?'pendler':null;
+      const tracht={stadtwerk:[0xec6218,0xe3edcf,6],lauf:[0x163855,0x24d4bc,7],pendler:[0x334557,0xb7d2dd,3]}[stil];
+      const oben = tracht?tracht[0]:wahl(A.oben,u(1)), zwei = tracht?tracht[1]:wahl(OBEN, (u(1) + .27 + u(2) * .5) % 1), muster = tracht?tracht[2]:A.muster ? A.muster[Math.floor(u(4) * A.muster.length)] : 0, hose = A.gleich ? oben : wahl(A.hose || HOSE, u(5)), schuh = wahl(A.schuh, u(6)), innen = wahl(A.innen || HELL, u(31));
       const haar = alt && A.haar === JUNG ? wahl([0x86868a, 0xbcbcc0, 0xa29f99], u(7)) : A.dunkel && u(8) < A.dunkel ? wahl(DUNKEL, u(7)) : wahl(A.haar, u(7)), haut = wahl(A.haut, u(9));
       v.root.traverse((o) => {
         if (!o.isSkinnedMesh || !o.material || Array.isArray(o.material) || !o.material.map) return; const n = o.name, m = o.material;
@@ -159,12 +163,12 @@
         else if (/hair/i.test(n)) o.material = stoff(o, m, haar, haar, 0);
         else if (/body$/i.test(n)) o.material = getoent(m, haut);
       });
-      const F = v.passant = { oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid || v.modell === 'civilian6' ? oben : -1, hut: -1, alt };
+      const F = v.passant = { stil, oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid || v.modell === 'civilian6' ? oben : -1, hut: -1, alt };
       /* Statur: der Koerper bringt Groesse und Bau mit, hier nur noch kleine Unterschiede. */
       const h = .965 + .07 * u(10), b = .955 + .11 * Math.pow(u(11), 1.6); if (!sitzt) v.root.scale.set(b, h, b);
       const hut = v.root.getObjectByName ? ['cap', 'knit', 'audio'].some((k) => v.root.getObjectByName('Street_' + k)) : false;
       /* Kopf */
-      const f = wahl(OBEN, u(12)), z = u(13);
+      const f = wahl(OBEN, u(12)), z = stil==='stadtwerk'?.19:stil==='lauf'?1:u(13);
       if (!hut && !A.ohneHut) {                       // Locken passen unter keinen Hut
         if (z < .16) F.hut = z < .09 ? f : 0xe2cf9f; else if (z < .2) F.hut = 0xf2b21d;
         const zu = Z && !Z.keins; if (zu && z < .60) { if (z < .09) Z.hut(v, 'hut', f, 0x1c1c20); else if (z < .16) Z.hut(v, 'sonne', 0xe2cf9f, f); else if (z < .20) Z.hut(v, 'helm', 0xf2b21d); }                                                       // Dutt und Zopf sind im Haar der Modelle schon drin
@@ -174,7 +178,22 @@
       }
       if (u(14) < (alt ? .5 : .24)) { const s = u(15) < .5; if (!(Z && !Z.keins && Z.brille(v, s))) an(v, 'head', hol('brille' + s, () => { const B = bau(); for (const q of [-1, 1]) { if (s) B.oval(q * .036, .062, .108, .031, .024, .008, 0x101216); else B.ring(.026, .004, q * .035, .062, .110, 0x2a2420, new T.Matrix4()); B.kasten(.005, .007, .11, q * .073, .066, .055, 0x1a1a1e); } return B.kasten(.018, .005, .006, 0, .066, .113, 0x1a1a1e).ende(); }), 'Brille'); }
       /* Hals und Rumpf */
-      const w = u(17);
+      const w = stil?1:u(17);
+      if(stil==='lauf'&&!hut&&!A.ohneHut)an(v,'head',hol('studio198',()=>{
+        const b=bau();
+        for(const a of [-1,1])b.oval(.097*a,.049,-.003,.022,.044,.04,0x152635)
+          .oval(.115*a,.049,-.003,.006,.029,.026,0x2fe7cb)
+          .kasten(.012,.099,.022,.102*a,.124,-.002,0x152635);
+        return b.oval(0,.176,-.002,.11,.015,.022,0x152635).ende()
+      }),'Sportkopfhoerer');
+      if(stil==='pendler'&&!A.kapuze)an(v,'neck',hol('ausweis198',()=>{
+        const b=bau();
+        for(const a of [-1,1])b.geo(new T.BoxGeometry(.012,.209,.009),0x239ca9,
+          new T.Matrix4().makeRotationZ(-.33*a).setPosition(a*.034,-.108,.136));
+        return b.kasten(.077,.095,.009,0,-.241,.137,0xe9dfca)
+          .kasten(.077,.023,.011,0,-.207,.137,0x265374)
+          .kasten(.031,.041,.013,-.012,-.249,.137,0x5a7892).ende()
+      }),'Dienstausweis');
       const zu2 = Z && !Z.keins; if (zu2 && w < .27) { if (w < .17) { if (!A.kapuze) Z.schal(v, f); } else if (A.krawatte) Z.krawatte(v, zwei); }
       else if (w < .17) an(v, 'neck', hol('schal' + f, () => bau().ring(.082, .034, 0, .015, .004, f).ring(.078, .03, 0, .052, .004, f).kasten(.062, .26, .026, .045, -.12, .112, f, .1).ende()), 'Schal');
       else if (A.krawatte && w < .27) an(v, 'neck', hol('krawatte' + zwei, () => bau().kasten(.03, .03, .018, 0, -.045, .112, zwei).kasten(.044, .27, .012, 0, -.20, .135, zwei).ende()), 'Krawatte');

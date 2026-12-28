@@ -1689,6 +1689,7 @@ renderer.shadowMap.enabled = true;
    er sichtbar Bildrate, ohne dass man den Unterschied im Spiel bemerkt. */
 renderer.shadowMap.type = THREE.PCFShadowMap;
 /* ---- GLANZ: Stadtschatten, Himmelslicht, Naesse (glanz.js) ---- */
+const REBORN=typeof window!=='undefined' ? window.CITY_REBORN : null;
 const WERK193=typeof window!=='undefined' && window.CITY_WERKSTATT ? stadtOptik(()=>window.CITY_WERKSTATT.bau(THREE,stadtOptik)) : null;
 const FACETTEN = typeof window !== 'undefined' && window.CITY_FACETTEN ? window.CITY_FACETTEN(THREE) : null;
 const GLANZ = typeof window !== 'undefined' && window.CITY_GLANZ || null;
@@ -1783,8 +1784,14 @@ function figurStufen() {
       if (VERDECKT && !c.held && VERDECKT.kugel(p.x, p.y + 1, p.z, (c.typ && c.typ.laenge || 4.6) / 2 + .7)) { FIGUREN.weg(m); continue; }
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
-      FIGUREN.auto(m, Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z), c.held || c.taxiHalt || c.wrack || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 17 - 5 * L) || FIGUREN.raeder(m); }
-    if (FAHREN) for (const h of FAHREN.wagen) { const m = h.mesh; if (m && m.visible && !FIGUREN.auto(m, Math.hypot(m.position.x - k.x, m.position.y - k.y, m.position.z - k.z), h === FAHREN.auto || h.dellen || h.kaputt ? 1e9 : 24 - 5 * L)) FIGUREN.raeder(m); }
+      const weg200=Math.hypot(p.x-k.x,p.y-k.y,p.z-k.z), ganz200=c.held||c.wrack||FOTO?.an||FILM?.an;
+      FIGUREN.auto(m, weg200, ganz200 || c.taxiHalt || c.wrack || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 15 - 4 * L) || FIGUREN.raeder(m,ganz200?0:weg200/proj); }
+    if (FAHREN) for (const h of FAHREN.wagen) {
+      const m=h.mesh;
+      if(!m?.visible)continue;
+      const d=m.position.distanceTo(k),ganz=h===FAHREN.auto||h.dellen||h.kaputt||FOTO?.an||FILM?.an;
+      if(!FIGUREN.auto(m,d,ganz?1e9:17-4*L))FIGUREN.raeder(m,ganz?0:d/proj);
+    }
     FIGUREN.raederFertig();
   });
 }
@@ -1949,12 +1956,22 @@ function figurenAusblenden() {
   /* Autos ebenso: jedes hat an die zwanzig Teile, die sonst alle einzeln als
      "nicht zu sehen" abgehakt werden. Wer nah steht, wirft noch Schatten ins
      Bild. Ein Wagen mit eigener Lampe bleibt, sonst aendern sich die Shader. */
-  const wagen = (m) => {
+  const wagen = (m,lang) => {
     if (!m || !m.visible) return; const u = m.userData; if (u.hatLicht === undefined) { u.hatLicht = false; m.traverse((x) => { if (x.isLight) u.hatLicht = true; }); }
-    if (u.hatLicht || figurImBild(m.position, 7)) return; const dx = m.position.x - camera.position.x, dz = m.position.z - camera.position.z;
+    if (u.hatLicht) return;
+    if (!(renderer.shadowMap.enabled && sun?.castShadow)) {
+      // Der Radstapel hat kein eigenes Frustum-Culling. Vor dem Stapeln
+      // ganze Fahrzeuge ausschließen, mit Reserve für offene Türen und Busse.
+      const p=m.position;
+      _figK.center.set(p.x,p.y+1.35,p.z);
+      _figK.radius=lang?10:5.8;
+      if (!_figF.intersectsSphere(_figK)) {m.visible=false;_figAus.push(m)}
+      return;
+    }
+    if (figurImBild(m.position, 7)) return; const dx = m.position.x - camera.position.x, dz = m.position.z - camera.position.z;
     if (dx * dx + dz * dz > 900) { m.visible = false; _figAus.push(m); }
   };
-  for (const c of cars) wagen(c.mesh);
+  for (const c of cars) wagen(c.mesh, !c.typ || c.typ.laenge>7 || c.typ.art==='bus' || c.typ.art==='lkw');
   if (FAHREN) for (const h of FAHREN.wagen) if (h !== FAHREN.auto) wagen(h.mesh);
   return _figAus;
 }
@@ -2159,20 +2176,21 @@ function updateTagNacht(dt) {
   if(!drin && unten<1){
     const frei=(1-unten)*(1-.68*REGEN.staerke), blauzeit=(1-tagAnteil)*frei;
     const tief=gold*frei;
-    sun.intensity*=1+.17*tief+.055*tagAnteil*frei;
-    sun.color.lerp(_tagB.setHex(0xffad5c),tief*.34);
+    sun.intensity*=1+.235*tief+.084*tagAnteil*frei;
+    sun.color.lerp(_tagB.setHex(0xffa660),tief*.47);
     himmel.intensity*=1-.14*tief-.079*frei*tagAnteil;
-    himmel.color.lerp(_tagB.setHex(0x7796ed),.32*tief+.13*blauzeit);
-    himmel.groundColor.lerp(_tagB.setHex(0xb46753),.31*tief);
+    himmel.color.lerp(_tagB.setHex(0x739fea),.44*tief+.215*blauzeit);
+    himmel.groundColor.lerp(_tagB.setHex(0xe28263),.39*tief);
     dunstFarbe.lerp(_tagB.setHex(abend>.5?0xff9273:0xffc399),daemmer*.41*frei)
-      .lerp(_tagB.setHex(0x283970),blauzeit*.54);
+      .lerp(_tagB.setHex(0x2d437d),blauzeit*.64)
+      .lerp(_tagB.setHex(0xb9d7ea),.19*tagAnteil*frei*(1-gold));
   }
   scene.background.copy(himmelFarbe);
   scene.fog.color.copy(dunstFarbe);
   biLichtSetzen(1-blendWert(-.16,.41,hoch));
   if (CITY_LOOK && CITY_LOOK.setzeInnenraumLicht) CITY_LOOK.setzeInnenraumLicht(TAG.fenster,himmelFarbe);
-  scene.fog.near = Math.min(FOG_FERN_MAX*.52,105+tagAnteil*66-daemmer*40);
-  scene.fog.far = Math.min(FOG_FERN_MAX,423+tagAnteil*139);
+  scene.fog.near = Math.min(FOG_FERN_MAX*.52,79+tagAnteil*59-daemmer*33);
+  scene.fog.far = Math.min(FOG_FERN_MAX,398+tagAnteil*122);
   if (REGEN.staerke > 0.02) {
     /* Bei Regen wird alles grauer und die Sicht kürzer. */
     scene.background.lerp(_tagB.setHex(0x5a6472), REGEN.staerke * 0.55);
@@ -13665,9 +13683,13 @@ function makeGlbVisual(m) {
       // Bei einem neuen Anker wird der Impuls ausgeblendet, bevor der Griff wechselt.
       const federzug=Math.sin(Math.PI*glatt((alter-.105)/.516))*zugLast*fahrt*(1-wechsel);
       const verwindung=(seitenMix*(.15+.09*schwung+.073*federzug)+.167*wind)*(1-.8*wechsel)-sk*.05*wechsel;
+      // Am Umkehrpunkt folgt die Hüfte dem neuen Seil später als die Brust.
+      // Dieselbe Größe bestimmt den Ausschlag im freien Knie.
+      const schwanz=clamp(((bogen||0)-beinBogen)*2.65,-1,1)*fahrt*halten;
+      const umgriff=wechsel*fahrt*(.38+.62*zugLast);
       const streck=zugLast*(.14+.15*tief);
       drehZuRuhe(knochen.hips,.085-.29*auf-.12*schwung+.085*wechsel-.114*federzug,
-        .82*verwindung,.11*wind+.095*seitenMix,k);
+        .82*verwindung-.088*schwanz*sk,.11*wind+.095*seitenMix+.067*umgriff*sk,k);
       drehZuRuhe(knochen.spine,.012+.21*auf-.14*ab-.07*impuls+.083*federzug,
         -.64*verwindung,-.06*seitenMix,k);
       drehZuRuhe(knochen.spine1,-.078+.08*wechsel,-.95*verwindung,.06*wind,k);
@@ -13722,15 +13744,15 @@ function makeGlbVisual(m) {
         // Führknie beim Hochpendeln anziehen. Das gestreckte Bein und
         // der freie Arm laufen dem Drehimpuls des Beckens hinterher.
         const beugung=clamp((1-griff)*(.32+.62*zugBein+.17*schwung)+.18*ab+
-          .14*impuls+.12*wechsel+.18*federzug*(1-griff)+.088*wind*sign,.014,1);
+          .14*impuls+.12*wechsel+.18*federzug*(1-griff)+.088*wind*sign+.144*umgriff*(1-griff)+.113*schwanz*(griff-.5),.014,1);
         // Im Abschwung bleiben die Beine hinter dem Rumpf. Am Tiefpunkt
         // streckt sich das Stützbein, das freie Knie führt den Aufschwung.
         const hinten=.10+.31*Math.max(0,-nach)+.13*schwung+.15*impuls
-          -zugBein*(.30+.54*beugung)-.115*tief+.04*vorZug+.11*griff*wechsel+.159*griff*federzug-.07*sign*wind;
+          -zugBein*(.30+.54*beugung)-.115*tief+.04*vorZug+.11*griff*wechsel+.159*griff*federzug-.07*sign*wind+.112*schwanz+.102*umgriff*sk*sign;
         const tiefe=.764-.447*beugung-.12*ab-.053*auf+.067*tief;
         const ziel = huefte.clone().addScaledVector(oben, -tiefe)
           .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.079 + beugung*.148+.062*wechsel) + .112*wind - .103*seitZug);
-        const knie = huefte.clone().addScaledVector(vor,.68).addScaledVector(rechts,sign*.154);
+        const knie = huefte.clone().addScaledVector(vor,.68).addScaledVector(rechts,sign*(.154+.102*umgriff)+.092*wind);
         gliedZiel(ob, kn, fuss, ziel, knie, k);
         drehZuRuhe(fuss, 0.23 + 0.17 * beugung, 0, 0, k);
         drehZuRuhe(knochen[s + 'toebase'], 0.07, 0, 0, k);
@@ -15663,7 +15685,10 @@ function makeGlbVisual(m) {
       // Erst das Becken vom belasteten Fuß wegdrücken, dann die Schulter
       // eindrehen. Die Hand- und Fußziele werden erst danach gelöst.
       const anheben=Math.sin(2*Math.PI*(m.phase-.16))*load*(1-.5*turn);
-      const depth=.232+.023*load*pulse+.004*breath+.053*ecke+.014*turn-.018*land;
+      // Schulter und Brust wandern vor dem Griff zum nächsten Stützpunkt.
+      // Die Weltziele werden weiter unten aus der echten Wand berechnet.
+      const einzug=load*(1-turn*.42)*(1-ecke)*Math.sin(2*Math.PI*(m.phase+.045));
+      const depth=.232+.018*load*pulse+.004*breath+.053*ecke+.014*turn-.018*land;
       const hp=ref.clone().addScaledVector(N,clamp(plane+depth-ref.dot(N),-1.25,1.25)*w)
         .addScaledVector(across,(lerp(-.056*wave,-.039*last,quer)*load-.017*anheben)*w)
         .addScaledVector(up,(lerp(.021,.012,quer)*load*Math.sin(m.phase*4*Math.PI)+.005*breath-.046*land)*w);
@@ -15680,10 +15705,10 @@ function makeGlbVisual(m) {
       drehUmWeltachse(bones.hips,U,Math.atan2(Math.sin(yaw),Math.cos(yaw))*w);
       drehUmWeltachse(bones.hips,N,-(direction-.065*m.lenken)*w);
       drehUmWeltachse(bones.spine1,N,-.084*m.lenken*w);
-      drehUmWeltachse(bones.spine1,up,-.063*anheben*w);
-      drehUmWeltachse(bones.spine2,up,(.096*zug*quer*load+.158*anheben)*w);
+      drehUmWeltachse(bones.spine1,up,(-.063*anheben-.044*einzug)*w);
+      drehUmWeltachse(bones.spine2,up,(.096*zug*quer*load+.158*anheben+.105*einzug)*w);
       drehUmWeltachse(bones.neck,up,-.046*anheben*w);
-      drehUmWeltachse(bones.neck,N,-.115*m.lenken*w);
+      drehUmWeltachse(bones.neck,N,(-.218*m.lenken+.049*einzug)*w);
       if (quer>0) drehUmWeltachse(bones.neck,across,-.12*quer*w);
       root.updateMatrixWorld(true);
       const hip=pos(bones.hips);
@@ -16266,6 +16291,9 @@ function makeGlbVisual(m) {
       const ziel=(x,y,z)=>ort.clone().addScaledVector(L,x).addScaledVector(U,y).addScaledVector(F,z);
       const pos=b=>b.getWorldPosition(new THREE.Vector3());
       const rest=glatt((t/dauer-.38)/.18)*(1-glatt((t/dauer-.56)/.38));
+      // Zwei zeitlich getrennte Impulse. Beim Aufrichten folgt die freie Hand.
+      const nachschlag=Math.sin(Math.PI*glatt((t/dauer-.29)/.39))*kraft;
+      const ausholen=nachschlag*(leicht?.31:schwer?-.17:id==='orkan'?.22:id==='kobalt'?-.088:.14);
       const hip=ziel((.052+.11*stil.dreh)*k,.89-(.465+.048*kraft)*k+.041*auf*k+
         rest*(schwer?-.024:leicht?.069:.035),-.045*k);
       const achse=new THREE.Quaternion().setFromAxisAngle(L,.16+.55*k)
@@ -16273,9 +16301,9 @@ function makeGlbVisual(m) {
       flugBecken(hip,achse);
       drehZuRuhe(B.spine,.18+.18*k,.115*k,0,1);
       drehZuRuhe(B.spine1,.08+.17*k-.046*feder,.085*k,.072*k,1);
-      drehZuRuhe(B.spine2,.15*k-.074*rest,(.20-stil.dreh*.47)*k,.12*k,1);
+      drehZuRuhe(B.spine2,.15*k-.074*rest,(.20-stil.dreh*.47)*k+.32*ausholen,.12*k-.055*nachschlag,1);
       drehZuRuhe(B.neck,-.15-.20*k-.29*auf*k,-.19*k,0,1);
-      drehZuRuhe(B.head,-.105-.23*k-.12*rest,-.14*k+stil.dreh*.33*rest,0,1);
+      drehZuRuhe(B.head,-.105-.23*k-.12*rest,-.14*k+stil.dreh*.33*rest-.26*ausholen,0,1);
       root.updateMatrixWorld(true);
       for(const s of ['left','right']){
         const front=s==='left', i=front ? 1 : -1;
@@ -16295,7 +16323,7 @@ function makeGlbVisual(m) {
           U.clone().negate().applyAxisAngle(L,kippe),1);
         drehZuRuhe(B[s+'toebase'],front?0:-.48*hinten,0,0,1);
         const zielHand=ziel(i*.385,.92,.16+i*.14);
-        if(front)zielHand.lerp(ziel(.625+stil.seite,.75+.16*auf+rest*(leicht?.22:schwer?-.13:.073),-.115+stil.dreh*.41),k).addScaledVector(F,-.116*feder*masse);
+        if(front)zielHand.lerp(ziel(.625+stil.seite,.75+.16*auf+rest*(leicht?.22:schwer?-.13:.073),-.115+stil.dreh*.41),k).addScaledVector(F,-.116*feder*masse-ausholen).addScaledVector(U,.58*ausholen).addScaledVector(L,.18*nachschlag);
         else if(gross)zielHand.lerp(ziel(-.197,.141,.465),glatt(k));
         else zielHand.lerp(ziel(-.40,.46,.39),k);
         gliedZiel(arm,ell,hand,zielHand,ziel(.62*i,.53,-.18),1,U,ort.y+.1);
@@ -19717,7 +19745,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.93.0 · Konturen';
+const BAU_STAND = '2.0.0 · Reborn';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -25468,26 +25496,31 @@ pulsFolgen.basalt.push('punch3 hook2 g_tritt_vorn punch2 hook','hook2 hook punch
 const pulsTakte = {punch:.31,punch2:.32,hook:.36,hook2:.36,punch3:.40,spin_l:.54,
   g_tritt_vorn:.44,g_tritt_seit:.46,g_tritt_rund:.48,g_tritt_dreh:.55};
 for(const id in pulsFolgen)pulsFolgen[id]=pulsFolgen[id].map(s=>s.split(' '));
-function pulsSchlag(id,type,i,alt) {
+function pulsSchlag(id,type,i,alt,richtung=null) {
   if(!pulsFolgen[id] || (id==='kobalt' && KRAFT.kobalt?.schwer))return alt;
   if(!i && type==='punch'){
     const reihen=player.pulsReihen ||= {};
     player.pulsNr=reihen[id]=((reihen[id]??-1)+1)%(1+pulsFolgen[id].length);
   }
-  const nummer=player.pulsReihen?.[id]||0, folge=pulsFolgen[id][Math.max(0,nummer-1)];
+  const wahl=typeof REBORN!=='undefined'&&REBORN?REBORN.kette(player,id,type,i,richtung):null;
+  const nummer=player.pulsReihen?.[id]||0, folge=wahl||pulsFolgen[id][Math.max(0,nummer-1)];
   const f=type==='kick';
-  if(!f&&!nummer)return alt;
+  if(!f&&!nummer&&!wahl)return alt;
   if(f&&!i&&id==='haupt')return alt;
   let art;
   if(f){
     if(!i)player.pulsBein=((player.pulsBein||0)+1)%3;
     art=i>=3?'g_tritt_dreh':i===2?'g_tritt_rund':i===1?'g_tritt_seit':['g_tritt_vorn','g_tritt_seit','g_tritt_rund'][player.pulsBein];
-  } else art=folge[Math.min(i,folge.length-1)];
+  } else art=folge[Math.min(wahl?i-1:i,folge.length-1)];
   if(!heroVisual.hatClip?.(art))return alt;
   const tritt=art.startsWith('g_')||art==='spin_l',arm=/^(punch2|hook|g_tritt_vorn|g_tritt_rund|g_tritt_dreh)$/.test(art)?'L':'R';
-  const finisher=f?i>=3:i>=folge.length-1;
+  const finisher=f?i>=3:i>=folge.length-(wahl?0:1);
   const k={art,arm,tritt,frei:true,finisher,reich:tritt?1.06:.92,ziel:pulsTakte[art]*(id==='basalt'?1.16:id==='kobalt'?.92:1),spezial:f&&i>=2};
-  if(!f && nummer>=5)k.ziel*=finisher ? (nummer===6?1.13:1.05) : i===1 ? .89 : i===2 ? 1.055 : 1;
+  if(wahl){
+    k.wechsel196=player.wechsel196.s;
+    k.ziel*=finisher?1.12:i===1?1.05:i===2?.94:1;
+  }
+  if(!wahl && !f && nummer>=5)k.ziel*=finisher ? (nummer===6?1.13:1.05) : i===1 ? .89 : i===2 ? 1.055 : 1;
   if(id==='kobalt'){
     if(tritt)k.duese='fuss'; else if(art==='hook2')k.duese='right';else {k.laser=arm;k.doppel=finisher}
   } else if(id==='orkan'){
@@ -25559,14 +25592,16 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
         : player.symAn ? SCHATTEN_FOLGE[stufe % SCHATTEN_FOLGE.length]
         : HELDENKAMPF && !stil && HELDENKAMPF.folge(stufe) || KOMBO[stufe % KOMBO.length]);
   if (!grundtraining() && !gebunden && !neu && !player.symAn && player.onGround && type!=='uppercut')
-    k = pulsSchlag(HELDEN?.jetzt || 'haupt',type,stufe,k);
+    k = pulsSchlag(HELDEN?.jetzt || 'haupt',type,stufe,k,richtung);
   const finisher = !!k.finisher;
   const arm = k.arm;
   const amBoden = player.onGround && !symTritt;
   const verkette = amBoden && stufe > 0 && player.comboTimer > 0;
   let target;
   if (amBoden) {
-    target = gebunden || neu?.ziel || kampfZiel(richtung) || (!gebunden && typeof MANOEVER !== 'undefined' && MANOEVER ? MANOEVER.fernZiel(richtung) : null);
+    target = gebunden || neu?.ziel || kampfZiel(richtung) ||
+      (k.wechsel196 && player.ziel && !player.ziel.dead && !player.ziel.gehalten && !player.ziel.anWand &&
+       player.pos.distanceToSquared(player.ziel.pos)<6.76 && kampfZiel(null)===player.ziel ? player.ziel : null) || (!gebunden && typeof MANOEVER !== 'undefined' && MANOEVER ? MANOEVER.fernZiel(richtung) : null);
   } else {
     const alt = player.ziel;
     target = alt && !alt.dead && alt.pos.distanceTo(player.pos) <= 5.5 && nahkampfZielFrei(alt)
@@ -25590,6 +25625,7 @@ function tryAttack(type, richtung = inputDir(), gebunden = null) {
                     hitDone: false, finisher, stufe, dauer, puls:k.spezial && !stil, wucht: !!k.wucht,
                     hebt: !!k.hebt, amBoden: player.onGround, netzHaken:!!gebunden,
                     koerper:HELDEN?.jetzt, ausKonter:!!target && player.konterT>0 && player.konterZiel===target };
+  if(k.wechsel196)player.attack.wechsel196=k.wechsel196;
   if (k.frei) { player.attack.frei = true; player.attack.muster = type === 'punch'; }
   if (player.symAn && amBoden && !gebunden && !neu) player.attack.schatten=k;
   if (stil) { player.attack.stil = k; if (stil.beginn) stil.beginn(player.attack, target); }
@@ -26377,9 +26413,12 @@ function resolveAttackHit() {
   const fest = (e.typ && e.typ.standfest) || 0;
   const bricht = a.type === 'kick' || a.finisher || konter;
   const daempfer = bricht ? 1 - fest * 0.5 : 1 - fest;
-  const leicht = a.tritt && !bricht;
+  // Bei Richtungsfolgen holt erst der Abschluss zum Wegschleudern aus.
+  // Trefferart und Deckungsbruch bleiben erhalten.
+  const leicht = a.tritt && (!bricht || a.wechsel196 && !a.finisher && !konter && !a.hebt);
   const kb = (a.feger ? 2.85 : a.hebt ? .4 : leicht ? 2.6 : a.type === 'kick' ? 8.5 : 5.5) * wucht * daempfer;
-  e.vel.x += (dx / d) * kb; e.vel.z += (dz / d) * kb;
+  if(typeof REBORN!=='undefined'&&REBORN)REBORN.stoss(e,a,dx/d,dz/d,kb,elapsed);
+  else {e.vel.x += (dx / d) * kb; e.vel.z += (dz / d) * kb;}
   if (!leicht) e.vel.y += (a.feger ? 1.65 : a.type === 'kick' ? 4 : 2) * wucht * daempfer;
   /* Die Doppelpranke hebt ihn aus den Schuhen. */
   if (a.schatten && a.finisher && !e.boss) { e.vel.x += (dx / d) * 4.5 * daempfer; e.vel.z += (dz / d) * 4.5 * daempfer; e.vel.y += 3.2 * daempfer; }
@@ -31046,6 +31085,7 @@ function updateHeroVisual(dt) {
     const a=player.attack;
     // Die alternativen Folgen verwenden dieselben Faustschläge und Haken.
     // Ihre kurzen Clips erreichen das Ziel sonst vor dem Schadenszeitpunkt.
+    if(a.wechsel196)REBORN.auftakt(heroVisual,bewegungsPose(heroVisual),a,ANGRIFF_FENSTER[a.art]?.treff??.5);
     const zielFaust=a.type==='punch' && /^(punch[23]?|hook2?)$/.test(a.art) && a.tritt.ziel && !a.tritt.verloren;
     if(a.frei && !zielFaust)heroVisual.folgeKontakt?.(a);
     else if(heroVisual.schlagStand){
@@ -31077,6 +31117,9 @@ function updateHeroVisual(dt) {
     if(frei>.001)heroVisual.laufArme(hSpeed,dt,player.neigSeit || 0,HELDEN?.jetzt,frei*frei*(3-2*frei));
     else heroVisual.armSchwung=null;
   } else heroVisual.armSchwung=null;
+  if (typeof REBORN!=='undefined' && REBORN && heroVisual.knochen)
+    REBORN.bewegen(heroVisual,player,bewegungsPose(heroVisual),HELDEN?.jetzt,elapsed,dt,hSpeed,
+      LAUF.w>.1?LAUF.ph:heroVisual.gangPhase?.(),KAT.aktiv||RETTUNG?.traegt()||DROHNE?.haltung?.()||FINISHER?.an||FILM?.an);
   schrittKontakt(heroVisual, hSpeed, dt);
   flugHaltung(heroVisual, dt);
   netzUebergang(heroVisual, dt);
@@ -43350,6 +43393,7 @@ function updateCivilians(dtBild) {
     if(speed<=.1 && !saSitzt(c) &&
         (c.handy.visible || ['telefon','tippen','warten','reden','streiten','trinken','gelangweilt'].includes(zAnim)))zAnim='idle';
     if(c.visual.gepaeck)c.visual.gepaeck.visible=!saSitzt(c);
+    if(typeof REBORN!=='undefined'&&REBORN)REBORN.loese(c);
     if(c.blick190){for(const [b,q] of c.blick190)b.quaternion.copy(q);c.blick190=null;}
     if (GANG) GANG.zurueck(c.visual);
     c.visual.play(zAnim,
@@ -43405,6 +43449,7 @@ function updateCivilians(dtBild) {
     if (LEUTE) LEUTE.haltung(c, dt, dRaum, speed);
     if (dRaum < 16 && c.visual.mimik) FACETTEN?.antwort?.(c,dt,elapsed);
     if (GANG) GANG.nach(c, dt, dRaum, speed, saSitzt(c) || !!c.geisel);
+    if(typeof REBORN!=='undefined'&&REBORN)REBORN.alltag(c,player,elapsed,dt,dRaum,speed,blockiert);
     if(c.schreck190){
       const a=c.schreck190,u=elapsed-a.t,k=c.visual.knochen;
       if(u>1.65 || u<0 || c.state!=='flee')c.schreck190=null;
@@ -46530,6 +46575,7 @@ function updateEnemies(dtBild) {
       } else if (!fliegt && e.fegerBis>elapsed && !e.gehalten && !(e.geworfen>0)) {
         e.visual.gegnerStand?.(e,null,true);
       } else if (e.ein && !fliegt && !e.gehalten && !(e.geworfen>0) && e.visual.einschlag) e.visual.einschlag(e.ein, e.pos, e.visual.root.rotation.y, (e.typ && e.typ.groesse) || 1);
+      if(e.reiz196)REBORN.reaktion(e,bewegungsPose(e.visual),elapsed);
       /* Die Bossphase muss auch im Taumeln nachgefuehrt werden. Sonst
          friert sie ein, solange man den Boss unter Dauerbeschuss haelt -
          gemessen: bei 7,5 Schlaegen pro Sekunde blieb er bis 5 % Leben in
@@ -46882,8 +46928,9 @@ function updateEnemies(dtBild) {
           if (e.ringWinkel === undefined) e.ringWinkel = winkelUmHelden(e);
           e.ringWinkel = dampAngle(e.ringWinkel,
             e.ringZiel === undefined ? e.ringWinkel : e.ringZiel, Math.min(1, dt * 3.5));
-          const zx = tp.x + Math.sin(e.ringWinkel) * ringR - e.pos.x;
-          const zz = tp.z + Math.cos(e.ringWinkel) * ringR - e.pos.z;
+          const kurs197=e.ringWinkel+(typeof REBORN!=='undefined'&&REBORN?REBORN.posten(e,player,elapsed,d):0);
+          const zx = tp.x + Math.sin(kurs197) * ringR - e.pos.x;
+          const zz = tp.z + Math.cos(kurs197) * ringR - e.pos.z;
           const zd = Math.hypot(zx, zz);
           // Nicht bei jeder kleinen Bewegung des Ziels neu anlaufen.
           e.amPosten=zd<(e.amPosten?.51:.225);
@@ -46920,8 +46967,9 @@ function updateEnemies(dtBild) {
           if (e.ringWinkel === undefined) e.ringWinkel = winkelUmHelden(e);
           if (e.target === 'player') e.ringWinkel = dampAngle(e.ringWinkel,
             e.ringZiel === undefined ? e.ringWinkel : e.ringZiel, Math.min(1,dt*(einschwenken ? 6.2 : 3.5)));
-          const zx = tp.x + Math.sin(e.ringWinkel) * ringR - e.pos.x;
-          const zz = tp.z + Math.cos(e.ringWinkel) * ringR - e.pos.z;
+          const kurs197=e.ringWinkel+(typeof REBORN!=='undefined'&&REBORN?REBORN.posten(e,player,elapsed,d):0);
+          const zx = tp.x + Math.sin(kurs197) * ringR - e.pos.x;
+          const zz = tp.z + Math.cos(kurs197) * ringR - e.pos.z;
           const zd = Math.hypot(zx, zz) || 1;
           moveX = zx / zd; moveZ = zz / zd;
           speed = Math.min((e.target === 'player' ? 1 : 0.85) * (e.typ ? e.typ.tempo : 5),
@@ -47619,6 +47667,7 @@ function updateEnemies(dtBild) {
       lage.dreh(kn.head,atem*.49,e.augDreh*.54,-e.augDreh*.081);
       if(!geht && !(e.warnT>0))lage.dreh(kn.spine2,atem,e.augDreh*.11,0);
     }
+    if(e.reiz196)REBORN.reaktion(e,bewegungsPose(e.visual),elapsed);
     if (e.nachPose) NIEDER.nach(e, dt, bewegungsPose(e.visual));
     if (e.visual.schild) GEGNER_LOOK.schild(e.visual, (e.schildW = lerp(e.schildW || 0, e.blockT > 0 || e.paradeT > 0 ? 1 : 0, 1 - Math.exp(-dt * 16))));
     // HP-Balken zur Kamera & ausblenden wenn voll

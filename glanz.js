@@ -280,7 +280,12 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
   T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
 	if ( toneMappingExposure < 0. ) return color;
 	vec3 x = max( color * toneMappingExposure, 0. ); float l = dot( x, vec3( .299, .587, .114 ) );
-	x = mix( vec3( l ), x, 1.10 );
+	// Kühle Halbtöne, warme Spitzlichter. Schwarz bleibt schwarz.
+  float schatten = 1. - smoothstep(.015,.23,l);
+  float licht = smoothstep(.29,.92,l);
+  x = mix( vec3( l ), x, 1.105 );
+  x *= vec3(1.,1.048,1.121)*schatten + vec3(1.047,1.005,.971)*licht + (1.-licht-schatten);
+  x += min(l,.036)*schatten*vec3(.092,.10,.118);
 	vec3 k = min( x, 1. ); k = k * k * ( 3. - 2. * k ); x = mix( x, mix( k, x, smoothstep( .75, 1.4, x ) ), .20 );
 	float s = max( x.r, max( x.g, x.b ) ); if ( s > .80 ) x *= ( .80 + .20 * ( 1. - exp( -( s - .80 ) / .20 ) ) ) / s;
 	return max( x, 0. );
