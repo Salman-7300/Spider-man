@@ -175,7 +175,7 @@
       if (K.bebenCd > 0) { klang.leer(); o.popup('Erdbeben lädt noch ' + Math.ceil(K.bebenCd) + ' s'); return true; } if (!p.onGround) { K.bebenNach = true; if (!sturzAb()) K.bebenNach = false; return true; } bebenLos(); return true;
     }
     function bebenLos() {
-      K.bebenCd = W.beben.cd; K.zaehler.beben++; const m = V(p.pos.x, p.pos.y, p.pos.z); geste('beben'); klang.beben(); if (o.sag) o.sag('beben'); for (let i = 0; i < 3; i++) ring(m, 3.2 + i * 3.6, 9 + i * 6, 1.5 + i * .35, .40 + i * .17, 1.7);
+      K.stoss193=1; K.bebenCd = W.beben.cd; K.zaehler.beben++; const m = V(p.pos.x, p.pos.y, p.pos.z); geste('beben'); klang.beben(); if (o.sag) o.sag('beben'); for (let i = 0; i < 3; i++) ring(m, 3.2 + i * 3.6, 9 + i * 6, 1.5 + i * .35, .40 + i * .17, 1.7);
       K.folge = [.40, .57, .74].map((t, i) => ({ t, f: () => { const r = 3.2 + i * 3.6; A.welle(m, r * 2.1, .55); o.ruck(.34 + i * .06); klang.stampf(.7 + i * .15); for (const e of G.slice()) { if (!A.lebt(e)) continue; const dx = e.pos.x - m.x, dz = e.pos.z - m.z, d = Math.hypot(dx, dz) || 1; if (d < r + 2.1 && d > r - 2.6 - (i ? 0 : 2) && Math.abs(e.pos.y - m.y) < 3) { o.brichAb(e); A.schaden(e, W.beben.dmg, 'kick'); A.stosse(e, dx / d, dz / d, 8, 8.5); K.zaehler.treffer++; } } if (o.wagenTreffer) o.wagenTreffer(m, r, 1); } })); o.staub(m, 3); if (o.bruch) o.bruch(m.clone(), 1.3); if (o.schreck) o.schreck(m, 26);
     }
     const faustZiel = () => A.ziele(1, 40, .45)[0] || A.nah(p.pos, 16);
@@ -278,6 +278,7 @@
     /* ======================= Je Bild ======================= */
     A.wach = () => FE.laeuft() || flieger.length > 0 || wuerfe.some((q) => q.z !== 'frei') || K.helfer;
     K.takt = function (dt, v) {
+      K.stoss193=Math.max(0,(K.stoss193||0)-dt*.72);
       const da = o.ist(); for (const n of ['steinCd', 'blockCd', 'reiheCd', 'bebenCd', 'rammeCd', 'haltT']) if (K[n] > 0) K[n] = Math.max(0, K[n] - dt);
       if (!da && RIESE && RIESE.an) RIESE.weg(true); if (!da && (K.flug || K.traegt || K.griff || K.laden >= 0)) K.ende(false); if (p.dead) { if (K.flug) ende(false); if (K.traegt) ablegen(); K.laden = -1; }
       if (K.spaeter && (K.spaeter.t -= dt) <= 0) { const f = K.spaeter.f; K.spaeter = null; f(); } if (K.folge) { for (const q of K.folge) if (!q.weg && (q.t -= dt) <= 0) { q.weg = true; q.f(); } if (K.folge && K.folge.every((q) => q.weg)) K.folge = null; }

@@ -1689,6 +1689,7 @@ renderer.shadowMap.enabled = true;
    er sichtbar Bildrate, ohne dass man den Unterschied im Spiel bemerkt. */
 renderer.shadowMap.type = THREE.PCFShadowMap;
 /* ---- GLANZ: Stadtschatten, Himmelslicht, Naesse (glanz.js) ---- */
+const WERK193=typeof window!=='undefined' && window.CITY_WERKSTATT ? stadtOptik(()=>window.CITY_WERKSTATT.bau(THREE,stadtOptik)) : null;
 const FACETTEN = typeof window !== 'undefined' && window.CITY_FACETTEN ? window.CITY_FACETTEN(THREE) : null;
 const GLANZ = typeof window !== 'undefined' && window.CITY_GLANZ || null;
 if (GLANZ) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1; }
@@ -1871,6 +1872,8 @@ function zeichneBild() {
   if (GLANZ) renderer.toneMappingExposure = kette ? -1 : 1.06;
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
   if (FACETTEN && actorsReady) FACETTEN.bild(elapsed, EINST.grafik, enemies);
+  if (WERK193 && actorsReady) WERK193.bild(elapsed,EINST.grafik,TAG,REGEN.staerke,
+    player.pos.y < -1.2 || MISSION_INTERIOR.active || imKitHaus(player.pos),SONNE_RICHTUNG,heroVisual,player,KRAFT,!!FILM?.an,camera.position);
   const aus = figurenAusblenden();
   if (GLANZ && actorsReady && heroVisual && taktBild % 15 === 0) GLANZ.figur(heroVisual.root);
   if (KLAR && actorsReady) {
@@ -13770,7 +13773,8 @@ function makeGlbVisual(m) {
         // Die nachgreifende Hand schließt sich erst beim tatsächlichen Kontakt.
         const fasst=plan&&plan.zu===(links?'L':'R') ? glatt((plan.phase-.395)/.135) : 1;
         const druck=fasst*glatt((griffK-.59)/.39)*glatt((alter-.045)/.104);
-        const zugriff=(.14+.92*druck)*k;
+        const zugriff=(.045+.972*druck)*k;
+        if(druck<.99)this.handForm(links?'L':'R','offen',null,null,k*(1-druck));
         this.handForm(links?'L':'R','seil',null,null,Math.min(1,zugriff));
 
       }
@@ -15398,7 +15402,9 @@ function makeGlbVisual(m) {
         const impuls = Math.tanh(3.65*knie);
         const rhythmus=schwung[s]=lerp(schwung[s]??impuls,impuls,tau);
         const schulter=knochen[s+'shoulder'];
-        m.dreh(schulter,0,-sign*.106*impuls*kraft,-sign*.036*rhythmus*kraft);
+        const zugphase=impuls-rhythmus;
+        m.dreh(schulter,.037*zugphase*kraft,-sign*(.134*impuls+.035*zugphase)*kraft,
+          -sign*(.041*rhythmus+.024*impuls*impuls)*kraft);
         for(const b_ of [a,b,fa])m.merke(b_);
         a.getWorldPosition(sch);
         const ziel = sch.clone().addScaledVector(vor,.153+(.295+.097*sprint)*rhythmus*art.zug)
@@ -15407,7 +15413,7 @@ function makeGlbVisual(m) {
         const pol = sch.clone().addScaledVector(vor,-.43).addScaledVector(seite,sign*.138);
         pol.y -= .36;
         gliedZiel(a,b,fa,ziel,pol,.84*kraft,null,0,true);
-        drehZuRuhe(fa,-.06*rhythmus,0,.058*sign,.74*kraft);
+        drehZuRuhe(fa,-.068*rhythmus+.13*zugphase,sign*.044*rhythmus,.058*sign,.74*kraft);
         faust(s,(.29+.37*art.faust+.07*sprint)*kraft);
       }
     },
@@ -16042,8 +16048,18 @@ function makeGlbVisual(m) {
        die die Finger zeigen und die Handflaeche schaut. */
     handForm(seite, form, finger, flaeche, w = 1) {
       const p = seite === 'L' ? 'left' : 'right', F = HAND_FORM[form] || HAND_FORM.locker, sp = p === 'left' ? 1 : -1;
-      ['index', 'middle', 'ring', 'pinky'].forEach((f, j) => { for (let g = 1; g <= 3; g++) { const b = knochen[p + 'hand' + f + g]; if (b) drehZuRuhe(b, (F.knick ? F.knick[g-1] : g === 1 ? 1.15 : g === 2 ? 1.35 : 1.0) * F.f[j], 0, g === 1 ? sp * F.s * (1.3 - j) : 0, w); } });
-      for (let g = 1; g <= 3; g++) { const b = knochen[p + 'handthumb' + g]; if (b) drehZuRuhe(b, (g===1?.34:.24)*F.d - (g === 1 && F.ab > .5 ? .28 : 0), g===1?sp*.47*F.d:0, sp*((g===1?F.ab||0:0)-(g===1?.52:g===2?.66:.43)*F.d), w); }
+      // Die Finger setzen zeitversetzt auf. Der Daumen schließt als letzter.
+      const greift=form==='seil'||form==='bogen'||form==='zug'||form==='faust';
+      const zeit=versatz=>greift ? Math.min(1,Math.max(0,w+4*w*(1-w)*versatz)) : w;
+      ['index', 'middle', 'ring', 'pinky'].forEach((f, j) => {
+        for (let g=1;g<=3;g++) {
+          const b=knochen[p+'hand'+f+g];
+          const vorlauf=(form==='zug'? .067-.045*j : .056-.049*Math.abs(1-j))-.026*(g-1);
+          if(b)drehZuRuhe(b,(F.knick ? F.knick[g-1] : g===1?1.15:g===2?1.35:1)*F.f[j],
+            0,g===1?sp*F.s*(1.3-j):0,zeit(vorlauf));
+        }
+      });
+      for (let g = 1; g <= 3; g++) { const b = knochen[p + 'handthumb' + g]; if (b) drehZuRuhe(b, (g===1?.34:.24)*F.d - (g === 1 && F.ab > .5 ? .28 : 0), g===1?sp*.47*F.d:0, sp*((g===1?F.ab||0:0)-(g===1?.52:g===2?.66:.43)*F.d), zeit(-.086)); }
       if (finger && flaeche) setzeHand(p, finger, flaeche, w);
     },
     /* Handgelenk an einen Punkt der Welt, der Ellbogen haengt natuerlich. */
@@ -16548,13 +16564,17 @@ function makeGlbVisual(m) {
       const F=V3(Math.sin(root.rotation.y),0,Math.cos(root.rotation.y));
       const L=V3(F.z,0,-F.x), U=WELT_HOCH;
       const takt=t*h.atem, luft=.72*Math.sin(takt)+.28*Math.sin(takt*.82+.41);
-      const wechsel=Math.sin(.42*t+.38)*Math.cos(.17*t), blick=.09*Math.sin(.71*t)*Math.sin(.36*t);
+      // Der Kopf führt die Blickwendung, Hals und Brust folgen verzögert.
+      const wach=id==='sehne'?1.26:id==='basalt'?.64:id==='kobalt'?.8:1;
+      const such=u=>.169*wach*Math.tanh(2.5*Math.sin(.92*u+.65))*Math.pow(.5+.5*Math.cos(.59*u-.74),2);
+      const wechsel=Math.sin(.42*t+.38)*Math.cos(.17*t), blick=such(t);
+      const nachlauf=such(t-.17), atmen=Math.sin(takt-.48);
       if(!m.huefte){m.huefte=hip;m.ursprung.copy(hip.position);}
       for(const [name,x,y,z] of [
         ['hips',h.vor,h.dreh,.012*wechsel],['spine',-.027,-.13*h.dreh,-.015*wechsel],
         ['spine1',-.025-.015*luft,-.22*h.dreh,.005*wechsel],
-        ['spine2',-.02-.012*luft,-.17*h.dreh,0],['neck',-.012-h.vor*.42,-.22*h.dreh,0],
-        ['head',.025+.019*luft-h.vor*.5,blick-.26*h.dreh,0]
+        ['spine2',-.024-.016*luft,-.17*h.dreh+.19*nachlauf,.007*wechsel],['neck',-.012-h.vor*.42,-.22*h.dreh+.32*nachlauf,0],
+        ['head',.025+.012*atmen-h.vor*.5+.029*Math.abs(blick),blick-.26*h.dreh,-.083*nachlauf]
       ]){
         m.merke(B[name]);drehZuRuhe(B[name],x,y,z,w);
       }
@@ -16567,13 +16587,13 @@ function makeGlbVisual(m) {
       for(const side of ['left','right']){
         const i=side==='left'?1:-1;
         for(const n of ['upleg','leg','foot','toebase','shoulder','arm','forearm','hand'])m.merke(B[side+n]);
-        drehZuRuhe(B[side+'shoulder'],0,.018*i*luft,-.015*i*luft,w);
+        drehZuRuhe(B[side+'shoulder'],.012*atmen,i*(.022*luft-.035),-.021*i*atmen-.014*wechsel,w);
         gliedZiel(B[side+'upleg'],B[side+'leg'],B[side+'foot'],
           punkt(i*h.breite,-.829,i*h.schritt-.046),punkt(i*(h.breite+.07),-.459,.46),w,null,0,true);
         sohleAmBoden(side,F.clone().addScaledVector(L,(.119+h.breite*.23)*i),L,w);
         const locker=Math.sin(takt-.42-.31*i);
-        const hand=mitte.clone().addScaledVector(L,i*(h.arm+.008*locker))
-          .addScaledVector(U,h.hand+.008*luft+i*h.seite).addScaledVector(F,h.griff-i*h.dreh*.29+.013*locker);
+        const hand=mitte.clone().addScaledVector(L,i*(h.arm+.012*locker+.012*i*wechsel))
+          .addScaledVector(U,h.hand+.008*luft+i*h.seite).addScaledVector(F,h.griff-i*h.dreh*.29+.018*locker+.012*i*wechsel);
         const pol=mitte.clone().addScaledVector(L,i*.46).addScaledVector(U,.136).addScaledVector(F,-.4);
         gliedZiel(B[side+'arm'],B[side+'forearm'],B[side+'hand'],hand,pol,w,null,0,true);
         setzeHand(side,F.clone().multiplyScalar(.23+h.griff).sub(U),L.clone().multiplyScalar(-i),w);
@@ -17172,8 +17192,10 @@ function makeGlbVisual(m) {
         m.dreh(knochen.neck,-tief*.5*last,-s*(.14*last-.11*nach),0);
       }
       if(k<.002)return;
-      const ziel=z.clone().addScaledVector(b.vor,tritt?-.18:-.193);
+      const kick=tritt && !a.feger && a.art==='g_tritt_seit';
+      const ziel=z.clone().addScaledVector(b.vor,kick?-.117:tritt?-.18:-.193);
       ziel.y=root.position.y+kontaktHoehe(a)+clamp(z.y-root.position.y,-.21,.21);
+      if(kick)ziel.y+=.179;
       const ende=tritt?'foot':'hand';
       // Bei gekreuzten Gliedmaßen den führenden Arm bzw. Fuß bis zum Ende beibehalten.
       if(!b.seite190){
@@ -17189,9 +17211,27 @@ function makeGlbVisual(m) {
       const ist=spitze.getWorldPosition(new THREE.Vector3());
       const delta=ziel.sub(ist);
       if(delta.lengthSq()>1.32)return;
-      const fuehrung=delta.clampLength(0,tritt?.18:.145).add(ist);
+      if(kick && delta.dot(b.vor)>.04){
+        // Beim Seittritt das Becken über den Ballen schieben. Die Sohle
+        // des anderen Fußes hält ihre ursprüngliche Weltposition.
+        const stand=seite==='right'?'left':'right';
+        const ob=knochen[stand+'upleg'],kn=knochen[stand+'leg'],fu=knochen[stand+'foot'];
+        const hip=knochen.hips;
+        if(ob && kn && fu && hip.parent){
+          const fest=fu.getWorldPosition(new THREE.Vector3()),knie=kn.getWorldPosition(new THREE.Vector3());
+          if(!m.huefte){m.huefte=hip;m.ursprung.copy(hip.position);}
+          const schub=Math.min(.149,(delta.dot(b.vor)-.04)*.84)*k;
+          const ort=hip.getWorldPosition(new THREE.Vector3()).addScaledVector(b.vor,schub);
+          hip.position.copy(hip.parent.worldToLocal(ort));hip.updateMatrixWorld(true);
+          m.merke(ob);m.merke(kn);m.merke(fu);
+          gliedZiel(ob,kn,fu,fest,knie,1,null,0,true);
+          ist.copy(spitze.getWorldPosition(new THREE.Vector3()));
+          delta.addScaledVector(b.vor,-schub);
+        }
+      }
+      const fuehrung=delta.clampLength(0,kick?.31:tritt?.18:.145).add(ist);
       m.merke(oben);m.merke(mitte);m.merke(spitze);
-      gliedZiel(oben,mitte,spitze,fuehrung,pol,k*.86,null,0,true);
+      gliedZiel(oben,mitte,spitze,fuehrung,pol,k*(kick?.985:.86),null,0,true);
     },
     schlagStand(a, boden) {
       const b = a.tritt, hip = knochen.hips;
@@ -17231,7 +17271,14 @@ function makeGlbVisual(m) {
       // Das hintere Bein gibt den Impuls. Die Hüfte führt vor der
       // Schulter, der Kopf bleibt beim Nachschwingen am Gegner.
       const druck=kurve((phase-.16)/.59)*(1-kurve((a.t-treff-.012)/.27));
-      const last = tritt ? -.034+.10*impuls : .035+.104*druck-.055*laden;
+      // Die sichtbare Brust kann gegenüber dem Spielpunkt zurückweichen.
+      // Nur während des Schlages nachführen, Kontakt und Schaden bleiben fix.
+      const gegner=b.ziel?.visual?.knochen;
+      const torax=gegner?.spine2 || gegner?.neck;
+      const versatz=torax && b.ziel?.pos ? clamp(torax.getWorldPosition(new THREE.Vector3()).sub(b.ziel.pos).dot(vor),-.09,.21):0;
+      const reich=b.ziel && !a.hebt && !a.feger ? clamp(.071+versatz*.77,0,.219):0;
+      const streck=a.art==='punch' ? Math.min(.075,Math.max(0,versatz-.088)*.67) : 0;
+      const last = tritt ? -.034+.12*impuls : .035+(.104+.20*reich+streck*.72)*druck-.055*laden;
       const mitte = punkt(last+.039*(stil.masse-1)*impuls, tritt ? -.095-.029*laden : seitenwechsel*((.063+auslage*.46)*laden-.032*druck),
         tritt ? .807-.052*laden+(a.feger ? -.097 : .029)*impuls : .796-.074*laden-abtauchen+(a.hebt?.069:.021)*druck);
       hip.position.lerp(hip.parent.worldToLocal(mitte), ein*aus);
@@ -17251,13 +17298,15 @@ function makeGlbVisual(m) {
         drehUmWeltachse(knochen.spine,seite,-(.09*laden+(a.hebt?-.07:.095)*impuls)*ein*aus);
         drehUmWeltachse(knochen.spine,vor,seitenwechsel*((.117+auslage)*laden-.085*impuls-.053*sprung)*halte);
         drehUmWeltachse(knochen.spine1, WELT_HOCH, dreh);
+        drehUmWeltachse(knochen.spine,seite,-(reich+.94*streck)*impuls*halte);
+        drehUmWeltachse(knochen.neck,seite,.68*(reich+streck)*impuls*halte);
         drehUmWeltachse(knochen.neck, WELT_HOCH, -(dreh+hueftDreh)*.77);
       }
       const opfer = b.kontakt || b.ziel?.pos;
       const ausholen = !b.kontakt;
       const ziel = opfer ? opfer.clone() : punkt(b.reichweite,0,0);
       ziel.y = basis.y + clamp(ziel.y-basis.y,-.24,.24) + kontaktHoehe(a);
-      ziel.addScaledVector(vor, tritt ? -.20 : -.235);
+      ziel.addScaledVector(vor,(tritt ? -.20 : -.235)+reich+streck);
       if (a.feger && b.ziel) {
         const schienbein=b.beinKontakt || fegerPunkt(b);
         if (schienbein) ziel.copy(schienbein).addScaledVector(vor,-.095);
@@ -18222,10 +18271,10 @@ function makeProceduralVisual(cfg) {
 const HAND_FORM = {
   netz: { f:[.12,.82,.84,.16], s:.075, d:.2, ab:.21 },
   // Unterschiedliche Griffweiten. Zeige- und Mittelfinger haken sich in die Sehne.
-  seil: { f:[.77,.87,.91,.89], knick:[.93,1.39,.94], s:.009, d:.81 },
+  seil: { f:[.77,.87,.91,.89], knick:[.97,1.42,.98], s:.012, d:.77 },
   hebel: { f:[.78,.85,.77,.54], knick:[.81,1.57,1.25], s:.014, d:.73 },
   zug: { f:[.80,.84,.64,.31], knick:[.56,1.49,.89], s:.019, d:.32 },
-  bogen: { f:[.44,.58,.64,.59], s:.025, d:.64 },
+  bogen: { f:[.51,.64,.66,.55], knick:[.97,1.42,.81], s:.025, d:.68 },
   flach: { f: [.02, .03, .05, .09], s: .10, d: .05, ab: .10 }, offen: { f: [.10, .12, .15, .20], s: .14, d: .05, ab: .22 }, locker: { f: [.24, .30, .36, .42], s: .03, d: .30 },
   stuetzen: { f: [.05, .06, .08, .12], s: .06, d: .20, ab: .12 }, halten: { f: [.40, .44, .48, .52], s: .04, d: .42, ab: .10 }, zeigen: { f: [.02, .86, .92, .95], s: 0, d: .75 }, daumen: { f: [.90, .92, .95, .98], s: 0, d: 0, ab: .82 },
   stift: { f: [.46, .52, .70, .78], s: 0, d: .52 }, faust: { f: [.92, .95, .98, 1], s: 0, d: .95 }
@@ -19668,7 +19717,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.90.0 · Gegenstrom';
+const BAU_STAND = '1.93.0 · Konturen';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -30993,11 +31042,16 @@ function updateHeroVisual(dt) {
   if (!anWand) heroVisual.wandWechsel = null;
   if ((!anWand || player.wandlauf || player.wandBoden) && heroVisual.kletternEnde) heroVisual.kletternEnde(anWand && player.wandlauf);
   if(trittSpur)trittSpur.visible=false;
-  if (player.onGround && player.attack?.tritt && player.attack.frei && !player.platform)
-    heroVisual.folgeKontakt?.(player.attack);
-  if (player.onGround && player.attack?.tritt && !player.attack.frei && !player.platform && heroVisual.schlagStand) {
-    heroVisual.schlagStand(player.attack, bodenHoeheFuerFuss);
-    if(player.attack.tritt.abschluss || player.attack.feger)abschlussSpur(player.attack);
+  if (player.onGround && player.attack?.tritt && !player.platform) {
+    const a=player.attack;
+    // Die alternativen Folgen verwenden dieselben Faustschläge und Haken.
+    // Ihre kurzen Clips erreichen das Ziel sonst vor dem Schadenszeitpunkt.
+    const zielFaust=a.type==='punch' && /^(punch[23]?|hook2?)$/.test(a.art) && a.tritt.ziel && !a.tritt.verloren;
+    if(a.frei && !zielFaust)heroVisual.folgeKontakt?.(a);
+    else if(heroVisual.schlagStand){
+      heroVisual.schlagStand(a,bodenHoeheFuerFuss);
+      if(!a.frei && (a.tritt.abschluss || a.feger))abschlussSpur(a);
+    }
   }
   if (player.onGround && (player.attack?.zug || (player.attack?.stand && hSpeed<.5 && !player.duckt))) {
     heroVisual.netzZugStand?.(player.attack,bodenHoeheFuerFuss);
@@ -58430,7 +58484,7 @@ function lichtsaum(root, film = false) {
   });
   root.userData.anzugShader=anzug;
   function saum(m) {
-    if(!m || (!m.isMeshStandardMaterial && !m.isMeshPhongMaterial))return m;
+    if(!m || m.userData?.finger || (!m.isMeshStandardMaterial && !m.isMeshPhongMaterial))return m;
     if(mats.has(m))return mats.get(m);
     const clone=m.clone();
     clone.onBeforeCompile=sh=>{
@@ -58495,8 +58549,10 @@ function lichtsaum(root, film = false) {
         // Filmlicht hat bereits eine eigene Füllung. Glanz der hellen Platten begrenzen.
         gl_FragColor.rgb = gl_FragColor.rgb*.83/(1.+.22*max(vec3(0.),gl_FragColor.rgb-.42));
         #include <tonemapping_fragment>`);
+      if(anzug && clone.isMeshStandardMaterial && /Model001_Material00[15]/.test(m.name))
+        WERK193?.stoff(sh,m.userData.montur||'haupt',/Material005/.test(m.name),film);
     };
-    clone.customProgramCacheKey=()=>(film?'cs-film-185-':'cs-saum-163-')+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
+    clone.customProgramCacheKey=()=>(m.userData.montur||'haupt')+'-193-'+(film?'cs-film-185-':'cs-saum-163-')+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
     mats.set(m,clone);return clone;
   }
   root.traverse(k=>{if(k.isMesh && (!film || k.isSkinnedMesh && k.visible))k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});
@@ -58623,6 +58679,8 @@ function introEinrichten() {
         stadtOptik(()=>{
           lichtsaum(v.root,true);
           FACETTEN?.ausruesten?.(v,rolle);
+          v.film193=true;
+          WERK193?.anlegen(v,rolle);
         });
         v.root.visible=false;scene.add(v.root);
         return (introFig[n]=v);
@@ -58716,7 +58774,7 @@ function ruestungEinrichten() {
     darf: () => HELDEN.jetzt !== 'kobalt' ? 'Nur KOBALT hat eine zweite Rüstung' : player.dead || FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || DROHNE && DROHNE.steuert() ? 'Gerade nicht' : MISSION_INTERIOR.active || unterTage() || inGebaeude(player.pos.x, player.pos.z) && player.pos.y < 6 || player.kabine ? 'Hier drin kommt die Rüstung nicht durch' : typeof imAuto === 'function' && imAuto() || metroBesetzt() ? 'Erst aussteigen' : BASE && (BASE.beschaeftigt() || BASE.innen) ? 'In der Base wechselst du am Podest' : HELFER && HELFER.beschaeftigt() || player.haeltGegner || LEUTE && LEUTE.szene || KRAFT.kobalt.brenn || KRAFT.kobalt.kern ? 'Gerade nicht' : KRAFT.kobalt.flug || !player.onGround || player.state !== 'ground' || inWater(player.pos.x, player.pos.z) ? 'Erst landen, dann kommt die Rüstung' : null });
 }
 function heldGewechselt(h, vorher) {
-  stadtOptik(()=>FACETTEN?.ausruesten?.(heroVisual,h.id));
+  stadtOptik(()=>{FACETTEN?.ausruesten?.(heroVisual,h.id); if(HELDEN.getragen!=='bollwerk' && HELDEN.getragen!=='basaltberg')WERK193?.anlegen(heroVisual,h.id);});
   if (HELFER && HELFER.frei() && HELFER.an.id === h.id) HELFER.geh(true);      // wer kaempft, kann nicht zugleich helfen
   if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
   if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
@@ -59117,7 +59175,7 @@ function initActors() {
   if (window.CITY_LEUTE && !LEUTE) LEUTE = leuteAnlegen();
   heroVisual = makeCharacterVisual('hero', { hero: true });
   stadtOptik(()=>lichtsaum(heroVisual.root));
-  stadtOptik(()=>FACETTEN?.ausruesten?.(heroVisual,'haupt'));
+  stadtOptik(()=>{FACETTEN?.ausruesten?.(heroVisual,'haupt'); WERK193?.anlegen(heroVisual,'haupt');});
   heldenEinrichten();
   if (typeof symFaecher === 'function') symFaecher();
   if (typeof verkehrAnlegen === 'function') verkehrAnlegen(); if (typeof unfallEinrichten === 'function') unfallEinrichten();

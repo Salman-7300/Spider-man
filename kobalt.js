@@ -94,7 +94,7 @@
     }
     /* Raketen: kleiner Koerper mit Flamme */
     const rk = new T.CylinderGeometry(.035, .045, .34, 8); rk.rotateX(Math.PI / 2); const rn = new T.ConeGeometry(.036, .11, 8); rn.rotateX(Math.PI / 2); rn.translate(0, 0, .22);
-    const rm = new T.MeshStandardMaterial({ color: 0xd9dde2, roughness: .5, metalness: .1 }), rm2 = new T.MeshStandardMaterial({ color: 0x1c4fa8, roughness: .5, metalness: .1 }), hinten = kegel.clone(); hinten.rotateX(-Math.PI / 2); hinten.scale(.075, .075, .95); hinten.translate(0, 0, -.16);
+    const rm = new T.MeshStandardMaterial({ color: 0xd9dde2, roughness: .5, metalness: .1 }), rm2 = new T.MeshStandardMaterial({ color: 0x1c4fa8, roughness: .5, metalness: .1 }), hinten = kegel.clone(); hinten.rotateX(-Math.PI / 2); hinten.scale(.043, .043, .45); hinten.translate(0, 0, -.16);
     const vorrat = []; for (let i = 0; i < 16; i++) { const q = new T.Group(); q.add(new T.Mesh(rk, rm), new T.Mesh(rn, rm2), new T.Mesh(hinten, feuer)); q.visible = false; g.add(q); vorrat.push(q); }
 
     /* ======================= Klang ======================= */
@@ -248,15 +248,15 @@
           root.quaternion.setFromRotationMatrix(basis);
           root.rotateZ(-s*.205*(1-glatt));root.rotateX(-.07);
         }else{root.position.y+=.078*mass;root.rotation.set(0,p.facing,0)}
-        root.scale.set(.81*mass,.58*mass,.93*mass);
+        root.scale.set((.735+.045*glatt)*mass,(.51+.13*glatt)*mass,.82*mass);
         const entriegelt=klemm((hub-.12)/.88,0,1), offen=entriegelt*entriegelt*(3-2*entriegelt);
         klappe.position.y=.076+.026*klemm(hub/.18,0,1);
         klappe.rotation.z=-s*offen*2.01;
-        const aus=klemm((offen-.58)/.42,0,1);
+        const u193=klemm((offen-.47)/.53,0,1),aus=u193*u193*(3-2*u193);
         lauf.visible=aus>.02;
         lauf.position.y=.02+.094*aus-.034*fach.kick*aus;
-        root.rotateX(.068*fach.kick);
-        root.position.y-=.022*fach.kick;
+        root.rotateX(.115*fach.kick*fach.kick);
+        root.position.addScaledVector(lot,-.018*fach.kick*fach.kick);
       }
       K.schacht=hub;
     }
@@ -288,13 +288,14 @@
           r.q.position.copy(pod.position);
           const u=klemm(1+r.t/.16,0,1);
           austritt.set(0,1,0).applyQuaternion(pod.quaternion);
-          r.q.position.addScaledVector(austritt,Math.max(.065,fach.lauf.position.y+.035)*pod.scale.y+u*.174);
+          const heben=u*u*(3-2*u);
+          r.q.position.addScaledVector(austritt,Math.max(.065,fach.lauf.position.y+.035)*pod.scale.y+.173*heben);
           r.q.quaternion.copy(pod.quaternion);r.q.rotateX(-Math.PI/2);
-          r.q.scale.set(1,1,Math.max(.001,u));
+          r.q.scale.set(1,1,Math.max(.001,heben));
           r.q.children[0].visible=r.q.children[1].visible=u>0;
           if (r.t<0)continue;
           r.q.children[2].visible=true; r.schacht=false; fach.kick=1; klang.rakete(0);
-          blitz(r.q.position,.5,.75);
+          blitz(r.q.position,.16,.34);
         }
         if (!lebt(r.e)) { let b = null, d = 22; for (const e of G) if (lebt(e)) { const a = e.pos.distanceTo(r.q.position); if (a < d) { d = a; b = e; } } r.e = b; }
         const tempo = (13 + Math.min(27, r.t * 40)) * (r.schnell || 1), alt = tmp3.copy(r.q.position);

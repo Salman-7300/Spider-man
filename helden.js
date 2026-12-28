@@ -53,7 +53,7 @@
       const hand=new Set();for(const [n,i] of kn)if(/^(left|right)hand/.test(n))hand.add(i);
       const alt=geo.index.array,bleibt=[],cut=new Uint8Array(attr.position.count);
       for(let j=0;j<cut.length;j++){
-        let f=0;for(let k=0;k<4;k++)if(hand.has(attr.skinIndex.array[j*4+k]))f+=attr.skinWeight.array[j*4+k];
+        let f=0;for(let k=0;k<4;k++)if(hand.has(attr.skinIndex.array[j*4+k]))f+=attr.skinWeight.array[j*4+k]/(attr.skinWeight.normalized?(attr.skinWeight.array.BYTES_PER_ELEMENT===1?255:65535):1);
         cut[j]=f>.56?1:0;
       }
       for(let j=0;j<alt.length;j+=3)if(cut[alt[j]]+cut[alt[j+1]]+cut[alt[j+2]]<2)bleibt.push(alt[j],alt[j+1],alt[j+2]);
@@ -135,7 +135,7 @@
     /* ---- Material wie beim Haupthelden: kein Metall ohne Umgebung ---- */
     function stoff(m) {
       m.metalness = Math.min(m.metalness, .10); m.envMapIntensity = 0;
-      if (m.name==='Steinhand') {m.emissive.setHex(0);m.emissiveIntensity=0;m.color.setScalar(1.05);return m;}
+      if (m.name==='Steinhand') {m.emissive.setHex(0x26150f);m.emissiveIntensity=.75;m.color.setScalar(1.46);return m;}
       if (m.emissive) m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 1.25;
       if (m.map) m.map.anisotropy = 4;
       return m;
@@ -149,7 +149,9 @@
         const b = k.skeleton.bones.map((q) => knochen.get(q.name) || knochen.values().next().value);
         const n = new T.SkinnedMesh(k.geometry, stoff(k.material.clone()));
         n.name = 'Heldenhaut'; n.castShadow = true; n.frustumCulled = false;
-        n.material.name = /Visier/.test(k.material.name) ? 'Model001_Material005.eigen' : 'Model001_Material001.eigen';
+        n.material.userData.visier=/Visier/.test(k.material.name);
+        n.material.userData.finger=k.material.name==='Steinhand';
+        n.material.name = n.material.userData.finger ? 'Steinhand' : n.material.userData.visier ? 'Model001_Material005.eigen' : 'Model001_Material001.eigen';
         n.bind(new T.Skeleton(b, k.skeleton.boneInverses.map((q) => q.clone())), vorbild.bindMatrix.clone());
         teile.push(n);
       });
@@ -160,7 +162,7 @@
     let alt = null;
     function originale() {
       if (alt) return alt; alt = [];
-      const v = o.visual(); v.root.traverse((k) => { if (k.isSkinnedMesh && k.name !== 'Heldenhaut') alt.push(k); });
+      const v = o.visual(); v.root.traverse((k) => { if (k.isSkinnedMesh && !k.userData.lose && k.name !== 'Heldenhaut') alt.push(k); });
       return alt;
     }
     const garderobe = {};
@@ -237,7 +239,7 @@
     H.figurAus = function (g) {
       return o.optik(() => {
         const v = o.neueFigur(); let vorbild = null; const weg = []; v.root.traverse((q) => { if (q.isSkinnedMesh) { vorbild = vorbild || q; weg.push(q); } }); if (!vorbild) return null;
-        const teile = haut(g, v.root, vorbild); for (const m of teile) { m.material.name = 'Helferhaut'; vorbild.parent.add(m); } for (const q of weg) q.visible = false; return v;
+        const teile = haut(g, v.root, vorbild); for (const m of teile) { if(!m.material.userData.finger)m.material.name = 'Helferhaut'; vorbild.parent.add(m); } for (const q of weg) q.visible = false; return v;
       });
     };
 

@@ -287,6 +287,7 @@
       const sicht = A.takt(dt, da); if (!sicht) return;
       for (const b of blitze) { if (b.t >= 1) { b.m.visible = false; continue; } b.t = Math.min(1, b.t + dt / b.d); if (++b.n % 3 === 0 && b.t < .7) form(b); b.m.material.uniforms.a.value = (1 - b.t) ** 1.2; }
       if (da && knie) knie(v, dt, A.arm, { an: !K.flug });
+      K.zug193=Math.max(0,(K.zug193||0)-dt*.81);
       if (da) { K.ausbauTakt(dt, v); K.stilTakt(dt); speerTakt(dt, v); K.markeTakt(); } else { speer.visible = marke.visible = spurM.visible = false; } if (!da) { K.himmel = null; K.hose = null; K.zug=K.trichter=null; if(wirbel)wirbel.visible=false; K.ladung=0; } himmelTakt(dt); hoseTakt(dt); sturmBild(dt); K.zielt = da && !!A.arm;
       windA = Math.max(0, windA - dt * 2.4); wind.visible = da && windA > .02; if (wind.visible) { wind.position.set(p.pos.x, p.pos.y + .45, p.pos.z); windMat.uniforms.a.value = Math.min(1, windA); }
       if (da && Math.random() < .05 && v && v.knochen && v.knochen.leftarm) { v.knochen.leftarm.getWorldPosition(tmp); tmp.y += .1; blitz(tmp, V(tmp.x + zu() * .25, tmp.y + .22, tmp.z + zu() * .25), .014, .12, 0, 2); }
@@ -354,7 +355,7 @@
           e.pos.distanceTo(a)<13 && (e.pos.x-a.x)*x+(e.pos.z-a.z)*z>0 && frei(a,e.pos) && frei(q,e.pos))
           .sort((a,b)=>a.pos.distanceToSquared(q)-b.pos.distanceToSquared(q)).slice(0,6);
         if (!ziele.length) { o.popup('Keine beweglichen Gegner vor dir'); return false; }
-        K.zug={q,ziele,t:0}; K.trichter={q,t:0,impuls:0};
+        K.zug={q,ziele,t:0}; K.trichter={q,t:0,impuls:0}; K.zug193=1;
         const kern=q.clone().add(V(0,1,0));
         for(const h of ['L','R'])blitz(handOrt(h),kern,.064,.24,1);
         windA=1.1; K.ladung=3; K.streck=.42;

@@ -193,7 +193,18 @@
               }
             }
             hand(kn, H, 'right', fi, V().copy(pR).lerp(cl, bogenweg).normalize(), wr);
-            if(S.ph==='bereit')v.handForm?.('R','zug',null,null,.98);
+            if(S.ph==='bereit'){
+              v.handForm?.('R','zug',null,null,.98);
+              // Die Nocke gehört zwischen die zwei Fingerhaken. Nur den Restfehler
+              // nach der ersten IK korrigieren, dabei nie den Unterarm verlängern.
+              if(wr>.6 && kn.righthandindex2 && kn.righthandmiddle2){
+                const punkt=ort(kn.righthandindex2,V()).lerp(ort(kn.righthandmiddle2,V()),.5);
+                const korrektur=V().subVectors(N,punkt).clampLength(0,.039).multiplyScalar(glatt((wr-.6)/.4));
+                const neu=ort(kn.righthand,V()).add(korrektur);
+                glied(kn.rightarm,kn.rightforearm,kn.righthand,neu,po,wr);
+                hand(kn,H,'right',fi,V().copy(pR).normalize(),wr);
+              }
+            }
             else if(S.ph==='los'&&v.handForm){
               const frei=glatt(S.t/.071);
               v.handForm('R','zug',null,null,1-frei);

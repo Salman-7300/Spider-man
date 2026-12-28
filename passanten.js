@@ -34,6 +34,18 @@
     ziel = mix(ziel, t, uEigen * smoothstep(.085, .125, (mx - mn) / max(mx, .08)));
     /* Ein gemeinsames Bild fuer Haut und Stoff: warme Toene bleiben Haut. */
     float haut = uMaske * step(mn, t.b + .001) * smoothstep(.02, .06, mx - mn) * step(t.g, t.r) * step(t.b, t.g);
+    // Bindekoordinaten statt Bildschirmraster. Die Fäden blenden vor der
+    // Pixelgrenze aus, der Saum behält seine Breite beim Drehen.
+    if(uEigen>.5 && length(vViewPosition)<8.0) {
+      vec2 uv=vec2(vMus.x+.58*vMus.z,vMus.y);
+      float nahe=1.-smoothstep(3.,8.,length(vViewPosition));
+      float fad=1.-smoothstep(.004,.012,max(fwidth(uv.x),fwidth(uv.y)));
+      float web=sin(dot(uv,vec2(188.,221.)))*sin(dot(uv,vec2(182.,-239.)));
+      float rand=min(abs(vMus.y-.087),abs(vMus.y-.103));
+      float saum=(1.-smoothstep(.002,.006+fwidth(rand),rand))*smoothstep(.04,.18,abs(vMus.z-.5));
+      float falte=sin(110.*uv.y+sin(28.*uv.x)*2.1)*max(0.,1.-abs(uv.y-.18)*6.);
+      ziel*=1.+nahe*(fad*.13*web-.24*saum+.07*falte);
+    }
     diffuseColor.rgb = mix(ziel, t * uHautF, haut); }
 #endif`;
     const umfaerben = (s) => {

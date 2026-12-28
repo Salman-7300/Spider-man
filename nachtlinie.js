@@ -830,11 +830,16 @@
                 const vor=V(Math.sin(ich.root.rotation.y),0,Math.cos(ich.root.rotation.y));
                 const li=V(vor.z,0,-vor.x);
                 const hoch=(ich===v.mira?j:-j)>0;
-                hand.addScaledVector(vor,-.087+.221*u).addScaledVector(li,j*(.038+.116*Math.sin(u*pi)));
+                // Salto fasst Miras Oberarm von außen. Am Ärmel ansetzen und
+                // erst beim Umarmen hinter die Schulter wechseln.
+                const aermel=ich===v.salto ? 1-u : 0;
+                hand.addScaledVector(vor,-.087+.221*u-.039*aermel)
+                  .addScaledVector(li,j*(.038+.116*Math.sin(u*pi)+.067*aermel));
                 hand.y-=(hoch?.016:.151)+.068*(1-u);
                 if(verzug)hand.y+=.012*Math.sin(31*t)*(1-u);
                 ich.handAn?.(s,hand,kontakt,.152);
-                ich.handForm?.(s,'locker',vor.clone().multiplyScalar(1-u).addScaledVector(li,-j*u).setY(.33-.66*u),
+                if(aermel>0)ich.handForm?.(s,'stuetzen',null,null,kontakt*aermel);
+                ich.handForm?.(s,'locker',vor.clone().multiplyScalar(1-u).addScaledVector(li,-j*u).setY(.33-.66*u+.13*aermel),
                   li.clone().multiplyScalar(-j*(1-u)).addScaledVector(vor,-u),kontakt*.88);
               }
               ich.root.updateMatrixWorld(true);

@@ -270,6 +270,32 @@
     /* Jede der acht Gesichtsformen hat die Augen auf einer anderen Höhe.
        Die Mitte des jeweiligen Augenpaars ist der Bezugspunkt für Lider,
        Wangen und Kiefer. Dieselbe Zeit für Augapfel, Wimpern und Lider. */
+    // Glanzfilm auf dem Auge, Reflex der oberen Lichtquelle und
+    // dezentes Streulicht im Wangenbereich. Nur für Köpfe im Nahbereich.
+    function portrait193(sh,auge,ort){
+      auftrag(sh,vorTon,`if(length(vViewPosition)<6.){
+        vec3 k193=${ort};
+        float a193=abs(k193.x),f193=k193.y;
+        vec3 n193=normalize(normal),v193=normalize(vViewPosition);
+        vec3 h193=normalize(v193+vec3(-.43,.67,.67));
+        float e193=1.-smoothstep(2.,6.,length(vViewPosition));
+        float haut193=smoothstep(.03,.095,k193.z)*smoothstep(-.143,-.107,f193);
+        float spec193=max(0.,dot(n193,h193));
+        ${auge?`
+          float t193=1.-smoothstep(.001,.0028,length(vec2(abs(k193.x+.003)-.032,f193-.002)));
+          gl_FragColor.rgb+=e193*(vec3(.39,.55,.69)*pow(spec193,53.)+vec3(.61,.71,.75)*t193);
+        `:`
+          float w193=1.-smoothstep(.013,.05,length(vec2(a193-.051,f193+.039)));
+          float li193=1.-smoothstep(.002,.015,length(vec2(1.9*max(a193-.013,0.),f193+.063)));
+          float o193=1.-smoothstep(.003,.023,length(vec2(a193-.031,f193-.008)));
+          vec3 farbe=gl_FragColor.rgb;
+          farbe*=vec3(1.+.102*w193,1.-.078*w193,1.-.077*w193)*(1.-.14*o193);
+          farbe=mix(farbe,farbe*vec3(1.095,.665,.69),li193*.68);
+          farbe+=vec3(.049,.041,.036)*pow(spec193,22.)+vec3(.16,.047,.021)*pow(1.-clamp(dot(n193,v193),0.,1.),3.);
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,farbe,e193*haut193);
+        `}
+      }`);
+    }
     function gesicht(teile, nr, grimmig, bedeckt=false) {
       const augen=teile.find(m=>/^eyes$/i.test(m.name));
       if(!augen) return;
@@ -346,6 +372,7 @@
               `}
             }`);
           sh.fragmentShader='varying vec3 csOrt; uniform vec4 csSpiel;\n'+sh.fragmentShader;
+          if(klasse==='haut'||klasse==='auge')portrait193(sh,klasse==='auge','csOrt');
           if(klasse==='haut') auftrag(sh,vorTon,`{
             float a=abs(csOrt.x), y=csOrt.y;
             float vorn=smoothstep(.068,.118,csOrt.z);
@@ -386,6 +413,9 @@
         einbinden(m,auge?'mira-auge':'mira-haut',sh=>{
           sh.uniforms.csSpielerin={value:mimik};sh.uniforms.csLippen={value:lip};
           sh.uniforms.csAugenY={value:y};
+          sh.vertexShader='varying vec3 mira193;\n'+sh.vertexShader.replace(anfang,anfang+'\n mira193=position-vec3(0.,csAugenY,0.);');
+          sh.fragmentShader='varying vec3 mira193;\n'+sh.fragmentShader;
+          portrait193(sh,auge,'mira193');
           sh.vertexShader='uniform vec3 csLippen;uniform vec4 csSpielerin; uniform float csAugenY;\n'+
             sh.vertexShader.replace(anfang,anfang+`
             {
@@ -622,6 +652,18 @@
           float maske=smoothstep(2.14,2.21,h);
           float gewicht=.14+.36*schulter+.25*maske+.21*schuetzen;
           a+=csSpiegel*gewicht*clamp(grau*3.6,.18,.88);
+          if(detail>.001){
+            vec2 uv=vec2(csLeib.x+.63*csLeib.z,h);
+            float aa=max(fwidth(uv.x),fwidth(uv.y));
+            float kord=sin(dot(uv,vec2(309.,211.)))*sin(dot(uv,vec2(-297.,201.)));
+            float naht=abs(abs(x-.115)-.053*(1.-smoothstep(1.41,1.96,h)));
+            float doppelt=1.-smoothstep(.0015,.004+aa,abs(naht-.009));
+            float weste=smoothstep(1.37,1.5,h)*(1.-smoothstep(1.98,2.1,h));
+            float schluss=(1.-smoothstep(.004,.009+aa,x))*smoothstep(.041,.1,csLeib.z);
+            a*=1.+detail*(.16*kord*(1.-smoothstep(.003,.01,aa))-.43*schluss*weste-.28*doppelt*weste);
+            a+=detail*weste*schluss*(.38+.23*sin(h*178.))*vec3(.32,.33,.36);
+            a+=csSpiegel*schulter*detail*.22;
+          }
           if(detail>.001){
             float schild=step(0.,csLeib.x)*schulter;
             float code=mod((h+.48*x)*25.,1.);
