@@ -84,7 +84,9 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 	vec3 l = texture2D( lampenKarte, clamp( ( w.xz + r.xz * weit - vec2( ${z(X0)}, ${z(Z0)} ) ) * vec2( ${z(1 / B)}, ${z(1 / H)} ), .0015, .9985 ) * vec2( .5, 1. ) ).rgb;
 	/* Laternen als weicher Streifen, nie als weisse Pfuetze */
 	vec3 lg = l * l * lampen.x * 1.2; c += lg / ( 1. + 1.5 * max( lg.r, max( lg.g, lg.b ) ) );
-	return c * f * smoothstep( 130., 70., d );
+	float band=.5+.5*sin(w.x*2.4+w.z*3.1+kr.x*7.);
+    c+=lg*mix(.08,.38,pf)*(.66+.34*band)/(1.+dot(lg,vec3(.4)));
+    return c*f*(1.-smoothstep(70.,130.,d));
 }
 #endif
 `;

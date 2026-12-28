@@ -24,7 +24,10 @@
       const blick=ease(6.23,6.52,t)-ease(7.21,7.53,t)-ease(56.6,57.02,t)+ease(57.28,57.6,t);
       const lid=x=>ease(x-.064,x,t)*(1-ease(x+.022,x+.117,t));
       const blinzeln=lid(6.158)+lid(8.832)+lid(29.419)+lid(57.92)+ease(59.364,59.56,t);
-      q.filmMiene.set(mund,.81*hoch-.72*frei,blick,blinzeln);
+      const alarm=ease(5.77,6.12,t)*(1-ease(6.26,6.76,t));
+      const bremse=ease(28.6,29.24,t)*(1-ease(29.48,30.23,t));
+      q.filmMiene.set(Math.min(1,mund+.165*alarm+.12*bremse),.84*hoch-.9*frei+.34*alarm-.56*bremse,
+        blick+.42*bremse-.23*alarm,Math.min(1,blinzeln+.27*bremse+.2*frei));
     }
     const root=new T.Group(), welt=new T.Group(), Batch=window.WEB_HERO_VISUALS.werkstatt.Batch;
     root.name='KraftwerkFilm'; root.position.y=Y; o.szene.add(root,welt);

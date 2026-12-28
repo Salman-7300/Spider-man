@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 1.75.0</title>
+<title>City Swing 1.81.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -183,6 +183,12 @@
   #fortschritt .box { background:#10151f; border:1px solid #2a3446; border-radius:14px;
     padding:22px 26px; width:min(680px,92vw); max-height:86vh; overflow-y:auto;
     box-shadow:0 18px 60px rgba(0,0,0,.6); }
+  #signal181:not(:empty){border-left:3px solid #6bddde;padding:12px 16px;background:#17283b;border-radius:6px;line-height:1.45;margin:12px 0}
+  #signal181 strong{color:#74ebdc;font-size:12px;letter-spacing:.1em}
+  #signal181 p{margin:8px 0;font-size:15px}
+  #fortschritt #signal181 button{display:block;min-height:44px;background:#c5f7ef;color:#081828;margin:8px 0;white-space:normal}
+  #signal181 small{color:#e4bb75}
+  @media(pointer:coarse){#fortschritt .box{max-height:88dvh;overscroll-behavior:contain;touch-action:pan-y}#fortschritt{padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}}
   #fortschritt h2 { font-size:24px; margin-bottom:6px; color:#ffd23c; }
   #fortschritt h3 { font-size:15px; margin:18px 0 8px; color:#8fd4ff;
     letter-spacing:.04em; text-transform:uppercase; }
@@ -387,7 +393,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>1.75.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>1.81.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -646,6 +652,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <div id="fortschritt" role="dialog" aria-modal="true" aria-labelledby="progress-title">
   <div class="box">
     <h2 id="progress-title">Fortschritt</h2>
+    <section id="signal181" aria-live="polite"></section>
     <div id="fsInhalt"></div>
     <div class="hinweis">Esc oder P schließt dieses Fenster wieder. Der Fortschritt
       wird im Browser gespeichert.</div>
@@ -692,7 +699,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="fern.js?v=1"></script>
 <script src="licht.js?v=2"></script>
 <script src="feinbild.js?v=2"></script>
-<script src="glanz.js?v=9"></script>
+<script src="glanz.js?v=10"></script>
 <script src="klar.js?v=2"></script>
 <script src="helden.js?v=21"></script>
 <script src="boss.js?v=5"></script>
@@ -746,7 +753,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="mission-interiors.js"></script>
 <script src="menu.js?v=1"></script>
 <script src="schutz.js?v=2"></script>
-<script src="newyork.js?v=11"></script>
+<script src="newyork.js?v=12"></script>
 <script src="westufer.js?v=3"></script>
 <script src="uebung.js?v=4"></script>
 <script src="innen.js?v=2"></script>
@@ -759,10 +766,10 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="strom.js?v=3"></script>
 <script src="helikopter.js?v=2"></script>
 <script src="gangart.js?v=2"></script>
-<script src="rad.js?v=4"></script>
+<script src="rad.js?v=5"></script>
 <script src="bus.js?v=1"></script>
-<script src="parken.js?v=3"></script>
-<script src="taxi.js?v=4"></script>
+<script src="parken.js?v=4"></script>
+<script src="taxi.js?v=5"></script>
 <script src="einstieg.js?v=1"></script>
 <script src="auto.js?v=8"></script>
 <script src="passanten.js?v=11"></script>
@@ -776,9 +783,9 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="gangkampf.js?v=2"></script>
 <script src="nieder.js?v=1"></script>
 <script src="heldenkampf.js?v=1"></script>
-<script src="intro.js?v=9"></script>
+<script src="intro.js?v=10"></script>
 <script src="kinolicht.js?v=2"></script>
-<script src="nachtlinie.js?v=5"></script>
+<script src="nachtlinie.js?v=6"></script>
 <script src="introbuch.js?v=11"></script>
 <script src="erste.js?v=1"></script>
 <script src="symbiont.js?v=4"></script>
@@ -789,7 +796,10 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="musik.js?v=3"></script>
 <script src="stimmen.js?v=14"></script>
 <script src="mund.js?v=1"></script>
-<script src="facetten.js?v=3"></script>
-<script src="game.js?v=1439"></script>
+<script src="facetten.js?v=4"></script>
+<script src="lib/ink181.js"></script>
+<script src="signal181.js"></script>
+<script src="folge181.js"></script>
+<script src="game.js?v=1440"></script>
 </body>
 </html>

@@ -75,7 +75,7 @@
     };
     S.takt = function (dt) {
       if (o.pause()) return; for (const c of S.an.slice()) { const Q = c.parkt; if (!Q) continue; Q.t += dt; if (c.held || c.flucht || c.aus || c.kaputt || !c.taxiHalt && !c.manoever || Q.t > 65 && !c.manoever) { fertig(c, false); continue; } if (!c.manoever && (c.tempoJetzt || 0) < .12 && Math.abs((c.taxiHalt.s - c.s) * c.dir) < .5) { c.taxiHalt = null; c.manoever = { art: 'rein', L: Q.L, p: Q.p, t: 0, u: 0, v: 0, s0: c.s, q1: Q.L.q }; const d = (c.s - Q.L.s) * Q.L.dir; c.manoever.s0 = c.s; c.manoever.L = Object.assign({}, Q.L); if (Math.abs(d - REIN) > .6) { fertig(c, false); c.manoever = null; } } }
-      if ((cdR -= dt) <= 0) { cdR = 3; if (S.an.length < 3 && raus()) cdR = 5 + zf() * 5; } if ((cdE -= dt) <= 0) { cdE = 3; if (S.an.length < 3 && rein()) cdE = 4 + zf() * 5; }
+      if ((cdR -= dt) <= 0) { cdR = 3; if (S.an.length < 3 && raus()) cdR = 4 + zf() * 4; } if ((cdE -= dt) <= 0) { cdE = 3; if (S.an.length < 3 && rein()) cdE = 3.6 + zf() * 4; }
     };
     S.stand = () => ({ an: S.an.map((c) => c.manoever ? c.manoever.art : 'kommt'), vorrat: S.vorrat.length, zaehler: S.zaehler }); return S;
   };

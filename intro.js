@@ -204,6 +204,12 @@
       if(Z.bahn){
         const b=K.bogenfahrt;
         if(b)kp.addScaledVector(quer.set(...b),Math.sin(Math.PI*u));
+        // Ease into the driver's reaction, swing around the spear and settle at the reunion.
+        const arc=Math.sin(Math.PI*u)**2;
+        if(Z.ab===5.1){kp.lerp(kz,.115*arc);kz.y+=.047*arc}
+        if(Z.ab===29){kp.z-=.09*arc;kz.y+=.075*arc}
+        if(Z.ab===35.77){kp.z+=.51*arc;kp.y-=.24*arc}
+        if(Z.ab===56.53){kp.lerp(kz,.083*arc);kz.y+=.035*arc}
         if(K.pfeil && A.set.pfeil.visible){
           kp.add(A.set.pfeil.position);kz.add(A.set.pfeil.position);
         }

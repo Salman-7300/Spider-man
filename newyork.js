@@ -128,13 +128,19 @@ function bauen(T, o) {
         glasNY*=1.-.45*smoothstep(.22,.42,f.y-.52)*nah;
         if(r2>.66) glasNY=mix(glasNY,vec3(.62,.59,.52),step(.62+.3*fract(r2*9.),f.y)*nah*.8);
         diffuseColor.rgb=mix(diffuseColor.rgb*(.90+.10*hNY(vec3(floor(u*vec2(.7,1.6)),3.))),glasNY,scheibe);
-        anNY=step(.56,r)*(.35+.65*r2);
+        // Rows of offices, lit rooms and warm lobbies fade in at different times.
+        float buero=hNY(vec3(zelle.y,4.,nrNY));
+        float frueh=smoothstep(.02+.28*r2,.51+.37*r2,nyNacht);
+        float etage=mix(.53,1.,smoothstep(.2,.8,buero));
+        anNY=step(.51,r+.08*buero)*(.32+.68*r2)*etage*frueh;
+        if(zelle.y<2.)anNY=max(anNY,.65*frueh);
+        diffuseColor.rgb+=scheibe*fr*vec3(.11,.18,.27)*(1.-nyNacht);
         lichtNY=mix(vec3(1.,.72,.40),vec3(.82,.92,1.),step(.72,r2))*anNY*scheibe;
         // Schmutzfahnen unter Simsen
         diffuseColor.rgb*=1.-.10*smoothstep(.4,.9,hNY(vec3(floor(u.x*2.6),1.,nrNY)))*(1.-scheibe);
       } else if(vNorm.y>.5) diffuseColor.rgb*=.86+.2*hNY(vec3(floor(vOrt.xz*2.),1.));
     `).replace('#include <tonemapping_fragment>', `
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,lichtNY*.86,nyNacht*anNY*scheibe*.92);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,lichtNY*1.14,nyNacht*scheibe*.91);
       #include <tonemapping_fragment>`);
     /* Nebel zuletzt, sonst leuchten ferne Fenster durch den Dunst */
   };

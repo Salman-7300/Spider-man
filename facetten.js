@@ -301,6 +301,7 @@
                 transformed.z+=.003*wange*max(0.,-csSpielerin.y);
                 float braue=nah*(1.-smoothstep(.005,.021,abs(f-.024)))*(1.-smoothstep(.041,.062,a));
                 transformed.y+=.009*braue*csSpielerin.y*(1.15-8.*a);
+                transformed.y+=.0028*braue*sign(position.x)*csSpielerin.z;
                 transformed.x-=.002*braue*sign(position.x)*max(0.,csSpielerin.y);
                 float kiefer=(1.-smoothstep(-.071,-.059,f))*smoothstep(-.144,-.103,f)*nah*(1.-smoothstep(.016,.052,a));
                 transformed.y-=.0115*kiefer*csSpielerin.x;

@@ -1676,7 +1676,12 @@ catch (e) {
   throw e;
 }
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+function displayLimit181(){
+  const coarse=window.matchMedia?.('(pointer: coarse)')?.matches;
+  const max=coarse?Math.max(1,Math.min(1.65,Math.sqrt(1500000/Math.max(1,window.innerWidth*window.innerHeight)))):2;
+  return Math.min(window.devicePixelRatio||1,max);
+}
+renderer.setPixelRatio(displayLimit181());
 /* ---- FEINBILD: eigene Kantenglaettung und Schaerfe (feinbild.js) ---- */
 const FEINBILD = typeof window !== 'undefined' && window.CITY_FEINBILD ? window.CITY_FEINBILD(THREE, renderer, (f) => stadtOptik(f)) : null;
 renderer.shadowMap.enabled = true;
@@ -2108,7 +2113,7 @@ function updateTagNacht(dt) {
   const sonnenlicht = blendWert(-.095,.26,hoch);
   sun.intensity = lerp(NACHT_SONNE,1.115,sonnenlicht) + .21*gold;
   mischen(sun.color,0x91adf5,0xfff3e5,blendWert(-.14,.15,hoch));
-  sun.color.lerp(_tagB.setHex(abend>.5 ? 0xff9958 : 0xffbc8a),gold);
+  sun.color.lerp(_tagB.setHex(abend>.5 ? 0xff8845 : 0xffbd91),gold);
   himmel.intensity = lerp(NACHT_HIMMEL+.062,1.014,tagAnteil)+.184*daemmer+.115*blau;
   mischen(himmel.color,0x9cb7f5,0xd1e8ff,tagAnteil);
   himmel.color.lerp(_tagB.setHex(0xc0adf2),.59*daemmer);
@@ -2128,10 +2133,10 @@ function updateTagNacht(dt) {
   sun.intensity *= 1 - unten * 0.7;
 
   const himmelFarbe = mischen(_mischFarbe,0x15233f,0x9ec9e9,tagAnteil);
-  himmelFarbe.lerp(_tagB.setHex(0x554988),blau*.88)
+  himmelFarbe.lerp(_tagB.setHex(0x483e83),blau*.92)
     .lerp(_tagB.setHex(abend>.5 ? 0xff7455 : 0xffae88),daemmer);
   mischen(dunstFarbe,0x1e3059,0x91b8d5,tagAnteil);
-  dunstFarbe.lerp(_tagB.setHex(0x565893),.78*blau).lerp(_tagB.setHex(0xd57472),daemmer*.81);
+  dunstFarbe.lerp(_tagB.setHex(0x565893),.78*blau).lerp(_tagB.setHex(0xe08375),daemmer*.85);
   scene.background.copy(himmelFarbe);
   scene.fog.color.copy(dunstFarbe);
   biLichtSetzen(1-blendWert(-.16,.41,hoch));
@@ -13814,7 +13819,8 @@ function makeGlbVisual(m) {
       // Der Rumpf reagiert sofort. Der Kopf folgt mit kurzer Verzögerung,
       // bevor der zweite Fuß die Bewegung abfängt.
       const last=E.art==='bauch' ? 1.18 : E.art==='haken' ? .86 : 1;
-      const r=n/last, hzeit=Math.max(0,t-.11);
+      const r=n/(last*(E.mass||1)), hzeit=Math.max(0,t-.11);
+      const rueck=weich((t-.155)/.103)*(1-weich((t-.27)/.17))*aus*k*(E.rebound||0);
       const env=hoch*Math.exp(-4.6*r)*Math.cos(5.4*r)*k;
       const kopf=weich((t-.028)/.068)*Math.exp(-5.6*hzeit)*Math.cos(8.2*hzeit)*k;
       const w=weich(t/.035)*aus;
@@ -13845,6 +13851,11 @@ function makeGlbVisual(m) {
       }
       /* Arme: sie bleiben zurueck, wenn der Koerper weggerissen wird */
       const schutz=weich((t-.158)/.134)*aus;
+      if(rueck>0){
+        welt(knochen.spine1,nachH,-.14*rueck);
+        welt(knochen.spine2,WELT_HOCH,.22*E.s*rueck);
+        welt(knochen.neck,WELT_HOCH,-.12*E.s*rueck);
+      }
       const arme=clamp(env*1.25,0,1)*w;
       if(schutz>.01)welt(knochen.spine2,nachH,-.084*schutz*k);
       if (arme > .02 || schutz>.01) for (const s of ['left', 'right']) {
@@ -19574,7 +19585,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.75.0 · Auf Kollisionskurs';
+const BAU_STAND = '1.81.0 · Auf Kollisionskurs';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -25308,15 +25319,22 @@ const pulsFolgen = {
   sehne:  ['punch hook2 hook spin_l punch3','hook2 punch spin_l hook punch3'],
   basalt: ['hook2 punch3 g_tritt_vorn hook punch3','punch3 hook punch g_tritt_seit hook2']
 };
+// Alternate openers and keep each fighter's ability on its original hit event.
+pulsFolgen.haupt.push('hook2 punch2 punch3 g_tritt_rund hook g_tritt_dreh','punch hook g_tritt_vorn hook2 punch2 g_tritt_seit');
+pulsFolgen.kobalt.push('hook punch3 g_tritt_vorn punch2 hook2','punch g_tritt_seit hook punch2 punch3');
+pulsFolgen.orkan.push('punch2 hook2 g_tritt_rund hook punch3','hook punch g_tritt_vorn punch2 hook2');
+pulsFolgen.sehne.push('punch2 spin_l hook2 punch punch3','hook g_tritt_seit punch2 hook2 spin_l');
+pulsFolgen.basalt.push('hook punch3 hook2 g_tritt_vorn punch3','punch g_tritt_seit hook hook2 punch3');
 const pulsTakte = {punch:.31,punch2:.32,hook:.36,hook2:.36,punch3:.40,spin_l:.54,
   g_tritt_vorn:.44,g_tritt_seit:.46,g_tritt_rund:.48,g_tritt_dreh:.55};
 for(const id in pulsFolgen)pulsFolgen[id]=pulsFolgen[id].map(s=>s.split(' '));
 function pulsSchlag(id,type,i,alt) {
   if(!pulsFolgen[id] || (id==='kobalt' && KRAFT.kobalt?.schwer))return alt;
   if(!i && type==='punch'){
-    player.pulsNr=((player.pulsNr ?? -1)+1)%3;
+    const reihen=player.pulsReihen ||= {};
+    player.pulsNr=reihen[id]=((reihen[id]??-1)+1)%(1+pulsFolgen[id].length);
   }
-  const nummer=player.pulsNr||0, folge=pulsFolgen[id][Math.max(0,nummer-1)];
+  const nummer=player.pulsReihen?.[id]||0, folge=pulsFolgen[id][Math.max(0,nummer-1)];
   const f=type==='kick';
   if(!f&&!nummer)return alt;
   if(f&&!i&&id==='haupt')return alt;
@@ -26241,6 +26259,12 @@ function resolveAttackHit() {
   setzeTrefferReaktion(e, haken ? (a.arm === 'L' ? 'rechts' : 'links') : richtung, wuchtig);
   setzeEinschlag(e, a.hebt ? 'hoch' : haken ? 'haken' : a.type === 'kick' || a.art === 'punch3' ? 'bauch' : 'gerade', dx, dz,
     (.62 + .5 * wuchtig) * (e.boss ? .55 : 1 - fest * .4), (a.arm === 'L' ? -1 : 1));
+  if(!e.boss && !e.training){
+    const typ=e.typ?.art;
+    e.ein.mass=typ==='brecher'?1.32:typ==='flink'?.78:typ==='waechter'?1.12:1;
+    e.ein.rebound=(konter||a.finisher?1:.66)/e.ein.mass;
+    e.lueckeBis=elapsed+(konter?.85:.57);
+  }
   if (a.type === 'kick' || a.finisher || konter) e.wegflug = e.ein;
   let taumel = (a.finisher ? 0.9 : 0.5) * (bricht ? 1 : 1 - fest);
   /* ---- Der Boss laesst sich nicht festhalten ----
@@ -45616,7 +45640,9 @@ function verteilePosten(ring,dt){
     const angreifer=KAMPF_RECHT.has(e);
     const r=angreifer ? 1.15 : clamp((e.typ.ringNah||3)+(e.rolle==='flanke'?.9:0),2.6,4.7);
     let best=w, kosten=Infinity;
-    const soll=e===schutz ? player.facing : e.ringZiel;
+    const seite=Math.sin(w-player.facing)>=0?1:-1;
+    const soll=e===schutz ? player.facing :
+      !angreifer && e.rolle==='flanke' ? player.facing+seite*2.18 : e.ringZiel;
     if(!e.attack && !(e.warnT>0))for(const j of [null,0,1,-1,2,-2,3,-3,4,-4,6,-6,8]){
       if(j===null && e.posten==null)continue;
       const a=j===null ? e.posten : soll+j*Math.PI/8, dx=Math.sin(a),dz=Math.cos(a);
@@ -45676,6 +45702,21 @@ function verteileAngriffsrechte(dt) {
       - Math.min(1.05,(e.pulsWart||0)*.24);
     anwaerter.push({ e, w: winkelUmHelden(e), fern: e.typ.art === 'werfer',
                      rang: (e.attack || e.warnT > 0 ? -1000 : 0) + d + megaFlankeVorzug(e)+bereit });
+  }
+  // Cover a staggered ally from the side. Never interrupt a telegraphed attack.
+  if(!MEGA_KAMPF_ALT && ring.length>=2){
+    const offen=ring.find(r=>r.e.lueckeBis>elapsed && r.e.staggerT>0);
+    if(offen){
+      for(const a of anwaerter){
+        const q=a.e;
+        if(q===offen.e || q.boss || q.training || a.fern || q.attack || q.warnT>0 || q.webT>0)continue;
+        if(q.staggerT>0 || q.siehtMich===false || q.attackCd>.28)continue;
+        const seite=winkelAbstand(a.w,offen.w);
+        if(seite>.93 && seite<2.95 && q.pos.distanceToSquared(player.pos)<30){
+          a.rang-=q.typ.art==='flink'?1.7:1.08;
+        }
+      }
+    }
   }
   /* ---- Plaetze rund um den Helden ----
      Jeder Ganove hatte bisher einen ZUFAELLIGEN Platz auf dem Ring. Bei
@@ -45741,10 +45782,11 @@ function verteileAngriffsrechte(dt) {
   for (const a of anwaerter) {
     const e = a.e;
     e.rolleT = (e.rolleT || 0) - dt;
+    if(e.rolleT>0 && e.rolle && (e.rolle==='angriff')===KAMPF_RECHT.has(e))continue;
     const neueRolle = KAMPF_RECHT.has(e) ? 'angriff'
       : e.typ.art === 'werfer' ? 'fern'
       : e.typ.art === 'waechter' ? 'schutz'
-      : (e.mut > 0.55 && Math.random() < 0.5) ? 'flanke' : 'druck';
+      : (e.typ.art==='flink'||e.typ.art==='duellant'||(e.typ.art!=='brecher' && e.mut>.55 && Math.random()<.5)) ? 'flanke' : 'druck';
     if (!e.rolle) { e.rolle = neueRolle; e.rolleT = rand(2.5, 5); }
     else if (e.rolleT <= 0 || (neueRolle === 'angriff') !== (e.rolle === 'angriff')) {
       e.rolle = neueRolle; e.rolleT = rand(2.5, 5);
@@ -53152,7 +53194,10 @@ function missionZiel() {
 function missionEnde(erfolg, text, punkte) {
   if (MISSION.art === 'rennen' && RENNEN && RENNEN.an) { RENNEN.ende('aus'); return; }
   const dabei = MISSION.dabei; if (!dabei && !erfolg && FUNK) FUNK.kurz = true; MISSION.dabei = false; MISSION.fernT = 0;
-  if (MISSION.art === 'auftrag' && AUFTRAG) { AUFTRAG.ende(); MISSION.daten = null; }
+  if (MISSION.art === 'auftrag' && AUFTRAG) {
+    if(typeof window!=='undefined' && window.signalSerie?.finish(MISSION.daten,erfolg))
+      text += erfolg?' · Signal geht unter Fortschritt weiter':' · Signal unter Fortschritt erneut versuchen';
+    AUFTRAG.ende(); MISSION.daten = null; }
   if (MISSION.art === 'eigen' && EIGEN) { eigenAbschluss(erfolg); MISSION.daten = null; }
   const d = MISSION.daten;
   if (d) {
@@ -57527,6 +57572,26 @@ function baueFortschrittAnsicht() {
     '</div>';
 
   ziel.innerHTML = h;
+  const panel=document.getElementById('signal181');
+  if(panel && window.CITY_SIGNAL && window.inkjs && window.SIGNAL181){
+    let speicher;try{speicher=window.localStorage}catch{}
+    const serie=window.signalSerie ||= window.CITY_SIGNAL(speicher);
+    serie.sync(MISSION.art==="auftrag"?MISSION.daten:null);
+    const v=serie.view();
+    panel.innerHTML='<strong>SIGNAL 11 · '+(v.art==='ende'?'EPILOG':'NACHTLINIE · '+(v.phase+1)+'/4')+'</strong><p>'+fsEntkomme(v.text)+'</p>';
+    const info=document.createElement('small');panel.appendChild(info);
+    const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;panel.appendChild(b)};
+    if(v.active)info.textContent='Einsatz läuft. Kehre zum Spiel zurück.';
+    else if(!v.choices.length)button('Kapitel erneut spielen',()=>{serie.reset();baueFortschrittAnsicht()});
+    else v.choices.forEach((s,i)=>button(s,()=>{
+      const ok=serie.choose(i,art=>{
+        if(!actorsReady || MISSION.art || STORY.aktiv || player.dead || FILM?.an || INTRO?.an || FUNK?.an || ERSTE?.an || player.pos.y<-.9)return false;
+        return starteAuftrag(art)&&MISSION.daten;
+      });
+      if(!ok){info.textContent='Starte in der freien Stadt. Beende laufende Einsätze und warte, bis der Funk frei ist.';return}
+      if(serie.view().active)zeigeFortschritt(false);else baueFortschrittAnsicht();
+    }));
+  }
   for (const b of ziel.querySelectorAll('button.kauf')) {
     b.addEventListener('click', () => {
       const id = b.getAttribute('data-nochmal');
@@ -58955,7 +59020,7 @@ let bildZeit = 16.7, letzteMessung = 0, pixelStufe = 1, regelCd = 60;
 /* Grosse Fenster beginnen gleich mit gut drei Millionen Bildpunkten statt
    erst nach einigen ruckelnden Sekunden dort anzukommen. */
 if (typeof window !== 'undefined' && window.innerWidth > 0 && window.__WEBHERO_TEST__ !== true) {
-  const m = Math.min(window.devicePixelRatio || 1, 2), p = window.innerWidth * window.innerHeight * m * m;
+  const m = displayLimit181(), p = window.innerWidth * window.innerHeight * m * m;
   if (p > 3.3e6) { pixelStufe = Math.max(0.6, Math.sqrt(3.3e6 / p)); setzeSchaerfe(m); }
 }
 /* Zeit im eigenen Programm je Bild. Liegt fast alles dort, hilft eine
@@ -58977,7 +59042,7 @@ function regleQualitaet(msJetzt) {
   letzteMessung = msJetzt;
   if (--regelCd > 0) return;
   regelCd = bildZeit > 30 ? 40 : 90;
-  const max = Math.min(window.devicePixelRatio || 1, 2);
+  const max = displayLimit181();
   let neu = pixelStufe;
   /* Auf einem sehr breiten Fenster (3400 x 1330) sind selbst 65 Prozent noch
      zwei Millionen Bildpunkte: dort darf die Schaerfe weiter herunter. */

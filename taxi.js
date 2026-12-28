@@ -83,14 +83,14 @@
       const h=o.held();
       const nah=car=>Math.hypot(car.mesh.position.x-h.x,car.mesh.position.z-h.z);
       for (const car of o.cars.filter(taugt).sort((a,b)=>nah(a)-nah(b))) {
-        if(!taugt(car)||car.will||car.parkt||car.manoever||Math.hypot(car.mesh.position.x-h.x,car.mesh.position.z-h.z)>74)continue;
+        if(!taugt(car)||car.will||car.parkt||car.manoever||Math.hypot(car.mesh.position.x-h.x,car.mesh.position.z-h.z)>89)continue;
         const a=car.axis,quer=a==='x'?'z':'x',l=o.linien(quer).find(k=>Math.abs(k-car.lane)<5.5);
         if(l==null || Math.abs(car.lane-l)<2.35)continue;
         for(let d=Math.max(7.5,4+1.25*(car.tempoJetzt||0));d<45;d+=2.5) {
           const s=car.s+car.dir*d;
           if(o.linien(a).some(k=>(k-car.s)*car.dir>1&&(s-k)*car.dir>0))break;
           const p=stelle(a,l,car.dir,s);
-          if(!p||Math.abs(p.lane-car.lane)>.4||Math.hypot(p.K.x-h.x,p.K.z-h.z)>38||
+          if(!p||Math.abs(p.lane-car.lane)>.4||Math.hypot(p.K.x-h.x,p.K.z-h.z)>46||
              S.aktiv.some(e=>Math.hypot(e.p.K.x-p.K.x,e.p.K.z-p.K.z)<13))continue;
           if(o.cars.some(c=>c!==car && !c.aus && c.axis===a && Math.abs(c.lane-car.lane)<1.9 &&
               (c.s-car.s)*car.dir>0 && (c.s-s)*car.dir<5 && (c.tempoJetzt||0)<1))continue;
@@ -141,7 +141,10 @@
           G(c, 0, 0, 0); dreh(c, p.ruf + .35 * Math.sin(w.pT * .6), dt, 5); if(car){zeig('rufen');if(w.pT>1.3)weiter(2);return zurueck()} if ((w.sucht -= dt) <= 0) { w.sucht = .3; const t = kommt(p) || w.pT > 2.2 && !w.geholt && (w.geholt = o.bringe(taugt, p)); if (t && halte(t, p)) { w.auto = w.e.auto = t; weiter(2); return true; } } if (w.pT > .5) zeig('rufen'); if (w.pT > 26) return aus(); return zurueck();
         }
         const m = car.mesh, D = am(m, 1.52, car.taxiHalt ? car.taxiHalt.vor : .4);
-        if (w.phase === 2) { G(c, 0, 0, 0); dreh(c, Math.atan2(m.position.x - c.pos.x, m.position.z - c.pos.z), dt, 6); if (w.pT % 4.5 < 2.5) zeig('rufen'); if (steht(car)) weiter(3); else {
+        if (w.phase === 2) { G(c, 0, 0, 0); dreh(c, Math.atan2(m.position.x - c.pos.x, m.position.z - c.pos.z), dt, 6); const nah=Math.abs(car.taxiHalt.s-car.s)<5;
+          if (!nah && w.pT%3.8<1.6) zeig('rufen');
+          w.still=steht(car)?(w.still||0)+dt:0;
+          if (w.still>.28) weiter(3); else {
             const rest=Math.abs(car.taxiHalt.s-car.s);
             if(w.rest===undefined||rest<w.rest-.55){w.rest=rest;w.stau=0}
             else w.stau=(w.stau||0)+dt;
@@ -152,9 +155,9 @@
           } return zurueck(); }
         if (w.phase === 3) { const limit=w.privat?12:6; if (geh(c, D, 1.6, .16) || w.pT > limit) { if (w.pT > limit && Math.hypot(D.x - c.pos.x, D.z - c.pos.z) > .8) return aus(); weiter(4); } return true; }
         if (w.phase === 4) {
-          G(c, 0, 0, 0); const t = w.pT; dreh(c, zumWagen(m) - .15, dt, 11); if (t > .22 && !w.auf) { w.auf = true; WG.oeffnen(m, true, 7); o.klang(m.position); }
-          if (t < .62) zeig('griff'); else { zeig('ducken'); const e = gl(.66, 1.22, t), I = am(m, 1.52 - .92 * e, car.taxiHalt.vor - .12 * e); c.pos.x = I.x; c.pos.z = I.z; }
-          if (t > 1.24) { car.wartetFahrer=false; w.e.sitzt=true; if(w.privat)S.zaehler.selbst=(S.zaehler.selbst||0)+1; c.ausser = true; c.visual.root.visible = false; c.pos.x = p.H.x; c.pos.z = p.H.z; if(!w.privat)S.zaehler.ein++; weiter(5); } return true;
+          G(c, 0, 0, 0); const t = w.pT; dreh(c, zumWagen(m) - .15, dt, 11); if (t > .29 && !w.auf) { w.auf = true; WG.oeffnen(m, true, 7); o.klang(m.position); }
+          if (t < .62) zeig('griff'); else { zeig('ducken'); const e = gl(.71, 1.37, t), I = am(m, 1.52 - .92 * e, car.taxiHalt.vor - .12 * e); c.pos.x = I.x; c.pos.z = I.z; }
+          if (t > 1.4) { car.wartetFahrer=false; w.e.sitzt=true; if(w.privat)S.zaehler.selbst=(S.zaehler.selbst||0)+1; c.ausser = true; c.visual.root.visible = false; c.pos.x = p.H.x; c.pos.z = p.H.z; if(!w.privat)S.zaehler.ein++; weiter(5); } return true;
         }
         G(c, 0, 0, 0); if (w.pT > .15 && !w.zu) { w.zu = true; WG.oeffnen(m, false, 10); } if (w.pT > .34 && !w.zuTon) { w.zuTon = true; o.klang(m.position); } if (w.pT > 1.1 && !w.los) { w.los = true; car.taxiHalt = null; fertig(w.e); }
         if (w.pT > (w.privat?12:22) && o.woanders(c)) { c.ausser = false; c.visual.root.visible = true; o.ende(c); return false; } return true;
@@ -202,7 +205,7 @@
     S.takt = function (dt) {
       for (const e of S.aktiv.slice()) if (e.c.vorhaben !== e.w || e.c.state !== 'walk') { fertig(e); if (e.c.ausser && !e.c.vorhaben) { e.c.ausser = false; e.c.visual.root.visible = true; } }
       if (S.nachher) for (let i = S.nachher.length - 1; i >= 0; i--) { const c = S.nachher[i]; if ((c.vergissT -= dt) <= 0) { o.vergiss(c.mesh); S.nachher.splice(i, 1); } }
-      if ((cd -= dt) > 0) return; cd = 1.2; const P = o.held(); if (P.y < -3 || P.y > 40 || o.pause() || S.aktiv.filter(e=>!e.w.privat && e.w.art==="taxi").length >= 2) return; if (neu()) cd = 3.8 + 3.2 * zf();
+      if ((cd -= dt) > 0) return; cd = 1.2; const P = o.held(); if (P.y < -3 || P.y > 40 || o.pause() || S.aktiv.filter(e=>!e.w.privat && e.w.art==="taxi").length >= 2) return; if (neu()) cd = 3.1 + 2.4 * zf();
     };
     return S;
   };
