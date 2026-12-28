@@ -83,7 +83,7 @@ const assert=require('node:assert/strict');
         const unten=v.netzGriff(s.griff.unten,V());
         const a=ende(kurz,false),b=ende(kurz,true),linie=new T.Line3(a,b);
         muss(kurz.visible&&b.distanceTo(oben)<.002&&oben.distanceTo(unten)>.075,'Fehler bei der Übergabe');
-        // Der Faden ragt durch die untere Hand noch knapp fünf Zentimeter hinaus.
+        // Auch die untere Hand muss auf dem sichtbaren Teil des Seils liegen.
         muss(linie.closestPointToPoint(unten,true,V()).distanceTo(unten)<.002,'Untere Hand verfehlt das Seil');
         uebergaben++;
       };

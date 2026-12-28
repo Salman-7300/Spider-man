@@ -16,6 +16,7 @@ const assert=require('node:assert/strict');
       document.getElementById('thilfeZu')?.click();
       d.setzeRegen(0);
       d.evAlleBeenden();
+      d.setzeMissionCd(1e8);
       d.mega.blockiere(true);
       for(const l of [d.enemies,d.cars,d.civilians])l.length=0;
       const ort=k=>v.knochen[k].getWorldPosition(new THREE.Vector3()).sub(p.pos);
@@ -32,6 +33,7 @@ const assert=require('node:assert/strict');
           swing:null,wallInfo:null,zip:null,wall:null,kante:null,wandlauf:false,wandSchwung:0,
           wandSperre:0,jumps:0,landT:0,gleiten:false,wandSteuerung:null,eckBogen:null,eckT:0,
           luftSalto:0,saltoCd:0,warSchwung:0,rollT:0,hartLandung:0,fangPause:0,swingLock:false,
+          kettenPause:0,kettenNr:0,wandTrag:null,netzAbprall:null,haltenT:0,
           luftDreh:null,aufprall:null,gleitAus:0,dreiPunktT:0,aktivGesprungen:false,hockeT:0});
         p.vel.set(0,vy,vz);
         d.kamStart(Math.PI+winkel,.12);
@@ -62,7 +64,9 @@ const assert=require('node:assert/strict');
         const oben=hand(s.hand);
         maxAbstand=Math.max(maxAbstand,ende(faden,false).distanceTo(oben));
         pruefe(maxAbstand<.002,'Netz verfehlt die Hand um '+maxAbstand+' m');
-        pruefe(ende(faden,true).distanceTo(s.anchor)<.002,'Netz verfehlt das Gebäude');
+        // Bei Kurven liegt der Pendeldrehpunkt vor der wirklichen Fassade.
+        const fassade=s.sicht||s.anchor;
+        pruefe(ende(faden,true).distanceTo(fassade)<.002,'Netz verfehlt das Gebäude');
         if(s.griff.unten){
           pruefe(griff.visible && s.hand!==s.griff.unten,'Fehlende Übergabe');
           pruefe(ende(griff,true).distanceTo(oben)<.002,'Unterbrechung am Griff');
@@ -88,10 +92,18 @@ const assert=require('node:assert/strict');
         tasten();tick();
         const art=p.luftDreh?.art;
         tricks.push(art);tick(pause-1);
-        let alt=koerper();
+        let alt=koerper(), pauseAuto=0;
         tasten('netz',w);
-        for(let i=1;i<=46;i++){
+        for(let i=1;i<=46 || p.state==='air';i++){
           tick();
+          // Bei gehaltenem Netz löst die Automatik absichtlich vor dem
+          // nächsten Seil. Nur diese kurze aufsteigende Flugphase zulassen.
+          if(p.state==='air'){
+            pruefe(i>1 && ++pauseAuto<=12 && p.kettenPause>0 && p.vel.y>0 &&
+              !p.onGround && !p.netzAbprall,'Ungeplanter Seilverlust');
+            alt=koerper();
+            continue;
+          }
           pruefe(p.state==='swing' && !p.onGround,'Kette unterbrochen nach '+pause+' Bildern');
           if(i===1){
             pruefe(!p.luftDreh && p.swing.hand!==zuletzt,'Falsche Fanghand');
@@ -103,20 +115,38 @@ const assert=require('node:assert/strict');
           pruefe(maxSchritt<.32,'Glied springt beim Weitergreifen um '+maxSchritt+' m');
           alt=neu;
         }
-        pruefe(v.flugBild.art==='swing','Überblendung endet nicht');
+        pruefe(p.swing && v.flugBild.art==='swing','Überblendung endet nicht');
       }
       // Bei W + Netz an einer Fassade kam für ein Bild die Kletterpose,
       // oder erneuter Kontakt gab pro Bild einen zusätzlichen Startschub.
       start(25,-96,22,-3,19);
       tasten(w,'netz');tick(67);tasten();tick(11);tasten(w,'netz');
-      let beruehrt=false;
       for(let i=0;i<46;i++){
         tick();
-        if(p.netzAbprall)beruehrt=true;
-        pruefe(p.state!=='climb' && !p.onGround && p.vel.y<22,'Ruck an der Fassade');
+        pruefe(p.state==='swing' && !p.onGround && p.vel.y<22,'Ruck auf der Straßengeraden');
+        messen();
       }
-      pruefe(beruehrt && p.state==='swing','Anschluss an der Fassade fehlt');
-      return {tricks,doppelt,maxAbstand,maxSchritt};
+      // Die Route von 1.8.7 ist heute eine freie Straße. Zusätzlich frontal
+      // auf ein echtes hohes Haus schwingen und die Netztaste durchhalten.
+      const haus=d.colliders.filter(c=>c.h>=40&&!c.klein&&!c.keinKlettern&&
+        c.x1-c.x0>=12&&c.z1-c.z0>=12).sort((a,b)=>b.h-a.h)[0];
+      start((haus.x0+haus.x1)/2,haus.z0-3,16,-2,17);
+      tasten(w,'netz');
+      let lauf=0,gestartet=false,ab=false,weiter=false;
+      for(let i=0;i<68;i++){
+        tick();
+        if(i===0)gestartet=p.state==='swing';
+        pruefe(!p.onGround && p.vel.y<22,'Ruck an der Fassade');
+        if(p.state==='climb'){
+          pruefe(p.wandTrag&&p.wandlauf&&!ab,'Unerwarteter Klettergriff');
+          lauf++;
+        }
+        if(lauf&&p.netzAbprall&&p.state==='air')ab=true;
+        if(ab&&p.state==='swing'){weiter=true;messen();}
+      }
+      pruefe(gestartet&&lauf>=28&&lauf<=39&&ab&&weiter&&p.state==='swing',
+        'Kein durchgehender Wandlauf mit Anschluss an den nächsten Schwung');
+      return {tricks,lauf,doppelt,maxAbstand,maxSchritt};
     });
     assert.deepEqual(errors,[]);
     assert.deepEqual(daten.tricks,['vorwaerts','rueckwaerts','seitlich','schraube','vorwaerts']);

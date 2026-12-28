@@ -6,12 +6,32 @@
     const V=(...a)=>new T.Vector3(...a), pi=Math.PI;
     const clamp=n=>Math.max(0,Math.min(1,n)), ease=(a,b,t)=>{const u=clamp((t-a)/(b-a));return u*u*(3-2*u)};
     // Lautstärke der Vokale aus Miras drei Aufnahmen in bahn164.bin.
-    // 25 Werte je Sekunde, Band 175–2100 Hz, zwischen den Werten überblenden.
-    const stimmen=[
-      [5.16,'001562157aa97464369862102bffeb421010000014226a414dfccedb5229b3128c722346cedbddded62578510000'],
-      [8.95,'0018799db8bec56bdeec88824ced9aa7200000001787982012adb647db2000266431000000'],
-      [56.94,'00019efec71019efc841266554100000001352005b54995102665431000'],
-    ].map(([ab,spur])=>[ab,Array.from(spur,c=>parseInt(c,16)/15)]);
+    // 25 Werte je Sekunde, Band 160–2700 Hz, zwischen den Werten überblenden.
+    const stimmen=[[5.16,"001efef5ad1daedd698bbcb87114443200000000035659b509ffcbc842fe23cfd143befffdbff357a20000"],[8.95,"0005bc5ccfd4cf83ea9dfedf8403cfee98e7000000000009c36bccd969fffffefc522210000"],[56.81,"013dfe73200001223beefc537ffeffc4100000018d435ae5ff6323becaa6300"]].map(([ab,spur])=>[ab,Array.from(spur,c=>parseInt(c,16)/15)]);
+    // Rhubarb 1.14 · phonetic. Mouth shapes are authored in clip time.
+    const phon=[[5.16,3.41,[[0.0,"X"],[0.08,"B"],[0.31,"A"],[0.39,"C"],[0.52,"B"],[0.66,"C"],[0.87,"B"],[0.94,"C"],[1.08,"B"],[1.29,"X"],[1.63,"B"],[1.78,"A"],[1.86,"B"],[2.37,"G"],[2.51,"F"],[2.58,"B"],[2.65,"G"],[2.72,"B"],[3.0,"F"],[3.21,"B"],[3.28,"X"]]],[8.95,2.979,[[0.0,"X"],[0.09,"B"],[0.66,"C"],[0.87,"B"],[0.94,"A"],[1.02,"B"],[1.45,"X"],[1.86,"B"],[1.93,"F"],[1.99,"A"],[2.07,"E"],[2.13,"F"],[2.39,"C"],[2.46,"B"],[2.53,"F"],[2.67,"B"],[2.74,"A"],[2.86,"X"]]],[56.81,2.509,[[0.0,"X"],[0.04,"G"],[0.11,"C"],[0.17,"B"],[0.38,"X"],[0.51,"B"],[0.59,"A"],[0.69,"B"],[0.93,"D"],[1.13,"C"],[1.21,"G"],[1.28,"B"],[1.35,"X"],[1.57,"B"],[1.82,"C"],[1.89,"B"],[2.45,"X"]]]];
+    // Opening, rounding, width, lower-lip tension.
+    const shapes={X:[0,0,0,0],A:[0,0,-.17,-.41],B:[.17,0,.54,0],C:[.57,.04,.57,0],D:[.96,.07,.28,0],
+      E:[.6,.62,-.42,0],F:[.33,1,-.82,0],G:[.08,0,.42,.93],H:[.43,.04,.21,.12]};
+    function lips(q,t,amp){
+      const shape=q.formMund;if(!shape)return amp;
+      shape.set(0,0,0);
+      for(const [start,len,keys] of phon){
+        const x=t-start+.026;if(x<0||x>=len)continue;
+        let a=0;
+        while(a+1<keys.length&&x>=keys[a+1][0])a++;
+        const left=keys[a][0],right=keys[a+1]?.[0]??len;
+        const towards=x>(left+right)*.5?1:-1;
+        const b=keys[a+towards],cur=shapes[keys[a][1]],next=b?shapes[b[1]]:cur;
+        const span=Math.min(.052,(right-left)*.49);
+        const u=.5*(1-ease(0,span,towards>0?right-x:x-left));
+        const val=i=>cur[i]*(1-u)+next[i]*u;
+        const weight=ease(0,.14,amp);
+        shape.set(val(1)*weight,val(2)*weight,val(3)*Math.max(.4,weight));
+        return val(0)*(.28+.79*amp)*(.5+.5*weight);
+      }
+      return amp;
+    }
     function miene(q,t){
       if(!q.filmMiene)return;
       let mund=0;
@@ -26,8 +46,8 @@
       const blinzeln=lid(6.158)+lid(8.832)+lid(29.419)+lid(57.92)+ease(59.364,59.56,t);
       const alarm=ease(5.77,6.12,t)*(1-ease(6.26,6.76,t));
       const bremse=ease(28.6,29.24,t)*(1-ease(29.48,30.23,t));
-      q.filmMiene.set(Math.min(1,mund+.165*alarm+.12*bremse),.84*hoch-.9*frei+.34*alarm-.56*bremse,
-        blick+.42*bremse-.23*alarm,Math.min(1,blinzeln+.27*bremse+.2*frei));
+      q.filmMiene.set(Math.min(1,lips(q,t,mund)+.095*alarm+.12*bremse),.84*hoch-.9*frei+.34*alarm-.56*bremse,
+        blick+.42*bremse-.23*alarm,Math.min(1,blinzeln+.27*bremse+.045*frei));
     }
     const root=new T.Group(), welt=new T.Group(), Batch=window.WEB_HERO_VISUALS.werkstatt.Batch;
     root.name='KraftwerkFilm'; root.position.y=Y; o.szene.add(root,welt);
@@ -54,11 +74,13 @@
     }
     const phone=gruppe(welt), phoneParts=new Batch();
     phoneParts.box(.094,.181,.019,0,0,0,0x12171e);
-    phoneParts.box(.088,.171,.011,0,0,-.006,0xc0ad86);
+    phoneParts.box(.088,.171,.011,0,0,-.006,0x294457);
     phoneParts.box(.066,.024,.009,0,.064,-.012,0x132334);
-    for(let i of [-.022,.001,.024])phoneParts.box(.016,.016,.009,i,.063,-.017,0x6097ab);
-    phoneParts.box(.083,.159,.004,0,.001,.012,0x397288);
+    for(let i of [-.022,.001,.024])phoneParts.box(.016,.016,.009,i,.063,-.017,0x548695);
+    phoneParts.box(.083,.159,.004,0,.001,.012,0x16416a);
     phoneParts.box(.041,.009,.006,0,-.036,.013,0x91ffd5);
+    for (const x of [-.038,.038])phoneParts.box(.003,.166,.003,x,0,-.013,0x6091a9);
+    phoneParts.box(.015,.004,.002,0,.003,-.014,0x7bbec9);
     fertig(phoneParts,phone,hell);
     const cv=document.createElement('canvas');cv.width=cv.height=96; const ctx=cv.getContext('2d');
     const gr=ctx.createRadialGradient(48,48,0,48,48,48);
@@ -80,7 +102,7 @@
       v.telefonArm?.(ohr,w);v.handForm?.('R','halten',V(0,1,0),links,.97);
       v.root.updateMatrixWorld(true);
       phone.position.copy(k.righthand.getWorldPosition(V())).addScaledVector(links,.045);
-      phone.position.y+=.075;phone.scale.setScalar(.91);phone.rotation.set(0,y+pi/2,-.12);
+      phone.position.y+=.075;phone.scale.setScalar(.86);phone.rotation.set(0,y+pi/2,-.12);
       phone.visible=true;
     }
     // Die Anlage ist Kulisse, kein Teil des Verkehrsnetzes der offenen Welt.
@@ -187,7 +209,16 @@
     b.box(710,1,285,0,-12.19,-30,0x071831);
     // Zusätzliche Lastplatte für Basalts Hände, direkt unter dem Träger.
     steg.box(1.58,.18,.88,-5,-1.62,-7.126,0x4c3a32);
-    steg.box(1.62,.056,.893,-5,-1.71,-7.126,rost);
+    steg.box(1.62,.056,.893,-5,-1.71,-7.126,0x243b52);
+    // Auflager aus Stahl mit Versteifungsrippen und zwei genieteten Griffflächen.
+    for(const i of [-1,1]){
+      const x=-5+i*.296;
+      steg.box(.319,.012,.51,x,-1.74,-7.127,0x273b48);
+      for(const z of [-7.36,-6.91])for(const a of [-1,1])
+        steg.box(.036,.024,.036,x+a*.135,-1.746,z,0x627588);
+      steg.box(.074,.05,.79,-5+.685*i,-1.741,-7.127,0x1e2c36);
+      for(let j=0;j<4;j++)warn.box(.092,.012,.036,-5+i*(.118+.183*j),-1.719,-6.675,0xe6a24f);
+    }
     const lichter=[];
     for(let i=-4;i<=4;i++){
       const x=17*i,y=6.4+Math.sin(5*i)*3.3,z=-30-Math.abs(i%2)*6;
@@ -380,9 +411,28 @@
     const blauZug=zug(0), gelbZug=zug(1);
     // Die Fahrerin trägt die Dienstmütze auch beim Aussteigen.
     const kopfBindung=new T.Quaternion(-.14184,.00332,.02318,.98961).normalize();
-    const kappe=gruppe(),stoff=new Batch();kreis(stoff,.133,.085,0,.007,0,0x132339);
-    kreis(stoff,.119,.012,0,-.01,0,0xd78f32);stoff.box(.187,.018,.112,0,-.027,.092,rand);
-    stoff.box(.038,.037,.014,0,.016,.122,0xffcd6a);kreis(stoff,.137,.024,0,.044,0,0x293f69);fertig(stoff,kappe);
+    const kappe=gruppe(),stoff=new Batch();
+    // Tapered navy cap, brass piping and transit insignia in one mesh.
+    function hut(oben,unten,h,y,farbe,sx=1,sz=1,z=0,tilt=0) {
+      const g=new T.CylinderGeometry(oben,unten,h,36,1).toNonIndexed();
+      const M=new T.Matrix4().compose(V(0,y,z),new T.Quaternion().setFromAxisAngle(V(1,0,0),tilt),V(sx,1,sz));
+      stoff.geometry(g,farbe,M);g.dispose();
+    }
+    hut(.116,.115,.033,-.006,0x0b1626,.94,1.02);
+    hut(.119,.116,.005,.006,0xd59f47,.94,1.025);
+    hut(.131,.117,.037,.026,0x142440,.94,1.04,0,-.045);
+    hut(.122,.131,.013,.049,0x1e3854,.94,1.04,0,-.042);
+    hut(.099,.122,.009,.057,0x213c58,.94,1.04,0,-.042);
+    hut(.089,.09,.008,-.018,0x0c1520,1.05,.651,.091,.055);
+    hut(.019,.019,.006,.02,0xffc15b,1,1,.133,pi/2);
+    hut(.015,.015,.006,.02,0x103953,1,1,.135,pi/2);
+    for(const s of [-1,1]) {
+      stoff.box(.004,.015,.004,.006*s,.021,.14,0xffcc66);
+      stoff.beam([.012*s,.021,.132],[.048*s,.028,.118],.004,.003,0xe9a64a);
+      stoff.beam([.013*s,.014,.132],[.037*s,.018,.121],.003,.003,0xce9648);
+    }
+    stoff.box(.011,.004,.004,0,.014,.14,0xffcc66);
+    fertig(stoff,kappe);
     // Je einer der gelben Griffe bei -3.44, -5.52, -7.60 und -9.68 m,
     // jeweils um 57 cm versetzt. Haltepunkte sind im Wagen befestigt.
     const gaesteDaten=[
@@ -442,7 +492,7 @@
         m.quaternion.setFromUnitVectors(achse,d.normalize());m.updateMatrix();o.setMatrixAt(o.count++,m.matrix);
       },ende(){o.visible=o.count>0;o.instanceMatrix.needsUpdate=true}};
     }
-    const seil=pool(272,0xeaffff), blauLicht=pool(135,0x537dff,.39),blitz=pool(141,0xc0fbff),partikel=pool(146,0xffbb60);
+    const seil=pool(438,0xd4f7ff), blauLicht=pool(135,0x537dff,.39),blitz=pool(141,0xc0fbff),partikel=pool(146,0xffbb60);
     const ladungen=Array.from({length:6},()=>licht(0,0,0,0x81edff,1.58));
     const stromLicht=licht(0,0,0,0x71a1ff,3.8),wucht=licht(0,0,0,0xff9947,1);
     const jet=Array.from({length:2},()=>[geo(new T.ConeGeometry(1,1,12),uni(0x279eff,.49)),
@@ -481,7 +531,7 @@
         const pack=ease(flug[i]+.051,flug[i]+.243,t)*(1-frei);
         const dir=V(-.5,.18,i?-.38:.38).normalize();
         v.handForm?.(s,'locker',dir,V(0,-1,0));
-        v.handForm?.(s,'faust',null,null,pack);
+        v.handForm?.(s,'seil',null,null,pack);
         v.handForm?.(s,'netz',null,null,wurf);
         v.root.updateMatrixWorld(true);
         const hand=punkt(v,name);
@@ -499,7 +549,7 @@
         // Über beide vorderen Außenkanten, seitlich am Wagen vorbei.
         const b=V(r.a+.074,1.203+.083*j,-1.42+1.438*s).lerp(start,1-u+u*frei);
         const end=f.clone().lerp(b,.107);
-        const k=.011+.004*r.zug;
+        const k=.009+.004*r.zug;
         const straff=ease(.53,1,u)*(.64+.36*r.zug);
         // Sechs Seile gleiten über die Rundung des Eckpfostens.
         const ein=b.clone().lerp(start,.115),aus=b.clone().lerp(end,Math.min(.4,.126/Math.max(.01,b.distanceTo(end))));
@@ -510,21 +560,29 @@
         }
         for(let st=0;st<2;st++){
           const von=st?aus:start, bis=st?end:ein;
-          const n=st?7:4,laenge=von.distanceTo(bis);
+          const n=st?7:10,laenge=von.distanceTo(bis);
           const sag=Math.min(.33,laenge*.11)*(1-straff)*(.57+.43*Math.cos(t*14+j));
-          let alt=von;
+          // Kurze Fasern winden sich vor der Hand um den tragenden Strang.
+          let alt=von,vorFaser=von;
           for(let l=1;l<=n;l++){
             const q=l/n,p=von.clone().lerp(bis,q),w=Math.sin(q*pi);
             p.y-=sag*w;p.z+=w*.049*Math.sin(q*7+t*23)*(1-straff);
             seil.strich(alt,p,k*(st?1.12:.87));alt=p;
+            if(!st&&straff>.1&&staerke()>.35){
+              const rot=12.56*q+j*2.08, d=w*(.025-.011*r.zug)*u;
+              const neben=p.clone().add(V(0,d*Math.cos(rot),d*Math.sin(rot)));
+              seil.strich(vorFaser,neben,.0047);vorFaser=neben;
+            }
           }
         }
-        let vor=null;
+        let vor=null, innen=null;
         for(let i=0;i<=6;i++){
           const w=i*pi/3,q=f.clone().add(V(0,.468*Math.cos(w)*u,.483*Math.sin(w)*u));
           if(i)seil.strich(vor,q,.008);
           if(i!==6)seil.strich(end,q,.012);
-          vor=q;
+          const stern=end.clone().lerp(q,.38+.062*(i%2));
+          if(innen)seil.strich(innen,stern,.006);
+          innen=stern;vor=q;
         }
         if(j>=2&&u>.951)for(let k=1;k<=5;k++){
           const q=k/6,p=b.clone().lerp(end,q),d=b.clone().lerp(anker[j-2],q);
@@ -548,7 +606,7 @@
     }
     // Gerichtete Notlampen und Korona bleiben an der Lok bzw. am Speer.
     const notlicht=[licht(.1,1.03,0,0x36dcff,2,blauZug[0]),licht(.1,1.03,0,0xff8826,2,gelbZug[0])];
-    const split=pool(60,0x714634);
+    const split=pool(68,0x604e47);
     function geröll(t,r){
       split.start();
       if(t>=43.65&&t<48.3&&staerke()>0) for(const ab of [43.72,44.52,45.4,46.83]){
@@ -578,12 +636,16 @@
         const fus=punkt(v,i?'rightfoot':'leftfoot'),w=v.root.rotation.y;
         const seite=(i?1:-1)*(.12+.18*r.stoss);
         const druck=V(-Math.sin(w)+seite*Math.cos(w),-.17-.34*r.stoss,-Math.cos(w)-seite*Math.sin(w)).normalize();
-        const schub=1-.71*r.stoss+.57*ease(21.22,21.65,t)*(1-ease(22,22.64,t));
+        const schub=(.90-.56*r.stoss+.53*ease(21.22+i*.056,21.65,t)*(1-ease(22,22.64,t)))*
+          (.98+.035*Math.sin(t*23+1.9*i));
+        // Der innere, heißere Teil brennt kurz und hell am Stiefel.
+        const kern=.49+.052*Math.sin(16*t+2.2*i);
         c.position.copy(fus).addScaledVector(druck,.127);
         c.scale.setScalar(.41+.46*schub);
-        for(const [p,f] of [[a,1],[b,.57]]){
+        for(const [p,f] of [[a,1],[b,kern]]){
           const d=(.916+.064*Math.sin(33*t+i))*f*schub;
-          p.scale.set(.095*f*schub,d,.095*f*schub);
+          const radius=.082*(p===a?1:.72)*(.65+.35*schub);
+          p.scale.set(radius,d,radius);
           p.quaternion.setFromUnitVectors(V(0,1,0),druck);
           p.position.copy(fus).addScaledVector(druck,.07+d*.5);
         }
@@ -605,7 +667,8 @@
         for(const s of ['left','right'])funken.emit(punkt(v.orkan,s+'hand'),'wind',.31*w);
       }
       if(t>43.34&&t<47&&v.basalt)for(const s of ['left','right']){
-        funken.emit(punkt(v.basalt,s+'hand').add(V(0,-.8,0)),'rock',.74+.17*Math.sin(t*7));
+        const w=.33+.35*Math.exp(-(((t-45.03)/.23)**2));
+        funken.emit(punkt(v.basalt,s+'hand').add(V(0,-.09,0)),'rock',w);
       }
       if(t>=39.29&&t<47.4&&v.sehne)funken.emit(punkt(v.sehne,'lefthand'),'arrow',ease(39.35,40.86,t));
       if(t>47.84&&t<48.43)funken.emit(V(11.92,.74,1.38),'rock',1-ease(47.86,48.43,t));
@@ -648,7 +711,11 @@
       }
       if(t>41.44&&t<47.06&&staerke()>.01)for(let x of [-10.91,.86])sprueht(V(x,r.hub-1.11,-6.83),t,.87,Math.sign(x));
       pfeil.visible=t>=47.36&&t<48.43;
-      if(t<47.36&&t>=39.29&&v.sehne?.root.visible)p0=punkt(v.sehne,'lefthand');
+      if(t<47.36&&t>=39.29&&v.sehne?.root.visible){
+        p0=punkt(v.sehne,'lefthand');
+        const n=v.sehne.pfeilStart;
+        if(n){const a=n.clone();a.y-=Y;if(a.distanceToSquared(p0)<.42)p0=a}
+      }
       if(pfeil.visible){
         const a=p0||V(3.65,1.37,3.68),end=V(11.62,.766,1.369),u=clamp((t-47.36)/.5);
         const dir=end.clone().sub(a).normalize();
@@ -710,13 +777,21 @@
           // des Kopfknochens richtet den Schirm auf das Gesicht aus.
           q.knochen.head.getWorldQuaternion(kappe.quaternion);
           kappe.quaternion.multiply(kopfBindung);
-          kappe.position.copy(punkt(q,'head')).add(V(0,.162,.001).applyQuaternion(kappe.quaternion));
+          kappe.position.copy(punkt(q,'head')).add(V(0,.163,-.004).applyQuaternion(kappe.quaternion));
           q.handForm?.('L','halten');if(!phone.visible)q.handForm?.('R','locker');
           if(t<52.6){
             const w=griffe[0].rotation.z;
             const ansatz=V(r.a-1.024-.219*Math.sin(w)-.074,Y+.811+.219*Math.cos(w)+.023,-1.694);
             q.handAn?.('L',ansatz,1,.11);
-            q.handForm?.('L','halten',V(1,-.28,0),V(-.28,-1,0));
+            q.handForm?.('L','hebel',V(1,-.28,0),V(-.28,-1,0));
+            // Kontakt zwischen den gebeugten Fingern und der Achse des Griffs nachführen.
+            if(q.netzGriff && q.knochen.lefthandmiddle1){
+              q.knochen.lefthand.updateWorldMatrix(true,true);
+              const griff=q.netzGriff('L',V(0,0,0));
+              const delta=ansatz.clone().add(V(.074,-.023,0)).sub(griff).clampLength(0,.068);
+              q.handAn('L',ansatz.add(delta),1,.11);
+              q.handForm('L','hebel',V(1,-.28,0),V(-.28,-1,0));
+            }
             if(t>28.4&&t<30.21){
               const kontakt=ease(28.41,28.988,t)*(1-ease(29.96,30.19,t));
               q.handAn?.('R',V(r.a-.922,Y+.856,-1.024),kontakt,.042);
@@ -762,8 +837,10 @@
           const w=kobalt.root.rotation.y,avant=V(Math.sin(w),0,Math.cos(w));
           for(const [s,i] of [['L',1],['R',-1]]){
             const but=V(r.b,Y+1.183,r.z).addScaledVector(avant,-.152).addScaledVector(V(Math.cos(w),0,-Math.sin(w)),.283*i);
-            const schliesst=ease(20.74,20.938,t);
-            kobalt.handAn?.(s,but,schliesst,.293);
+            const schliesst=ease(20.79+(i<0?.035:0),20.987,t);
+            // Stoß beim ersten Kontakt am Zug über versetzte Ellbogen abfedern.
+            const druck=ease(20.97,21.105,t)*(1-ease(21.105,21.57,t));
+            kobalt.handAn?.(s,but,schliesst,.224+.181*druck+.038*i);
             kobalt.handForm?.(s,'stuetzen',V(.12*avant.x,.98,-i*.18),avant,schliesst);
           }
           kobalt.root.updateMatrixWorld(true);
@@ -771,7 +848,7 @@
         if(basalt&&basalt.root.visible&&t>43.4&&t<54){
           for(const [s,i] of [['L',1],['R',-1]]){
             const start=s==='L'?52.52:52.638, kontakt=1-ease(start,start+.112,t);
-            if(kontakt>0)basalt.handAn?.(s,V(-5+i*.296,Y+r.hub-1.789,-7.062),kontakt,.25);
+            if(kontakt>0)basalt.handAn?.(s,V(-5+i*.296,Y+r.hub-1.789,-7.062),kontakt,.22+.095*Math.sin((t-43.4)*3.1+i*.36));
             basalt.handForm?.(s,'locker',null,null,1-kontakt);
             if(kontakt>0)basalt.handForm?.(s,'stuetzen',V(-.26*i,0,-1),V(0,1,0),kontakt);
           }

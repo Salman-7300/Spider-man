@@ -6,7 +6,7 @@ const {runtime,model,loadClip,THREE:T}=require('./animation-test-runtime.cjs');
 const r=runtime(),{V3:V,clamp:klemm}=r.env, env={window:{THREE:T},THREE:T};
 const weich=x=>klemm(x,0,1)**2*(3-2*klemm(x,0,1));
 r.run(r.source.slice(r.source.indexOf('const bewegungsPosen ='),r.source.indexOf('function netzUebergang(')));
-r.run(r.source.slice(r.source.indexOf('const HAND_FORM ='),r.source.indexOf('function makeCharacterVisual(')));
+// Die Handformen lädt jetzt die gemeinsame Laufzeit für alle Rig-Tests.
 const pose=r.run('bewegungsPose');
 const ctx=new Proxy({}, {get:(obj,key)=>obj[key]||(()=>({addColorStop(){}}))});
 env.document={createElement:()=>({getContext:()=>ctx})};
@@ -92,5 +92,21 @@ test('Bremsen und erneuter Antritt mit einer anderen Beinlänge behalten endlich
     }
     if(vorher)assert.ok(Math.abs(L.bein-vorher)>.02);
     assert.equal(L.figur,v);assert.ok(schritt.left&&schritt.right);
+  }
+});
+
+test('Miras linke Hand bleibt auch am bewegten Bremshebel',()=>{
+  const mira=r.env.makeGlbVisual(model([loadClip('idle')],'civilian2'));
+  mira.modell='civilian2';
+  for(const [a,b] of [[5.12,7.52],[29,30.4],[8,9]]){
+   for(let t=a;t<b;t+=1/60){
+    const z=bild('mira',mira,t);
+    mira.root.updateMatrixWorld(true);
+    const x=mira.netzGriff('L',V());
+    const ease=(a,b,t)=>weich((t-a)/(b-a));
+    const w=.123*ease(5.45,6.04,t)+.81*ease(28.17,28.76,t)-.114*ease(28.76,28.94,t)+.109*ease(28.96,29.21,t);
+    const target=V(z.a-1.024-.219*Math.sin(w),B.hoehe+.811+.219*Math.cos(w),-1.694);
+    assert.ok(x.distanceTo(target)<.002, 'Griff verrutscht bei '+t+' s');
+   }
   }
 });

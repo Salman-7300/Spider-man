@@ -69,7 +69,24 @@
     const gK = { in: (u) => u ** 2.4 }, gW = (u) => u * u * (3 - 2 * u), GF = ['h', 's', 'kopf', 'hl', 'hr', 'fl', 'fr'], PG = { b: 0, k: [0, 0] };
     const bildBei = (L, t) => { let i = 0; while (i < L.length - 2 && t >= L[i + 1][0]) i++; const a = L[i], b = L[i + 1], k = (gK[b[2]] || gW)(klemm((t - a[0]) / (b[0] - a[0]), 0, 1)); for (const n of GF) PG[n] = a[1][n].map((x, j) => x + ((b[1][n][j] || 0) - x) * k); return PG; };
     function geste(n, ab) { K.geste = { n, t: ab || 0, d: GB[n].d }; p.attack = null; p.attackCd = Math.max(p.attackCd || 0, GB[n].d * .45); K.haltT = Math.max(K.haltT || 0, GB[n].d * .62); }
-    function gestenTakt(dt, v) { const q = K.geste; if (!q) return; q.t += dt; if (q.t >= q.d || K.flug || p.dead || p.state !== 'ground' || p.attack || o.zu()) { K.geste = null; return; } if (!v || !v.marionette || !v.knochen) return; A.haltung(v, bildBei(GB[q.n].l, q.t), klemm(q.t / .07, 0, 1) * klemm((q.d - q.t) / .18, 0, 1)); }
+    function gestenTakt(dt, v) { const q = K.geste; if (!q) return; q.t += dt; if (q.t >= q.d || K.flug || p.dead || p.state !== 'ground' || p.attack || o.zu()) { K.geste = null; return; } if (!v || !v.marionette || !v.knochen) return; const gewicht=klemm(q.t / .07, 0, 1)*klemm((q.d-q.t)/.18,0,1);
+      const bild=bildBei(GB[q.n].l,q.t);
+      if(q.n==='beben'){
+        // Versetzt ausholen, im ersten Ring beide Fäuste aufsetzen.
+        const hol=Math.sin(Math.PI*klemm(q.t/.38,0,1));
+        const welle=t=>Math.exp(-(((q.t-t)/.065)**2));
+        const druck=welle(.43)+.61*welle(.59)+.38*welle(.75);
+        bild.s[1]+=.31*hol;bild.h[4]+=.14*hol;
+        bild.hl[0]-=.12*hol;bild.hr[0]+=.16*hol;bild.hr[2]-=.12*hol;
+        bild.h[2]-=.052*druck;bild.kopf[0]+=.14*druck;
+        bild.s[0]+=.083*druck;
+      }
+      A.haltung(v,bild,gewicht);
+      if(q.n==='beben'||q.n==='reihe'){
+        const last=klemm(q.t/.21,0,1)*(1-klemm((q.t-.63)/.39,0,1));
+        for(const s of ['L','R'])v.handForm?.(s,'faust',null,null,last*gewicht);
+      }
+    }
     K.gestik = geste;
 
     const RIESE = K.riese = window.CITY_BERGFORM && o.bergHaut ? window.CITY_BERGFORM(T, K, o, A) : null;

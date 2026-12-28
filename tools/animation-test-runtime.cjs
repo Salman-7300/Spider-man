@@ -152,6 +152,7 @@ function runtime(source = fs.readFileSync(path.join(root, 'game.js'), 'utf8')) {
     between('const GANG_REF =', 'const GLB_ANIM_PARTS ='),
     between('const ANGRIFF_FENSTER =', 'const GLB_CLIP_PATTERNS ='),
     between('const GLB_CLIP_PATTERNS =', '/* ---- Netz-Kostüm:'),
+    between('const HAND_FORM =', 'function makeCharacterVisual('),
     between('function makeGlbVisual(', 'function makeProceduralVisual('),
     between('let camYaw =', '/* Bodenhöhe unter einem einzelnen Fuß'),
   ].join('\n'), context);

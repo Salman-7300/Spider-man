@@ -85,7 +85,19 @@
       p.position.y+=fels?-.92:nahbild?.24:.84;
       p.color.setHex(sturm?0x6deaff:fels?0xff8029:innen?0xffb188:t>54?0xffc28e:0xffac65);
       const puls=innen?.84+.16*Math.sin(6*t)*effekt:1;
-      p.intensity=(nahbild?1.07:fels?2.45:2.13)*(1+1.23*m)*puls*(1+schlag*effekt*.58);
+      p.intensity=(nahbild?1.07:fels?1.32:2.13)*(1+1.23*m)*puls*(1+schlag*effekt*.58);
+      if(fels){
+        // Am Stahlträger bleibt ein kühles Gegenlicht. Nur beim Kontakt flammt Glut auf.
+        h.intensity=.74;h.groundColor.setHex(0x5c3a39);
+        p.color.setHex(0xff9b54);p.position.y-=.37;
+        s.intensity=1.42+.18*schlag*effekt;
+      }
+      if (nahbild){
+        s.intensity=.84;
+        h.intensity=.82;h.groundColor.setHex(0x4e4656);
+        p.intensity=(innen?.66:.43)*(1+.68*m)*puls;
+        p.position.y+=.13;p.color.setHex(innen?0xffdfbb:0xffe6ce);
+      }
     }
     function nach(){
       if(!an)return;

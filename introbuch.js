@@ -303,10 +303,14 @@
       [47.36,'anker',[3,0,3.8],1.86],[47.484,'nachschuss',[3,0,3.8],1.87],[47.83,'bogen',[3,0,3.8],1.89],[48.58,'gerade',[3,0,3.8],1.9],[50,'schau',[3,0,3.8],2.31]);
     const fels=(v,dt,A)=>{
       const t=A.t,r=route(t),f=stemmen(t),s=stemmen(t-.074);
-      const druck=(1-f)*.014*Math.sin(t*39);
+      // Erst geht das Gewicht auf das vorstehende Bein. Beim Abfangen
+      // sinkt das Becken ein, der Rücken richtet sich zeitversetzt auf.
+      const last=(x)=>rampe(x-.14,x,t)*(1-rampe(x,x+.42,t));
+      const einsinken=last(43.86)+.77*last(45.03)+.36*last(46.43);
+      const druck=(1-f)*.008*Math.sin(t*23);
       mitfahrt(v,t,[[42.3,'last',[0,0,0],0],[54,'heben',[0,0,0],0]],-5,-7.11,0,p=>{
-        p.h=[-.036-.055*(1-f),.051*Math.sin(t*3)*(1-f),.564+.32*f,.185-.164*f,.064*(1-s),druck];
-        p.s=[.113-.16*s,.055*(1-f),-.044*(1-f)];
+        p.h=[-.036-.055*(1-f)+einsinken*.028,.051*Math.sin(t*3)*(1-f),.564+.32*f-.073*einsinken,.185-.164*f+.086*einsinken,.064*(1-s),druck-.037*einsinken];
+        p.s=[.113-.16*s+.047*last(45.12),.055*(1-f)+.062*einsinken,-.044*(1-f)+.027*einsinken];
         p.k=[-.46+.223*f+druck,-.16*(1-f)];
         p.fl=[.157,.259,.103,0];p.fr=[-.212,-.251,.103,0];
         p.hl=[.047,.323,r.druckHoehe-.064];p.hr=[.048,-.323,r.druckHoehe-.064];
@@ -346,7 +350,7 @@
       { ab: 0, ...set(kabine,fest([-23,5.6,22],[-13,3.8,14],[1,4,-21],[-2,2,-16],52,46,-.038)) },
       { ab: 1.26, ...set(kabine,fest([10,-.27,1.9],[3.3,.77,.15],[-1,.81,-1.42],[-.28,1.06,-1.42],43,49,-.035),{fahrt:beiA}) },
       { ab: 2.67, ...dach(fest(rad(ort,[1.65,1.54,1.172]),rad(ort,[.893,1.58,1.09]),rad(ort,[.04,1.465,0]),rad(ort,[.079,1.506,0]),31,27)) },
-      { ab: 5.1, ...set(kabine,fest([-.026,1.398,-.347],[-.601,1.289,-.74],[-1.385,1.207,-1.504],[-1.396,1.262,-1.506],36,33),{fahrt:beiA}) },
+      { ab: 5.1, ...set(kabine,fest([-.15,1.309,-.56],[-.52,1.265,-.79],[-1.366,1.243,-1.49],[-1.414,1.26,-1.486],32,29),{fahrt:beiA}) },
       { ab: 7.52, ...set(kabine,fest([-2.29,1.37,-1.51],[-3.14,1.42,-1.42],[-6.74,1.12,-1.48],[-7.54,1.17,-1.39],62,56,.042),{fahrt:beiA}) },
       { ab: 9.02, ...set(kabine,fest([-1.472,1.37,-.36],[-1.149,1.198,-.477],[-.434,1.118,-.623],[-.433,1.141,-.612],42,34),{fahrt:beiA}) },
       { ab: 10.37, ...set(kabine,fest([-10,.58,.791],[-4.53,.967,-1.023],[1,.81,-1.46],[.38,1.026,-1.38],45,39,-.038),{fahrt:beiB}) },
@@ -368,7 +372,7 @@
       { ab: 39.29, ...set({...alle,sehne:schuss},fest([4.795,.858,5.775],[3.088,1.616,5.454],[3.264,1.066,3.809],[3.372,1.381,3.697],44,40),bogen(39.29)) },
       { ab: 41.55, ...set({...alle,sehne:schuss},fest([13,20,40],[9,17,35],[9,.94,-1.42],[8,.53,-1.42],54,51,-.018),bogen(41.55)) },
       { ab: 42.64, ...set({...alle,sehne:schuss},fest([1.62,2.98,-12],[-.72,1.67,-14.5],[-5,-1.3,-8.34],[-5,-2.61,-8.34],53,46,.063),bogen(42.64)) },
-      { ab: 43.34, ...set({...alle,basalt:fels,sehne:schuss},fest([-6.799,-5.057,-4.72],[-4.4,-5.077,-4.906],[-5,-4.742,-7.001],[-5,-4.103,-7.09],53,45,-.04),bogen(43.34)) },
+      { ab: 43.34, ...set({...alle,basalt:fels,sehne:schuss},fest([-6.799,-5.057,-4.72],[-4.11,-4.944,-4.56],[-5,-4.742,-7.001],[-5,-3.96,-7.09],52,44,-.035),bogen(43.34)) },
       { ab: 45.59, ...set({...alle,basalt:fels,sehne:schuss},fest([-2.528,-4.806,-4.275],[-3.14,-3.298,-4.261],[-5,-4.281,-7.026],[-5,-2.289,-7.15],43,45,.03),bogen(45.59)) },
       { ab: 47, ...set({...alle,sehne:schuss},fest([2.84,1.554,5.048],[3.55,1.59,5.147],[3.264,1.354,3.783],[3.72,1.379,3.625],46,41,-.058),bogen(47)) },
       { ab: 47.45, ...set({...alle,sehne:schuss},{...fest([-.94,.287,1.24],[-1.06,.371,.48],[.121,0,-.076],[.27,-.036,-.1],36,44,-.066),pfeil:true},bogen(47.45)) },
@@ -378,7 +382,7 @@
       { ab: 51.96, ...set({...alle,basalt:fels,sehne:schuss},fest([-7.81,2.57,-4.93],[-13.55,1.59,-4.825],[-1.7,1.13,-5.17],[-5.47,1.18,-5.6],63,58,.077)) },
       { ab: 52.51, ...set({...alle,basalt:fels},fest([-3.95,-3.23,-4.13],[-4.37,-2.61,-4.82],[-5,-2.396,-7.11],[-5,-2.74,-7.04],45,39,.019)) },
       { ab: 53.43, ...set(alle,fest([4.81,1.22,5.82],[.81,1.49,4.26],[1.36,1.45,-.446],[-.49,1.15,.84],48,43,.03)) },
-      { ab: 56.53, ...set({...kabine,salto:retten},fest([-1.71,1.483,3.09],[-1.423,1.55,2.691],[-.595,1.417,1.635],[-.571,1.437,1.641],33,30)) },
+      { ab: 56.53, ...set({...kabine,salto:retten},fest([-1.85,1.407,2.79],[-1.634,1.477,2.516],[-.515,1.445,1.65],[-.482,1.49,1.65],28,25)) },
       { ab: 59.53, ...set({...kabine,salto:retten},fest([.061,1.546,2.936],[-.175,1.334,3.194],[-.64,1.375,1.625],[-.661,1.344,1.658],36,34)) },
       { ab: 61.91, ...set({...kabine,salto:retten},fest([-.475,1.568,3.687],[-1.459,1.209,5.689],[-.68,1.31,1.66],[-.668,1.146,1.643],39,40)) },
       { ab: 63.6, stadt: [-142, 54.4, -97], platz: 0, spuren: [], speer: true, bogen: () => ({ frei: true, inHand: true }), licht: { az: .7, hoch: .35, kraft: 1.35, farbe: 0xffc39a, fuell: 1.35 }, stellt: { salto: inReihe('salto', 'introLauert'), kobalt: inReihe('kobalt', 'introHuefte'), sehne: inReihe('sehne', 'introLaessig'), orkan: inReihe('orkan', 'introHaelt'), basalt: inReihe('basalt', 'introBreit') }, kamera: { art: 'fest', von: [-139.61, 55.37, -96.13], bis: [-138.26, 55.59, -97.1], auf: [-142.4, 55.35, -96.4], aufBis: [-142.4, 55.85, -96.95], fov: [60, 59], hand: .25 } },
@@ -389,6 +393,7 @@
       25.7:[.37,-.16,-.44],34.11:[.15,-.13,.53],35.77:[.16,-.687,.56],
       39.29:[.19,.18,.24],45.59:[.38,.14,-.143],49.86:[-.38,.34,1.08],56.53:[-.16,.052,.09]};
     for(const z of szenen)if(z.bahn){
+      if(z.ab===5.1 || z.ab===56.53)z.kamera.fokus='mira';
       if(boegen[z.ab])z.kamera.bogenfahrt=boegen[z.ab];
       if(z.ab===41.55 || z.ab===49.86)z.kamera.breite=2;
       z.kamera.bl=z.ab===41.55||z.ab===0||z.ab===49.86?0:.32;
@@ -422,21 +427,21 @@
       titel:[[.27,2.18,'EAST RIVER','Kraftwerk  /  01:32 Uhr','#ffa94b'],[5.21,2.22,'MIRA','Zugfahrerin der U1 · Saltos Schwester','#ffdb95'],
         [10.45,1.71,'GEGENZUG','U2 · Dasselbe Gleis','#ffae52']],
       text:[
-        [2.99,2.009,"SALTO","#77eaff","Hey, ich bin's. Ist alles okay?"],
-        [5.16,3.648,"MIRA","#ffdc95","Die Bremse greift nicht. Ich hab den ganzen Zug voll Leute."],
-        [8.95,2.949,"MIRA","#ffdc95","Da kommt uns einer entgegen! Direkt vorm Kraftwerk."],
-        [12.27,2.164,"SALTO","#77eaff","Ja, bleib dran, ich bin gleich bei dir."],
-        [16.2,3.712,"SALTO","#77eaff","Kobalt, nimm den Gegenzug. Ich brems Miras Bahn."],
-        [20.5,2.215,"KOBALT","#ffbf63","Bin schon dran. Der schiebt mich weg!"],
-        [27.83,2.28,"SALTO","#77eaff","Mira, zieh die Bremse noch mal!"],
-        [32.06,2.77,"ORKAN","#c5a6ff","Die Motoren ziehen noch Strom. Ich nehm ihn raus."],
-        [37.96,0.715,"ORKAN","#c5a6ff","Jetzt!"],
-        [39.51,3.225,"SEHNE","#c1fe63","Ich krieg die Weiche rum. Aber die Brücke da hinten …"],
-        [44.24,2.029,"BASALT","#ff925b","Ich heb sie an. Stell die Weiche!"],
-        [48.4,1.475,"SEHNE","#c1fe63","Die Weiche ist um!"],
-        [52.22,1.8,"KOBALT","#ffbf63","Wir kommen durch!"],
-        [56.94,2.33,"MIRA","#ffdc95","Hey, ich bin doch da. Du zitterst ja."],
-        [59.56,2.624,"SALTO","#77eaff","Ja, ich hab mir echt Sorgen gemacht."]
+        [2.99,1.788,"SALTO","#77eaff","Hey, Mira. Was ist los?"],
+        [5.16,3.41,"MIRA","#ffdc95","Du, die Bremse greift nicht. Ich hab den ganzen Zug voll Leute."],
+        [8.95,2.979,"MIRA","#ffdc95","Da kommt uns einer entgegen. Auf meinem Gleis!"],
+        [12.27,2.385,"SALTO","#77eaff","Bleib dran, ja? Ich komm zu dir."],
+        [16.2,3.927,"SALTO","#77eaff","Kobalt, du nimmst den zweiten Zug. Ich kümmere mich um Mira."],
+        [20.5,2.107,"KOBALT","#ffbf63","Ich hab ihn. Der schiebt mich zurück!"],
+        [27.83,2.382,"SALTO","#77eaff","Mira, jetzt! Zieh noch mal!"],
+        [32.06,2.885,"ORKAN","#c5a6ff","Die Motoren laufen noch. Ich zieh den Strom ab."],
+        [37.96,0.693,"ORKAN","#c5a6ff","Jetzt!"],
+        [39.51,3.4,"SEHNE","#c1fe63","Die Weiche krieg ich. Aber da fehlt ein Stück Brücke!"],
+        [44.24,2.244,"BASALT","#ff925b","Ich halt sie! Schieß schon!"],
+        [48.4,1.645,"SEHNE","#c1fe63","Der Weg ist frei!"],
+        [52.22,2.02,"KOBALT","#ffbf63","Wir sind durch. Beide Züge."],
+        [56.81,2.509,"MIRA","#ffdc95","Hey. Ich bin doch da. Du zitterst ja."],
+        [59.56,2.305,"SALTO","#77eaff","Ich dachte schon, ich … ach, komm her."]
       ],
       musik:t=>t<21.8?'film':t<31.75?'kampf':t<48.65?'boss':'film',
       ereignis:[

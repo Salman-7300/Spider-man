@@ -377,6 +377,27 @@
       if(K.trichter){
         const a=K.trichter,t=a.t+=dt;
         augeBild(a.q,t);
+        // Der Wind läuft zwischen den Händen zusammen, dann öffnet sich die linke Hand.
+        // Der Impuls folgt der vorhandenen Trefferzeit. Kein zusätzlicher Schaden.
+        if(v?.handAn && !p.dead && !p.attack && !K.flug && !K.sturz && !o.traegt?.()){
+          const phase=(a,b)=>{const u=klemm((t-a)/(b-a),0,1);return u*u*(3-2*u)};
+          const w=phase(0,.14)*(1-phase(.58,.83)),sammeln=phase(.10,.39),stoss=phase(.39,.55);
+          const f=V(Math.sin(p.facing),0,Math.cos(p.facing)), l=V(f.z,0,-f.x);
+          for(const j of [1,-1]){
+            const h=j>0?'L':'R';
+            const hand=V(p.pos.x,p.pos.y+1.31+.35*sammeln-.22*stoss+.11*j,p.pos.z)
+              .addScaledVector(l,j*(.58-.41*sammeln+.23*stoss))
+              .addScaledVector(f,.09+.29*sammeln+.23*stoss);
+            v.handAn(h,hand,w,.17+.36*sammeln);
+            v.handForm?.(h,j<0?'locker':'offen',j<0?V(0,1,0):V(f.x*.89,.45,f.z*.89),j<0?l:V(-f.x*.45,.89,-f.z*.45),w);
+          }
+          if(t>.12&&t<.58&&Math.floor(t*13)>a.impuls){
+            a.impuls=Math.floor(t*13);
+            v.root.updateMatrixWorld(true);
+            const kern=V(a.q.x,a.q.y+.88+.75*sammeln,a.q.z);
+            for(const h of ['L','R'])blitz(handOrt(h),kern,.026+.025*stoss,.105,1);
+          }
+        }
         if(t>=.83){wirbel.visible=false;K.trichter=null;}
       }
       if (K.zug) {

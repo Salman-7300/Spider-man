@@ -147,7 +147,7 @@
         } zeigt.add(v); }
         /* Funken, Staub und Klang aus dem Mitschnitt */
         const alt = A.evZeiger.has(s) ? A.evZeiger.get(s) : t - .001; A.evZeiger.set(s, t); if (!s.stumm) for (const e of N.ev) if (e[0] > alt && e[0] <= t) geschieht(e, s);
-        const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; if (st && s.fig.includes('salto')) { A.figs.salto.handForm?.(st[0],'faust',null,null,.96); const v=A.figs.salto; v.root.updateMatrixWorld(true);
+        const st = N.strang && N.strang[klemm(Math.round(t * N.fps), 0, N.n - 1)]; if (st && s.fig.includes('salto')) { A.figs.salto.handForm?.(st[0],'seil',null,null,.96); const v=A.figs.salto; v.root.updateMatrixWorld(true);
           const h = kn(v, st[0] === 'L' ? 'lefthand' : 'righthand');
           if(v.netzGriff) h.lerp(v.netzGriff(st[0],V()),weich(klemm((st[4]-.74)/.26,0,1))); A.netz = [h, h.clone().lerp(e_.set(st[1], st[2], st[3]), st[4])]; }
       }

@@ -147,7 +147,7 @@
         let zugMax = .42;
         if (!C.frei && wa > .001) {
           /* Haltung im Ziel: Mundwinkel, Pfeil und Bogenhand liegen auf einer Linie */
-          ort(kn.head, zuf.z); zuf.z.addScaledVector(ob, .035).addScaledVector(f, .088).addScaledVector(li, -.060); const co = Math.cos(kant), si = Math.sin(kant); pL.copy(li).multiplyScalar(-co).addScaledVector(ob, -si);
+          ort(kn.head, zuf.z); zuf.z.addScaledVector(ob, .006).addScaledVector(f, .115).addScaledVector(li, -.086); const co = Math.cos(kant), si = Math.sin(kant); pL.copy(li).multiplyScalar(-co).addScaledVector(ob, -si);
           a1.copy(zuf.z).addScaledVector(f, -.078).addScaledVector(pL, -.026).sub(D); const df = a1.dot(f), R = reich * .988, wu = df * df - a1.lengthSq() + R * R, lang = -df + Math.sqrt(Math.max(.02, wu)); G.copy(zuf.z).addScaledVector(f, lang + .015 * ruck); zugMax = klemm(lang - RUHE, .22, NOCKE - RUHE - .05); zuf.f2.copy(f); if (ruck > 0) zuf.f2.applyAxisAngle(li, .30 * ruck).normalize();
           /* Bereit: Bogen tief vor dem Koerper, Pfeil liegt auf und zeigt schraeg nach unten */
           if (wb > .001 || w < 1) { const at = Math.sin((S.zeit = (S.zeit || 0) + dt) * 1.9) * .008; a2.copy(D).addScaledVector(F, .31).addScaledVector(HOCH, -.36 + at).addScaledVector(L, -.05); a3.copy(F).multiplyScalar(.80).addScaledVector(HOCH, -.50).addScaledVector(L, .22).normalize(); a4.copy(L).multiplyScalar(-Math.cos(.95)).addScaledVector(HOCH, -Math.sin(.95)); const m = w; G.lerpVectors(a2, G.clone(), m); zuf.f2.lerpVectors(a3, zuf.f2.clone(), m).normalize(); pL.lerpVectors(a4, pL.clone(), m).normalize(); }
@@ -167,7 +167,11 @@
 
         /* ---- Rechter Arm und Pfeil ---- */
         const zug = S.ph === 'los' ? 0 : S.spann * zugMax; auf.visible = false; bogen.userData.sehne(zug, S.nach < .35 ? Math.sin(S.nach * 150) * .012 * Math.exp(-S.nach * 13) : 0);
-        N.copy(bogen.position).addScaledVector(zuf.f2, -RUHE - zug).addScaledVector(zuf.o2, .012); const wr = C.frei ? 0 : Math.max(w, wb) * glatt((S.zh - .75) / .2);
+        N.copy(bogen.position).addScaledVector(zuf.f2, -RUHE - zug).addScaledVector(zuf.o2, .012);
+        if(S.ph==='bereit' && w>.7){
+          // Mittelpunkt des sichtbaren Pfeils vor der Freigabe merken.
+          (v.pfeilStart||(v.pfeilStart=V())).copy(N).addScaledVector(zuf.f2,.4115);
+        } const wr = C.frei ? 0 : Math.max(w, wb) * glatt((S.zh - .75) / .2);
         if (wr > .001) {
           pR.copy(zuf.l2).multiplyScalar(1); /* Handflaeche der Zughand zeigt zur Sehne hin nach innen */ const Wn = V().copy(N).addScaledVector(zuf.f2, -nLang).addScaledVector(pR, -.010);
           ort(kn.rightarm, a1); ort(kn.hips, a2); const cu = V().copy(ort(u1, a3)).sub(a2).normalize(), cl = V().copy(ort(kn.leftarm, a3)).sub(a1).normalize(), ch = V().crossVectors(cu, cl).normalize(); // Koerper: hoch, links, hinten
@@ -190,6 +194,11 @@
             }
             hand(kn, H, 'right', fi, V().copy(pR).lerp(cl, bogenweg).normalize(), wr);
             if(S.ph==='bereit')v.handForm?.('R','zug',null,null,.98);
+            else if(S.ph==='los'&&v.handForm){
+              const frei=glatt(S.t/.071);
+              v.handForm('R','zug',null,null,1-frei);
+              v.handForm('R','locker',null,null,frei);
+            }
             else if(v.faust)v.faust('R',faust); }
           if (S.ph === 'bereit' || S.ph === 'auf') {
             auf.visible = true; if (S.ph === 'bereit' && wr > .9) { auf.quaternion.setFromUnitVectors(HOCH, zuf.f2); auf.position.copy(N).addScaledVector(zuf.f2, NOCKE); }

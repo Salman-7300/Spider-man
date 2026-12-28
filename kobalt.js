@@ -204,12 +204,16 @@
       geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.computeVertexNormals();
       return new T.Mesh(geo,lack);
     }
+    // Die Hülse fährt erst nach der Entriegelung durch die geöffnete Klappe.
+    const huelse=new T.CylinderGeometry(.051,.052,.095,12,1,true);
+    const huelsenMat=new T.MeshStandardMaterial({color:0x60889c,metalness:.63,roughness:.32,side:T.DoubleSide});
     let schachtZeit=0, hub=0;
     for(const s of [-1,1]){
       const root=gehause(false,s),klappe=new T.Group(),deckel=gehause(true,s);
       root.add(klappe);g.add(root);klappe.add(deckel);
       klappe.position.set(.096*s,.076,0);deckel.position.x=-.096*s;
-      root.visible=false;pods.push({root,klappe,s});
+      const lauf=new T.Mesh(huelse,huelsenMat);lauf.visible=false;root.add(lauf);
+      root.visible=false;pods.push({root,klappe,s,lauf,kick:0});
     }
 
     const schulterAchse=V(),lot=V(),bug=V(),punkt=V(),basis=new T.Matrix4(),austritt=V();
@@ -228,7 +232,9 @@
         bug.crossVectors(schulterAchse,lot).normalize();lot.crossVectors(bug,schulterAchse).normalize();
         basis.makeBasis(schulterAchse,lot,bug);
       }
-      for(const {root,s,klappe} of pods){
+      for(const fach of pods){
+        const {root,s,klappe,lauf}=fach;
+        fach.kick=Math.max(0,fach.kick-dt*6.2);
         root.visible=an && (hub>0 || !K.flug && p.state==='ground');
         if(!root.visible)continue;
         const b=v.knochen[s>0?'leftarm':'rightarm'];
@@ -243,7 +249,14 @@
           root.rotateZ(-s*.205*(1-glatt));root.rotateX(-.07);
         }else{root.position.y+=.078*mass;root.rotation.set(0,p.facing,0)}
         root.scale.set(.81*mass,.58*mass,.93*mass);
-        klappe.rotation.z= -s*glatt*1.94;
+        const entriegelt=klemm((hub-.12)/.88,0,1), offen=entriegelt*entriegelt*(3-2*entriegelt);
+        klappe.position.y=.076+.026*klemm(hub/.18,0,1);
+        klappe.rotation.z=-s*offen*2.01;
+        const aus=klemm((offen-.58)/.42,0,1);
+        lauf.visible=aus>.02;
+        lauf.position.y=.02+.094*aus-.034*fach.kick*aus;
+        root.rotateX(.068*fach.kick);
+        root.position.y-=.022*fach.kick;
       }
       K.schacht=hub;
     }
@@ -267,7 +280,7 @@
       for (let i = K.raketen.length - 1; i >= 0; i--) {
         const r = K.raketen[i]; r.t += dt;
         if (r.schacht) {
-          const pod=pods[r.s>0?1:0].root;
+          const fach=pods[r.s>0?1:0],pod=fach.root;
           if (!pod.visible) {
             for(const m of r.q.children)m.visible=true;
             r.q.visible=false;K.raketen.splice(i,1);continue;
@@ -275,12 +288,12 @@
           r.q.position.copy(pod.position);
           const u=klemm(1+r.t/.16,0,1);
           austritt.set(0,1,0).applyQuaternion(pod.quaternion);
-          r.q.position.addScaledVector(austritt,.065*pod.scale.y+u*.174);
+          r.q.position.addScaledVector(austritt,Math.max(.065,fach.lauf.position.y+.035)*pod.scale.y+u*.174);
           r.q.quaternion.copy(pod.quaternion);r.q.rotateX(-Math.PI/2);
           r.q.scale.set(1,1,Math.max(.001,u));
           r.q.children[0].visible=r.q.children[1].visible=u>0;
           if (r.t<0)continue;
-          r.q.children[2].visible=true; r.schacht=false; klang.rakete(0);
+          r.q.children[2].visible=true; r.schacht=false; fach.kick=1; klang.rakete(0);
           blitz(r.q.position,.5,.75);
         }
         if (!lebt(r.e)) { let b = null, d = 22; for (const e of G) if (lebt(e)) { const a = e.pos.distanceTo(r.q.position); if (a < d) { d = a; b = e; } } r.e = b; }

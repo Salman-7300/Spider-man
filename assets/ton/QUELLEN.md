@@ -51,3 +51,11 @@ Für Mira und die fünf Helden wurden die deutschen Texte mit den sechs eigenen,
 - `bahn164.bin` enthält die 15 Einsätze in der Zugrettung am Kraftwerk. Die Zeiten der Untertitel in `introbuch.js` folgen der Länge der jeweiligen Aufnahme.
 - `ensemble162.bin` enthält die 302 Aufnahmen für das Spiel, darunter Heldenaufträge, Zurufe beim Wechsel und Hilfsaktionen. `stimmen.js` ordnet sie der jeweiligen Figur und Situation zu. Die Dateinamen bleiben für die vorhandenen Werkzeuge gleich.
 - Die Basissammlung bleibt für weitere Rollen, einzelne ältere Szenen und als Ersatz bei einem fehlenden Zusatzpaket verfügbar. Für die Wiedergabe ist kein Sprachdienst nötig.
+
+## Neue deutsche Dialoge ab 1.85.0
+
+Alle 15 Sätze der Zugrettung wurden neu aufgenommen. Pro Held kommen fünf kurze Spielzeilen hinzu. Für die sechs Rollen wurden dieselben eigenen synthetischen Stimmen in OpenAI Sound eingesetzt. Die Auswahl der einzelnen Takes, Pausen, Dynamik, Tonhöhe einzelner Rollen und die Dauer einiger Sätze wurden vor dem Opus-Export bearbeitet. Die Wiedergabe im Spiel läuft mit Faktor 1.
+
+- `bahn164.bin` enthält die 15 neuen Aufnahmen. `introbuch.js` enthält die zugehörigen Untertitel und die tatsächlichen Dauern.
+- `ensemble162.bin` behält alle 302 alten Einträge und enthält zusätzlich 25 neue Aufnahmen. Die Zuordnung zu den Auslösern steht in `stimmen.js`.
+- Die Lautfolge für Miras drei Sätze wurde mit Rhubarb Lip Sync 1.14 im phonetischen Modus erstellt und in `nachtlinie.js` mit der Pegelhüllkurve kombiniert. Das Werkzeug läuft ausschließlich in der Vorbereitung. Die Spieldateien enthalten keine Stimmprofile.

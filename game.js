@@ -13744,7 +13744,7 @@ function makeGlbVisual(m) {
         const fasst=plan&&plan.zu===(links?'L':'R') ? glatt((plan.phase-.395)/.135) : 1;
         const druck=fasst*glatt((griffK-.59)/.39)*glatt((alter-.045)/.104);
         const zugriff=(.14+.92*druck)*k;
-        faust(s,zugriff);
+        this.handForm(links?'L':'R','seil',null,null,Math.min(1,zugriff));
 
       }
       // Begrenzung beim Wechsel des Griffs, zeitbasiert auch bei 30 Hz.
@@ -16003,7 +16003,7 @@ function makeGlbVisual(m) {
        die die Finger zeigen und die Handflaeche schaut. */
     handForm(seite, form, finger, flaeche, w = 1) {
       const p = seite === 'L' ? 'left' : 'right', F = HAND_FORM[form] || HAND_FORM.locker, sp = p === 'left' ? 1 : -1;
-      ['index', 'middle', 'ring', 'pinky'].forEach((f, j) => { for (let g = 1; g <= 3; g++) { const b = knochen[p + 'hand' + f + g]; if (b) drehZuRuhe(b, (g === 1 ? 1.15 : g === 2 ? 1.35 : 1.0) * F.f[j], 0, g === 1 ? sp * F.s * (1.3 - j) : 0, w); } });
+      ['index', 'middle', 'ring', 'pinky'].forEach((f, j) => { for (let g = 1; g <= 3; g++) { const b = knochen[p + 'hand' + f + g]; if (b) drehZuRuhe(b, (F.knick ? F.knick[g-1] : g === 1 ? 1.15 : g === 2 ? 1.35 : 1.0) * F.f[j], 0, g === 1 ? sp * F.s * (1.3 - j) : 0, w); } });
       for (let g = 1; g <= 3; g++) { const b = knochen[p + 'handthumb' + g]; if (b) drehZuRuhe(b, (g===1?.34:.24)*F.d - (g === 1 && F.ab > .5 ? .28 : 0), g===1?sp*.47*F.d:0, sp*((g===1?F.ab||0:0)-(g===1?.52:g===2?.66:.43)*F.d), w); }
       if (finger && flaeche) setzeHand(p, finger, flaeche, w);
     },
@@ -18141,7 +18141,10 @@ function makeProceduralVisual(cfg) {
    Beugung des Daumens und wie weit er absteht. */
 const HAND_FORM = {
   netz: { f:[.12,.82,.84,.16], s:.075, d:.2, ab:.21 },
-  zug: { f:[.48,.55,.49,.33], s:.014, d:.44 },
+  // Unterschiedliche Griffweiten. Zeige- und Mittelfinger haken sich in die Sehne.
+  seil: { f:[.77,.87,.91,.89], knick:[.93,1.39,.94], s:.009, d:.81 },
+  hebel: { f:[.55,.65,.71,.72], knick:[1.08,1.41,.84], s:.026, d:.69 },
+  zug: { f:[.80,.84,.64,.31], knick:[.56,1.49,.89], s:.019, d:.32 },
   bogen: { f:[.44,.58,.64,.59], s:.025, d:.64 },
   flach: { f: [.02, .03, .05, .09], s: .10, d: .05, ab: .10 }, offen: { f: [.10, .12, .15, .20], s: .14, d: .05, ab: .22 }, locker: { f: [.24, .30, .36, .42], s: .03, d: .30 },
   stuetzen: { f: [.05, .06, .08, .12], s: .06, d: .20, ab: .12 }, halten: { f: [.40, .44, .48, .52], s: .04, d: .42, ab: .10 }, zeigen: { f: [.02, .86, .92, .95], s: 0, d: .75 }, daumen: { f: [.90, .92, .95, .98], s: 0, d: 0, ab: .82 },
@@ -19585,7 +19588,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.81.0 · Auf Kollisionskurs';
+const BAU_STAND = '1.85.0 · Unter Strom';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -28046,7 +28049,9 @@ function updatePlayer(dt) {
     } else if (player.pos.y <= groundY(player.pos.x, player.pos.z, player.pos.y) + 0.05 && up <= 0) {
       player.state = 'ground';
       player.wallInfo = null; player.eckBogen = null;
-    } else if (swingHeld && !keys['Space'] && !player.eckBogen) {
+    } else if (!trag && swingHeld && !keys['Space'] && !player.eckBogen) {
+      // Das noch gehaltene Netz aus dem vorherigen Bogen darf den Schwung
+      // an der Wand nicht sofort abbrechen. wandAbsprung übernimmt am Ende.
       // Erst loslassen, wenn sich das Netz wirklich festmachen lässt.
       // Bei leerem Himmel darf die Eingabe am Griff gehalten werden.
       if ((steuer.netzCd||0)<=0) {
@@ -30017,6 +30022,18 @@ function bodenHaltung(v, tempo, dt) {
     const feder=clamp(antritt,-.85,.85)*(1-m.deckung);
     m.dreh(k.spine2,.124*feder,0,-.074*m.kurve*sprint);
     m.dreh(k.neck,-.087*feder,0,.048*m.kurve*sprint);
+    // Beim Abbremsen folgen Unterarme und Schultern dem Brustkorb etwas später.
+    // Exponentiell in Spielzeit glätten, dabei den Standfuß in Ruhe lassen.
+    const trage = HELDEN?.jetzt==='basalt' ? 1.29 : HELDEN?.jetzt==='sehne' ? .74 : 1;
+    m.nachlauf = (m.nachlauf||0)+(feder-(m.nachlauf||0))*(1-Math.exp(-dt*11/trage));
+    const nach = m.nachlauf*trage, rest=last*Math.sin(elapsed*stil.atem*.51);
+    m.dreh(k.spine1,.041*nach,.027*rest,-.021*rest);
+    m.dreh(k.neck,-.02*nach,-.023*rest,.016*rest);
+    for(const [seite,j] of [['left',1],['right',-1]]){
+      const ein=nach*(.82+j*.18);
+      m.dreh(k[seite+'shoulder'],.064*ein,-j*.085*ein,.019*rest);
+      m.dreh(k[seite+'forearm'],-.078*ein,j*.038*rest,j*.10*Math.abs(ein));
+    }
   }
   const atmung = Math.sin(elapsed * (m.deckung > 0.5 ? 3.6 : 2.45)) * m.stand;
   const standFrei=1-(player.standMix||0);
@@ -30025,6 +30042,10 @@ function bodenHaltung(v, tempo, dt) {
     const h=koerperStil(HELDEN?.jetzt);
     const w=clamp(tempo/4,0,1)*(1-m.deckung);
     const schritt=Math.sin(2*Math.PI*LAUF.ph)*w*LAUF.w, last=Math.cos(4*Math.PI*LAUF.ph)*w*LAUF.w;
+    const pendel=Math.sin(2*Math.PI*LAUF.ph-.45)*w*LAUF.w;
+    m.dreh(k.spine1,-.027*last,-.059*schritt,.039*schritt);
+    m.dreh(k.spine2,.019*last,.098*pendel,-.046*pendel);
+    m.dreh(k.neck,.012*last,-.043*pendel,.008*pendel);
     // Das Gewicht folgt dem vorhandenen Fußzyklus, auch nach einem Stopp.
     m.dreh(k.spine2,(h.vor-.023)*w+.064*(h.masse-1)*last,
       h.dreh*.41*w+.083*schritt*h.zug, .12*m.kurve*w*(1.15-h.masse));
@@ -31036,7 +31057,8 @@ function updateHeroVisual(dt) {
         const ende=_v3.clone().sub(player.fadenZiel).normalize().multiplyScalar(.115).add(_v3);
         if(griff.unten){
           const unten=heroVisual.netzGriff(griff.unten,_v2);
-          if(unten.distanceTo(_v3)<.27)ende.copy(unten).addScaledVector(ende.clone().sub(_v3).normalize(),.046);
+          // Die zweite Faust führt das freie Ende bis zur tatsächlichen Übergabe.
+          ende.copy(unten);
         }
         placeStrand(gripStrand,ende,_v3,0,.92,null,true);
       }
@@ -58263,7 +58285,7 @@ let actorsReady = false;
 // Streiflicht an der Silhouette auf dem Anzug. Lokale Materialkopien
 // lassen Nebenfiguren und Materialien der übrigen Outfits unberührt.
 const SYM_PHASE = {value:0}, SYM_PULS = {value:0};
-function lichtsaum(root) {
+function lichtsaum(root, film = false) {
   const mats=new Map();
   // Lokale Koordinaten der Ruhepose im gelieferten GLB. Ein Ersatzrig
   // behält seinen bisherigen Wechsel über die eigenen Farbkanäle.
@@ -58277,11 +58299,11 @@ function lichtsaum(root) {
     if(mats.has(m))return mats.get(m);
     const clone=m.clone();
     clone.onBeforeCompile=sh=>{
-      sh.uniforms.nacht=SAUM_NACHT;
+      sh.uniforms.nacht=film ? {value:.46} : SAUM_NACHT;
       if(anzug) {
         if(clone.isMeshStandardMaterial && /Model001_Material00[15]/.test(m.name)) FACETTEN?.anzug(sh, m);
-        sh.uniforms.symPhase=SYM_PHASE;
-        sh.uniforms.symPuls=SYM_PULS;
+        sh.uniforms.symPhase=film ? {value:0} : SYM_PHASE;
+        sh.uniforms.symPuls=film ? {value:0} : SYM_PULS;
         sh.vertexShader='varying vec3 vAnzug;\n'+sh.vertexShader.replace('#include <begin_vertex>', `
           #include <begin_vertex>
           vAnzug=vec3(position.x,-position.z,position.y);
@@ -58334,11 +58356,15 @@ function lichtsaum(root) {
           gl_FragColor.rgb=mix(gl_FragColor.rgb,lack,k)+vec3(.43,.67,1.)*rand;
         }
         #include <tonemapping_fragment>`);
+      if(film)sh.fragmentShader=sh.fragmentShader.replace('#include <tonemapping_fragment>',`
+        // Filmlicht hat bereits eine eigene Füllung. Glanz der hellen Platten begrenzen.
+        gl_FragColor.rgb = gl_FragColor.rgb*.83/(1.+.22*max(vec3(0.),gl_FragColor.rgb-.42));
+        #include <tonemapping_fragment>`);
     };
-    clone.customProgramCacheKey=()=>'cs-saum-163-'+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
+    clone.customProgramCacheKey=()=>(film?'cs-film-185-':'cs-saum-163-')+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
     mats.set(m,clone);return clone;
   }
-  root.traverse(k=>{if(k.isMesh)k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});
+  root.traverse(k=>{if(k.isMesh && (!film || k.isSkinnedMesh && k.visible))k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});
 }
 /* Heldenwechsel und Base: die Bausteine bekommen nur, was sie brauchen. */
 function heldenEinrichten() {
@@ -58452,6 +58478,17 @@ function introEinrichten() {
     if(!inArbeit.has(n)){
       const task=HELDEN.figur(n==='salto'?'haupt':n).then(v=>{
         if(!v?.marionette)throw new Error('Filmfigur fehlt: '+n);
+        const rolle=n==='salto'?'haupt':n;
+        v.root.traverse(k=>{
+          if(!k.isSkinnedMesh||!k.visible||!k.material?.isMeshStandardMaterial)return;
+          const m=k.material;
+          if(m.name==='Helferhaut')m.name=m.userData.visier?'Model001_Material005.eigen':'Model001_Material001.eigen';
+          m.userData.montur=rolle;
+        });
+        stadtOptik(()=>{
+          lichtsaum(v.root,true);
+          FACETTEN?.ausruesten?.(v,rolle);
+        });
         v.root.visible=false;scene.add(v.root);
         return (introFig[n]=v);
       }).finally(()=>inArbeit.delete(n));
@@ -58544,6 +58581,7 @@ function ruestungEinrichten() {
     darf: () => HELDEN.jetzt !== 'kobalt' ? 'Nur KOBALT hat eine zweite Rüstung' : player.dead || FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || DROHNE && DROHNE.steuert() ? 'Gerade nicht' : MISSION_INTERIOR.active || unterTage() || inGebaeude(player.pos.x, player.pos.z) && player.pos.y < 6 || player.kabine ? 'Hier drin kommt die Rüstung nicht durch' : typeof imAuto === 'function' && imAuto() || metroBesetzt() ? 'Erst aussteigen' : BASE && (BASE.beschaeftigt() || BASE.innen) ? 'In der Base wechselst du am Podest' : HELFER && HELFER.beschaeftigt() || player.haeltGegner || LEUTE && LEUTE.szene || KRAFT.kobalt.brenn || KRAFT.kobalt.kern ? 'Gerade nicht' : KRAFT.kobalt.flug || !player.onGround || player.state !== 'ground' || inWater(player.pos.x, player.pos.z) ? 'Erst landen, dann kommt die Rüstung' : null });
 }
 function heldGewechselt(h, vorher) {
+  stadtOptik(()=>FACETTEN?.ausruesten?.(heroVisual,h.id));
   if (HELFER && HELFER.frei() && HELFER.an.id === h.id) HELFER.geh(true);      // wer kaempft, kann nicht zugleich helfen
   if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
   if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
@@ -58944,6 +58982,7 @@ function initActors() {
   if (window.CITY_LEUTE && !LEUTE) LEUTE = leuteAnlegen();
   heroVisual = makeCharacterVisual('hero', { hero: true });
   stadtOptik(()=>lichtsaum(heroVisual.root));
+  stadtOptik(()=>FACETTEN?.ausruesten?.(heroVisual,'haupt'));
   heldenEinrichten();
   if (typeof symFaecher === 'function') symFaecher();
   if (typeof verkehrAnlegen === 'function') verkehrAnlegen(); if (typeof unfallEinrichten === 'function') unfallEinrichten();
