@@ -279,7 +279,7 @@ async function starte(breite, hoehe, seed, opt) {
     await page.route('**/assets/haeuser.glb',
       (r) => r.fulfill({ status: 404, body: 'nicht da' }));
   }
-  await page.goto('http://webhero.test/');
+  await page.goto(opt?.salto22?'http://webhero.test/?salto=22':'http://webhero.test/');
   await page.waitForFunction(() => window.__dbg && window.__dbg.actorsReady, undefined, { timeout: 150000 });
   /* ---- Warten, bis die STADT wirklich steht ----
      actorsReady meldet nur die Figuren. assets/haeuser.glb (2,8 MB) wird

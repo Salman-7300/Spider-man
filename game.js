@@ -9623,7 +9623,8 @@ function loadGlbAssets(done) {
                HELD_NUR_PARTS.length;
   const finish = () => { ladeSchritt(); if (--pending === 0) loadCompanionClips(); };
   for (const slot of slots) {
-    loader.load(GLB_SLOTS[slot], (gltf) => {
+    const neu22=slot==='hero' && !/[?&]salto=alt(?:&|$)/.test(location.search);
+    const einlesen = (gltf) => {
       try {
         /* Manche Modelle bringen durchnummerierte Knochennamen mit
            ("mixamorig:Hips_98"). Die Bewegungsdateien sprechen aber die
@@ -9635,7 +9636,7 @@ function loadGlbAssets(done) {
           if (slot === 'hero' && o.isMesh && o.material) { const q = o.material; q.metalness = Math.min(q.metalness, .10); q.envMapIntensity = 0; if (q.emissive) q.emissive.setRGB(1, 1, 1); q.emissiveIntensity = 1.25; if (q.map) q.map.anisotropy = 4; }
           /* Die Knochengewichte der Passanten liegen als Bytes in der Datei. Das
              Vermessen fuer Hut, Riemen und Sitz rechnet mit den rohen Werten. */
-          if (/^civilian/.test(slot) && o.isSkinnedMesh && o.geometry.attributes.skinWeight.normalized) { const w = o.geometry.attributes.skinWeight, f = new Float32Array(w.count * 4); for (let i = 0; i < w.count; i++) { f[i * 4] = w.getX(i) / 255; f[i * 4 + 1] = w.getY(i) / 255; f[i * 4 + 2] = w.getZ(i) / 255; f[i * 4 + 3] = w.getW(i) / 255; } o.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(f, 4)); }
+          if ((/^civilian/.test(slot)||neu22) && o.isSkinnedMesh && o.geometry.attributes.skinWeight.normalized) { const w = o.geometry.attributes.skinWeight, f = new Float32Array(w.count * 4); for (let i = 0; i < w.count; i++) { f[i * 4] = w.getX(i) / 255; f[i * 4 + 1] = w.getY(i) / 255; f[i * 4 + 2] = w.getZ(i) / 255; f[i * 4 + 3] = w.getW(i) / 255; } o.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(f, 4)); }
           /* Wie bei den Haeusern: das Spiel rechnet in Anzeigewerten. Mit sRGB
              wurden Haut und Stoff doppelt dunkel, Gesichter kamen als
              dunkles Ziegelrot heraus. Beim Helden bleibt es, wie es ist. */
@@ -9677,8 +9678,11 @@ function loadGlbAssets(done) {
       } catch (e) { /* unbrauchbares Modell -> eingebaute Figur */ }
       /* Vorberechnete Schatten in Falten und Achseln, hoechstens drei Sekunden warten */
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
-      let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
-    }, undefined, finish);
+      let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
+    };
+    const standard=()=>loader.load(GLB_SLOTS[slot],einlesen,undefined,finish);
+    if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
+    else standard();
   }
   function loadCompanionClips() {
     zufallKeimSetzen(keimVorher); for (let i = 0; i < LADE_ZUEGE; i++) Math.random();
@@ -19745,7 +19749,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.0.0 · Reborn';
+const BAU_STAND = '2.2.0 · Nachtfaden';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -36921,7 +36925,7 @@ function unfallHier(x, z, r) { return !!UNFALL && UNFALL.liste.some((u) => Math.
 function wagenTakt(car) {
   if (typeof figurSpar === 'undefined' || !figurSpar || car.flucht || car.notfall || car.jagdZiel || car.held || player.platform === car) return 1;
   const p = car.mesh.position, dx = p.x - BLICK.x, dz = p.z - BLICK.z, d2 = dx * dx + dz * dz;
-  const last = typeof rechenLast === 'number' ? rechenLast : 0, nah = 35 - 17 * last;
+  const last = typeof WECHSEL!=='undefined' && WECHSEL?.E ? 1 : typeof rechenLast === 'number' ? rechenLast : 0, nah = 35 - 17 * last;
   if (d2 < nah * nah) return 1;
   if (!figurImBild(p, 5)) {
     if (imAuto() && d2>65*65 && !car.manoever && !car.parkt && !car.taxiHalt) return 6;
@@ -42646,7 +42650,7 @@ function ziviPause(c, ci, dtBild) {
   // Im Wagen die Nahzone und sämtliche sichtbaren Figuren wie bisher
   // berechnen. Abseits der Fahrt die Zeit wie bei hoher Last sammeln.
   const fernFahrt = weg>38 && imAuto() && !c.vorhaben && !c.autoWeg && !figurImBild(c.pos);
-  const last = rechenLast, stufe = fernFahrt ? 9 : !figurImBild(c.pos) ? (weg > 22 - 12 * last ? (c.autoWeg > 0 ? 3 : last > .5 ? 9 : 6) : 1)
+  const last = typeof WECHSEL!=='undefined' && WECHSEL?.E ? 1 : rechenLast, stufe = fernFahrt ? 9 : !figurImBild(c.pos) ? (weg > 22 - 12 * last ? (c.autoWeg > 0 ? 3 : last > .5 ? 9 : 6) : 1)
     : weg > 95 - 40 * last ? (last > .5 ? 5 : 4) : weg > 55 - 27 * last ? 3 : weg > 25 - 13 * last ? 2 : 1;
   if ((taktBild + ci) % stufe === 0) return false;
   c.dtRest = (c.dtRest || 0) + dtBild; if (c.gleitX || c.gleitZ) { const p = c.visual.root.position; p.x += c.gleitX * dtBild; p.z += c.gleitZ * dtBild; }
@@ -58825,10 +58829,12 @@ function ruestungEinrichten() {
 function heldGewechselt(h, vorher) {
   stadtOptik(()=>{FACETTEN?.ausruesten?.(heroVisual,h.id); if(HELDEN.getragen!=='bollwerk' && HELDEN.getragen!=='basaltberg')WERK193?.anlegen(heroVisual,h.id);});
   if (HELFER && HELFER.frei() && HELFER.an.id === h.id) HELFER.geh(true);      // wer kaempft, kann nicht zugleich helfen
-  if (BASE) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
+  if (BASE?.drin) BASE.schilderNeu(); if (KRAFT.kobalt && KRAFT.kobalt.setzeRuestung) { KRAFT.kobalt.setzeRuestung(HELDEN.ruestung === 'bollwerk'); if (KOENNEN) KOENNEN.anwenden(h.id); }
   if (vorher !== h.id && KRAFT[vorher] && KRAFT[vorher].ende) KRAFT[vorher].ende(false);
   if (vorher !== h.id) { stopSwing(false); player.zip = null; player.attack = null; if (player.state !== 'ground') player.state = 'air'; }
-  heldKnoepfe(); if (h.id === 'kobalt' && RUESTUNG && !RUESTUNG.an()) setTimeout(() => { if (HELDEN.jetzt === 'kobalt') RUESTUNG.bereite().catch(() => {}); }, 2500); if (h.id === 'basalt' && KRAFT.basalt && KRAFT.basalt.riese) setTimeout(() => { if (HELDEN.jetzt === 'basalt') KRAFT.basalt.riese.bereite().catch(() => {}); }, 2500); if (KRAFT[h.id] && !(RUESTUNG && RUESTUNG.an()) && !(WECHSEL && WECHSEL.laeuft && WECHSEL.gesehen.has(h.id))) heldHilfeT = 0; const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
+  // Die Hilfe wird beim Öffnen neu aufgebaut. Während X nur die Touch-Tasten ändern.
+  if(touchAktiv)heldKnoepfe(false);
+  if (h.id === 'kobalt' && RUESTUNG && !RUESTUNG.an()) setTimeout(() => { if (HELDEN.jetzt === 'kobalt') RUESTUNG.bereite().catch(() => {}); }, 2500); if (h.id === 'basalt' && KRAFT.basalt && KRAFT.basalt.riese) setTimeout(() => { if (HELDEN.jetzt === 'basalt') KRAFT.basalt.riese.bereite().catch(() => {}); }, 2500); if (KRAFT[h.id] && !(RUESTUNG && RUESTUNG.an()) && !(WECHSEL && WECHSEL.laeuft && WECHSEL.gesehen.has(h.id))) heldHilfeT = 0; const f = KRAFT[h.id] && h.id !== 'haupt' && KRAFT[h.id].fokus; if (MANOEVER && MANOEVER.namen) MANOEVER.namen(f ? f.map((q) => q.kurz || q.name) : null);
   if (MISSION.art && MISSION.text && MISSION.art !== 'story') showObjective(MISSION.text);
 }
 /* ---- Die Kraefte des gespielten Helden ----
@@ -59066,7 +59072,11 @@ function wechselEinrichten() {
       return true;
     },
      fels:()=>KRAFT.basalt?.fels, helden: HELDEN, helfer: () => HELFER, visual: () => heroVisual, einst: EINST, speichern: einstSpeichern, melde: popupScreen, boden: wechselBoden, standFrei: wechselStandFrei, frei: freieSicht, brichAb: brichAngriffAb, schaden: damageEnemy, naehe: (id) => HELDEN.vorbereiten(id),
-    hochladen: (l) => { for (const m of l) for (const k of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'aoMap']) if (m.material[k] && wechselBilder.indexOf(m.material[k]) < 0) wechselBilder.push(m.material[k]); },
+    hochladen: (l,id) => {
+      // Die unsichtbare Haut separat vorbereiten. Die aktive LOD-Auswahl bleibt erhalten.
+      if(!l.some(m=>['bollwerk','basaltberg'].includes(m.material.userData.montur)))
+        stadtOptik(()=>WERK193?.anlegen({root:heroVisual.root},id,l));
+      for (const m of l) for (const k of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'aoMap']) if (m.material[k] && wechselBilder.indexOf(m.material[k]) < 0) wechselBilder.push(m.material[k]); },
     faden: (a, b) => flashWebShot(a, b, null), netz: (e) => { if (!e.dead) applyWeb(e); }, staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, ruck: (s) => { camShake = Math.max(camShake, s); }, halt: hitstop, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, heldSchlag: heldBewegung, kraft2: regieKraft, punkte: (n, t) => lerne(n, t), nachricht: (id) => { if (NACHRICHT) NACHRICHT.melde('duo', { P: HELDEN.held(id).name }); }, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(), leute: () => civilians, wagen: () => { const l = []; for (const c of cars) if (c.mesh && c.mesh.visible && Math.abs(c.mesh.position.x - player.pos.x) < 14 && Math.abs(c.mesh.position.z - player.pos.z) < 14) l.push(c.mesh); return l; },
     sprich: (id, t) => { const h = HELDEN.held(id), f = '#' + new THREE.Color(h.farbe).lerp(new THREE.Color(0xffffff), .28).getHexString(); if (HELFER) HELFER.zeige(h.name, f, t); if (STIMMEN) STIMMEN.film(h.name, t); },
     schneller: () => (PROG.reflex.ende ? 1.25 : 1), kampf: () => bossNah() || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 26),
@@ -59168,10 +59178,10 @@ function heldHilfe(h) {
   e.innerHTML = '<strong>' + h.name + '</strong>' + k.hilfe.map(([a, b]) => '<div><b>' + a + '</b><span>' + b + '</span></div>').join(''); e.style.opacity = 1; heldHilfeT = 16;
 }
 /* Beschriftung der Daumenknoepfe */
-function heldKnoepfe() {
+function heldKnoepfe(menue=true) {
   if (typeof document === 'undefined') return; const k = heldKraft(), n = Object.assign({ tSchwung: 'Schwung', tNetz: 'Netz', tZip: 'Zip', tWurf: 'Wurf', tSymbiont: 'Symbiont', tKatapult: 'Katapult', tGleiten: 'Gleiten', tFokusHeil: 'Heilen', tFokusEnde: 'Abschluss', tFokusWelle: 'Netzwelle' }, k && k.fokus ? { tFokusHeil: k.fokus[0].name, tFokusEnde: k.fokus[1].name, tFokusWelle: k.fokus[2].name } : null, k && k.knoepfe);
   n.tVier=KOENNEN?.module?.().find(m=>m.taste===4)?.name || 'Kraft';
-  if (window.CITY_BEFEHLE) {
+  if (menue && window.CITY_BEFEHLE) {
     const id = HELDEN?.jetzt || 'haupt';
     window.CITY_BEFEHLE(id, HELDEN?.held(id)?.name || 'SALTO', k?.hilfe || [], n, KOENNEN?.module?.().map(m=>({k:String(m.taste),n:m.name,text:m.text,aktiv:KOENNEN.hat(m.id)})) || []);
   }
@@ -59321,6 +59331,8 @@ function regleQualitaet(msJetzt) {
     if (roh > 0 && roh < 200) bildZeit = bildZeit * 0.9 + roh * 0.1;
   }
   letzteMessung = msJetzt;
+  // Bildpuffer nicht mitten im Anflug neu anlegen.
+  if (typeof WECHSEL !== 'undefined' && (WECHSEL?.E || WECHSEL?.luft || WECHSEL?.nah)) return;
   if (--regelCd > 0) return;
   regelCd = bildZeit > 30 ? 40 : 90;
   const max = displayLimit181();
@@ -59997,6 +60009,15 @@ const BEIN_HOCH_CLIPS = new Set(['sturzflug', 'wandsprung', 'fall',
                                  'frontflip', 'backflip', 'fallrolle']);
 
 let glutfeld175;
+// Dekoration während des X-Auftritts abwechselnd aktualisieren.
+// Keine Zeit verlieren. Aktive Gegner, Verkehr und Kollision laufen in jedem Schritt.
+const stadtZeit22=new Float64Array(4);
+let stadtPhase22=0;
+function stadtIntervall22(i,dt,staffeln){
+  stadtZeit22[i]+=dt;
+  if(staffeln && i!==stadtPhase22)return 0;
+  const zeit=stadtZeit22[i];stadtZeit22[i]=0;return zeit;
+}
 function simuliere(dt) {
   if(typeof BEZIRK190!=='undefined' && BEZIRK190){
     BEZIRK190.takt(elapsed);
@@ -60068,7 +60089,7 @@ function simuliere(dt) {
   if (ERSTE) { ersteBremse = 1; ERSTE.takt(dt); }
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
-  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); WECHSEL?.haende?.(); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
+  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); WECHSEL?.haende?.(); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (!WECHSEL.E && !WECHSEL.laeuft && !WECHSEL.D && !WECHSEL.luft && !WECHSEL.nah && wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
   if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   eigenAngebotTakt(dt);
   if (LAGER) LAGER.takt(dt);
@@ -60138,13 +60159,16 @@ function simuliere(dt) {
 
     updateAnkerZeichen(dt);
     updateNetzPunkt(dt);
-    updateMenge(dt);
+    const staffeln=!!(WECHSEL?.E||WECHSEL?.luft||WECHSEL?.laeuft);
+    stadtPhase22=(stadtPhase22+1)%4;
+    const a=stadtIntervall22(0,dt,staffeln), b=stadtIntervall22(1,dt,staffeln),
+          c=stadtIntervall22(2,dt,staffeln), d=stadtIntervall22(3,dt,staffeln);
+    if(a)updateMenge(a);
     updateAutoFahrer(dt);
-    updateZugGaeste(dt);
-    updateBusGaeste(dt);
-    updateInnenLeute(dt);
+    if(b){ updateZugGaeste(b);updateBusGaeste(b); }
+    if(c)updateInnenLeute(c);
     updateKitHaeuser(dt);
-    updateParkAutos(dt);
+    if(d)updateParkAutos(d);
     updateFlecken();
     updateDampf(dt);
     updateSpritzer(dt);

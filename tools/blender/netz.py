@@ -1,25 +1,28 @@
 # Netz aus dem Abstandsfeld, vereinfacht, mit UV und Knochengewichten (Blender)
 import ctypes,numpy as np,sys,time,json,struct
-from skimage.measure import marching_cubes
 name=sys.argv[1]; ziel=int(sys.argv[2]) if len(sys.argv)>2 else 26000
 L=ctypes.CDLL(f'./{name}.so');F=ctypes.c_float;vp=ctypes.c_void_p
 t=time.time();s=.0058;o=np.array([-.98,-.03,-.42]);n=[int(1.96/s)+1,int(2.62/s)+1,int(.86/s)+1]
-g=np.zeros(n,np.float32);L.gitter(F(o[0]),F(o[1]),F(o[2]),F(s),*n,g.ctypes.data_as(vp));print('feld',time.time()-t)
-v,f,_,_=marching_cubes(g,0,spacing=(s,s,s));v=v+o
-def feld(p,a=0):
-    p=np.ascontiguousarray(p,np.float32);r=np.zeros(len(p),np.float32);L.felder(p.ctypes.data_as(vp),len(p),r.ctypes.data_as(vp),a);return r
-def grad(p,e=.0015):
-    return np.stack([feld(p+e*np.eye(3)[k])-feld(p-e*np.eye(3)[k]) for k in range(3)],1)
-def nrm(x): return x/(np.linalg.norm(x,axis=1,keepdims=True)+1e-12)
-N=nrm(grad(v)); 
-# Auflagen als echte Hoehe
-rg=np.random.default_rng(1);h=0
-for _ in range(14):
-    q=v+rg.normal(size=v.shape)*.0055;h=h+(feld(q)-feld(q,1))/14
-v=v+N*np.clip(h,-.004,.02)[:,None]
-a,b,c=v[f[:,0]],v[f[:,1]],v[f[:,2]]
-if (np.einsum('ij,ij->i',np.cross(b-a,c-a),N[f[:,0]])).mean()<0:f=f[:,::-1]
-print('dreiecke',len(f),time.time()-t)
+if 'bpy' not in sys.modules:
+    from skimage.measure import marching_cubes
+    g=np.zeros(n,np.float32);L.gitter(F(o[0]),F(o[1]),F(o[2]),F(s),*n,g.ctypes.data_as(vp));print('feld',time.time()-t)
+    v,f,_,_=marching_cubes(g,0,spacing=(s,s,s));v=v+o
+    def feld(p,a=0):
+        p=np.ascontiguousarray(p,np.float32);r=np.zeros(len(p),np.float32);L.felder(p.ctypes.data_as(vp),len(p),r.ctypes.data_as(vp),a);return r
+    def grad(p,e=.0015):
+        return np.stack([feld(p+e*np.eye(3)[k])-feld(p-e*np.eye(3)[k]) for k in range(3)],1)
+    def nrm(x): return x/(np.linalg.norm(x,axis=1,keepdims=True)+1e-12)
+    N=nrm(grad(v));
+    # Auflagen als echte Hoehe
+    rg=np.random.default_rng(1);h=0
+    for _ in range(14):
+        q=v+rg.normal(size=v.shape)*.0055;h=h+(feld(q)-feld(q,1))/14
+    v=v+N*np.clip(h,-.004,.02)[:,None]
+    a,b,c=v[f[:,0]],v[f[:,1]],v[f[:,2]]
+    if (np.einsum('ij,ij->i',np.cross(b-a,c-a),N[f[:,0]])).mean()<0:f=f[:,::-1]
+    print('dreiecke',len(f),time.time()-t)
+    np.savez(name+'_roh.npz',v=v,f=f);sys.exit(0)
+z=np.load(name+'_roh.npz');v,f=z['v'],z['f']
 import bpy
 bpy.ops.wm.read_factory_settings(use_empty=True)
 me=bpy.data.meshes.new('leib');me.from_pydata(np.stack([v[:,0],-v[:,2],v[:,1]],1),[],f);ob=bpy.data.objects.new('leib',me);bpy.context.collection.objects.link(ob)

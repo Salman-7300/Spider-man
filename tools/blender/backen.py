@@ -36,9 +36,12 @@ def jpg(a,q=88,sub=0,g=None):
     i=Image.fromarray(a);i=i.resize((g,g),Image.LANCZOS) if g else i;f=io.BytesIO();i.save(f,'JPEG',quality=q,subsampling=sub);return f.getvalue()
 bilder=[jpg(fb,86,2),jpg(nb,84),jpg(rb,82,2,B//2),jpg(lb,86,2)];print([len(b)//1024 for b in bilder])
 # Ecken entlang der UV-Naehte teilen
+if name=='nacht22':
+    from naht22 import sauber
+    T,U=sauber(T,U);nd=len(T)
 sch=np.concatenate([T.reshape(-1,1).astype(np.float64),np.round(U.reshape(-1,2),6)],1);u,ix,inv=np.unique(sch,axis=0,return_index=True,return_inverse=True);inv=inv.reshape(-1,3);vi=T.reshape(-1)[ix];uvv=U.reshape(-1,2)[ix].astype(np.float32)
 raus=lambda a:np.stack([a[:,0],a[:,2],-a[:,1]],1).astype(np.float32)
-hero=open('/home/claude/work/proto/assets/hero.glb','rb').read();n_=struct.unpack('<I',hero[12:16])[0];J=json.loads(hero[20:20+n_]);bn=hero[20+n_+8:]
+hero=open('../../assets/hero.glb','rb').read();n_=struct.unpack('<I',hero[12:16])[0];J=json.loads(hero[20:20+n_]);bn=hero[20+n_+8:]
 sk=J['skins'][0];gel=[J['nodes'][q]['name'].replace('mixamorig:','') for q in sk['joints']];ki=np.array([gel.index(k) for k in K])
 top=np.argsort(-W,1)[:,:4];tw=np.take_along_axis(W,top,1);tw=np.where(tw<.02,0,tw);tw/=tw.sum(1,keepdims=True);jo=ki[top];jo=np.where(tw>0,jo,0);wq=np.round(tw*255).astype(int);wq[:,0]+=255-wq.sum(1)
 a=J['accessors'][sk['inverseBindMatrices']];bv=J['bufferViews'][a['bufferView']];o=bv.get('byteOffset',0)+a.get('byteOffset',0);ibm=bn[o:o+66*64]
@@ -65,8 +68,9 @@ for i,q in enumerate(J['nodes']):
 weg={i for i,q in enumerate(J['nodes']) if 'mesh' in q and 'mesh' not in nodes[i]}
 for q in nodes:
     if 'children' in q:q['children']=[c for c in q['children'] if c not in weg]
+namen=['Model001_Material001.eigen','Model001_Material005.eigen'] if name=='nacht22' else ['Anzug_Stoff','Anzug_Visier']
 def mat(nm):return dict(name=nm,pbrMetallicRoughness=dict(baseColorTexture=dict(index=0),metallicRoughnessTexture=dict(index=2),metallicFactor=1,roughnessFactor=1),normalTexture=dict(index=1),emissiveTexture=dict(index=3),emissiveFactor=[1,1,1])
-aus_=dict(asset=dict(version='2.0',generator='CITY SWING Werkzeug',extras=dict(title=titel,author='Salman-7300',hinweis='Eigenes Modell, eigener Entwurf')),scene=0,scenes=J['scenes'],nodes=nodes,skins=[dict(joints=sk['joints'],skeleton=sk['skeleton'],inverseBindMatrices=len(acc)-1)],meshes=[dict(name='Anzug',primitives=pr)],materials=[mat('Anzug_Stoff'),mat('Anzug_Visier')][:len(pr)],textures=[dict(source=i,sampler=0) for i in range(4)],images=im,samplers=[dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)],accessors=acc,bufferViews=views,buffers=[dict(byteLength=len(bin_)+(-len(bin_)%4))])
+aus_=dict(asset=dict(version='2.0',generator='CITY SWING Werkzeug',extras=dict(title=titel,author='Salman-7300',hinweis='Eigenes Modell, eigener Entwurf')),scene=0,scenes=J['scenes'],nodes=nodes,skins=[dict(joints=sk['joints'],skeleton=sk['skeleton'],inverseBindMatrices=len(acc)-1)],meshes=[dict(name='Anzug',primitives=pr)],materials=[mat(nm) for nm in namen][:len(pr)],textures=[dict(source=i,sampler=0) for i in range(4)],images=im,samplers=[dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)],accessors=acc,bufferViews=views,buffers=[dict(byteLength=len(bin_)+(-len(bin_)%4))])
 j=json.dumps(aus_,separators=(',',':')).encode();j+=b' '*(-len(j)%4);bin_+=b'\0'*(-len(bin_)%4)
 open(aus,'wb').write(struct.pack('<III',0x46546C67,2,12+8+len(j)+8+len(bin_))+struct.pack('<II',len(j),0x4E4F534A)+j+struct.pack('<II',len(bin_),0x4E4942)+bin_)
 print(aus,(28+len(j)+len(bin_))//1024,'KB',len(vi),'Ecken',nd,'Dreiecke, Visier',vis.sum(),time.time()-t0)

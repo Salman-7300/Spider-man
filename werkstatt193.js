@@ -3,6 +3,7 @@
    gewählt wird, während die vorherige Anfrage noch läuft. */
 (function(global){
 'use strict';
+const v22=!!global.location&&new URLSearchParams(global.location?.search||'').get('salto')!=='alt';
 const rollen=['haupt','kobalt','orkan','sehne','basalt'];
 function lese(T,buf) {
   const d=new DataView(buf);
@@ -52,7 +53,7 @@ function bau(T,optik=fn=>fn()){
   function lade(id,fern=false) {
     if(!rollen.includes(id)||typeof global.fetch!=='function')return Promise.resolve(null);
     const key=id+(fern?'-fern':'');
-    if(!daten.has(key))daten.set(key,global.fetch('assets/form193-'+key+'.bin?v=1930').then(r=>{
+    if(!daten.has(key))daten.set(key,global.fetch(v22&&id==='haupt'?'assets/salto22'+(fern?'-fern':'')+'.bin?v=2200':'assets/form193-'+key+'.bin?v=1930').then(r=>{
       if(!r.ok)throw Error(String(r.status));return r.arrayBuffer();
     }).then(b=>optik(()=>lese(T,b))).catch(e=>{console.warn('Grundmodell bleibt aktiv',key,e.message);return null;}));
     return daten.get(key);
@@ -91,6 +92,12 @@ function bau(T,optik=fn=>fn()){
       float oben193=clamp(.5+.5*welt193.y,0.,1.);
       grund193=grund193*(.91-.17*csNass193)+diffuseColor.rgb*(.25+.21*oben193+.06*licht193);
       grund193+=stadt193*(.057+metall193*.51+.22*csNass193)*(.3+.70*rand193);
+      ${v22?`
+      if(w193<.5){
+        vec2 uv=vec2(p193.x+p193.z,p193.y)*435.;
+        float nah=1.-smoothstep(.8,2.4,length(fwidth(uv)));
+        grund193*=1.+.085*nah*sin(uv.x+uv.y)*sin(uv.x-uv.y);
+      }`:''}
       grund193+=blau193*.073*rand193*rand193;
       if(fels193>.5){
         float erde=sin(85.*p193.y+17.*sin(18.*p193.x+37.*p193.z));
@@ -103,11 +110,12 @@ function bau(T,optik=fn=>fn()){
     #include <tonemapping_fragment>`);
   };
   // Gemeinsame Geometrie und ein Material pro sichtbar ausgerüsteter Figur.
-  function anlegen(v,id){
+  function anlegen(v,id,teile){
     if(!v?.root||!rollen.includes(id))return;
     let trag;
-    v.root.traverse(o=>{if(!trag&&o.visible&&o.isSkinnedMesh&&o.material?.map&&/Model001_Material001|Helferhaut/.test(o.material.name)
-      &&!o.material.userData.visier)trag=o;});
+    const suche=o=>{if(!trag&&(teile||o.visible)&&o.isSkinnedMesh&&o.material?.map&&/Model001_Material001|Helferhaut/.test(o.material.name)
+      &&!o.material.userData.visier)trag=o;};
+    if(teile)teile.forEach(suche);else v.root.traverse(suche);
     if(!trag || !trag.skeleton || trag.skeleton.bones.length!==66 || !/LeftArm$/i.test(trag.skeleton.bones[9]?.name))return;
     if(befestigt.has(trag)){v.detail193=befestigt.get(trag);v.form193=v.detail193.fertig;return;}
     
@@ -116,6 +124,7 @@ function bau(T,optik=fn=>fn()){
     if(!formen)konturen.set(id,formen=new WeakMap());
     // Korrektur der Kontur an Brust, Schulter, Oberarm und Wade im lokalen Raum.
     // Kopierte Positionen verändern weder das geladene Original noch andere Skins.
+    if(v22&&id==='haupt')formen.set(trag.geometry,trag.geometry);
     if(!formen.has(trag.geometry)){
       const alt=trag.geometry;
       const geo=new T.BufferGeometry();
@@ -148,6 +157,7 @@ function bau(T,optik=fn=>fn()){
         trag.add(m);
       }
       l.mesh.geometry=l.nah||l.fern;
+      if(v22&&id==='haupt')l.mesh.name='Nachtfaden22';
       return true;
     };
     const nah=lade(id).then(geo=>einhaengen(l.nah=geo));

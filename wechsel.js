@@ -59,7 +59,7 @@
   const paar = (a, b) => NAMEN[[a, b].sort().join('+')] || 'Duo-Angriff';
   window.CITY_WECHSEL = function (T, o) {
     const p = o.player, G = o.enemies, V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), klemm = (v, a, b) => v < a ? a : v > b ? b : v, weich = (u) => u * u * (3 - 2 * u), zu = () => Math.random() * 2 - 1, H = o.helden;
-    const S = { cd: 0, balken: 0, laeuft: false, E: null, D: null, gesehen: new Set([H.jetzt]), zaehler: { gewechselt: 0, duo: 0, stark: 0 }, STARK, paar }; let wunsch = o.einst.partner || null, druck = null, rederuhe = 0, stark = 0, ketteCd = 0, holT = 7, naht = {};
+    const S = { cd: 0, balken: 0, laeuft: false, E: null, D: null, gesehen: new Set([H.jetzt]), zaehler: { gewechselt: 0, duo: 0, stark: 0 }, STARK, paar }; let wunsch = o.einst.partner || null, druck = null, rederuhe = 0, stark = 0, ketteCd = 0, holT = .12;
     const lebt = (e) => e && !e.dead && e.pos && G.indexOf(e) >= 0, mitte = (e) => V(e.pos.x, e.pos.y + 1.1 * ((e.typ && e.typ.groesse) || 1), e.pos.z), boden = (x, z, y) => o.boden(x, z, y);
     const kaempft = (e) => lebt(e) && !e.gehalten && !e.unsichtbar && !e.anWand && (e.state === 'chase' || e.state === 'attack' || e.target === 'player' || e.boss);
     const handV = (v, s) => { const k = v && v.knochen, h = k && (s === 'L' ? k.lefthand : k.righthand); return h ? h.getWorldPosition(V()) : V(p.pos.x, p.pos.y + 1.3, p.pos.z); };
@@ -70,9 +70,36 @@
     /* ---- Wer kommt als Naechster? ---- */
     S.liste = () => H.LISTE.filter((h) => h.id !== H.jetzt && H.offen(h.id) && H.fertig(h.id)).map((h) => h.id);
     S.partner = () => { const l = S.liste(); return l.includes(wunsch) ? wunsch : l[0] || null; };
-    S.naechster = () => { const l = S.liste(); if (l.length < 2) return false; wunsch = l[(l.indexOf(S.partner()) + 1) % l.length]; o.einst.partner = wunsch; o.speichern(); holT = Math.min(holT, 1); return true; };
-    /* Haut und Mitstreiter vorher holen, immer nur eines auf einmal */
-    function holen(dt) { if ((holT -= dt) > 0 || S.laeuft) return; const b = S.partner(), HF = o.helfer(); holT = 1.6; if (!b || !HF) { holT = 4; return; } if (!naht[b]) { naht[b] = 1; o.naehe(b).then((t) => { naht[b] = 2; if (t) o.hochladen(t); }).catch(() => { naht[b] = 0; }); return; } if (o.kampf()) return; for (const id of [H.jetzt, b]) if (!HF.figur(id)) { HF.lade(id); return; } holT = 4; }
+    S.naechster = () => { const l = S.liste(); if (l.length < 2) return false; wunsch = l[(l.indexOf(S.partner()) + 1) % l.length]; o.einst.partner = wunsch; o.speichern(); holT = 0; return true; };
+    // Die aktuelle Paarung vorbereiten. Keine komplette Heldengalerie im RAM.
+    let bestellung='', helferLaedt=false;
+    function holen(dt) {
+      if ((holT -= dt) > 0 || S.laeuft || S.E || S.D || S.nah || S.luft) return;
+      holT=.25;
+      const b=S.partner(),HF=o.helfer();
+      if(!b||!HF)return;
+      if(!bild && o.szene){
+        bild=ausruesten();
+        for(const m of bild.teile)m.visible=false;
+      }
+      const key=b+'/'+(H.ruestung||'')+'/'+(H.anzug||'');
+      if(bestellung!==key){
+        bestellung=key;
+        o.naehe(b).then(teile=>{
+          if(teile)o.hochladen(teile,b);
+          else if(b!=='haupt'&&bestellung===key)bestellung='';
+        }).catch(()=>{if(bestellung===key){bestellung='';holT=2;}});
+      }
+      if(!helferLaedt){
+        const id=!HF.figur(H.jetzt) ? H.jetzt : !o.kampf() && !HF.figur(b) ? b : null;
+        if(id){
+          holT=1.6;
+          helferLaedt=true;
+          Promise.resolve(HF.lade(id)).then(v=>{if(!v)holT=2;},()=>{holT=2;})
+            .finally(()=>{helferLaedt=false;});
+        }
+      }
+    }
 
     /* ================= Wechsel ================= */
     const steht = () => p.onGround && p.state === 'ground';
@@ -81,12 +108,14 @@
       if (S.laeuft || S.E || S.D) return false; const nein = o.nein(); if (nein) { o.melde(nein); return false; } const nach = S.partner(); if (!nach) { o.melde('Noch springt niemand für dich ein'); return false; } if (S.cd > 0) { S.ruckT = .3; return false; }
       const HF = o.helfer(), von = H.jetzt, war = { p: p.pos.clone(), y: p.facing, steht: steht() }, da = HF && HF.an && HF.frei() && HF.an.id === nach && HF.an.ein ? HF.an.pos.clone() : null; if (HF && HF.an && !HF.frei() && HF.an.id === nach) { o.melde(name(nach) + ' ist schon im Kampf'); return false; } S.laeuft = true;
       const alt=war.steht && !HF?.figur?.(von) && HF?.lade ? HF.lade(von) : null;
-      const wechsel=alt ? Promise.resolve(alt).then(()=>H.waehle(nach)) : H.waehle(nach);
-      wechsel.then((ok) => { S.laeuft = false; if (!ok) { o.melde(name(nach) + ' ist noch unterwegs'); return; } fertig(von, nach, war, da); }).catch(() => { S.laeuft = false; }); return true;
+      // Haut und abgehende Figur gleichzeitig laden, beide vor dem Umschalten bereit.
+      const wechsel=alt ? Promise.all([Promise.resolve(alt).catch(()=>null),o.naehe(nach)])
+        .then(()=>H.jetzt===von && !o.nein() && H.waehle(nach)) : H.waehle(nach);
+      wechsel.then((ok) => { S.laeuft = false; if (!ok) { o.melde(name(nach) + ' ist noch unterwegs'); return; } war.p.copy(p.pos); war.y=p.facing; war.steht=steht(); fertig(von, nach, war, da); }).catch(() => { S.laeuft = false; }); return true;
     };
     function fertig(von, nach, war, da) {
-      const HF = o.helfer(), kampf = o.kampf(), e = war.steht ? zielNah(13) : null; S.cd = kampf ? 3.2 : 1.6; S.zaehler.gewechselt++; wunsch = von; o.einst.partner = von; o.speichern(); S.gesehen.add(nach); naht[nach] = 2; holT = 2; p.iFrames = Math.max(p.iFrames || 0, 1.1);
-      if (rederuhe <= 0) { rederuhe = 9; ruf(nach, 'wechsel'); } const f = HF && HF.schein ? HF.schein(nach, o.visual(), p) : null; if (f) f.K.A.kugel(V(p.pos.x, p.pos.y + 1, p.pos.z), 1.8, .8); o.SFX.swoosh && o.SFX.swoosh();
+      const HF = o.helfer(), kampf = o.kampf(), e = war.steht ? zielNah(13) : null; S.cd = kampf ? 3.2 : 1.6; S.zaehler.gewechselt++; wunsch = von; o.einst.partner = von; o.speichern(); S.gesehen.add(nach); holT = 0; p.iFrames = Math.max(p.iFrames || 0, 1.1);
+      if (rederuhe <= 0) { rederuhe = 9; ruf(nach, 'wechsel'); } const f = HF && HF.schein ? HF.schein(nach, o.visual(), p) : null; if (f) f.K.A.kugel(V(p.pos.x, p.pos.y + 1, p.pos.z), .72, .32); o.SFX.swoosh && o.SFX.swoosh();
       const anker=nach==='haupt' ? o.anker?.() || war.p.clone().add(V(7,15,4)) : null;
       if (anker) o.SFX.thwip?.();
       if (!war.steht) {
@@ -121,7 +150,7 @@
       const ART = { haupt: [.40, 3.1, 4.2], kobalt: [.36, 3.45, 3.3], orkan: [.18, 0, 0], sehne: [.38, 2.45, 3.5], basalt: [.42, 5.0, 2.2] }[nach] || [.38, 4, 3.6], start = da ? da.sub(V(x, y, z)) : V(-dx * 1.2 - dz * ART[2] * seite, ART[1], -dz * 1.2 + dx * ART[2] * seite); if (!da) while (start.lengthSq() > 1 && !o.frei(x, y + 1, z, x + start.x, y + 1 + start.y, z + start.z)) start.multiplyScalar(.7);
       S.E = { t: 0, vor: e ? .20 : .06, F, ab, e0: e, d: da ? .34 : ART[0], von: war.p.clone(), nach: V(x, y, z), weg: start, e, id: nach, kampf, hop: da ? 1.4 : 0, b: e ? Math.atan2(e.pos.x - x, e.pos.z - z) : a }; p.vel.set(0, 0, 0); p.attack = null; p.facing = S.E.b; S.nah = { t: 0, d: e ? 1.15 : .8 }; streif(nach); if (e) { o.zeitlupe(.32); o.brichAb(e); e.staggerT = Math.max(e.staggerT || 0, 1.1); }
       const E=S.E;E.gast=f;E.anker=anker;E.seite=seite>0?'R':'L';E.ziel=E.nach;
-      E.vor=.035; E.d=({haupt:.79,kobalt:.64,sehne:.67,basalt:.67,orkan:.44})[nach];
+      E.vor=.035; E.d=({haupt:.88,kobalt:.80,sehne:.79,basalt:.76,orkan:.56})[nach]; if(e)E.d=Math.min(.71,E.d);
       E.start=E.von.clone().add(start);
       if(da)E.start.copy(E.nach).add(start);
       if(nach==='orkan')E.start.y=E.nach.y+2;
@@ -144,7 +173,9 @@
       l.forEach((e, i) => { const z = mitte(e), h = handV(o.visual(), i % 2 ? 'L' : 'R'); o.brichAb(e); if (E.id === 'haupt') o.faden(h, z); else if (E.id === 'orkan') K.blitz(V(m.x, m.y + 1.2, m.z), z, .07, .3, 3); else if (E.id === 'kobalt') o.helfer().bild('kobalt').streut(null, h, z); else if (E.id === 'sehne') K.helferin.pfeil(h, z, { art: 'normal', dmg: 0, tempo: 90, fall: 0, durch: 9, treffer: () => {} }); else if (K.saeule) K.saeule(e.pos.x, boden(e.pos.x, e.pos.z, e.pos.y + 1), e.pos.z, 1.3, { r: .7, warte: i * .06, dauer: 1.1 }); o.schaden(e, 11, 'kick'); if (lebt(e)) { e.staggerT = Math.max(e.staggerT || 0, .7); if (E.id === 'basalt') K.A.stosse(e, 0, 0, 0, 5); } }); if (E.id === 'haupt' && l.length) o.SFX.thwip && o.SFX.thwip();
     }
     /* Namensstreifen: wer da jetzt steht */
-    let streifEl = null; function streif(id) { if (typeof document === 'undefined' || !baue()) return; if (!streifEl) { streifEl = document.createElement('div'); streifEl.id = 'heldStreif'; streifEl.innerHTML = '<i></i><b></b><span></span>'; (document.getElementById('hud') || document.body).appendChild(streifEl); } streifEl.style.setProperty('--f', farbe(id)); streifEl.children[1].textContent = name(id); streifEl.children[2].textContent = STARK[id] ? STARK[id].kurz : ''; streifEl.className = ''; void streifEl.offsetWidth; streifEl.className = 'an'; }
+    let streifEl = null; function streif(id) { if (typeof document === 'undefined' || !baue()) return; if (!streifEl) { streifEl = document.createElement('div'); streifEl.id = 'heldStreif'; streifEl.innerHTML = '<i></i><b></b><span></span>'; (document.getElementById('hud') || document.body).appendChild(streifEl); } streifEl.style.setProperty('--f', farbe(id)); streifEl.children[1].textContent = name(id); streifEl.children[2].textContent = STARK[id] ? STARK[id].kurz : ''; streifEl.className = 'an';
+      // Nächster Wechsel frühestens nach 1,6 Sekunden. Kein synchrones Layout.
+      streifEl.onanimationend = () => { streifEl.className = ''; }; }
 
     /* ================= Duo-Angriff ================= */
     S.bereit = () => S.balken >= 1 && !!S.partner();
@@ -220,8 +251,8 @@
 
     /* ---- Fuehrt den Helden durch Auftritt und Duo-Angriff ---- */
     S.fuehrt = function (dt) {
-      const E = S.E; if (E) { E.t += dt; const u = klemm((E.t - E.vor) / E.d, 0, 1); if (!E.los && E.t>.085) {
-          E.los = true; const HF = o.helfer(); if (E.e0 && lebt(E.e0) && E.F && E.F.pos.distanceTo(E.e0.pos)<2.55) { o.schaden(E.e0, 9, 'kick'); if (E.F.K && E.F.K.A) E.F.K.A.spritzer(mitte(E.e0), 10, 6, .05); o.SFX.kick && o.SFX.kick(); } if (E.F && E.ab && HF.an === E.F) HF.satz(E.F, E.ab, .46, 1.3, null); } p.pos.lerpVectors(E.von, E.nach, weich(u)); p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = E.b; p.anim = u < 1 ? 'air' : 'idle'; if(E.id==='orkan')p.anim='idle'; if(E.id==='haupt' && !E.schlag && u>.7){ E.schlag=true; o.heldSchlag(E.e?'kick':'sturzland',.43); } if (u >= 1) { S.E = null; landet(E); } return true; }
+      const E = S.E; if (E) { E.t += dt; const u = klemm((E.t - E.vor) / E.d, 0, 1); if (!E.los && E.t>E.d*.42) {
+          E.los = true; const HF = o.helfer(); if (E.e0 && lebt(E.e0) && E.F && E.F.pos.distanceTo(E.e0.pos)<2.55) { o.schaden(E.e0, 9, 'kick'); if (E.F.K && E.F.K.A) E.F.K.A.spritzer(mitte(E.e0), 10, 6, .05); o.SFX.kick && o.SFX.kick(); } if (E.F && E.ab && HF.an === E.F) HF.satz(E.F, E.ab, .55, .65, null); } p.pos.lerpVectors(E.von, E.nach, weich(u)); p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = E.b; p.anim = u < 1 ? 'air' : 'idle'; if(E.id==='orkan')p.anim='idle'; if(E.id==='haupt' && !E.schlag && u>.7){ E.schlag=true; o.heldSchlag(E.e?'kick':'sturzland',.43); } if (u >= 1) { S.E = null; landet(E); } return true; }
       const D = S.D; if (!D) return false; if (p.dead) { S.D = null; titelWeg(); return false; } D.t += dt; const u = klemm(D.t / .28, 0, 1), HF = o.helfer(), n = D.z === 2 ? klemm((D.t - 1.76) / .28, 0, 1) : D.z === 3 ? 1 : 0;
       if (!D.F && D.t > .02) { HF.uebernimmFrei(D.mit, D.pB.clone().add(V(-D.d.x * 5, 8, -D.d.z * 5)), Math.atan2(D.d.x, D.d.z), 6, 'duo'); D.F = HF.an; if (D.F) HF.satz(D.F, D.pB.clone(), .34, 0, () => { HF.bild(D.mit).auftritt(D.F, V(D.pB.x, D.pB.y + .4, D.pB.z)); o.staub(D.pB, 1.5); o.ruck(.2); D.F.v.attackOneShot && D.F.v.attackOneShot(0, 'sturzland', .6); }); }
       p.pos.lerpVectors(D.pVon, D.pA, weich(u)); if (n > 0) { const q = V(D.C.x + D.d.x * 1.2, D.pA.y, D.C.z + D.d.z * 1.2); p.pos.lerp(q, weich(n)); } p.vel.set(0, 0, 0); p.state = 'ground'; p.onGround = true; p.facing = Math.atan2(-D.d.x, -D.d.z); p.anim = u < 1 ? 'air' : 'kampfstand'; D.hop = Math.sin(u * Math.PI) * .7;
@@ -245,7 +276,7 @@
         g.add(m);teile.push(m);return m;
       }
       return {g,teile,duesen:[stab(0x2a97ff),stab(0xdffaff),stab(0x2a97ff),stab(0xdffaff)],
-        pfeil:stab(0xc9ff4f,true),spur:stab(0x7be64e),lot:V(0,1,0)};
+        leine:stab(0xceff87),pfeil:stab(0xc9ff4f,true),spur:stab(0x7be64e),lot:V(0,1,0)};
     }
     function verbinde(m,a,b,r){
       const diff=b.clone().sub(a);
@@ -282,6 +313,8 @@
         const d=a.clone().sub(start).normalize();
         verbinde(pfeil,b,b.clone().addScaledVector(d,.29),.032);
         verbinde(bild.spur,b,b.clone().addScaledVector(d,-1.33),.023);
+        const griff=handV(v,'L');
+        if(griff && u>.12)verbinde(bild.leine,griff,b,.011*klemm((.78-u)*9,0,1));
         if(x>=1&&!E.pfeil){E.pfeil=true;F?.K?.A?.spritzer(a,9,4,.028);}
       }
       if(E.id==='orkan' && !E.funke){
@@ -304,22 +337,25 @@
       r.visible=true;
       const flug=E.start.clone().lerp(E.nach,weich(u)),h=E.start.y-E.nach.y;
       if(E.id==='haupt'){
-        const s=Math.sin(u*Math.PI*.5);
+        const s=1-(1-u)**1.68;
         flug.lerpVectors(E.start,E.nach,s);
-        flug.y=E.nach.y+h*(1-s)*(1-s)+.22*Math.sin(Math.PI*u);
+        flug.y=E.nach.y+h*(1-s)**2+.29*Math.sin(Math.PI*s);
         r.rotation.set(-.42*f,E.b+.46*f,.27*f,'YXZ');
       }else if(E.id==='kobalt'){
-        flug.y=E.nach.y+h*(1-u)**1.55;
+        flug.lerpVectors(E.start,E.nach,1-(1-u)**2);
+        flug.y=E.nach.y+h*(1-u)**2+.26*Math.sin(Math.PI*u)**2;
         r.rotation.set(.63*f,E.b,-.16*Math.sin(u*Math.PI),'YXZ');
       }else if(E.id==='basalt'){
-        flug.copy(E.nach);flug.y+=-.89*(1-weich(u*1.73))+.31*Math.sin(Math.PI*u);
+        flug.copy(E.nach);flug.y+=-.89*(1-weich(Math.min(1,u*1.73)))+.31*Math.sin(Math.PI*u);
         r.rotation.set(.49*f,E.b,0,'YXZ');
       }else if(E.id==='orkan'){
         flug.copy(E.nach);flug.y+=Math.min(h,2.1)*f*f;
         r.rotation.set(-.14*f,E.b-1.6*f,0,'YXZ');
       }else{
-        flug.y+=Math.sin(Math.PI*u)*.67;
-        r.rotation.set(.27*f,E.b-1.1*f,-.56*Math.sin(Math.PI*u),'YXZ');
+        const rolle=weich(klemm((u-.51)/.49,0,1));
+        flug.y=E.nach.y+h*(1-u)**2+.25*Math.sin(Math.PI*u)**2;
+        flug.y+=.86*(1-Math.cos(rolle*2*Math.PI));
+        r.rotation.set(.27*f+rolle*2*Math.PI,E.b-.82*f,-.32*Math.sin(Math.PI*u),'YXZ');
       }
       r.position.add(flug.sub(p.pos));r.updateMatrixWorld(true);
     };
@@ -443,7 +479,7 @@
     /* ================= Anzeige ================= */
     let el = null, titelEl = null, bildT = 0, letzt = '';
     function baue() {
-      if (el || typeof document === 'undefined') return el; const s = document.createElement('style'); s.textContent = '#heldStreif{position:fixed;left:0;bottom:26%;z-index:29;display:flex;align-items:baseline;gap:14px;padding:10px 46px 10px 26px;opacity:0;pointer-events:none;color:#fff;background:linear-gradient(90deg,rgba(6,10,16,.88) 62%,rgba(6,10,16,0));transform:translateX(-60px);zoom:var(--hudm,1)}#heldStreif i{position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--f)}#heldStreif b{font:italic 900 38px/1 system-ui,sans-serif;letter-spacing:.02em;text-shadow:0 0 22px var(--f)}#heldStreif span{font:600 15px/1 system-ui,sans-serif;color:#cfd9e4}#heldStreif.an{animation:hstreif 1.7s cubic-bezier(.2,.9,.3,1) forwards}@keyframes hstreif{0%{opacity:0;transform:translateX(-90px)}12%{opacity:1;transform:none}78%{opacity:1;transform:translateX(10px)}100%{opacity:0;transform:translateX(40px)}}#duoRuf{position:fixed;left:50%;bottom:24%;z-index:29;display:flex;align-items:center;gap:14px;padding:11px 24px 11px 14px;border-radius:12px;opacity:0;pointer-events:none;color:#fff;background:rgba(6,10,16,.86);border-bottom:3px solid var(--f);transform:translateX(-50%);zoom:var(--hudm,1)}#duoRuf kbd{min-width:44px;font:900 26px/44px system-ui,sans-serif;text-align:center;border-radius:9px;color:#0b1017;background:linear-gradient(135deg,var(--e),var(--f))}#duoRuf small{display:block;font:700 12px/1.3 system-ui,sans-serif;color:#cfd9e4}#duoRuf b{font:800 18px/1.25 system-ui,sans-serif}#duoRuf.an{animation:druf 3.2s ease-out forwards}@keyframes druf{0%{opacity:0;transform:translateX(-50%) scale(.8)}8%{opacity:1;transform:translateX(-50%) scale(1.08)}14%,84%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(10px)}}body.duo #neuLevel,body.filmt #neuLevel,body.duo #heldRede,body.duo #heldStreif,body.filmt #heldStreif,body.duo #duoRuf,body.filmt #duoRuf{visibility:hidden}#wechsel{position:fixed;left:22px;bottom:calc(108px + env(safe-area-inset-bottom));z-index:28;display:none;align-items:center;gap:10px;padding:8px 13px 8px 9px;border-radius:9px;background:rgba(8,13,20,.72);border-left:3px solid var(--f,#fff);pointer-events:none;color:#eef3f8;font:600 12.5px/1.25 system-ui,sans-serif;zoom:var(--hudm,1);transition:opacity .25s}#wechsel.da{display:flex}#wechsel.pause{opacity:.6}#wechsel.ruck{animation:wruck .28s}@keyframes wruck{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}#wechsel kbd{min-width:24px;padding:0 5px;border:1px solid #ffffff40;border-radius:6px;background:#ffffff14;font:800 14px/24px system-ui,sans-serif;text-align:center}#wechsel b{display:block;font-weight:800;font-size:14px;letter-spacing:.05em}#wechsel span{display:block;color:#b9c5d2;font-size:12px}#wechsel.rat span{color:var(--f);font-weight:700}#wechsel .duo{width:128px;height:6px;margin-top:6px;border-radius:3px;background:#ffffff1f;overflow:hidden}#wechsel .duo i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--e),var(--f));transition:width .2s}#wechsel em{display:none;margin-top:5px;font-style:normal;font-weight:800;font-size:12.5px;color:#fff}#wechsel em kbd{margin-right:6px;font-size:12px;line-height:19px;min-width:19px;border-color:var(--f);display:inline-block}#wechsel.voll em{display:block}#wechsel.voll .duo i{animation:wvoll 1s ease-in-out infinite alternate}@keyframes wvoll{to{filter:brightness(1.6)}}#staerke{position:fixed;left:22px;bottom:calc(196px + env(safe-area-inset-bottom));z-index:28;padding:5px 11px;border-radius:7px;background:var(--e,#333);color:#0a0f16;font:800 12.5px/1.2 system-ui,sans-serif;opacity:0;transform:translateX(-10px);transition:opacity .16s,transform .16s;pointer-events:none;zoom:var(--hudm,1)}#staerke.an{opacity:1;transform:none}#duoTitel{position:fixed;left:50%;top:21%;transform:translate(-50%,0) skewX(-8deg) scale(1.3);opacity:0;z-index:33;pointer-events:none;text-align:center;font:900 clamp(30px,5vw,68px)/1 system-ui,sans-serif;letter-spacing:.01em;color:#fff;text-shadow:0 4px 24px #000a;transition:opacity .12s,transform .22s cubic-bezier(.2,.9,.3,1)}#duoTitel.an{opacity:1;transform:translate(-50%,0) skewX(-8deg) scale(1)}#duoTitel small{display:block;margin-bottom:8px;font-size:.34em;font-weight:800;letter-spacing:.14em}body.touch #wechsel{left:12px;bottom:auto;top:calc(200px + env(safe-area-inset-top))}body.touch #wechsel kbd{display:none}body.touch #staerke{left:12px;bottom:auto;top:calc(286px + env(safe-area-inset-top))}body.duo :is(#wechsel,#staerke,#hint,#megaPrompt,#kampfHinweis,#prompt,#heldHilfe){visibility:hidden}body.drohnenblick :is(#wechsel,#staerke){visibility:hidden}#hud.vorspann :is(#wechsel,#staerke){display:none}'; document.head.appendChild(s);
+      if (el || typeof document === 'undefined') return el; const s = document.createElement('style'); s.textContent = '#heldStreif{position:fixed;left:0;bottom:26%;z-index:29;display:flex;align-items:baseline;gap:14px;padding:10px 46px 10px 26px;opacity:0;pointer-events:none;color:#fff;background:linear-gradient(90deg,rgba(6,10,16,.88) 62%,rgba(6,10,16,0));transform:translateX(-60px);zoom:var(--hudm,1)}#heldStreif i{position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--f)}#heldStreif b{font:italic 900 38px/1 system-ui,sans-serif;letter-spacing:.02em;text-shadow:0 0 22px var(--f)}#heldStreif span{font:600 15px/1 system-ui,sans-serif;color:#cfd9e4}#heldStreif.an{animation:hstreif 1.45s cubic-bezier(.2,.9,.3,1) forwards}@keyframes hstreif{0%{opacity:0;transform:translateX(-90px)}12%{opacity:1;transform:none}78%{opacity:1;transform:translateX(10px)}100%{opacity:0;transform:translateX(40px)}}#duoRuf{position:fixed;left:50%;bottom:24%;z-index:29;display:flex;align-items:center;gap:14px;padding:11px 24px 11px 14px;border-radius:12px;opacity:0;pointer-events:none;color:#fff;background:rgba(6,10,16,.86);border-bottom:3px solid var(--f);transform:translateX(-50%);zoom:var(--hudm,1)}#duoRuf kbd{min-width:44px;font:900 26px/44px system-ui,sans-serif;text-align:center;border-radius:9px;color:#0b1017;background:linear-gradient(135deg,var(--e),var(--f))}#duoRuf small{display:block;font:700 12px/1.3 system-ui,sans-serif;color:#cfd9e4}#duoRuf b{font:800 18px/1.25 system-ui,sans-serif}#duoRuf.an{animation:druf 3.2s ease-out forwards}@keyframes druf{0%{opacity:0;transform:translateX(-50%) scale(.8)}8%{opacity:1;transform:translateX(-50%) scale(1.08)}14%,84%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(10px)}}body.duo #neuLevel,body.filmt #neuLevel,body.duo #heldRede,body.duo #heldStreif,body.filmt #heldStreif,body.duo #duoRuf,body.filmt #duoRuf{visibility:hidden}#wechsel{position:fixed;left:22px;bottom:calc(108px + env(safe-area-inset-bottom));z-index:28;display:none;align-items:center;gap:10px;padding:8px 13px 8px 9px;border-radius:9px;background:rgba(8,13,20,.72);border-left:3px solid var(--f,#fff);pointer-events:none;color:#eef3f8;font:600 12.5px/1.25 system-ui,sans-serif;zoom:var(--hudm,1);transition:opacity .25s}#wechsel.da{display:flex}#wechsel.pause{opacity:.6}#wechsel.ruck{animation:wruck .28s}@keyframes wruck{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}#wechsel kbd{min-width:24px;padding:0 5px;border:1px solid #ffffff40;border-radius:6px;background:#ffffff14;font:800 14px/24px system-ui,sans-serif;text-align:center}#wechsel b{display:block;font-weight:800;font-size:14px;letter-spacing:.05em}#wechsel span{display:block;color:#b9c5d2;font-size:12px}#wechsel.rat span{color:var(--f);font-weight:700}#wechsel .duo{width:128px;height:6px;margin-top:6px;border-radius:3px;background:#ffffff1f;overflow:hidden}#wechsel .duo i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--e),var(--f));transition:width .2s}#wechsel em{display:none;margin-top:5px;font-style:normal;font-weight:800;font-size:12.5px;color:#fff}#wechsel em kbd{margin-right:6px;font-size:12px;line-height:19px;min-width:19px;border-color:var(--f);display:inline-block}#wechsel.voll em{display:block}#wechsel.voll .duo i{animation:wvoll 1s ease-in-out infinite alternate}@keyframes wvoll{to{filter:brightness(1.6)}}#staerke{position:fixed;left:22px;bottom:calc(196px + env(safe-area-inset-bottom));z-index:28;padding:5px 11px;border-radius:7px;background:var(--e,#333);color:#0a0f16;font:800 12.5px/1.2 system-ui,sans-serif;opacity:0;transform:translateX(-10px);transition:opacity .16s,transform .16s;pointer-events:none;zoom:var(--hudm,1)}#staerke.an{opacity:1;transform:none}#duoTitel{position:fixed;left:50%;top:21%;transform:translate(-50%,0) skewX(-8deg) scale(1.3);opacity:0;z-index:33;pointer-events:none;text-align:center;font:900 clamp(30px,5vw,68px)/1 system-ui,sans-serif;letter-spacing:.01em;color:#fff;text-shadow:0 4px 24px #000a;transition:opacity .12s,transform .22s cubic-bezier(.2,.9,.3,1)}#duoTitel.an{opacity:1;transform:translate(-50%,0) skewX(-8deg) scale(1)}#duoTitel small{display:block;margin-bottom:8px;font-size:.34em;font-weight:800;letter-spacing:.14em}body.touch #wechsel{left:12px;bottom:auto;top:calc(200px + env(safe-area-inset-top))}body.touch #wechsel kbd{display:none}body.touch #staerke{left:12px;bottom:auto;top:calc(286px + env(safe-area-inset-top))}body.duo :is(#wechsel,#staerke,#hint,#megaPrompt,#kampfHinweis,#prompt,#heldHilfe){visibility:hidden}body.drohnenblick :is(#wechsel,#staerke){visibility:hidden}#hud.vorspann :is(#wechsel,#staerke){display:none}'; document.head.appendChild(s);
       const h = document.getElementById('hud') || document.body; el = document.createElement('div'); el.id = 'wechsel'; el.innerHTML = '<kbd>X</kbd><div><b></b><span></span><div class="duo"><i></i></div><em><kbd>Y</kbd><u style="text-decoration:none"></u></em></div>'; h.appendChild(el); const k = document.createElement('div'); k.id = 'staerke'; h.appendChild(k); el.stark = k; el.b = el.querySelector('b'); el.s = el.querySelector('span'); el.i = el.querySelector('.duo i'); el.u = el.querySelector('u'); return el;
     }
     let rufEl = null; function bereitZeigen() { if (typeof document === 'undefined' || !baue()) return; if (!rufEl) { rufEl = document.createElement('div'); rufEl.id = 'duoRuf'; rufEl.innerHTML = '<kbd>Y</kbd><div><small>Duo-Angriff bereit</small><b></b></div>'; (document.getElementById('hud') || document.body).appendChild(rufEl); } const b = S.partner(); rufEl.style.setProperty('--f', farbe(b)); rufEl.style.setProperty('--e', farbe(H.jetzt)); rufEl.querySelector('b').textContent = paar(b, H.jetzt) + ' mit ' + name(b); rufEl.className = ''; void rufEl.offsetWidth; rufEl.className = 'an'; }
@@ -456,7 +492,10 @@
     }
 
     /* ---- Taste X: antippen = Wechsel, halten = anderer Partner ---- */
-    S.taste = function (runter) { if (runter) { if (!druck) druck = { t: 0, n: 0 }; return; } const q = druck; druck = null; if (q && q.n === 0) S.wechsle(); };
+    S.taste = function (runter) { if (runter) { if (!druck) {
+        druck = { t: 0, n: 0 };
+        if(S.cd<=0 && !S.E && !S.D && !S.laeuft){holT=0;holen(0);}
+      } return; } const q = druck; druck = null; if (q && q.n === 0) S.wechsle(); };
     S.takt = function (dt, bild) {
       if(S.luft && (S.luft.t+=dt)>=.36)S.luft=null;
       if (S.cd > 0) S.cd -= bild; if (rederuhe > 0) rederuhe -= bild; if (stark > 0) stark -= bild; if (ketteCd > 0) ketteCd -= dt; if (S.ruckT > 0) S.ruckT -= bild; if (druck && (druck.t += bild) > .42 && S.naechster()) { druck.t = -.2; druck.n++; }

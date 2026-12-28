@@ -103,3 +103,17 @@ test('Kameraabstand mit Hysterese, Detailbudget und Rückkehr zur Nahaufnahme',a
     assert.equal(f.o.children.length,1);
   }
 });
+test('Salto 2.2 bleibt optional und beide Detailstufen binden am selben Rig',async()=>{
+  const opt={location:{search:'?salto=22'},fetch:async url=>{
+    assert.match(url,/^assets\/salto22(-fern)?\.bin\?/);
+    return {ok:true,arrayBuffer:async()=>Uint8Array.from(fs.readFileSync(path.join(root,url.split('?')[0]))).buffer};
+  }};
+  vm.runInNewContext(fs.readFileSync(path.join(root,'werkstatt193.js'),'utf8'),{window:opt,console,URLSearchParams});
+  const w22=opt.CITY_WERKSTATT.bau(T);
+  for(const fern of [false,true]){
+    const g=await w22.lade('haupt',fern);
+    assert.ok(g && g.index.count/3 < (fern?2000:17000));
+    assert.ok(g.boundingSphere.radius>0 && g.boundingSphere.radius<2);
+    for(const i of g.attributes.skinIndex.array) assert.ok(i<66);
+  }
+});

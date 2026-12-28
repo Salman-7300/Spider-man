@@ -96,3 +96,32 @@ test('X weicht Verkehr aus und bleibt bei ganz belegtem Platz am Start', async (
     assert.ok(gesperrt ? B.p.pos.length()===0 : B.p.pos.x<-.55);
   }
 });
+test('2.1 – vor dem ersten X nur das aktuelle Paar vorbereiten', async()=>{
+  const geladen=[], B=baue(undefined,{naehe:async id=>{geladen.push(id);return []}});
+  B.lauf(.24);await ruhe(); B.lauf(1);
+  assert.deepEqual(geladen,['kobalt']);
+  B.S.naechster(); B.lauf(.04);await ruhe();
+  assert.deepEqual(geladen,['kobalt','orkan']);
+  assert.equal(B.H.jetzt,'haupt');
+});
+test('2.1 – gleichzeitiges Laden, kein Rücksprung zum alten Standort',async()=>{
+  let fertig,gestartet=false;
+  const B=baue(undefined,{naehe:async()=>{gestartet=true;return []}});
+  B.HF.figur=()=>null;
+  B.HF.lade=()=>new Promise(r=>{fertig=r});
+  B.S.taste(true);B.S.taste(false);
+  assert.ok(gestartet);assert.equal(B.H.jetzt,'haupt');
+  B.p.pos.x=8;fertig(null);await ruhe();
+  assert.equal(B.S.E.von.x,8);
+});
+test('2.1 – Basalt endet an der Oberfläche, Sehne schließt die Rolle ab',async()=>{
+  for(const id of ['basalt','sehne','kobalt','haupt','orkan']){
+    const B=baue(['haupt',id==='haupt'?'kobalt':id]);if(id==='haupt')B.H.jetzt='kobalt';
+    assert.ok(B.S.wechsle());await ruhe();
+    const E=B.S.E;assert.equal(E.id,id);
+    E.t=E.vor+E.d-.00001;
+    const root=new THREE.Group();root.position.copy(B.p.pos);
+    B.S.nachBild({root});
+    assert.ok(root.position.distanceTo(E.nach)<.002,id);
+  }
+});
