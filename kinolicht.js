@@ -75,12 +75,15 @@
       uni.farbe.value.setHex(sturm?0x55caff:0xff8949);
       f.color.setHex(0x243b53);f.near=nahbild?3:23;f.far=nahbild?60:161;
       s.color.setHex(sturm?0xc1ebff:0x9ad8ff);s.intensity=1.25+schlag*effekt*.54;
-      h.color.setHex(0xb7d5ff);h.groundColor.setHex(fels?0xa64c22:0x624758);h.intensity=nahbild?.49:.38;
+      h.color.setHex(0xb7d5ff);h.groundColor.setHex(fels?0xa64c22:0x624758);h.intensity=nahbild?.61:.42;
+      if(innen){h.groundColor.setHex(0x443d52);s.color.setHex(0x91ceff)}
+      if(sturm){h.groundColor.setHex(0x392469);s.color.setHex(0x82caff)}
+      if(fels){h.color.setHex(0x7dbaff);s.color.setHex(0xa2c7ff)}
       const z=cam.position.distanceTo(fokus), m=Math.min(1,z/4);
       rechts.set(1,0,0).applyQuaternion(cam.quaternion);
       p.position.lerpVectors(fokus,cam.position,.42).addScaledVector(rechts,(sturm?1:-1)*(.41+1.67*m));
       p.position.y+=fels?-.92:nahbild?.24:.84;
-      p.color.setHex(sturm?0x6deaff:fels?0xff8029:innen?0xff7947:t>54?0xffc28e:0xffac65);
+      p.color.setHex(sturm?0x6deaff:fels?0xff8029:innen?0xffb188:t>54?0xffc28e:0xffac65);
       const puls=innen?.84+.16*Math.sin(6*t)*effekt:1;
       p.intensity=(nahbild?1.07:fels?2.45:2.13)*(1+1.23*m)*puls*(1+schlag*effekt*.58);
     }

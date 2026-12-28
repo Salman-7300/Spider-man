@@ -8,7 +8,7 @@ const V = (...a) => new T.Vector3(...a);
 const fenster = {THREE:T}, env = {window:fenster, THREE:T};
 const klemm = (v,m=0,M=1) => Math.min(M,Math.max(m,v));
 const weich = x => klemm(x)**2*(3-2*klemm(x));
-for(const file of ['film','introbuch'])vm.runInNewContext(lies(file+'.js'), env, {filename:file});
+for(const file of ['atem175','impuls175','film','introbuch'])vm.runInNewContext(lies(file+'.js'), env, {filename:file});
 const film = fenster.CITY_FILM(T,{player:{pos:V()},enemies:[],SFX:{}});
 fenster.CITY_INTROBUCH.setzeHaltung(film.HALTUNG);
 const B = fenster.CITY_INTROBUCH(T,{V,klemm,weich});

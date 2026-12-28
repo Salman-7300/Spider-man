@@ -138,6 +138,10 @@
           // Körper vor dem Kopf, die linke Hand bleibt am Bremshebel.
           const stutz=stoss(5.83,6.12,6.45,t)+.7*stoss(9,9.24,9.72,t);
           const blick=stoss(6.26,6.88,7.44,t)+stoss(8.7,9.12,10.36,t);
+          const last=stoss(28.61,29.26,30.27,t);
+          const zug=last*(window.ATEM175?.brace[Math.min(119,Math.floor(Math.max(0,t-28.78)*86))]??0);
+          p.h[0]+=.076*last;p.s[0]+=.153*last+.058*zug;p.s[1]-=.092*last;
+          p.k[0]-=.12*zug;
           p.s[0]+=.091*stutz;p.h[3]-=.088*stutz;
           p.k[0]-=.133*stutz;p.k[1]-=.18*blick;p.s[1]-=.083*blick;
         });
@@ -236,7 +240,9 @@
       if(t<24.42||t>=53.12)return;
       const last=seilzug(t), brust=seilzug(t-.051)*rampe(53.12,53,t);
       const rueck=stoss(27.27,27.62,28.06,t), blick=stoss(27.41,27.89,29.89,t);
-      p.h[0]-=.139*last;
+      p.s[2]+=.085*last*Math.sin(5.1*t);
+      p.k[0]+=.053*last*Math.sin(5.1*t-.46);
+      p.h[0]-=.153*last;
       p.h[1]+=.061*last*Math.sin(3.35*t)+.042*rueck;
       p.h[2]-=.228*last+.07*rueck;
       p.h[3]-=.407*brust; p.s[0]+=.16*last;

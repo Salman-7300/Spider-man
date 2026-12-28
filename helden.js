@@ -106,12 +106,27 @@
       geo.setIndex(bleibt);
       basis.parent.add(neu);
     }
+    let basis;
+    function paket(loader,datei){
+      const pfad=/^assets\/held-(kobalt|bollwerk|sehne|basalt|basaltberg|orkan)\.glb$/.test(datei);
+      if(!pfad || !window.MeshoptDecoder?.supported || !T.KTX2Loader || !o.renderer || !window.Worker)
+        return loader.loadAsync(datei);
+      try {
+        basis ||= new T.KTX2Loader().setTranscoderPath('lib/pack/').setWorkerLimit(2).detectSupport(o.renderer);
+        loader.setMeshoptDecoder(window.MeshoptDecoder).setKTX2Loader(basis);
+        return loader.loadAsync(datei.replace('assets/','assets/pack/')).then(g=>{
+          let ok=true;g.scene.traverse(n=>{if(n.isMesh&&!n.material.normalMap)ok=false});
+          if(!ok)throw Error('Normalmap fehlt');
+          return g;
+        }).catch(e=>{console.warn('Originalmodell',datei,e);return loader.loadAsync(datei)});
+      }catch(e){return loader.loadAsync(datei)}
+    }
     function lade(datei) {
       if (!holen[datei]) holen[datei] = new Promise((ja, nein) => {
         const l = new T.GLTFLoader();
-        l.load(datei, (g) => { try { o.optik(() => { const s = g.scene;
+        paket(l,datei).then((g) => { try { o.optik(() => { const s = g.scene;
           if (/held-basalt/.test(datei))steinhand(s);
-          const karte = /kobalt|bollwerk|orkan|sehne|basalt|boss-/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); if (/basalt/.test(datei)) k.material.color.setScalar(/berg/.test(datei) ? 1.9 : 1.75); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, undefined, nein);
+          const karte = /kobalt|bollwerk|orkan|sehne|basalt|boss-/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); if (/basalt/.test(datei)) k.material.color.setScalar(/berg/.test(datei) ? 1.9 : 1.75); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, nein);
       }).catch((e) => { delete holen[datei]; throw e; });
       return holen[datei];
     }

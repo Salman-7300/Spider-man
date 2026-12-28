@@ -126,7 +126,13 @@
         float licht=.23+.77*(1.-nacht);
         vec3 reflex=mix(csSpiegel,csSpiegel*vec3(1.7,.76,.26),kupfer);
         basis+=haut*(metall*reflex*licht + vec3(.49,.67,.95)*velours);
-        basis+=kupfer*linie*.055;
+        // Tangential reflection at lacquer seams, weighted by surface curvature.
+        float fres=csRand*csRand;
+        float zier=pow(max(0.,1.-abs(csR.y-.42)*3.2),3.);
+        vec3 randton=mix(vec3(.24,.73,.96),linie,.61);
+        basis+=haut*randton*(fres*(.12+.32*leuchtet)+zier*(.085+.18*kobalt)*metall);
+        basis+=kupfer*linie*(.11+.22*fres);
+        basis+=haut*leuchtet*linie*(.19+.23*blitz+.1*sehne);
         // Lichtkante an den gekrümmten Platten, bei Gegenlicht kühl.
         basis+=metall*vec3(.22,.41,.61)*csRand*csRand*licht*(1.-stein*.71);
         basis+=kobalt*vec3(.25,.55,.95)*max(0.,csN.y)*csRand*.17;
@@ -290,13 +296,21 @@
                 float lid=(1.-smoothstep(.012,.026,abs(a-.032)))*(1.-smoothstep(.010,.027,abs(f)))*nah;
                 transformed.y-=blinzeln*lid*(f*.96+.002);
                 transformed.z+=blinzeln*lid*.004;
+                float wange=nah*(1.-smoothstep(.006,.032,abs(f+.044)))*(1.-smoothstep(.008,.045,abs(a-.033)));
+                transformed.y+=.004*wange*max(0.,-csSpielerin.y);
+                transformed.z+=.003*wange*max(0.,-csSpielerin.y);
                 float braue=nah*(1.-smoothstep(.005,.021,abs(f-.024)))*(1.-smoothstep(.041,.062,a));
-                transformed.y+=.0075*braue*csSpielerin.y;
+                transformed.y+=.009*braue*csSpielerin.y*(1.15-8.*a);
+                transformed.x-=.002*braue*sign(position.x)*max(0.,csSpielerin.y);
                 float kiefer=(1.-smoothstep(-.071,-.059,f))*smoothstep(-.144,-.103,f)*nah*(1.-smoothstep(.016,.052,a));
                 transformed.y-=.0115*kiefer*csSpielerin.x;
                 transformed.z-=.0038*kiefer*csSpielerin.x;
                 float mund=nah*(1.-smoothstep(.013,.029,abs(f+.063)))*(1.-smoothstep(.026,.043,a));
-                transformed.x-=.0028*mund*sign(position.x)*csSpielerin.x;
+                float laut=csSpielerin.x;
+                float lippe=1.-smoothstep(.002,.012,abs(f+.064));
+                transformed.z+=.0036*lippe*laut*mund;
+                transformed.y+=.003*mund*lippe*laut*clamp((f+.064)*185.,-1.,1.);
+                transformed.x-=.004*mund*sign(position.x)*(laut+.63*min(0.,csSpielerin.y));
                 transformed.y-=.0042*mund*smoothstep(.007,.022,a)*csSpielerin.y;
               `}
             }`);

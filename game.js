@@ -1744,7 +1744,11 @@ function figurStufen() {
        noch kein einfaches Netz hat, wartet weit weg darauf, statt mit allen
        zehn Teilen gezeichnet zu werden. */
     const p = r.position, d = Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z); if (d > LOD_WEITE + 4) { FIGUREN.weg(r); return; }
-    if (!FIGUREN.figur(v, d, ab, schatten, nah) && d > 42 && FIGUREN.wartet(v)) FIGUREN.weg(r);
+    // Scale LOD with projected height, preserve the existing hysteresis.
+    // Zoom keeps faces longer, wide chase cameras prefer the cheaper mesh.
+    const proj=clamp(camera.projectionMatrix.elements[5]*.57735,.78,1.42);
+    const dist=d<3 ? d : d/proj;
+    if (!FIGUREN.figur(v, dist, ab, schatten/proj, nah) && d > 42 && FIGUREN.wartet(v)) FIGUREN.weg(r);
   };
   stadtOptik(() => {
     const L = rechenLast;
@@ -19570,7 +19574,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.71.0 · Auf Kollisionskurs';
+const BAU_STAND = '1.75.0 · Auf Kollisionskurs';
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -29972,10 +29976,27 @@ function bodenHaltung(v, tempo, dt) {
   const wucht = u<1 && !player.duckt && EINST.effekte==='dynamisch' ?
     Math.sin(Math.PI*u)*m.stand : 0;
   const auf = clamp((u-.22)/.42,0,1), offen = auf*auf*(3-2*auf);
+  // Additive channels from Blender. Counter-rotate the neck, leave planted feet alone.
+  const sprint = clamp((tempo - 7) / 4, 0, 1);
+  if(typeof window!=='undefined' && window.ATEM175 && !player.duckt){
+    const stil=koerperStil(HELDEN?.jetzt);
+    const x=(elapsed*stil.atem*120/(2*Math.PI))%120,i=Math.floor(x);
+    const key=a=>a[i]+(a[(i+1)%120]-a[i])*(x-i);
+    const last=m.stand*(1-.82*m.deckung), w=last*(key(window.ATEM175.chest)-.42);
+    const s=last*(key(window.ATEM175.scapula)-.4);
+    m.dreh(k.spine2,-.068*w,.036*s*stil.zug,.027*s);
+    m.dreh(k.neck,.056*w,-.037*s*stil.zug,-.022*s);
+    for(const [seite,j] of [['left',1],['right',-1]]){
+      m.dreh(k[seite+'shoulder'],.03*w,j*.053*s,j*.042*w);
+      m.dreh(k[seite+'forearm'],0,j*.042*s,j*.08*w);
+    }
+    const feder=clamp(antritt,-.85,.85)*(1-m.deckung);
+    m.dreh(k.spine2,.124*feder,0,-.074*m.kurve*sprint);
+    m.dreh(k.neck,-.087*feder,0,.048*m.kurve*sprint);
+  }
   const atmung = Math.sin(elapsed * (m.deckung > 0.5 ? 3.6 : 2.45)) * m.stand;
   const standFrei=1-(player.standMix||0);
   const gewicht = (0.052 + 0.044 * Math.sin(elapsed * 1.65)) * m.stand * standFrei;
-  const sprint = clamp((tempo - 7) / 4, 0, 1);
   if (player.anim==='run' && !player.duckt && !player.brems && !player.ein) {
     const h=koerperStil(HELDEN?.jetzt);
     const w=clamp(tempo/4,0,1)*(1-m.deckung);
@@ -58257,7 +58278,7 @@ function lichtsaum(root) {
 /* Heldenwechsel und Base: die Bausteine bekommen nur, was sie brauchen. */
 function heldenEinrichten() {
   if (!window.CITY_HELDEN || !glbModels.hero || !heroVisual || heroVisual.procedural) return;
-  HELDEN = window.CITY_HELDEN({ T: THREE, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
+  HELDEN = window.CITY_HELDEN({ T: THREE, renderer, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
     /* Orkan kommt mit dem Sieg ueber den ENFORCER, Sehne mit dem ueber SCHATTEN, Basalt mit dem ueber ABRISS. */
     frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0 || (id === 'orkan' ? STORY.fertig.indexOf('m7') >= 0 : id === 'sehne' ? STORY.fertig.indexOf('k3') >= 0 : id === 'basalt' ? STORY.fertig.indexOf('k6') >= 0 : false),
     neueFigur: () => makeCharacterVisual('hero', { hero: true }), modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
@@ -59629,6 +59650,7 @@ const RUMPF_KNOCHEN = new Set(['hips', 'spine2', 'head']);
 const BEIN_HOCH_CLIPS = new Set(['sturzflug', 'wandsprung', 'fall',
                                  'frontflip', 'backflip', 'fallrolle']);
 
+let glutfeld175;
 function simuliere(dt) {
   BLICK.copy(DROHNE && DROHNE.steuert() ? DROHNE.pos : player.pos);
   updateGamepad();
@@ -59743,6 +59765,11 @@ function simuliere(dt) {
   if (STIMMEN) { if (!MUND && window.CITY_MUND && (STIMMEN.da || STIMMEN.bahn)) MUND = stadtOptik(() => window.CITY_MUND(THREE)); if (MUND) { STIMMEN.koepfe(elapsed); if (window.__WEBHERO_TEST__) window.__MUND = MUND; } }
   if (DROHNE) DROHNE.kamera(camera, bildZeit);
   if (MANOEVER) MANOEVER.takt(bildZeit, dt);
+  if (typeof window!=='undefined' && window.CITY_IMPULS175 && actorsReady && HELDEN) {
+    const id=HELDEN.jetzt;
+    glutfeld175 ||= window.CITY_IMPULS175(THREE,scene);
+    glutfeld175.play(elapsed,FILM?.an?0:regieKraft(),id,player,heroVisual,KRAFT[id]);
+  }
   poseLogSchreibe(dt);
   updateEffekte(dt); staubTakt(dt);
   updateZiehObjekte(dt);
