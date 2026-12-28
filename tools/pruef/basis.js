@@ -76,6 +76,10 @@ async function starte(breite, hoehe, seed, opt) {
   });
   await page.addInitScript((ein) => {
     window.__WEBHERO_TEST__ = true;
+    if (ein.sichtAktiv) {
+      window.__WEBHERO_SICHT = true;
+      window.__WEBHERO_SPAREN = true;
+    }
     if (ein.seed !== null) window.__WEBHERO_SEED = ein.seed;
     if (ein.autos) window.__WEBHERO_AUTOS = ein.autos;
     if (ein.park !== null) window.__WEBHERO_PARKAUTOS = ein.park;
@@ -213,6 +217,7 @@ async function starte(breite, hoehe, seed, opt) {
       });
     }
   }, { seed: seed === undefined ? null : seed, autos: (opt && opt.autos) || 0,
+       sichtAktiv: !!(opt && opt.sichtAktiv),
        frierSofort: !!(opt && opt.frierSofort),
        zivis: (opt && typeof opt.zivis === 'number') ? opt.zivis : null,
        ziviCullAlt: !!(opt && opt.ziviCullAlt),

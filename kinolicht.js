@@ -13,7 +13,7 @@
       m.frustumCulled=false;root.add(m);return m;
     }
     const himmel = flaeche(new T.SphereGeometry(480,32,14),ort,`
-      varying vec3 w; uniform float blitz;
+      varying vec3 w; uniform float blitz,t;
       void main(){
         vec3 n=normalize(w-cameraPosition);
         float h=exp(-abs(n.y+.012)*6.0);
@@ -21,7 +21,14 @@
         vec3 rgb=mix(vec3(.016,.039,.096),vec3(.11,.202,.292),h);
         rgb+=vec3(.76,.282,.13)*pow(d,6.)*h+vec3(.09,.2,.29)*blitz;
         float g=sin(92.*n.y+2.*sin(n.x*8.)+n.z*8.)*.5+.5;
-        rgb+=vec3(.035,.035,.05)*g*h;
+        // Schmale Wolkenbänder fangen das Licht über der Leitwarte auf.
+        float zug=2.7*n.x+1.4*n.z+.016*t;
+        float lage=7.*n.y+.135*sin(zug*4.)+.06*sin(zug*15.);
+        float wolke=smoothstep(.04,.93,.49+.48*sin(6.7*lage+zug));
+        rgb+=vec3(.026,.029,.048)*g*h;
+        rgb+=mix(vec3(.104,.05,.094),vec3(.452,.127,.044),d)*wolke*pow(h,.71);
+        rgb+=vec3(.79,.232,.057)*pow(d,12.)*exp(-abs(n.y-.07)*13.);
+        rgb=mix(rgb,vec3(.022,.048,.132),smoothstep(.19,.81,n.y)*.58);
         gl_FragColor=vec4(rgb,1.);
       }`,{side:T.BackSide,depthWrite:false});
     himmel.renderOrder=-300;
@@ -67,11 +74,11 @@
         a.visible=false;aus.push(a);
       }
       himmel.position.copy(cam.position);himmel.position.y-=root.position.y;
-      const innen=t>=5.1&&t<10.37 || t>=29&&t<30.42, sturm=t>=31.97&&t<39.29, fels=t>=43.34&&t<47 || t>=52.51&&t<53.43;
+      const innen=t>=5.1&&t<10.37 || t>=28.55&&t<30.42, sturm=t>=31.97&&t<39.29, fels=t>=43.34&&t<47 || t>=52.51&&t<53.43;
       const nahbild=innen||t>=56.53;
       const knall=x=>Math.exp(-Math.pow((t-x)/.193,2));
       const schlag=Math.max(knall(21.105),knall(35.86),knall(37.56),knall(45.03),knall(47.91),knall(52.53));
-      uni.t.value=t;uni.effekt.value=effekt;uni.blitz.value=schlag;
+      uni.t.value=t;uni.effekt.value=effekt;uni.blitz.value=schlag*effekt;
       uni.farbe.value.setHex(sturm?0x55caff:0xff8949);
       f.color.setHex(0x243b53);f.near=nahbild?3:23;f.far=nahbild?60:161;
       s.color.setHex(sturm?0xc1ebff:0x9ad8ff);s.intensity=1.25+schlag*effekt*.54;
@@ -92,11 +99,21 @@
         p.color.setHex(0xff9b54);p.position.y-=.37;
         s.intensity=1.42+.18*schlag*effekt;
       }
+      if(!nahbild && !fels){
+        // Beim Vorbeifahren wechseln Masten und beleuchtete Fenster ab.
+        const strich=Math.pow(.5+.5*Math.cos(t*7.7),6);
+        p.intensity*=.91+.24*strich*effekt;
+        h.groundColor.setHex(sturm?0x34336b:0x5e3946);
+        if(!sturm)s.color.setHex(0x90b9ff);
+      }
       if (nahbild){
         s.intensity=.84;
         h.intensity=.82;h.groundColor.setHex(0x4e4656);
         p.intensity=(innen?.66:.43)*(1+.68*m)*puls;
-        p.position.y+=.13;p.color.setHex(innen?0xffdfbb:0xffe6ce);
+        p.position.y+=.13;p.color.setHex(innen?0xffcea5:0xffcf9f);
+        if(t>=56.53){s.color.setHex(0xffd0a6);h.color.setHex(0xcddeff);p.intensity*=1.24}
+        if(innen){p.position.y-=.23;s.color.setHex(0x7dbcf7);p.intensity*=1.18}
+        if(A.Z?.ab===6.78 || A.Z?.ab===28.55){p.intensity=.29;s.intensity=.68;h.intensity=.62;}
       }
     }
     function nach(){

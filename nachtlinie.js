@@ -376,8 +376,27 @@
       m.box(.28,.472,.326,-1.67,.222,-.03,stahl);
       for(let i=0;i<6;i++)e.box(.063,.021,.089,-.792,.813,.296+.102*i,i<2?rot:i<3?mint:gold);
       const hand=gruppe(g);hand.position.set(-1.024,.811,-.274);
-      klotz(hand,0,.095,0,.038,.236,.043,rand);klotz(hand,0,.219,0,.049,.043,.175,rand);
-      for(const s of [-1,1])klotz(hand,0,.219,s*.093,.058,.052,.025,orange);griffe.push(hand);
+      // Die Griffachse bleibt bei 21,9 cm, damit die Finger beim Ziehen mitlaufen.
+      const bremsgriff=new Batch(), sockel=new Batch();
+      bremsgriff.box(.032,.198,.03,0,.102,0,stahl);
+      bremsgriff.box(.017,.164,.035,.01,.095,0,alu);
+      for(let j=0;j<5;j++)bremsgriff.box(.046,.008,.049,0,.042+.015*j,0,rand);
+      const walze=(radius,laenge,ort,ton)=>{
+        const form=new T.CylinderGeometry(radius,radius,laenge,16);
+        const m=geo(form,new T.MeshStandardMaterial({color:ton,metalness:.27,roughness:.43}),hand);
+        m.rotation.x=pi*.5;m.position.set(0,.219,ort);
+      };
+      // Schmaler Griff unter den gebeugten Fingern, dickere Enden für Halt.
+      walze(.0095,.18,0,rand);
+      for(const s of [-1,1])walze(.0145,.037,s*.071,rand);
+      for(const s of [-1,1]){
+        walze(.021,.017,s*.09,orange);
+        walze(.013,.005,s*.101,alu);
+        sockel.box(.26,.021,.022,-1.072,.812,-.274+.066*s,stahl);
+        for(let i=0;i<6;i++)sockel.box(.008,.003,.018,-1.174+.042*i,.824,-.274+.067*s,i<2?orange:eis);
+      }
+      sockel.box(.263,.036,.115,-1.072,.785,-.274,dunk);
+      fertig(sockel,g);fertig(bremsgriff,hand);griffe.push(hand);
       schild(.017,2.211,0,2.25,.279,'#0c1822',u?'U2   WEST END':'U1   EAST END',u?'#ffca65':'#70ffff',pi/2,g);
       schild(-.551,.918,0,1.164,.164,'#071625',u?'U2    WEST END':'U1    EAST END','#ffca68',-pi/2,g);
       schild(-2.256,2.11,0,1.81,.242,'#0b1322',u?'U2   WEST END':'U1   EAST END',u?'#ffb566':'#70ffff',pi/2,g);
@@ -783,14 +802,14 @@
             const w=griffe[0].rotation.z;
             const ansatz=V(r.a-1.024-.219*Math.sin(w)-.074,Y+.811+.219*Math.cos(w)+.023,-1.694);
             q.handAn?.('L',ansatz,1,.11);
-            q.handForm?.('L','hebel',V(1,-.28,0),V(-.28,-1,0));
+            q.handForm?.('L','hebel',V(1,.06,.12),V(.06,-1,0));
             // Kontakt zwischen den gebeugten Fingern und der Achse des Griffs nachführen.
             if(q.netzGriff && q.knochen.lefthandmiddle1){
               q.knochen.lefthand.updateWorldMatrix(true,true);
               const griff=q.netzGriff('L',V(0,0,0));
               const delta=ansatz.clone().add(V(.074,-.023,0)).sub(griff).clampLength(0,.068);
               q.handAn('L',ansatz.add(delta),1,.11);
-              q.handForm('L','hebel',V(1,-.28,0),V(-.28,-1,0));
+              q.handForm('L','hebel',V(1,.06,.12),V(.06,-1,0));
             }
             if(t>28.4&&t<30.21){
               const kontakt=ease(28.41,28.988,t)*(1-ease(29.96,30.19,t));

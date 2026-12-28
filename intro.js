@@ -194,7 +194,10 @@
     const M = new T.Matrix4(), kp = V(), kz = V(), vor = V(), quer = V(), m1 = V(), m2 = V();
     const misch = (a, b, u) => a.map((x, i) => x + ((b || a)[i] - x) * u);
     function kamera(cam, begrenze, dt, F) {
-      const A = S.an; if (!A || !A.Z) return; const Z = A.Z, K = Z.kamera, bis = Z.bis, u0 = klemm((A.t - Z.ab) / (bis - Z.ab), 0, 1), u = K.linear ? u0 : u0 * (2 - u0) * .55 + u0 * .45;
+      const A = S.an; if (!A || !A.Z) return; const Z = A.Z, K = Z.kamera, bis = Z.bis, u0 = klemm((A.t - Z.ab) / (bis - Z.ab), 0, 1), u = K.linear || K.fahrt190==='zug' ? u0 :
+        K.fahrt190==='ruhe' ? u0*(.16+.84*u0*(3-2*u0)) :
+        K.fahrt190==='impuls' ? u0*(1.16-.16*u0)+.16*u0*(1-u0)*(2*u0-1) :
+        u0 * (2 - u0) * .55 + u0 * .45;
       if (K.art === 'fest') { kp.set(...misch(K.von, K.bis, u)); kz.set(...misch(K.auf, K.aufBis, u)); }
       else if (K.art === 'folgt' || K.art === 'schaut') {
         const s = Z.spuren[K.spur || 0], N = paket.nimm[s.nimm], f = N.figs[K.fig || s.fig[0]], t = nimmZeit(A, Z, s), br = K.breit || .28; ruhigerOrt(N, f, t, br, m1); if (s.versatz) m1.add(d_.set(...s.versatz));
@@ -206,7 +209,12 @@
         if(b)kp.addScaledVector(quer.set(...b),Math.sin(Math.PI*u));
         // Ease into the driver's reaction, swing around the spear and settle at the reunion.
         const arc=Math.sin(Math.PI*u)**2;
-        if(Z.ab===5.1){kp.lerp(kz,.115*arc);kz.y+=.047*arc}
+        if(Z.ab===5.1){kp.lerp(kz,.047*arc);kz.y+=.024*arc}
+        if(Z.ab===0){kp.y+=2.8*arc;kp.z-=2.2*arc}
+        if(Z.ab===22.44){kp.x+=.37*arc;kp.z-=.44*arc}
+        if(Z.ab===34.11){kp.z+=1.36*arc;kp.y-=.91*arc}
+        if(Z.ab===43.34){kp.y-=.31*arc;kp.z+=.58*arc}
+        if(Z.ab===61.91){kp.z+=.32*arc;kp.x-=.37*arc}
         if(Z.ab===29){kp.z-=.09*arc;kz.y+=.075*arc}
         if(Z.ab===35.77){kp.z+=.51*arc;kp.y-=.24*arc}
         if(Z.ab===56.53){kp.lerp(kz,.083*arc);kz.y+=.035*arc}
@@ -228,7 +236,8 @@
           const d=A.t-hit;
           if(d>=0&&d<.48) {
             const a=(o.impuls?.()??1)*Math.sin(25*d)*Math.exp(-9*d);
-            kp.addScaledVector(m1.subVectors(kp,kz),.118*a);kp.y+=.077*a;
+            const kraft=K.fahrt190==='ruhe'?.18:1;
+            kp.addScaledVector(m1.subVectors(kp,kz).clampLength(0,4.5),.091*a*kraft);kp.y+=.058*a*kraft;
           }
         }
       } else if (s > 0) { kp.x += zu() * s * .2; kp.y += zu() * s * .2; kp.z += zu() * s * .2; }

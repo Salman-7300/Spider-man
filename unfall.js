@@ -54,6 +54,7 @@
     const _m = new T.Matrix4(), _q = new T.Quaternion();
     /* l: alles, was gerade brennt - Unfallwagen und Dachbraende ({ kern, brand, t, unten }) */
     function feuerBild(l, dt) {
+      U.quellen190=l;
       const D = feuer.userData, nacht = o.hell ? 1 - o.hell() : 0; D.mat.uniforms.z.value += dt; let n = 0;
       for (let j = 0; j < FE; j++) {
         const S = l[j], b = S ? S.brand : 0, [sch, bo] = D.licht[j]; sch.visible = bo.visible = b > .02; if (!(b > .02)) continue; const tief = S.unten === undefined ? .72 : S.unten - S.kern.y + .95;

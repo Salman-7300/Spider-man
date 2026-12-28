@@ -201,9 +201,13 @@ function bauen(T, o) {
         color=mix(color,mix(vec3(1.,.99,.89),vec3(1.,.915,.427),dusk),disk*(1.-.21*wolke)*(1.-rain*.85));
         float star=hash21(floor(d.xz/(y+.32)*430.));
         color+=smoothstep(.9986,1.,star)*smoothstep(.1,.45,y)*(1.-light)*(1.-dusk)*(1.-wolke)*.53;
+        // Dunstband und warmes Gegenlicht nur zur Sonne hin.
+        float saume=pow(halo,7.)*(1.-smoothstep(.0,.48,y));
+        color+=vec3(.29,.103,.035)*saume*(.23*light+dusk)*off;
+        color+=vec3(.017,.062,.122)*pow(1.-y,4.)*blue*(1.-west);
         float mond=1.-smoothstep(.019,.021,length(d+sunDir));
         color+=vec3(.6,.68,.8)*mond*(1.-wolke)*(1.-light);
-        gl_FragColor=vec4(mix(color,haze*(1.-y*.44)+vec3(.055),rain*.87),1.);
+        gl_FragColor=vec4(mix(color,haze*(1.-y*.44)+vec3(.025,.037,.065)+pearl*(.09*wolke),rain*.71),1.);
       }`
   }));
   sky.frustumCulled=false; sky.renderOrder=500; sky.name='Himmel';
@@ -234,6 +238,12 @@ function bauen(T, o) {
         vec3 wall=base*(.32+.726*light)*(.79+.31*dot(n,sunDir));
         wall+=vec3(.26,.097,.03)*dusk*max(dot(n,sunDir),0.);
         vec3 glass=mix(vec3(.05,.101,.181)+.45*light*base,glow,lit*.82);
+        // Die Fenster spiegeln den Horizont im Blickwinkel der Kamera.
+        vec3 refl=reflect(normalize(p-cameraPosition),n);
+        float glanz=pow(max(0.,dot(refl,sunDir)),22.);
+        float randlicht=pow(1.-abs(clamp(dot(n,refl),-1.,1.)),3.);
+        glass+=vec3(.15,.26,.41)*randlicht*(.16+.63*light);
+        glass+=vec3(1.,.51,.18)*glanz*(.11+.41*dusk)*(.62+tint*.38)*(1.-rain);
         vec3 col=mix(wall,glass,panes*.88);
         bool spire=base.r>.89;
         if(spire) col=base*vec3(1.,.927,.78)*(1.23-.34*light);

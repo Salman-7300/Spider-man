@@ -184,7 +184,7 @@
       const k = klemm(wucht / 22, 0, 1); o.SFX.crash(.05 + .16 * k, 0); o.funken(V(x, y, z), .8 + 1.5 * k, 0xffd9a0);
       if (F.auto === c) { o.wackel(.10 + .38 * k); if (wucht > 9) o.halt(.03 + .04 * k); }
       if (wucht > 4.2) verbeulen(c, x, z, wucht);
-      if (wucht > 7) { schaden(c, wucht); o.staub(V(x, y - .4, z), .7 + k); }
+      if (wucht > 7) { o.unfall190?.(V(x,y,z),wucht); schaden(c, wucht); o.staub(V(x, y - .4, z), .7 + k); }
     }
     function schaden(c, v) {
       // Nur die normale Aufprallgeschwindigkeit zählt. Ein Streifer ist kein Frontalcrash.

@@ -1739,8 +1739,15 @@ const FIGUREN = SICHT && window.CITY_FIGUREN && !/[?&]figuren=alt/.test(window.l
 const NETZSTUFEN = SICHT && window.CITY_STUFEN && !/[?&]stufen=aus/.test(window.location ? window.location.search : '') ? window.CITY_STUFEN({ THREE, klammer: (f) => stadtOptik(f), sofort: !!window.__WEBHERO_TEST__ && !window.__STUFEN_LANGSAM }) : null; const _stufenG = new THREE.Vector2();
 let figurTakt = 0; const knochenAus = new WeakSet();
 let FIGUR_NAEHE = 1;
+// SkinnedMesh hat ohne aktuelle Knochen keine brauchbare Bounding Sphere.
+// Eine konservative Hülle um die Füße schließt auch Tasche und Schirm ein.
+const figurRadius190 = new THREE.Sphere(new THREE.Vector3(), 2.6);
 function figurStufen() {
   if (!actorsReady) return; const k = camera.position; if (!figurTakt++) for (const s in glbModels) if (glbModels[s] && glbModels[s].scene && !/^hero|^held/.test(s)) FIGUREN.bilderVon(glbModels[s].scene);
+  // figurenAusblenden hat das aktuelle Sehfeld beim Zeichnen bereits ermittelt.
+  if (!figurSpar) figurSehfeld();
+  const proj=clamp(camera.projectionMatrix.elements[5]*.57735,.78,1.42);
+  const wirft190=renderer.shadowMap.enabled && sun?.castShadow;
   FIGUREN.stapeln(!!FIGUREN.viel); FIGUREN.budget = FIGUREN.viel || (figurTakt % 3 ? 0 : 1); FIGUREN.beginn();
   const eine = (v, ab, schatten, nah) => {
     const r = v && v.root; if (!r || !r.visible || v.procedural) return; if (!knochenAus.has(v)) { knochenAus.add(v); FIGUREN.knochen(r); if (!schatten) r.traverse((m) => { if (m.isMesh) m.castShadow = false; }); }
@@ -1749,9 +1756,16 @@ function figurStufen() {
        noch kein einfaches Netz hat, wartet weit weg darauf, statt mit allen
        zehn Teilen gezeichnet zu werden. */
     const p = r.position, d = Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z); if (d > LOD_WEITE + 4) { FIGUREN.weg(r); return; }
+    if(d>5 && (!wirft190 || !schatten || d>schatten+4) && !FILM?.an && !FOTO?.an){
+      if (!r.parent || r.parent===scene) figurRadius190.center.copy(p);
+      else r.getWorldPosition(figurRadius190.center);
+      figurRadius190.center.y+=.93;
+      if(!_figF.intersectsSphere(figurRadius190)){
+        FIGUREN.weg(r);return;
+      }
+    }
     // Scale LOD with projected height, preserve the existing hysteresis.
     // Zoom keeps faces longer, wide chase cameras prefer the cheaper mesh.
-    const proj=clamp(camera.projectionMatrix.elements[5]*.57735,.78,1.42);
     const dist=d<3 ? d : d/proj;
     if (!FIGUREN.figur(v, dist, ab, schatten/proj, nah) && d > 42 && FIGUREN.wartet(v)) FIGUREN.weg(r);
   };
@@ -2137,11 +2151,24 @@ function updateTagNacht(dt) {
     .lerp(_tagB.setHex(abend>.5 ? 0xff7455 : 0xffae88),daemmer);
   mischen(dunstFarbe,0x1e3059,0x91b8d5,tagAnteil);
   dunstFarbe.lerp(_tagB.setHex(0x565893),.78*blau).lerp(_tagB.setHex(0xe08375),daemmer*.85);
+  // Abendsonne an den Kanten, kühler Himmel im Schatten. Innenräume
+  // und Bahnsteige behalten das eigene Licht. Übergänge folgen dem Sonnenstand.
+  if(!drin && unten<1){
+    const frei=(1-unten)*(1-.68*REGEN.staerke), blauzeit=(1-tagAnteil)*frei;
+    const tief=gold*frei;
+    sun.intensity*=1+.17*tief+.055*tagAnteil*frei;
+    sun.color.lerp(_tagB.setHex(0xffad5c),tief*.34);
+    himmel.intensity*=1-.14*tief-.079*frei*tagAnteil;
+    himmel.color.lerp(_tagB.setHex(0x7796ed),.32*tief+.13*blauzeit);
+    himmel.groundColor.lerp(_tagB.setHex(0xb46753),.31*tief);
+    dunstFarbe.lerp(_tagB.setHex(abend>.5?0xff9273:0xffc399),daemmer*.41*frei)
+      .lerp(_tagB.setHex(0x283970),blauzeit*.54);
+  }
   scene.background.copy(himmelFarbe);
   scene.fog.color.copy(dunstFarbe);
   biLichtSetzen(1-blendWert(-.16,.41,hoch));
   if (CITY_LOOK && CITY_LOOK.setzeInnenraumLicht) CITY_LOOK.setzeInnenraumLicht(TAG.fenster,himmelFarbe);
-  scene.fog.near = Math.min(FOG_FERN_MAX*.52,118+tagAnteil*61-daemmer*28);
+  scene.fog.near = Math.min(FOG_FERN_MAX*.52,105+tagAnteil*66-daemmer*40);
   scene.fog.far = Math.min(FOG_FERN_MAX,423+tagAnteil*139);
   if (REGEN.staerke > 0.02) {
     /* Bei Regen wird alles grauer und die Sicht kürzer. */
@@ -13841,6 +13868,18 @@ function makeGlbVisual(m) {
         welt(hip, WELT_HOCH, -.16 * env * E.s); welt(knochen.spine, nachS, .16 * env); welt(knochen.spine1, WELT_HOCH, -.34 * env * E.s); welt(knochen.spine1, nachS, .14 * env); welt(knochen.spine2, WELT_HOCH, -.30 * env * E.s);
         welt(knochen.neck, WELT_HOCH, -.42 * kopf * E.s); welt(knochen.head, WELT_HOCH, -.58 * kopf * E.s); welt(knochen.head, nachS, .44 * kopf); welt(knochen.head, nachH, .16 * kopf);
       } else { const z = auf ? 1.25 : 1; welt(knochen.spine, nachH, .15 * env * z); welt(knochen.spine1, nachH, .20 * env * z); welt(knochen.spine1, WELT_HOCH, -.16 * env * E.s); welt(knochen.spine2, nachH, .14 * env * z); welt(knochen.neck, nachH, .36 * kopf * z); welt(knochen.head, nachH, .56 * kopf * z); welt(knochen.head, WELT_HOCH, -.14 * kopf * E.s); }
+      if(E.stuetzen){
+        // Der getroffene Arm weicht aus, die Gegenschulter fängt den
+        // Körper versetzt wieder ab. Vor dem Fuß-IK berechnen.
+        const seite=E.s>0?'left':'right', gegen=E.s>0?'right':'left';
+        const fang=weich((t-.085)/.12)*(1-weich((t-.24)/.28))*aus*E.stuetzen*k;
+        const feder=weich((t-.22)/.17)*aus*E.stuetzen*k;
+        welt(knochen[seite+'shoulder'],nachH,.36*fang);
+        welt(knochen[seite+'arm'],nachS,(haken?.38:.23)*fang);
+        welt(knochen[gegen+'arm'],nachH,-.41*fang+.15*feder);
+        welt(knochen.spine2,WELT_HOCH,.21*E.s*feder);
+        welt(knochen.neck,nachH,-.13*feder);
+      }
       /* Beine: hinten ein Schritt zurueck, vorn stehen bleiben und nachziehen */
       const hinten = E.s > 0 ? 'left' : 'right', dv = E.dx * vor.x + E.dz * vor.z, dq = E.dx * quer.x + E.dz * quer.z;      // dv: 1 = Schlag von hinten, dq: von der Seite
       for (const s of ['left', 'right']) {
@@ -17113,6 +17152,47 @@ function makeGlbVisual(m) {
         faust(s,w);
       }
     },
+    // Die freien Bewegungsclips drehen die Hüfte und wechseln das Standbein.
+    // Nur die letzten Zentimeter korrigieren, der Drehtritt behält seinen Bogen.
+    folgeKontakt(a){
+      const b=a.tritt,z=b?.kontakt||b?.ziel?.pos;
+      if(!z || b.verloren || b.vorlauf>0 || !knochen.hips || a.schatten || a.kunst)return;
+      const treff=ANGRIFF_FENSTER[a.art]?.treff??.5;
+      const t=a.t, dt=t-treff, tritt=a.type==='kick';
+      const last=blendWert(0,treff*.5,t)*(1-blendWert(.41*treff,treff,t));
+      const nach=blendWert(.01,.14,dt)*(1-blendWert(.14,.37,dt));
+      const k=blendWert(-.21,-.022,dt)*(1-blendWert(.025,.205,dt));
+      const m=bewegungsPose(this), s=a.arm==='L'?-1:1;
+      const gewicht=a.koerper==='basalt'?1.25:a.koerper==='sehne'?.78:1;
+      if(!tritt){
+        // Auftakt aus der Gegenschulter. Der zweite Schlag federt zur Deckung ab.
+        const tief=a.art==='punch3'?.122:a.art.startsWith('hook')?.084:.045;
+        m.dreh(knochen.spine,tief*last*gewicht,s*(.092*last-.084*nach),s*.053*last);
+        m.dreh(knochen.spine2,-.032*nach,s*(.097*last-.06*nach),-s*.071*nach);
+        m.dreh(knochen.neck,-tief*.5*last,-s*(.14*last-.11*nach),0);
+      }
+      if(k<.002)return;
+      const ziel=z.clone().addScaledVector(b.vor,tritt?-.18:-.193);
+      ziel.y=root.position.y+kontaktHoehe(a)+clamp(z.y-root.position.y,-.21,.21);
+      const ende=tritt?'foot':'hand';
+      // Bei gekreuzten Gliedmaßen den führenden Arm bzw. Fuß bis zum Ende beibehalten.
+      if(!b.seite190){
+        const l=knochen['left'+ende],r=knochen['right'+ende];
+        if(!l||!r)return;
+        const dl=l.getWorldPosition(new THREE.Vector3()).distanceTo(ziel);
+        const dr=r.getWorldPosition(new THREE.Vector3()).distanceTo(ziel);
+        b.seite190=dl+(s<0?-.065:.065)<dr?'left':'right';
+      }
+      const seite=b.seite190,oben=knochen[seite+(tritt?'upleg':'arm')],mitte=knochen[seite+(tritt?'leg':'forearm')],spitze=knochen[seite+ende];
+      if(!oben||!mitte||!spitze)return;
+      const pol=mitte.getWorldPosition(new THREE.Vector3());
+      const ist=spitze.getWorldPosition(new THREE.Vector3());
+      const delta=ziel.sub(ist);
+      if(delta.lengthSq()>1.32)return;
+      const fuehrung=delta.clampLength(0,tritt?.18:.145).add(ist);
+      m.merke(oben);m.merke(mitte);m.merke(spitze);
+      gliedZiel(oben,mitte,spitze,fuehrung,pol,k*.86,null,0,true);
+    },
     schlagStand(a, boden) {
       const b = a.tritt, hip = knochen.hips;
       if (!hip || b.vorlauf > 0) return;
@@ -18143,7 +18223,7 @@ const HAND_FORM = {
   netz: { f:[.12,.82,.84,.16], s:.075, d:.2, ab:.21 },
   // Unterschiedliche Griffweiten. Zeige- und Mittelfinger haken sich in die Sehne.
   seil: { f:[.77,.87,.91,.89], knick:[.93,1.39,.94], s:.009, d:.81 },
-  hebel: { f:[.55,.65,.71,.72], knick:[1.08,1.41,.84], s:.026, d:.69 },
+  hebel: { f:[.78,.85,.77,.54], knick:[.81,1.57,1.25], s:.014, d:.73 },
   zug: { f:[.80,.84,.64,.31], knick:[.56,1.49,.89], s:.019, d:.32 },
   bogen: { f:[.44,.58,.64,.59], s:.025, d:.64 },
   flach: { f: [.02, .03, .05, .09], s: .10, d: .05, ab: .10 }, offen: { f: [.10, .12, .15, .20], s: .14, d: .05, ab: .22 }, locker: { f: [.24, .30, .36, .42], s: .03, d: .30 },
@@ -19588,7 +19668,9 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '1.85.0 · Unter Strom';
+const BAU_STAND = '1.90.0 · Gegenstrom';
+const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
+let FEST190 = null;
 if (helpBox) {
   const z = document.createElement('div');
   z.style.cssText = 'margin-top:8px;opacity:.55;font-size:11px';
@@ -25328,6 +25410,12 @@ pulsFolgen.kobalt.push('hook punch3 g_tritt_vorn punch2 hook2','punch g_tritt_se
 pulsFolgen.orkan.push('punch2 hook2 g_tritt_rund hook punch3','hook punch g_tritt_vorn punch2 hook2');
 pulsFolgen.sehne.push('punch2 spin_l hook2 punch punch3','hook g_tritt_seit punch2 hook2 spin_l');
 pulsFolgen.basalt.push('hook punch3 hook2 g_tritt_vorn punch3','punch g_tritt_seit hook hook2 punch3');
+// Je zwei zusätzliche Folgen, die zweite mit verzögertem Abschlag.
+pulsFolgen.haupt.push('punch2 hook g_tritt_vorn hook2 punch3 g_tritt_rund','hook punch2 g_tritt_seit punch3 hook2 g_tritt_dreh');
+pulsFolgen.kobalt.push('punch2 hook g_tritt_rund punch3 hook2','hook2 punch2 hook g_tritt_vorn punch3');
+pulsFolgen.orkan.push('hook g_tritt_seit punch3 hook2 punch','punch3 punch2 g_tritt_rund hook hook2');
+pulsFolgen.sehne.push('hook2 spin_l punch2 hook punch3','punch g_tritt_seit hook2 punch3 spin_l');
+pulsFolgen.basalt.push('punch3 hook2 g_tritt_vorn punch2 hook','hook2 hook punch3 g_tritt_seit punch3');
 const pulsTakte = {punch:.31,punch2:.32,hook:.36,hook2:.36,punch3:.40,spin_l:.54,
   g_tritt_vorn:.44,g_tritt_seit:.46,g_tritt_rund:.48,g_tritt_dreh:.55};
 for(const id in pulsFolgen)pulsFolgen[id]=pulsFolgen[id].map(s=>s.split(' '));
@@ -25350,6 +25438,7 @@ function pulsSchlag(id,type,i,alt) {
   const tritt=art.startsWith('g_')||art==='spin_l',arm=/^(punch2|hook|g_tritt_vorn|g_tritt_rund|g_tritt_dreh)$/.test(art)?'L':'R';
   const finisher=f?i>=3:i>=folge.length-1;
   const k={art,arm,tritt,frei:true,finisher,reich:tritt?1.06:.92,ziel:pulsTakte[art]*(id==='basalt'?1.16:id==='kobalt'?.92:1),spezial:f&&i>=2};
+  if(!f && nummer>=5)k.ziel*=finisher ? (nummer===6?1.13:1.05) : i===1 ? .89 : i===2 ? 1.055 : 1;
   if(id==='kobalt'){
     if(tritt)k.duese='fuss'; else if(art==='hook2')k.duese='right';else {k.laser=arm;k.doppel=finisher}
   } else if(id==='orkan'){
@@ -25846,26 +25935,30 @@ function abwehrSchritt(e,dt) {
   if(!b || b.ziel!==e || b.vorlauf>.05 || a.hitDone || b.verloren || !player.onGround)return;
   if(!b.gesehen) {
     b.gesehen=true;
-    if(!darfAbwehren(e) || e.ausweichPlan || e.paradePlan || e.paradeT>0 || e.blockT>0 ||
-        e.antwort || e.abwehrBis>elapsed || !pruefeSicht(e,0))return;
+    if(!darfAbwehren(e) || !pruefeSicht(e,0))return;
+    // Eine sichtbare Finte prägt sich auch während der Erholung ein.
+    const muster190=typeof window!=='undefined' && window.CITY_LESE190 ? window.CITY_LESE190(e,a,elapsed) : 0;
+    if(e.ausweichPlan || e.paradePlan || e.paradeT>0 || e.blockT>0 ||
+        e.antwort || e.abwehrBis>elapsed)return;
     const t=e.typ, w=paradeWerte(e);
     const wieder=e.letzteFaust>elapsed-1.6 && !a.hebt && a.type==='punch';
     e.letzteFaust=a.type==='punch' && !a.hebt ? elapsed : -10;
+    const muster=muster190;
     const pariert=w && !(e.paradeCd>0) && !a.finisher ? w.chance : 0;
-    const weicht=e.ausweichCd<=0 ? (t.ausweichen||0)*(a.feger?.36:1) : 0;
+    const weicht=e.ausweichCd<=0 ? (t.ausweichen||0)*(a.feger?.36:1)*(1+muster*(t.art==='flink'?.48:.23)) : 0;
     const deckt=e.blockCd<=0 && t.guard && (e.guard??t.guard)>8 ?
-      (t.blockChance||0)*(a.type==='kick'?.54:1)*(wieder?1.32:1) : 0;
+      (t.blockChance||0)*(a.type==='kick'?.54:1)*(wieder?1.32:1)*(1+muster*(t.art==='waechter'?.45:.24)) : 0;
     if(!(pariert+weicht+deckt))return;
     const los=Math.random();
-    const art=los<pariert ? 'parade' : los<pariert+weicht ? 'schritt' :
+    const art=los>=.83 ? null : los<pariert ? 'parade' : los<pariert+weicht ? 'schritt' :
       los<Math.min(.83,pariert+weicht+deckt) ? 'block' : null;
     if(!art)return;
     const rest=b.vorlauf+((a.hebt?.36:ANGRIFF_FENSTER[a.art]?.treff??.5)-a.t)*a.dauer;
     // Kurze Bewegungen aus der Deckung sind schneller als ein freier Sprung.
     // Ein sehr schneller Haken kann die Abwehr weiterhin überholen.
-    const reaktion=(.022+.175*(t.reaktion||.4))*(wieder?.82:1)*rand(.89,1.08);
+    const reaktion=(.022+.175*(t.reaktion||.4))*(wieder?.82:1)*(1-.16*muster)*rand(.89,1.08);
     const vor=art==='parade' ? .074 : art==='schritt' ? .128 : .18;
-    e.abwehr={a,art,t:Math.max(reaktion,rest-vor)};
+    e.abwehr={a,art,t:Math.max(reaktion,rest-vor),seit:elapsed,seite:a.arm==='L'?-1:1};
     e.abwehrBis=elapsed+(wieder?1.43:1.04);
   }
   const plan=e.abwehr;
@@ -26072,6 +26165,11 @@ function resolveAttackHit() {
     a.tritt.beinKontakt=fegerPunkt(a.tritt);
     if (a.tritt.beinKontakt) treffer.copy(a.tritt.beinKontakt);
   }
+  if(typeof BEZIRK190!=='undefined' && BEZIRK190){
+    BEZIRK190.melde('kampf',e.pos,elapsed,konter||a.finisher?13:9,1.65);
+    BEZIRK190.statistik.treffer++;
+    FEST190?.treffer(treffer,deckung,konter||a.finisher,player.pos,elapsed,HELDEN.jetzt);
+  }
   const farbe = deckung ? 0x7ad9ff : player.symAn ? 0xabbaff : konter || a.finisher ? 0xffc457 : 0xfff6df;
   if(player.symAn && !geblockt && EINST.effekte==='dynamisch'){
     SYM_PULS.value=a.wucht || a.finisher || konter ? 1 : .38;
@@ -26265,6 +26363,7 @@ function resolveAttackHit() {
   if(!e.boss && !e.training){
     const typ=e.typ?.art;
     e.ein.mass=typ==='brecher'?1.32:typ==='flink'?.78:typ==='waechter'?1.12:1;
+    e.ein.stuetzen=a.finisher||konter?1:a.type==='kick'?.88:.67;
     e.ein.rebound=(konter||a.finisher?1:.66)/e.ein.mass;
     e.lueckeBis=elapsed+(konter?.85:.57);
   }
@@ -30894,6 +30993,8 @@ function updateHeroVisual(dt) {
   if (!anWand) heroVisual.wandWechsel = null;
   if ((!anWand || player.wandlauf || player.wandBoden) && heroVisual.kletternEnde) heroVisual.kletternEnde(anWand && player.wandlauf);
   if(trittSpur)trittSpur.visible=false;
+  if (player.onGround && player.attack?.tritt && player.attack.frei && !player.platform)
+    heroVisual.folgeKontakt?.(player.attack);
   if (player.onGround && player.attack?.tritt && !player.attack.frei && !player.platform && heroVisual.schlagStand) {
     heroVisual.schlagStand(player.attack, bodenHoeheFuerFuss);
     if(player.attack.tritt.abschluss || player.attack.feger)abschlussSpur(player.attack);
@@ -36974,6 +37075,7 @@ function updateCars(dtBild) {
     }
     /* Weich beschleunigen und bremsen statt sprunghaft. */
     if (VK) ziel = VK.tempo(car, ziel, dt);
+    if(typeof BEZIRK190!=='undefined' && BEZIRK190)ziel=BEZIRK190.tempo(car,ziel,elapsed);
     if (ABSTAND) ziel = car.flucht ? fluchtTempo(car, ziel, dt) : ABSTAND.tempo(car, ziel, dt);      // hat das letzte Wort, siehe abstand.js
     const schwer = car.typ && (car.typ.art === 'bus' || car.typ.art === 'lkw');
     const rampe = ziel < car.tempoJetzt ? 14 : VK && !car.flucht && !car.notfall ? (schwer ? 1.5 : 2.9) : 4.5;
@@ -37326,7 +37428,10 @@ function neueWagentypen() {
 }
 function fahrenAnlegen() {
   const P = player; let sitzSkala = null;
-  return window.CITY_FAHREN(THREE, { ohneNetz: () => !!heldKraft(),
+  return window.CITY_FAHREN(THREE, { unfall190:(p,v)=>{
+    BEZIRK190?.melde('crash',p,elapsed,Math.min(16,6+v*.45),2.1);
+    FEST190?.crash(p,elapsed,v);
+  }, ohneNetz: () => !!heldKraft(),
     /* Aus der Entfernung oeffnet jeder Held die Tuer auf seine Art. */
     fernArt: () => { const k = heldKraft(); return !k ? 'netz' : k.tuerArt || null; }, kraftTuer: (art, ort, t, dt) => { const k = heldKraft(); if (k && k.tuer) k.tuer(ort, t, dt); }, einFertig: () => einstiegFaden(null),
     szene: scene, haelt: () => !!keys.KeyC, kippen: window.CITY_KIPPEN ? kippenHolen : null,
@@ -40860,9 +40965,10 @@ function saGespraech(c, o, k) {
 
 const FLUCHT_FAECHER = [0, .45, -.45, .9, -.9, 1.4, -1.4];
 function nearestThreatTo(pos, maxDist) {
-  let best = null, bestD = maxDist;
+  let best = typeof BEZIRK190!=='undefined' && BEZIRK190 ? BEZIRK190.alarm(pos,maxDist) : null;
+  let bestD = best ? Math.hypot(pos.x-best.pos.x,pos.z-best.pos.z) : maxDist;
   for (const e of enemies) {
-    if (e.dead || e.webT > 0 || e.strassenDieb) continue;       // ein Taschendieb faellt nicht auf, bis er zugreift
+    if (e.dead || e.webT > 0 || e.strassenDieb || Math.abs(pos.y-e.pos.y)>3.2) continue;       // ein Taschendieb faellt nicht auf, bis er zugreift
     const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
     if (d < bestD) { best = e; bestD = d; }
   }
@@ -42613,6 +42719,10 @@ function updateCivilians(dtBild) {
     const alarmWeite = 9 + (1 - (c.mut === undefined ? 0.6 : c.mut)) * 8;
     const threat = nearestThreatTo(c.pos, c.state === 'flee' ? alarmWeite + 7 : alarmWeite);
     if (threat && c.state !== 'flee') {
+      if(threat.seit!==undefined && typeof BEZIRK190!=='undefined' && BEZIRK190){
+        c.schreck190={t:elapsed, x:threat.pos.x, z:threat.pos.z};
+        BEZIRK190.statistik.flucht++;
+      }
       if (LEUTE) LEUTE.brichAb(c); c.erschrocken = elapsed + 50;
       c.state = 'flee';
       c.fleeT = 3.0 + (1 - (c.mut === undefined ? 0.6 : c.mut)) * 2.5;
@@ -43186,6 +43296,7 @@ function updateCivilians(dtBild) {
     if(speed<=.1 && !saSitzt(c) &&
         (c.handy.visible || ['telefon','tippen','warten','reden','streiten','trinken','gelangweilt'].includes(zAnim)))zAnim='idle';
     if(c.visual.gepaeck)c.visual.gepaeck.visible=!saSitzt(c);
+    if(c.blick190){for(const [b,q] of c.blick190)b.quaternion.copy(q);c.blick190=null;}
     if (GANG) GANG.zurueck(c.visual);
     c.visual.play(zAnim,
       { phase: c.phase, speed01: clamp(speed / 5.2, 0, 1), speed,
@@ -43240,6 +43351,21 @@ function updateCivilians(dtBild) {
     if (LEUTE) LEUTE.haltung(c, dt, dRaum, speed);
     if (dRaum < 16 && c.visual.mimik) FACETTEN?.antwort?.(c,dt,elapsed);
     if (GANG) GANG.nach(c, dt, dRaum, speed, saSitzt(c) || !!c.geisel);
+    if(c.schreck190){
+      const a=c.schreck190,u=elapsed-a.t,k=c.visual.knochen;
+      if(u>1.65 || u<0 || c.state!=='flee')c.schreck190=null;
+      else if(nah && k?.head && !c.geisel && !saSitzt(c) && !c.schirm?.visible && !c.handy.visible){
+        // Kurz wegducken, im Laufen zurücksehen. Kein Eingriff in die Beine.
+        const ducken=Math.sin(Math.PI*Math.min(1,u/.62));
+        const blick=Math.sin(Math.PI*clamp((u-.38)/1.27,0,1));
+        const s=Math.sin(Math.atan2(a.x-c.pos.x,a.z-c.pos.z)-c.facing)>=0?1:-1;
+        c.blick190=[];
+        for(const [b,x,y] of [[k.head,.21*ducken,.61*blick*s],[k.spine2,.14*ducken,.22*blick*s]]){
+          if(!b)continue;
+          c.blick190.push([b,b.quaternion.clone()]);b.rotateX(x);b.rotateY(y);
+        }
+      }
+    }
     /* ---- Die Geisel sitzt auf der Kiste, gefesselt ----
        Zweiter Human-Playtest: "schwebt sichtbar und ist nicht gefesselt".
        Gemessen war beides richtig.
@@ -47424,6 +47550,15 @@ function updateEnemies(dtBild) {
       const aufmerksam=!!(e.warnT>0||e.paradeT>0||e.blockT>0||e.aggro);
       const ziel=aufmerksam?clamp(Math.atan2(Math.sin(winkel),Math.cos(winkel)),-.48,.48):0;
       e.augDreh=lerp(e.augDreh||0,ziel,1-Math.exp(-dt*11));
+      // Ein erfahrener Gegner verlagert sichtbar das Gewicht, bevor
+      // seine Deckung greift. Der Spieler kann den Plan noch lesen.
+      const plan=e.abwehr;
+      if(plan?.seit!==undefined && !(e.warnT>0) && !geht){
+        const deck=blendWert(0,.085,elapsed-plan.seit),seite=plan.seite;
+        lage.dreh(kn.spine1,deck*.094,deck*seite*.138,plan.art==='schritt'?deck*.107*seite:0);
+        lage.dreh(kn.neck,-deck*.08,-deck*seite*.11,0);
+        if(plan.art!=='schritt')e.visual.halteDeckung?.(seite>0?'left':'right',-seite,.52*deck);
+      }
       const schwer=e.typ.art==='brecher'||e.typ.art==='waechter';
       const atem=(aufmerksam&&!geht?.031:.009)*Math.sin(elapsed*(schwer?3.9:5.3)+(e.phase||0));
       lage.dreh(kn.neck,-atem,e.augDreh*.41,0);
@@ -59756,6 +59891,11 @@ const BEIN_HOCH_CLIPS = new Set(['sturzflug', 'wandsprung', 'fall',
 
 let glutfeld175;
 function simuliere(dt) {
+  if(typeof BEZIRK190!=='undefined' && BEZIRK190){
+    BEZIRK190.takt(elapsed);
+    if(!FEST190 && actorsReady && window.CITY_FEST190)
+      FEST190=stadtOptik(()=>window.CITY_FEST190(THREE,scene,BEZIRK190,groundY));
+  }
   BLICK.copy(DROHNE && DROHNE.steuert() ? DROHNE.pos : player.pos);
   updateGamepad();
   /* Der Uebergang zwischen Aussenwelt und Missionsinnenraum laeuft hier -
@@ -59873,6 +60013,11 @@ function simuliere(dt) {
     const id=HELDEN.jetzt;
     glutfeld175 ||= window.CITY_IMPULS175(THREE,scene);
     glutfeld175.play(elapsed,FILM?.an?0:regieKraft(),id,player,heroVisual,KRAFT[id]);
+  }
+  if(typeof FEST190!=='undefined' && FEST190 && HELDEN){
+    const id=HELDEN.jetzt;
+    FEST190.bild(elapsed,regieKraft(),id,player,KRAFT[id],camera,UNFALL?.quellen190,
+      !!(FILM?.an||INTRO?.an||MISSION_INTERIOR.active),EINST.grafik,istTouch);
   }
   poseLogSchreibe(dt);
   updateEffekte(dt); staubTakt(dt);
@@ -62140,7 +62285,7 @@ if (window.__WEBHERO_TEST__ === true) {
         }
       return aus;
     },
-    sicht: SICHT, stapel: STAPEL, figuren: FIGUREN, verdeckt: () => VERDECKT,
+    viertel190:()=>BEZIRK190, fest190:()=>FEST190, sicht: SICHT, stapel: STAPEL, figuren: FIGUREN, verdeckt: () => VERDECKT,
     auftragModul() { return auftragHolen(); },
     abstand() { return ABSTAND; }, rettung() { return RETTUNG; }, eigen(id) { if (id === undefined) return eigenHolen(); if (MISSION.art) missionEnde(false, '-'); return id ? starteEigen(id) : null; }, eigenAngebot: () => EIGEN_ANGEBOT, unfall() { return UNFALL; }, unfallRamm(q, d) { return unfallDurchFlucht(q, d); }, kandidat() { return megaInteraktionKandidat(); }, dachGreifen: (e) => megaDachGreifen(e),
     auftrag(art) { if (MISSION.art) missionEnde(false, '-'); return starteAuftrag(art) && AUFTRAG; },
