@@ -35,7 +35,16 @@
     if(!frei)return;
     const weit=s.lauf,schritt=weit*drall,schulter=s.drall*zug;
     const puls=s.stand*Math.sin(1.48*t+seite*8);
-    const nick=vor*weit-.094*s.bremse;
+    // Der Bremsimpuls ist kurz. Erst kippt der Oberkörper nach vorn,
+    // dann ziehen die Unterarme nach. Die Gangphase kommt aus dem Clip.
+    const last=id==='basalt'?1.26:id==='kobalt'?.78:1;
+    const antritt=clamp(-s.bremse),stopp=clamp(s.bremse);
+    const nachlauf=s.nachlauf=nach(s.nachlauf||0,s.bremse,rate*.8,dt);
+    const tritt=weit*Math.sin(2*ziel-.38);
+    const nick=vor*weit+.126*antritt+.17*stopp-.095*nachlauf+.043*tritt*last;
+    const verlagerung=.063*last*s.drall+.028*puls;
+    m.dreh(k.spine,.048*tritt,-.068*s.drall,-verlagerung);
+    m.dreh(k.head,-.035*tritt,.055*s.drall,.48*verlagerung);
     const kurve=weit*s.kante;
     const winkel=schulter+seite*(.72*weit+.47*s.stand)+.09*kurve;
     m.dreh(k.spine1,nick*.72,-.31*schritt*zug,-.13*kurve+.027*s.drall);
@@ -48,7 +57,10 @@
       const offen=breit*w+.045*j*kurve+.04*Math.abs(s.bremse);
       m.dreh(k[arm+'shoulder'],.044*s.bremse,j*(.061*schritt+.56*offen),j*.063*s.drall);
       m.dreh(k[arm+'arm'],j*zug*(schritt-s.drall),j*offen,j*(.13*s.bremse+seite*w));
-      m.dreh(k[arm+'forearm'],hand*w,j*.079*s.drall,j*(.11*weit-.055*puls));
+      const laden=Math.max(0,j*schritt);
+      const pendel=last*(.21*stopp-.13*nachlauf);
+      m.dreh(k[arm+'arm'],pendel-.095*j*schritt,0,j*(.11*stopp+.055*laden));
+      m.dreh(k[arm+'forearm'],hand*w-.21*laden+.14*nachlauf,j*.079*s.drall,j*(.11*weit-.055*puls));
       m.dreh(k[arm+'hand'],.044*s.drall,-j*hand*w,j*.046*schritt);
     }
     // Sehne schützt den Bogen, Basalt stemmt die Schulter über dem belasteten Fuß.

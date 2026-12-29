@@ -195,7 +195,7 @@
     const misch = (a, b, u) => a.map((x, i) => x + ((b || a)[i] - x) * u);
     function kamera(cam, begrenze, dt, F) {
       const A = S.an; if (!A || !A.Z) return; const Z = A.Z, K = Z.kamera, bis = Z.bis, u0 = klemm((A.t - Z.ab) / (bis - Z.ab), 0, 1), u = K.linear || K.fahrt190==='zug' ? u0 :
-        K.fahrt190==='ruhe' ? u0*(.16+.84*u0*(3-2*u0)) :
+        K.fahrt190==='ruhe' ? u0*(.22+.78*u0*(3-2*u0)) :
         K.fahrt190==='impuls' ? u0*(1.16-.16*u0)+.16*u0*(1-u0)*(2*u0-1) :
         u0 * (2 - u0) * .55 + u0 * .45;
       if (K.art === 'fest') { kp.set(...misch(K.von, K.bis, u)); kz.set(...misch(K.auf, K.aufBis, u)); }
@@ -209,10 +209,15 @@
         if(b)kp.addScaledVector(quer.set(...b),Math.sin(Math.PI*u));
         // Ease into the driver's reaction, swing around the spear and settle at the reunion.
         const arc=Math.sin(Math.PI*u)**2;
-        if(Z.ab===5.1){kp.lerp(kz,.047*arc);kz.y+=.024*arc}
-        if(Z.ab===0){kp.y+=2.8*arc;kp.z-=2.2*arc}
+        if(Z.ab===5.1){
+          // Vom Bremshebel zu den Augen. Endwerte bleiben am Schnitt stabil.
+          kp.lerp(kz,.122*arc);kp.z+=.104*arc;
+          kz.y+=.048*arc;kz.x-=.046*arc;
+        }
+        if(Z.ab===1.26){kp.y+=.39*arc;kp.z+=.79*arc;kz.y+=.09*arc}
+        if(Z.ab===0){kp.y+=4.2*arc;kp.z-=3.4*arc;kp.x+=3.1*arc}
         if(Z.ab===22.44){kp.x+=.37*arc;kp.z-=.44*arc}
-        if(Z.ab===34.11){kp.z+=1.36*arc;kp.y-=.91*arc}
+        if(Z.ab===34.11){kp.z+=1.63*arc;kp.y-=1.04*arc;kp.x+=.51*arc}
         if(Z.ab===43.34){kp.y-=.31*arc;kp.z+=.58*arc}
         if(Z.ab===61.91){kp.z+=.32*arc;kp.x-=.37*arc}
         if(Z.ab===29){kp.z-=.09*arc;kz.y+=.075*arc}

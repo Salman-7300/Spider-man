@@ -49,10 +49,13 @@
       // Augen gehen dem Kopf voraus, beim Bremsen spannen sich die Wangen an.
       const pult=ease(6.11,6.27,t)-ease(6.85,7.15,t)+ease(27.42,27.7,t)-ease(28.3,28.46,t);
       const ruck=Math.max(0,t-28.7);
-      q.regie199?.set(.6*alarm-.93*pult-.32*frei,Math.min(1,bremse+.38*hoch+.18*frei),
+      const schnell=ease(5.46,5.55,t)-ease(5.91,6.03,t);
+      const schreck=ease(5.78,5.95,t)-ease(6.11,6.58,t);
+      const suchen=ease(6.31,6.42,t)-ease(6.61,6.79,t);
+      q.regie199?.set(.6*alarm-.93*pult-.32*frei+.34*schreck,Math.min(1,bremse+.38*hoch+.18*frei),
         Math.sin(14*ruck)*Math.exp(-2.2*ruck)+.12*Math.sin(2.9*t));
-      q.filmMiene.set(Math.min(1,lips(q,t,mund)+.095*alarm+.12*bremse),.84*hoch-.9*frei+.34*alarm-.56*bremse,
-        blick+.42*bremse-.23*alarm,Math.min(1,blinzeln+.27*bremse+.045*frei));
+      q.filmMiene.set(Math.min(1,lips(q,t,mund)+.095*alarm+.12*bremse),.84*hoch-.9*frei+.34*alarm-.56*bremse+.23*schreck-.21*schnell,
+        Math.min(1,blick+.42*bremse-.23*alarm-.51*schnell+.24*suchen),Math.min(1,blinzeln+.27*bremse+.045*frei));
     }
     const root=new T.Group(), welt=new T.Group(), Batch=window.WEB_HERO_VISUALS.werkstatt.Batch;
     root.name='KraftwerkFilm'; root.position.y=Y; o.szene.add(root,welt);

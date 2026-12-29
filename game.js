@@ -12888,7 +12888,11 @@ function makeGlbVisual(m) {
         const b = knochen[seite + 'hand' + f + g];
         if (!b) continue;
         /* Das erste Glied klappt am weitesten, die Spitzen legen sich an. */
-        const druck = f === 'index' ? .94 : f === 'pinky' ? .965 : f === 'ring' ? 1.018 : 1;
+        // Halboffene Hand schließt sich von außen. Beim Vollgriff
+        // verschwindet der Versatz, damit der Kontakt erhalten bleibt.
+        const rand=f==='index'?-.15:f==='ring'?.09:f==='pinky'?.16:0;
+        const druck=(f==='index'?.94:f==='pinky'?.965:f==='ring'?1.018:1)*
+          (1+(1-k)*(rand-.092*(g-1)));
         drehZuRuhe(b, (g === 1 ? 1.15 : g === 2 ? 1.35 : 1.0) * k * druck, 0, 0, 0.9);
       }
     }
@@ -13907,6 +13911,12 @@ function makeGlbVisual(m) {
         welt(knochen.spine2,WELT_HOCH,.21*E.s*feder);
         welt(knochen.neck,nachH,-.13*feder);
       }
+      // Die Drehung läuft von der getroffenen Schulter in die Gegenseite.
+      // Analytisch gedämpft, damit auch ausgelassene Frames stabil bleiben.
+      const pendel211=Math.sin(16*r)*Math.exp(-5*r)*aus*k;
+      welt(knochen.spine2,WELT_HOCH,E.s*(haken?.39:.18)*pendel211);
+      welt(knochen.neck,WELT_HOCH,-E.s*.14*pendel211);
+      welt(knochen.spine,nachH,(bauch?-.12:.19)*pendel211);
       /* Beine: hinten ein Schritt zurueck, vorn stehen bleiben und nachziehen */
       const hinten = E.s > 0 ? 'left' : 'right', dv = E.dx * vor.x + E.dz * vor.z, dq = E.dx * quer.x + E.dz * quer.z;      // dv: 1 = Schlag von hinten, dq: von der Seite
       for (const s of ['left', 'right']) {
@@ -13928,6 +13938,8 @@ function makeGlbVisual(m) {
         const i = s === 'left' ? -1 : 1, arm = knochen[s + 'arm'], el = knochen[s + 'forearm'], hand = knochen[s + 'hand']; if (!arm || !el || !hand) continue; for (const b of [arm, el, hand]) m.merke(b);
         const griff = bauch ? punkt(.30, i * .10, .98) : dv > .5 ? punkt(.46, i * .34, 1.06 + .10 * i * E.s) : haken ? punkt(.24 + .1 * i * E.s, i * .52, 1.06 + .16 * i * E.s) : punkt(.20 - .06 * i * E.s, i * .54, 1.02 + .20 * kopf + .06 * i * E.s);
         const hochziehen=schutz*(i===E.s?.87:.5);
+        griff.addScaledVector(D,-.26*g*pendel211).addScaledVector(S,i*E.s*.135*g*pendel211);
+        griff.y+=g*(i===E.s?.31:-.16)*pendel211;
         if(hochziehen>0)griff.lerp(punkt(.264,i*.209,bauch?1.09:1.381),weich((t-.139)/.16));
         gliedZiel(arm,el,hand,griff,punkt(-.12,i*.48,.86),Math.max(arme,hochziehen),null,0,true);
       }
@@ -16075,17 +16087,18 @@ function makeGlbVisual(m) {
     handForm(seite, form, finger, flaeche, w = 1) {
       const p = seite === 'L' ? 'left' : 'right', F = HAND_FORM[form] || HAND_FORM.locker, sp = p === 'left' ? 1 : -1;
       // Die Finger setzen zeitversetzt auf. Der Daumen schließt als letzter.
-      const greift=form==='seil'||form==='bogen'||form==='zug'||form==='faust';
-      const zeit=versatz=>greift ? Math.min(1,Math.max(0,w+4*w*(1-w)*versatz)) : w;
+      const greift=form==='seil'||form==='bogen'||form==='zug'||form==='faust'||form==='hebel'||form==='halten';
+      const zeit=versatz=>greift ? clamp(w+4*w*(1-w)*versatz,0,1) : w;
       ['index', 'middle', 'ring', 'pinky'].forEach((f, j) => {
         for (let g=1;g<=3;g++) {
           const b=knochen[p+'hand'+f+g];
-          const vorlauf=(form==='zug'? .067-.045*j : .056-.049*Math.abs(1-j))-.026*(g-1);
+          const vorlauf=(form==='zug'? .14-.085*j : form==='bogen'?.045*j-.066:
+            form==='seil'?.087-.08*Math.abs(1-j):.058*j-.06)-.049*(g-1);
           if(b)drehZuRuhe(b,(F.knick ? F.knick[g-1] : g===1?1.15:g===2?1.35:1)*F.f[j],
             0,g===1?sp*F.s*(1.3-j):0,zeit(vorlauf));
         }
       });
-      for (let g = 1; g <= 3; g++) { const b = knochen[p + 'handthumb' + g]; if (b) drehZuRuhe(b, (g===1?.34:.24)*F.d - (g === 1 && F.ab > .5 ? .28 : 0), g===1?sp*.47*F.d:0, sp*((g===1?F.ab||0:0)-(g===1?.52:g===2?.66:.43)*F.d), zeit(-.086)); }
+      for (let g = 1; g <= 3; g++) { const b = knochen[p + 'handthumb' + g]; if (b) drehZuRuhe(b, (g===1?.34:.24)*F.d - (g === 1 && F.ab > .5 ? .28 : 0), g===1?sp*.47*F.d:0, sp*((g===1?F.ab||0:0)-(g===1?.52:g===2?.66:.43)*F.d), zeit(form==="zug"?-.04:-.156)); }
       if (finger && flaeche) setzeHand(p, finger, flaeche, w);
     },
     /* Handgelenk an einen Punkt der Welt, der Ellbogen haengt natuerlich. */
@@ -17444,32 +17457,34 @@ function makeGlbVisual(m) {
       if (!current || !knochen.hips) return;
       const speed = Math.hypot(velocity.x, velocity.z);
       if (speed < 0.15) { this.loeseFusskontakte(); return; }
-      const weit = speed > 8;
+      // Hysterese beim Tempowechsel verhindert ständiges Lösen des Standfußes.
+      const weit = speed > (groundContacts.left.art==='schnell'?7.55:8.25);
       const art = tief ? 'tief' : weit ? 'schnell' : 'normal';
       root.updateMatrixWorld(true);
-      const forward = velocity.clone().setY(0).normalize();
+      const forward = (this.schrittVektor211 ||= new THREE.Vector3()).copy(velocity).setY(0).normalize();
       for (const side of ['left', 'right']) {
         const upper = knochen[side + 'upleg'], knee = knochen[side + 'leg'], foot = knochen[side + 'foot'];
         if (!upper || !knee || !foot) continue;
-        const state = groundContacts[side], ankle = foot.getWorldPosition(new THREE.Vector3());
-        if (state.art !== art) {
+        const state = groundContacts[side], ankle = foot.getWorldPosition(state.ankle ||= new THREE.Vector3());
+        if (state.art !== art && (tief || state.art==='tief' || !state.art)) {
           state.art = art; state.previous = state.anchor = null; state.weight = 0;
         }
+        state.art=art;
         if (state.anchor && state.anchor.distanceTo(ankle) > 0.65) {
           state.anchor = null; state.weight = 0;
         }
-        const hip = upper.getWorldPosition(new THREE.Vector3()), pole = knee.getWorldPosition(new THREE.Vector3());
+        const hip = upper.getWorldPosition(state.hip ||= new THREE.Vector3()), pole = knee.getWorldPosition(state.pole ||= new THREE.Vector3());
         const ground = hoeheFn(ankle.x, ankle.z), clearance = ankle.y - ground;
-        const rel = ankle.clone().sub(root.position);
-        const backward = !state.previous || rel.clone().sub(state.previous).dot(forward) < 0;
-        state.previous = rel;
+        const rel = (state.rel ||= new THREE.Vector3()).subVectors(ankle,root.position);
+        const backward = !state.previous || rel.dot(forward)-state.previous.dot(forward) < (state.anchor ? .085*dt : 0);
+        state.previous = (state.letzter ||= new THREE.Vector3()).copy(rel);
         const reach = hip.distanceTo(pole) + pole.distanceTo(ankle);
         // In der Hocke liegt der Knöchel tiefer. Vorwärts schwingende
         // Füße früh freigeben. Im Sprint nur kurze Korrekturen zulassen.
-        const fenster = tief ? 0.125 : 0.14;
+        const fenster = (tief ? 0.125 : 0.14)+(state.anchor ? .014 : 0);
         const stance = backward && clearance < fenster && clearance > -0.08;
         if (stance && !state.anchor) {
-          state.anchor = ankle.clone();
+          state.anchor = (state.stand ||= new THREE.Vector3()).copy(ankle);
           state.anchor.y = ground + clamp(clearance,0.077,0.107);
         }
         const reichweite = tief ? 0.985 : weit ? 0.966 : 0.94;
@@ -17481,7 +17496,7 @@ function makeGlbVisual(m) {
         const aus = tief ? 56 : weit ? 18 : 24;
         state.weight = lerp(state.weight || 0, desired, 1 - Math.exp(-dt * (desired ? ein : aus)));
         if (state.anchor && state.weight > 0.015) {
-          const target = ankle.clone().lerp(state.anchor, state.weight);
+          const target = (state.ziel ||= new THREE.Vector3()).copy(ankle).lerp(state.anchor, state.weight);
           if (tief) {
             target.sub(ankle).clampLength(0, 0.072 * state.weight).add(ankle);
           }
@@ -17489,10 +17504,10 @@ function makeGlbVisual(m) {
           const stufe = hoeheFn(target.x, target.z);
           if (Math.abs(stufe - ground) > 0.24) { state.anchor = null; state.weight = 0; continue; }
           target.y = Math.max(stufe + 0.065, target.y);
-          const orientation = foot.getWorldQuaternion(new THREE.Quaternion());
+          const orientation = foot.getWorldQuaternion(state.q ||= new THREE.Quaternion());
           // The clip's knee sets the bend plane; only its planted endpoint moves.
           gliedZiel(upper, knee, foot, target, pole, 1);
-          foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(orientation));
+          foot.quaternion.copy(foot.parent.getWorldQuaternion(state.elternQ ||= new THREE.Quaternion()).invert().multiply(orientation));
           foot.updateMatrixWorld(true);
         }
         if (tief && !stance && state.weight < 0.18) state.anchor = null;
@@ -17788,6 +17803,8 @@ function makeGlbVisual(m) {
                       : ['walk', 'gehen', 'run', 'sprint'];
           for (const n of kette) if (habe(n)) { want = n; break; }
         }
+        // Der kurze Duckschritt hält beim Schleichen den Standfuß unter der Hüfte.
+        else if (p.gang === 'schleichen' && findClip(m.clips, 'ducken')) want = 'ducken';
         else if (p.gang && findClip(m.clips, p.gang)) want = p.gang;
         else if (findClip(m.clips, 'walk')) {
           if (geht && vBoden > 3.2) geht = false;
@@ -19746,7 +19763,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.5.1 · Porträt';
+const BAU_STAND = '2.11.0 · Bewegung';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -60053,10 +60070,10 @@ let glutfeld175;
 // Dekoration während des X-Auftritts abwechselnd aktualisieren.
 // Keine Zeit verlieren. Aktive Gegner, Verkehr und Kollision laufen in jedem Schritt.
 const stadtZeit22=new Float64Array(4);
-let stadtPhase22=0;
+let stadtPhase22=0, stadtSparen211=false;
 function stadtIntervall22(i,dt,staffeln){
   stadtZeit22[i]+=dt;
-  if(staffeln && i!==stadtPhase22)return 0;
+  if(staffeln && i!==stadtPhase22 && stadtZeit22[i]<.099)return 0;
   const zeit=stadtZeit22[i];stadtZeit22[i]=0;return zeit;
 }
 function simuliere(dt) {
@@ -60200,7 +60217,10 @@ function simuliere(dt) {
 
     updateAnkerZeichen(dt);
     updateNetzPunkt(dt);
-    const staffeln=wechselAktiv251();
+    // Bei dauerhafter CPU-Last nur die Hintergrundsimulation aufteilen.
+    // Nach rund 100 ms beim nächsten Simulationsschritt aufholen.
+    stadtSparen211=rechenLast>(stadtSparen211 ? .43 : .74);
+    const staffeln=wechselAktiv251() || (stadtSparen211 && dt<=.034);
     stadtPhase22=(stadtPhase22+1)%4;
     const a=stadtIntervall22(0,dt,staffeln), b=stadtIntervall22(1,dt,staffeln),
           c=stadtIntervall22(2,dt,staffeln), d=stadtIntervall22(3,dt,staffeln);

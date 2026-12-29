@@ -143,6 +143,12 @@
           p.h[0]+=.076*last;p.s[0]+=.153*last+.058*zug;p.s[1]-=.092*last;
           p.k[0]-=.12*zug;
           p.s[0]+=.091*stutz;p.h[3]-=.088*stutz;
+          // Blick zum Signal, Gegenbewegung bei der Bremsung. Der Griff bleibt durch die IK fixiert.
+          const warnung=stoss(5.44,5.76,6.16,t);
+          p.k[1]-=.162*warnung;
+          p.k[0]+=.076*warnung;
+          p.s[2]+=.085*stutz-.032*warnung;
+          p.k[0]-=.088*stoss(5.98,6.27,6.66,t);
           p.k[0]-=.133*stutz;p.k[1]-=.18*blick;p.s[1]-=.083*blick;
         });
     }

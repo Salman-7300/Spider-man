@@ -325,6 +325,7 @@
       // x Mundwinkel, y Brauen, z Blick, w Zusammenkneifen.
       // Ein Vektor pro Kopf. Alle Materialien der Person lesen denselben Takt.
       const reaktion=new T.Vector4(0,0,0,0),silbe={value:0};
+      const impuls=new T.Vector4(); // Blickhöhe, Lippenrundung, Stoff, Haar
       const spiel=new T.Vector4(wahl(nr,3)*2-1, wahl(nr,4),grimmig?-1:wahl(nr,6),wahl(nr,7));
       for(const o of teile) {
         const klasse=/hair/i.test(o.name)?'haar':/eyes/i.test(o.name)?'auge':/lash/i.test(o.name)?'wimper':'haut';
@@ -334,10 +335,10 @@
         einbinden(m,klasse,sh=>{
           sh.uniforms.csGesicht={value:merkmale};
           sh.uniforms.csSpiel={value:spiel};
-          sh.uniforms.csMiene={value:reaktion};sh.uniforms.csSilbe=silbe;
+          sh.uniforms.csFolge={value:impuls};sh.uniforms.csMiene={value:reaktion};sh.uniforms.csSilbe=silbe;
           sh.uniforms.csHut={value:bedeckt?1:0};
           sh.uniforms.csZeit=uhr;
-          sh.vertexShader='uniform vec4 csGesicht,csSpiel,csMiene; uniform float csZeit,csHut,csSilbe; varying vec3 csOrt;\n'+
+          sh.vertexShader='uniform vec4 csGesicht,csSpiel,csMiene,csFolge; uniform float csZeit,csHut,csSilbe; varying vec3 csOrt;\n'+
             sh.vertexShader.replace(anfang,anfang+`
             {
               vec3 f=position-vec3(0.,csGesicht.x,0.);
@@ -355,7 +356,8 @@
                 transformed.z+=knick*(.011*csSpiel.x-.019*csSpiel.w);
                 transformed.x+=.021*knick*csSpiel.x;
                 float spitze=knick*smoothstep(-.05,.098,f.y);
-                transformed.x+=spitze*.007*sin(u*2.7+f.z*21.);
+                transformed.x+=spitze*(.007*sin(u*2.7+f.z*21.)+.016*csFolge.w);
+                transformed.z-=.012*spitze*abs(csFolge.w);
                 transformed.z+=spitze*.004*sin(u*4.3+f.x*16.);
                 float druck=csHut*smoothstep(.016,.09,f.y);
                 transformed.y-=.019*druck;
@@ -372,10 +374,16 @@
                 ${klasse==='auge' ? `
                   transformed.y-=blinzeln*(f.y*.96+.002);
                   transformed.z-=.007*blinzeln;
-                  transformed.x+=.0032*csMiene.z*(1.-blinzeln);
+                  transformed.x+=.0041*csMiene.z*(1.-blinzeln);
+                  transformed.y+=.0028*csFolge.x*(1.-blinzeln);
                 ` : `
                   float lid=(1.-smoothstep(.012,.026,abs(a-.032)))*(1.-smoothstep(.010,.027,abs(f.y)))*vorne;
                   transformed.y-=blinzeln*lid*(f.y*.96+.002);
+                  transformed.y+=.0018*csFolge.x*lid*(1.-blinzeln);
+                  // Im Binderaum nur der Rumpf zwischen Gürtel und Brust.
+                  float saum=smoothstep(.86,1.02,position.y)*(1.-smoothstep(1.05,1.32,position.y))*(1.-smoothstep(.14,.20,a));
+                  transformed.z+=saum*csFolge.z*(.009+.004*sin(39.*position.x));
+                  transformed.x+=.004*saum*csFolge.w;
                   transformed.z+=blinzeln*lid*.004;
                   float mund=vorne*(1.-smoothstep(.024,.043,abs(f.y+.065)))*(1.-smoothstep(.042,.062,a));
                   float wange=smoothstep(.009,.032,a);
@@ -390,7 +398,9 @@
                   transformed.z+=.0022*mund*nerv;
                   float unterlippe=1.-smoothstep(-.082,-.056,f.y);
                   transformed.y-=.0105*csSilbe*vorne*unterlippe*oben;
-                  transformed.z+=.003*mund*csSilbe;
+                  transformed.z+=mund*(.003*csSilbe+.004*csFolge.y);
+                  transformed.x-=.004*sign(f.x)*mund*csFolge.y;
+                  transformed.y+=.0026*braue*sign(f.x)*csFolge.y;
                   transformed.x-=.004*sign(f.x)*mund*csSilbe;
                   transformed.y+=.0032*wange*mund*max(0.,laecheln);
                   transformed.y+=braue*(csSpiel.z<0.?((a-.032)*.27):.003*sin(.87*u+f.x*19.));
@@ -423,7 +433,7 @@
           }`);
         });
       }
-      return { reaktion,silbe, versatz:merkmale.w, tempo:.79+spiel.y*.4, seite:spiel.x };
+      return { reaktion,silbe,impuls, versatz:merkmale.w, tempo:.79+spiel.y*.4, seite:spiel.x };
     }
     // Die Fahrerin hat ein eigenes Modell ohne Kieferknochen. Der einzige
     // zusätzliche Shader läuft nur auf ihrer Haut und ihren Augen im Intro.
@@ -544,7 +554,7 @@
       if(!a.basis) a.basis=['neck','head','spine2'].map(n=>v.knochen[n]).filter(Boolean)
         .map(b=>[b,new T.Quaternion(),new T.Quaternion()]);
       const u=t*a.tempo+a.versatz;
-      const schauen=Math.sin(.94*u)*Math.max(0,Math.sin(.61*u))**2;
+      const schauen=Math.sin(.94*u)*Math.max(0,Math.sin(.61*u))**2+.73*(a.kopf||0);
       const ruhe=key==='walk'?.45:1;
       for(const [b,q,neu] of a.basis) {
         q.copy(b.quaternion);
@@ -787,6 +797,19 @@
       d.y+=((nervoes?.95:spricht?.43+.21*Math.sin(t*6):paar?.18:0)-d.y)*r;
       d.z+=(schaut-d.z)*(1-Math.exp(-dt*24));
       d.w+=((nervoes?.23:freut?.15:0)-d.w)*r;
+      if(ges.impuls){
+        // Der Kopf folgt dem Blick, die Haare laufen dem Kopf hinterher.
+        const h=ges.impuls, alt=ges.kopf??0, dtS=Math.min(.09,Math.max(0,dt));
+        ges.kopf=alt+(d.z-alt)*(1-Math.exp(-dtS*6));
+        const ziel=c.handy?.visible?-1:nervoes?.65:Math.sin(Math.floor(u*.73)*8.1)*.52;
+        h.x+=(ziel-h.x)*(1-Math.exp(-dtS*17));
+        h.y+=((ges.silbe.value*(.5+.5*Math.sin(16*u)))-h.y)*(1-Math.exp(-dtS*27));
+        const speed=Math.hypot(c.vel?.x||0,c.vel?.z||0);
+        const gang=Math.min(1,speed*.32), anzug=Math.min(1,Math.max(-1,(ges.tempoAlt??speed)-speed));
+        ges.tempoAlt=speed;
+        h.z+=(anzug+gang*.73*Math.sin(10*u)-h.z)*(1-Math.exp(-dtS*9));
+        h.w+=(Math.max(-1,Math.min(1,2.4*(ges.kopf-d.z)+gang*.28*Math.sin(8*u)))-h.w)*(1-Math.exp(-dtS*11));
+      }
     }
     function bild(t,stufe,feinde) {
       uhr.value=t;

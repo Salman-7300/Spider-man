@@ -113,6 +113,14 @@
         p.position.y+=.13;p.color.setHex(innen?0xffcea5:0xffcf9f);
         if(t>=56.53){s.color.setHex(0xffd0a6);h.color.setHex(0xcddeff);p.intensity*=1.24}
         if(innen){p.position.y-=.23;s.color.setHex(0x7dbcf7);p.intensity*=1.18}
+        if(innen){
+          // Ein warmes Signal streift das Gesicht, danach Licht vom blauen Pult.
+          const signal=Math.exp(-Math.pow((t-5.77)/.27,2))*effekt;
+          const kalt=Math.exp(-Math.pow((t-6.49)/.29,2))*effekt;
+          p.position.addScaledVector(rechts,.52*signal-.16*kalt);
+          p.color.setRGB(1-.42*kalt,.73-.32*signal+.11*kalt,.55-.36*signal+.45*kalt);
+          p.intensity*=1+.48*signal+.19*kalt;
+        }
         if(A.Z?.ab===6.78 || A.Z?.ab===28.55){p.intensity=.29;s.intensity=.68;h.intensity=.62;}
       }
     }
