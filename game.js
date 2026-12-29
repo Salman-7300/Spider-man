@@ -2154,13 +2154,18 @@ function updateTagNacht(dt) {
   SONNENSCHEIBE.set(Math.sin(w),hoch,.46*Math.sin(w)+.23*hoch).normalize();
   SONNE_RICHTUNG.set(Math.sin(w),Math.max(.115,hoch),.46*Math.sin(w)+.23*hoch).normalize();
   const sonnenlicht = blendWert(-.095,.26,hoch);
-  sun.intensity = lerp(NACHT_SONNE,1.115,sonnenlicht) + .21*gold;
+  // Wolken streuen das Licht. Regen reduziert den direkten Anteil.
+  const wolken240=clamp(REGEN.staerke,0,1);
+  sun.intensity = (lerp(NACHT_SONNE,1.115,sonnenlicht) + .24*gold)*(1-.39*wolken240);
   mischen(sun.color,0x91adf5,0xfff3e5,blendWert(-.14,.15,hoch));
   sun.color.lerp(_tagB.setHex(abend>.5 ? 0xff8845 : 0xffbd91),gold);
   himmel.intensity = lerp(NACHT_HIMMEL+.062,1.014,tagAnteil)+.184*daemmer+.115*blau;
   mischen(himmel.color,0x9cb7f5,0xd1e8ff,tagAnteil);
   himmel.color.lerp(_tagB.setHex(0xc0adf2),.59*daemmer);
   mischen(himmel.groundColor,0x665d82,0x836951,tagAnteil);
+  himmel.groundColor.lerp(_tagB.setHex(0xf79d66),.29*gold*(1-wolken240));
+  himmel.color.lerp(_tagB.setHex(0xb4c9e2),.48*wolken240);
+  himmel.intensity+=.103*wolken240*tagAnteil+.042*(1-tagAnteil);
   /* Auch INNEN in einem Baukasten-Haus braucht es Licht: der Innenraum ist
      rundum geschlossen, Sonne und Himmel kommen nicht hinein, und ohne
      Lampe stuende man in einer schwarzen Kiste. */
@@ -19830,7 +19835,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.34.0 · Motion Capture und Kobalt';
+const BAU_STAND = '2.40.0 · Stadt und Physik';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -46559,7 +46564,12 @@ function updateEnemies(dtBild) {
       merkeVorPos(e);
       // Spieler und Gegner werden nacheinander berechnet. Den Rückstoß
       // erst nach dem gemeinsamen Kontaktbild integrieren.
-      if (e.kontaktZeit !== elapsed) e.pos.addScaledVector(e.vel, dt);
+      if (e.kontaktZeit !== elapsed) {
+        const phys=globalThis.CITY_PHYSIK237?.welt;
+        if(e.geworfen>0 && !e.boss && !e.gehalten && !e.anWand && phys && dt>0)
+          phys.wurf(e,dt,enemies);
+        else e.pos.addScaledVector(e.vel,dt);
+      }
       const gy = groundY(e.pos.x, e.pos.z), fallT = e.vel.y;
       if (e.pos.y > gy + .1) e.flugT = (e.flugT || 0) + dt;
       if (e.pos.y < gy) { e.pos.y = gy; e.vel.y = 0; }
@@ -53655,7 +53665,7 @@ let DYNAMIK224=null;
 function dynamikStart224(){
   if(!window.CITY_DYNAMIK||DYNAMIK224)return;
   DYNAMIK224=window.CITY_DYNAMIK.stadt(THREE,{
-    szene:scene,seed:WELT_KEIM,haeuser:HAUS_KISTEN,fassaden:HAUS_FASSADEN,
+    szene:scene,gegner:()=>enemies,seed:WELT_KEIM,haeuser:HAUS_KISTEN,fassaden:HAUS_FASSADEN,
     modell:h=>HAUS_MODELLE.find(m=>m.userData.hausKiste===h),
     frei:m=>STAPEL?.entnehme224?.(m),
     add:addCollider,entferne:kollRaus,boden:groundY,trifft:weltTreffer,

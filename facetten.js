@@ -414,7 +414,10 @@
                   float wange=smoothstep(.009,.032,a);
                   float laecheln=csSpiel.z<0.?-.51:.14+csSpiel.z*.6+.32*sin(u*1.35);
                   laecheln=clamp(laecheln+csMiene.x,-1.,1.);
-                  transformed.y+=.0075*mund*wange*laecheln;
+                  float heben236=max(laecheln,0.)*(1.-smoothstep(.004,.029,abs(f.y+.034)))*vorne*wange;
+                  transformed.y+=.009*mund*wange*laecheln*(1.+.14*sign(f.x)*csSpiel.x)+.0038*heben236;
+                  transformed.z+=.0028*heben236;
+                  transformed.y-=.0015*max(0.,laecheln)*lid*sign(f.y);
                   transformed.x+=.0025*sign(f.x)*mund*wange*laecheln;
                   float braue=vorne*(1.-smoothstep(.004,.019,abs(f.y-.027)))*(1.-smoothstep(.045,.065,a));
                   transformed.y+=braue*(.009*csMiene.y+.0034*csMiene.z*sign(f.x));
@@ -437,7 +440,8 @@
           sh.fragmentShader='uniform float csTyp226; varying vec3 csOrt; uniform vec4 csSpiel;\n'+sh.fragmentShader;
           if(klasse==='haar')auftrag(sh,vorTon,`{
             // Follow the sweep of the hair, filtering individual strands at distance.
-            float phase=csOrt.x*413.+csOrt.z*254.+sin(csOrt.y*28.+csTyp226)*2.1;
+            float wirbel236=sin(csOrt.y*51.+csOrt.z*23.+csTyp226)*.8;
+            float phase=wirbel236+csOrt.x*413.+csOrt.z*254.+sin(csOrt.y*28.+csTyp226)*2.1;
             float feine=1.-smoothstep(.65,3.,fwidth(phase));
             float locke=sin(phase*.24+sin(phase*.13));
             float faser=sin(phase+locke*2.)*.65+.35*sin(phase*1.73);
@@ -445,7 +449,9 @@
             float ansatz=smoothstep(.018,.117,csOrt.y);
             float nahH=1.-smoothstep(1.7,5.,length(vViewPosition));
             vec3 grund=gl_FragColor.rgb;
-            grund*=.78+.18*ansatz+nahH*(.092*locke+.16*faser*feine);
+            float glanz236=pow(max(0.,1.-abs(normal.y-.38)),6.)*nahH*(.7+.3*feine*faser);
+            grund+=vec3(.075,.067,.058)*glanz236;
+            grund*=.73+.24*ansatz+nahH*(.092*locke+.16*faser*feine);
             gl_FragColor.rgb=grund+vec3(.063,.054,.047)*licht*licht*(1.+.34*faser*feine);
           }`);
           if(klasse==='haut'||klasse==='auge')portrait193(sh,klasse==='auge','csOrt');
@@ -454,7 +460,11 @@
             float vorn=smoothstep(.068,.118,csOrt.z);
             float wange=(1.-smoothstep(.0,.038,length(vec2(a-.051,y+.036))))*vorn;
             float lid=(1.-smoothstep(.0,.031,length(vec2(a-.032,y-.006))))*vorn;
-            gl_FragColor.rgb*=1.-.23*lid;
+            float nah236=1.-smoothstep(1.3,3.8,length(vViewPosition));
+            float punkt236=sin(csOrt.x*1021.+sin(y*491.))*sin(y*1289.+csOrt.z*372.);
+            float sommersprossen236=smoothstep(.71,.95,punkt236)*wange*nah236*step(.43,csSpiel.y);
+            gl_FragColor.rgb*=1.-.19*lid-.19*sommersprossen236;
+            gl_FragColor.rgb+=vec3(.025,.007,.004)*nah236*wange*(.5+.5*sin(a*134.+y*59.));
             gl_FragColor.rgb*=vec3(1.+.009*wange,1.-.037*wange,1.-.026*wange);
             float stoppeln=step(csSpiel.z,-.5)*smoothstep(.54,.91,csSpiel.y+abs(csOrt.x)*4.);
             float bart=(1.-smoothstep(-.079,-.048,y-a*.43))*(1.-smoothstep(.088,.125,-y))*vorn;

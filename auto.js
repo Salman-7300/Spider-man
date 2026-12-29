@@ -290,7 +290,10 @@
       const zielLenk = eingabe * (.40 + .60 * Math.abs(eingabe)) * aufbau;
       const rate = E.hand ? 12 : !eingabe ? 22 : gegen ? 25 : 11 - 3.4 * schnell;
       w.lenkwunsch = (w.lenkwunsch||0) + (zielLenk-(w.lenkwunsch||0))*(-Math.expm1(-rate*dt));
-      const soll0 = w.lenkwunsch * max;
+      // Aus dem Schlupfwinkel nur bei stabiler Vorwärtsfahrt leicht gegenlenken.
+      const schlupf238=Math.atan2(vq,Math.max(3,av));
+      const hilfe238=E.hand||vl<4||c.ki?0:klemm(schlupf238*.37,-.085,.085)*(1-.72*Math.abs(eingabe));
+      const soll0 = klemm(w.lenkwunsch * max+hilfe238,-max,max);
       w.lenk = soll0;
       let soll = vl / W.stand * Math.tan(w.lenk) * (E.hand && av > 5 ? 1.55 : 1);
       /* Wer nicht lenkt, dem zieht der Wagen sanft gerade in die Strasse. */
@@ -354,12 +357,15 @@
       if (w.schub) { const ax = p.x, az = p.z; p.x += fx * w.schub * dt * .55 + w.wnx * dt * .5; p.z += fz * w.schub * dt * .55 + w.wnz * dt * .5; if (o.wasser(p.x - fx * hl, p.z - fz * hl) || o.schacht(p.x - fx * hl, p.z - fz * hl)) { p.x = ax; p.z = az; } }
       vl = c.vx * fx + c.vz * fz; w.v = vl;
       /* Hoehe und Neigung aus dem Boden unter den Achsen. */
-      const yv = o.groundY(p.x + fx * hl * .6, p.z + fz * hl * .6, p.y + .7), yh = o.groundY(p.x - fx * hl * .6, p.z - fz * hl * .6, p.y + .7), yb = (yv + yh) / 2;
+      const radBoden238=(a,s)=>o.groundY(p.x+fx*a*hl*.6+fz*s*hb*.76,p.z+fz*a*hl*.6-fx*s*hb*.76,p.y+.7);
+      const vr=radBoden238(1,1),vlB=radBoden238(1,-1),hr=radBoden238(-1,1),hlB=radBoden238(-1,-1);
+      const yv=(vr+vlB)*.5,yh=(hr+hlB)*.5,yb=(yv+yh)*.5;
+      const querhang238=klemm(Math.atan2(vr+hr-vlB-hlB,3.04*hb),-.105,.105);
       if (p.y > yb + .12) { w.vy -= 24 * dt; p.y += w.vy * dt; if (p.y <= yb) { if (w.vy < -4) { o.SFX.crash(.05, 0); if (F.auto === c) o.wackel(.12); } p.y = yb; w.vy = 0; } }
       else { p.y += (yb - p.y) * Math.min(1, dt * 14); w.vy = 0; }
       const laengs = (vl - vAlt) / Math.max(dt, .001);
       const nick=klemm(-laengs*.0024,-.05,.045)-Math.atan2(yv-yh,hl*1.2);
-      const roll=klemm(w.dGier*vl*.0042,-.075,.075);
+      const roll=querhang238+klemm(w.dGier*vl*.0042,-.075,.075);
       w.vn224=((w.vn224||0)+(nick-w.nick)*236*dt)/(1+21*dt);
       w.vr224=((w.vr224||0)+(roll-w.roll)*185*dt)/(1+17*dt);
       w.nick+=w.vn224*dt;w.roll+=w.vr224*dt;

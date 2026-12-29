@@ -135,7 +135,7 @@ function stadt(T,o){
   const neu=teile(original,b).map(({y1,...p})=>({...p,h:y1,bau:c,bruch224:true}));
   for(const teil of neu)o.add(teil);
   o.sicht(c);
-  if(zuvor){trupp.remove(zuvor.gruppe);for(const m of zuvor.gruppe.children)m.dispose()}
+  if(zuvor){trupp.remove(zuvor.gruppe);for(const m of zuvor.gruppe.children)m.dispose?.()}
   const gruppe=new T.Group();trupp.add(gruppe);
   const punkt=(f,y,d)=>a==='x'?V(rand+n*d,y,f):V(f,y,rand+n*d);
   const block=(f,y,d,breit,hoch,tief,mat)=>{
@@ -150,9 +150,9 @@ function stadt(T,o){
    for(let j=0;j<5;j++)block(f-k*.12,.7+j*(b.y1-.9)/5,-.22,.55,.036,.034,stahl).rotation[a]=k*(j-2)*.14;
   }
   block((l+u)/2,.23,-tiefe/2,u-l,.05,tiefe,beton);
-  for(let j=0;j<13;j++){
+  for(let j=0;j<10+stufe*4;j++){
    const m=new T.Mesh(stein,beton),v=.10+.19*Math.abs(Math.sin(j*3.79));
-   m.position.copy(punkt(j%2?l+v:u-v,.24+v*.48,(j%5)*.34-.63));
+   m.position.copy(punkt(j%2?l+v:u-v,.24+v*.48,(j%5)*.34-.63+stufe*.08));
    m.scale.set(v,v*.6,v*1.35);m.rotation.set(j,j*.7,j*.13);gruppe.add(m);
   }
   // Bruchkanten und offene Geschossdecken, mit unregelmäßiger Silhouette.
@@ -195,10 +195,12 @@ function stadt(T,o){
   }
  }
  function takt(dt){
+  const phys=globalThis.CITY_PHYSIK237?.welt;
+  if(phys)phys.takt(dt,flugteile,o,o.gegner?.()||[]);
   for(let j=flugteile.length-1;j>=0;j--){
    const f=flugteile[j];f.t+=dt;
-   if(f.t>2.6){trupp.remove(f.m);flugteile.splice(j,1);continue}
-   if(f.ruht)continue;
+   if(f.t>2.6){phys?.entfernen(f);trupp.remove(f.m);flugteile.splice(j,1);continue}
+   if(f.ruht||phys?.hat(f))continue;
    const n=Math.max(1,Math.ceil(dt*90));
    for(let i=0;i<n;i++)if(!flug(f.m.position,f.v,dt/n,f.r,o.trifft,o.boden)){f.ruht=true;break}
    f.m.rotation.x+=dt*4;f.m.rotation.z+=dt*f.v.x;

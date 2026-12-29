@@ -224,6 +224,7 @@
   /* p, r in Koordinaten des Wagens; tief in Metern. */
   function beule(T, m, p, r, tief) {
     const R = .55 + tief * 1.7;
+    const falte238=Math.min(.095,Math.max(0,tief-.065)*.46);
     for (const k of m.children) {
       if (!k.isMesh || k.isInstancedMesh || k.isSkinnedMesh || k.visible === false || /Passengers|FleetSign/.test(k.name) || !k.geometry.attributes.position) continue;
       if (k.position.lengthSq() + Math.abs(k.rotation.x) + Math.abs(k.rotation.y) + Math.abs(k.rotation.z) > 1e-6 && k.name !== 'BrakeLights') continue;
@@ -240,10 +241,17 @@
           const C = k.geometry.attributes.color.array, q = Math.min(.85, f * 3.9);
           for (let j = 0; j < 3; j++) C[i+j] = C[i+j] * (1-q) + q * (h > .91 ? .29 : .026);
         }
-        let x = P[i] + r.x * f, y = P[i + 1] + r.y * f + f * (dy > 0 ? .50 * Math.min(1,dy*4) : -.12), z = P[i + 2] + r.z * f; const ox = x - O[i], oy = y - O[i + 1], oz = z - O[i + 2], w = Math.sqrt(ox * ox + oy * oy + oz * oz), q = w > .36 ? .36 / w : 1;
+        let x = P[i] + r.x * f, y = P[i + 1] + r.y * f + f * (dy > 0 ? .50 * Math.min(1,dy*4) : -.12), z = P[i + 2] + r.z * f; // Blech wirft eine Falte quer zur Stoßrichtung, Glas bleibt glatt.
+        if(k.name==='Body'&&falte238>0){
+          const quer=dx*r.z-dz*r.x, bogen=Math.sin(Math.PI*d/R);
+          y+=falte238*bogen* Math.cos(quer*15+dy*5);
+          const rand=falte238*.37*bogen*Math.sin(quer*12);
+          x+=r.z*rand;z-=r.x*rand;
+        }
+        const ox = x - O[i], oy = y - O[i + 1], oz = z - O[i + 2], w = Math.sqrt(ox * ox + oy * oy + oz * oz), q = w > .36 ? .36 / w : 1;
         P[i] = O[i] + ox * q; P[i + 1] = O[i + 1] + oy * q; P[i + 2] = O[i + 2] + oz * q; n++;
       }
-      if (n) { A.needsUpdate = true; if (k.name === 'Body' && k.geometry.attributes.color) k.geometry.attributes.color.needsUpdate = true; if (!k.userData.glatt) k.geometry.computeVertexNormals(); }
+      if (n) { A.needsUpdate = true; k.geometry.computeBoundingSphere(); if (k.name === 'Body' && k.geometry.attributes.color) k.geometry.attributes.color.needsUpdate = true; if (!k.userData.glatt) k.geometry.computeVertexNormals(); }
     }
   }
 
