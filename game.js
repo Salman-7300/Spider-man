@@ -13997,6 +13997,27 @@ function makeGlbVisual(m) {
        Bodenkontakt ist so lang, wie das Bein reicht (0,84 m), dazwischen
        fliegt der Laeufer. Laufen: aufrecht, federnd. Sprint: tief und weit.
        L: { ph, w } je Figur, st: 0 = Lauf, 1 = Sprint, dt nur zum Takten */
+    aufnahme232(name,phase,w,blick) {
+      if(w<.001)return;
+      const d=globalThis.CITY_MOCAP?.sample(name,phase,this.aufnahmeDaten ||= new Float32Array(22));
+      if(!d)return;
+      const m=bewegungsPose(this), vor=V3(Math.sin(blick),0,Math.cos(blick)), rechts=V3(-vor.z,0,vor.x);
+      m.dreh(knochen.spine2,(d[1]-.06)*.35*w,-d[0]*.44*w,-d[2]*.32*w);
+      for(const s of ['left','right']){
+        const arm=knochen[s+'arm'], ellen=knochen[s+'forearm'], hand=knochen[s+'hand'];
+        if(!arm||!ellen||!hand)continue;
+        const i=s==='left'?0:9, seite=i?1:-1;
+        const a=arm.getWorldPosition(V3(0,0,0)), e=ellen.getWorldPosition(V3(0,0,0));
+        const l=a.distanceTo(e)+e.distanceTo(hand.getWorldPosition(V3(0,0,0)));
+        const ziel=a.clone().addScaledVector(vor,d[i+6]*l+.07).addScaledVector(rechts,-d[i+4]*l+seite*.055);
+        ziel.y+=d[i+5]*l+.035;
+        const pol=a.clone().addScaledVector(vor,d[i+9]*l-.09).addScaledVector(rechts,-d[i+7]*l+seite*.10);
+        pol.y+=d[i+8]*l;
+        m.merke(arm);m.merke(ellen);
+        gliedZiel(arm,ellen,hand,ziel,pol,w,null,0,true);
+      }
+      return d;
+    },
     laufSchritt(L, p, blick, v, st, w, dt, kurve = 0) {
       const hip = knochen.hips, lo = knochen.leftupleg, ro = knochen.rightupleg; if (!hip || !lo || !ro || !knochen.leftleg || !knochen.leftfoot) return;
       const T = lerp(.60, .455, st), REICH = .80 + .06 * st, c = clamp(REICH / (v * T), .12, .42); L.ph = (L.ph + dt / T) % 1; if (w < .01) return;
@@ -14009,6 +14030,7 @@ function makeGlbVisual(m) {
       H.y += p.y + hoehe - mitte.y; H.x += p.x - mitte.x + vor.x * .02; H.z += p.z - mitte.z + vor.z * .02; hip.position.lerp(hip.parent.worldToLocal(H), w); hip.updateMatrixWorld(true);
       drehZuRuhe(knochen.spine, .05 + .10 * st, .11 * twist, 0, w); drehZuRuhe(knochen.spine1, .04 + .09 * st, .16 * twist, .02 * twist, w); if (knochen.spine2) drehZuRuhe(knochen.spine2, .03 + .05 * st, .10 * twist, 0, w);
       drehZuRuhe(knochen.neck, -.05 - .15 * st, -.10 * twist, 0, w); drehZuRuhe(knochen.head, -.04 - .15 * st, -.10 * twist, 0, w);
+      const take=this.aufnahme232?.('run',ph,.68*w,blick);
       const q = lerp(.74, 1, st), bahn = [[0, -.33, .175], [.15, -.58, .10 + .32 * q], [.35, -.42, .10 + .54 * q], [.56, .08, .10 + .47 * q], [.75, .47, .10 + .30 * q], [.89, .555, .10 + .11 * q], [1, .365 + .05 * st, .10]];
       const neig = [[0, 1.02], [.2, 1.55], [.45, .85], [.75, .10], [1, .06]];
       const auf = (B, u, k) => { let i = 0; while (i < B.length - 2 && u > B[i + 1][0]) i++; const a = B[i], b = B[i + 1], t = (u - a[0]) / (b[0] - a[0]), z = B[Math.max(0, i - 1)], n = B[Math.min(B.length - 1, i + 2)], h = b[0] - a[0], ma = i ? (b[k] - z[k]) / (b[0] - z[0]) * h : (b[k] - a[k]), mb = i < B.length - 2 ? (n[k] - a[k]) / (n[0] - a[0]) * h : (b[k] - a[k]), t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a[k] + (t3 - 2 * t2 + t) * ma + (-2 * t3 + 3 * t2) * b[k] + (t3 - t2) * mb; };
@@ -14016,7 +14038,9 @@ function makeGlbVisual(m) {
         const i = s === 'left' ? -1 : 1, ob = knochen[s + 'upleg'], kn = knochen[s + 'leg'], fuss = knochen[s + 'foot'], f = s === 'left' ? ph : (ph + .5) % 1; for (const b of [ob, kn, fuss]) m.merke(b);
         let x, y, th, steht = f < c;
         if (steht) { const u = f / c, e = weich((u - .38) / .62); th = .06 + .96 * e; const bx = lerp(.365 + .05 * st + .145, .365 + .05 * st + .145 - REICH, u), co = Math.cos(th), si = Math.sin(th); x = bx - (.145 * co - .085 * si); y = .015 + .145 * si + .085 * co; }
-        else { const u = (f - c) / (1 - c), ende = .365 + .05 * st + .145 - REICH, B = bahn; B[0][1] = ende - (.145 * Math.cos(1.02) - .085 * Math.sin(1.02)); x = auf(B, u, 1); y = auf(B, u, 2); th = auf(neig, u, 1); }
+        else { const u = (f - c) / (1 - c), ende = .365 + .05 * st + .145 - REICH, B = bahn; B[0][1] = ende - (.145 * Math.cos(1.02) - .085 * Math.sin(1.02)); x = auf(B, u, 1); y = auf(B, u, 2); th = auf(neig, u, 1);
+          if(take) { const j=i<0?11:20, frei=.31*Math.sin(Math.PI*u)**2;
+            y=lerp(y,Math.max(.14,.92+take[j]+take[3]),frei); x=lerp(x,take[j+1]*.83,frei); } }
         const z = p.clone().addScaledVector(vor, x * g).addScaledVector(quer, i * lerp(.085, .06, st) * g), gy = groundY(z.x, z.z, p.y + .45), bod = Math.abs(gy - p.y) < .5 ? gy : p.y; z.y = lerp(p.y, bod, steht ? 1 : .6) + y * g;
         const pol = ob.getWorldPosition(V3(0, 0, 0)).addScaledVector(vor, 1).addScaledVector(quer, i * .10); pol.y += .12; gliedZiel(ob, kn, fuss, z, pol, w, null, 0, true);
         const co = Math.cos(th), si = Math.sin(th); setzeFuss(s, vor.clone().multiplyScalar(co).setY(-si).addScaledVector(quer, i * .07), vor.clone().multiplyScalar(-si).setY(-co), w);
@@ -17337,6 +17361,7 @@ function makeGlbVisual(m) {
       const stil=koerperStil(a.koerper);
       // Ein Konter beginnt im Ausweichschritt, eine Folge über dem schon
       // gesetzten Bein. Der Kontaktpunkt bleibt der des Spiels.
+      const take=globalThis.CITY_MOCAP?.attack(a,treff,this.faustDaten ||= new Float32Array(22));
       const pariert=!!a.ausKonter;
       const folgen=b.verkette ? (a.stufe%2 ? 1:-1) : 0;
       const auslage=pariert ? .133 : folgen ? .068 : .012;
@@ -17394,7 +17419,9 @@ function makeGlbVisual(m) {
         pose.merke(ob); pose.merke(kn); pose.merke(fuss);
         if (tritt && s === 'right') {
           // Erst Knie heben, dann ausstrecken. Die Sohle zeigt zum Ziel.
-          const bein = punkt(.16+.075*laden,.17,a.feger ? .23+.077*laden : .39+.21*laden).lerp(ziel,impuls);
+          const bein = punkt(.16+.075*laden,.17,a.feger ? .23+.077*laden : .39+.21*laden);
+          if(take && !a.feger)bein.lerp(punkt(take[21]*.82,.16-take[19]*.3,Math.max(.13,.96+take[20]*.78)),.55*halte);
+          bein.lerp(ziel,impuls);
           bein.addScaledVector(seite,rund ? .39*laden-.155*rueck : .065*laden);
           const pol = punkt(.56,rund?.55:.27,1.37);
           gliedZiel(ob,kn,fuss,bein,pol,ein*aus,null,0,true);
@@ -17452,6 +17479,12 @@ function makeGlbVisual(m) {
         const griff = punkt(aktiv?.33-.127*laden:.27+.086*laden-.031*impuls,
           sign*(.195+(aktiv?.072*laden:0)),aktiv?1.235-.081*laden:1.28+.055*impuls);
         const pol = punkt(.1,sign*(aktiv && haken ? .68 : .43),aktiv && haken ? 1.16 : .72);
+        if(take && !a.schatten){
+          const j=aktiv?13:4, spiegel=aktiv?-sign:sign;
+          const bahn=punkt(.08+take[j+2]*.63,sign*.205+spiegel*take[j]*.56,1.41+take[j+1]*.56);
+          griff.lerp(bahn,(aktiv?.64:.32)*w);
+          pol.lerp(punkt(take[j+5]*.55,sign*.31+spiegel*take[j+3]*.4,1.40+take[j+4]*.54),.49*w*(1-impuls));
+        }
         if (aktiv) {
           griff.addScaledVector(seite,sign*(auslage+.087*(stil.masse-1))*laden);
           griff.y-=(pariert?.123:schluss?.086:.038)*laden;
@@ -19797,7 +19830,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.30.0 · Stadtlicht und Bewegung';
+const BAU_STAND = '2.34.0 · Motion Capture und Kobalt';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -31176,6 +31209,15 @@ function updateHeroVisual(dt) {
       LAUF.w>.1?LAUF.ph:heroVisual.gangPhase?.(),KAT.aktiv||RETTUNG?.traegt()||DROHNE?.haltung?.()||FINISHER?.an||FILM?.an);
   schrittKontakt(heroVisual, hSpeed, dt);
   flugHaltung(heroVisual, dt);
+  if(!player.attack && !player.haeltObjekt && !player.haeltGegner && !player.duckt && !KAT.aktiv && !FILM?.an && !FINISHER?.an && !RETTUNG?.traegt()){
+    if((player.anim==='walk'||(player.anim==='run' && player.gang==='walk' && LAUF.w<.01)) && player.onGround && player.state==='ground'){
+      const ph=heroVisual.gangPhase?.();
+      if(ph!=null)heroVisual.aufnahme232?.('walk',ph-LAUF_VERSATZ,.52*clamp(hSpeed/2,0,1),heroVisual.root.rotation.y);
+    }else if(player.state==='air' && !player.swing && !player.duell && ['jump','air'].includes(player.anim) && !player.luftSalto){
+      const u=clamp(.5-player.vel.y/30,0,1);
+      heroVisual.aufnahme232?.('jump',u,.58*Math.sin(Math.PI*u)**2,heroVisual.root.rotation.y);
+    }
+  }
   netzUebergang(heroVisual, dt);
   if (!player.onGround && player.state==='air' && (player.duell || player.attack?.kunst)) {
     const a=player.attack;
