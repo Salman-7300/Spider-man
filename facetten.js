@@ -804,7 +804,7 @@
         if(a && e.hpMax>0) a.daten.w=Math.min(1,Math.max(0,1-e.hp/e.hpMax));
       }
     }
-    return { ausruesten,anzug,fahrerin,passant,gegner,bild,zurueck,alltag,antwort };
+    return { vorbereiten: id => { if(palette[id])manchette(id); }, ausruesten,anzug,fahrerin,passant,gegner,bild,zurueck,alltag,antwort };
   }
   global.CITY_FACETTEN=facetten;
 })(typeof window==='undefined'?globalThis:window);

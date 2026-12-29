@@ -20,8 +20,9 @@
 	if ( nahHeld.w > .5 ) {
 		float nahT = 1. / gl_FragCoord.w;
 		vec2 nahD = ( gl_FragCoord.xy - nahHeld.xy ) / nahHeld.w;
-		float nahS = 1. - .86 * ( 1. - smoothstep( .80, 1.45, length( nahD / vec2( .60, 1.12 ) ) ) ) * smoothstep( 1.0, 1.9, nahHeld.z - nahT );
-		nahS = min( nahS, smoothstep( .45, 1.45, nahT ) );
+		float nahS = 1. - .86 * ( 1. - smoothstep( .80, 1.45, length( nahD / vec2( .34, .70 ) ) ) ) * smoothstep( 1.0, 1.9, nahHeld.z - nahT );
+		// Nahe Figuren bleiben außerhalb der Sichtlinie vollständig erhalten.
+		nahS = max( nahS, .82 );
 		if ( nahS < .985 && nahS <= fract( 52.982 * fract( dot( gl_FragCoord.xy, vec2( .06711, .005837 ) ) ) ) ) discard;
 	}
 	#endif

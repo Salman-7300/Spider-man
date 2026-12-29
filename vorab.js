@@ -26,7 +26,7 @@
   const V = window.CITY_VORAB = { da: new Map(), genutzt: 0 };
   for (const k in L) for (const n of L[k].trim().split(/\s+/)) {
     const u = 'assets/' + k + n + '.glb';
-    V.da.set(u, fetch(u).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); }));
+    V.da.set(u, fetch(u, /assets\/(civilian[2-8]?\.|gegner-)/.test(u) ? { cache: 'no-cache' } : {}).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); }));
     V.da.get(u).catch(() => {});
   }
   /* three.js fragt seinen FileLoader - der schaut zuerst hier nach. */

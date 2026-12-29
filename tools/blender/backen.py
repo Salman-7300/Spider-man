@@ -36,7 +36,7 @@ def jpg(a,q=88,sub=0,g=None):
     i=Image.fromarray(a);i=i.resize((g,g),Image.LANCZOS) if g else i;f=io.BytesIO();i.save(f,'JPEG',quality=q,subsampling=sub);return f.getvalue()
 bilder=[jpg(fb,86,2),jpg(nb,84),jpg(rb,82,2,B//2),jpg(lb,86,2)];print([len(b)//1024 for b in bilder])
 # Ecken entlang der UV-Naehte teilen
-if name=='nacht22':
+if name=='nacht22' or name.startswith('ensemble'):
     from naht22 import sauber
     T,U=sauber(T,U);nd=len(T)
 sch=np.concatenate([T.reshape(-1,1).astype(np.float64),np.round(U.reshape(-1,2),6)],1);u,ix,inv=np.unique(sch,axis=0,return_index=True,return_inverse=True);inv=inv.reshape(-1,3);vi=T.reshape(-1)[ix];uvv=U.reshape(-1,2)[ix].astype(np.float32)

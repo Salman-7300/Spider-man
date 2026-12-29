@@ -37,96 +37,28 @@
 
     /* ---- Modell holen (einmal) ---- */
     const holen = {};
-    // Die alte Steinfaust war als geschlossene Hülle modelliert. Die Flächen
-    // der Hand ersetzen, die Armschiene behalten. Auch die Bergform verwendet
-    // ihre eigenen Bindepositionen. Alle 30 Fingersegmente teilen ein Mesh.
-    function steinhand(szene) {
-      let basis=null;
-      szene.traverse(k=>{if(!basis&&k.isSkinnedMesh&&!/Visier/.test(k.material.name))basis=k});
-      if(!basis||!basis.geometry.index)return;
-      const ske=basis.skeleton,geo=basis.geometry,attr=geo.attributes,kn=new Map(),punkt=new Map();
-      ske.bones.forEach((b,i)=>{
-        const n=b.name.toLowerCase().replace(/^mixamorig:?/,'');
-        kn.set(n,i);punkt.set(n,new T.Vector3().setFromMatrixPosition(ske.boneInverses[i].clone().invert()));
-      });
-      if(!kn.has('lefthandindex3')||!kn.has('righthandpinky3'))return;
-      const hand=new Set();for(const [n,i] of kn)if(/^(left|right)hand/.test(n))hand.add(i);
-      const alt=geo.index.array,bleibt=[],cut=new Uint8Array(attr.position.count);
-      for(let j=0;j<cut.length;j++){
-        let f=0;for(let k=0;k<4;k++)if(hand.has(attr.skinIndex.array[j*4+k]))f+=attr.skinWeight.array[j*4+k]/(attr.skinWeight.normalized?(attr.skinWeight.array.BYTES_PER_ELEMENT===1?255:65535):1);
-        cut[j]=f>.56?1:0;
-      }
-      for(let j=0;j<alt.length;j+=3)if(cut[alt[j]]+cut[alt[j+1]]+cut[alt[j+2]]<2)bleibt.push(alt[j],alt[j+1],alt[j+2]);
-      const pos=[],farben=[],indices=[],gewichte=[],form=new T.IcosahedronGeometry(1,1);
-      const teil=(name,a,b,rad,ton,breit=1,oben=null)=>{
-        const n=kn.get(name),d=b.clone().sub(a),y=d.clone().normalize(),z=(oben||new T.Vector3(0,0,1)).clone().cross(y).normalize(),x=y.clone().cross(z);
-        const laenge=d.length(),farbe=new T.Color(ton).convertSRGBToLinear(),m=a.clone().lerp(b,.5),p=new T.Vector3(),v=new T.Vector3();
-        for(let i=0;i<form.attributes.position.count;i++){
-          v.fromBufferAttribute(form.attributes.position,i);
-          p.copy(m).addScaledVector(y,v.y*(laenge*.5+rad*.52)).addScaledVector(x,v.x*rad*breit).addScaledVector(z,v.z*rad);
-          pos.push(p.x,p.y,p.z);farben.push(farbe.r,farbe.g,farbe.b);indices.push(n,0,0,0);gewichte.push(1,0,0,0);
-        }
-      };
-      for(const s of ['lefthand','righthand']){
-        const w=punkt.get(s),knauf=punkt.get(s+'middle1').clone().lerp(punkt.get(s+'ring1'),.5),quer=punkt.get(s+'index1').clone().sub(punkt.get(s+'pinky1'));
-        // Unterarmschiene und Kugelgelenk überlappen sich auch bei
-        // abgewinkelter Hand. Die Schiene wird vom Unterarm getragen.
-        const arm=s.replace('hand','forearm'), el=punkt.get(arm);
-        if(el){
-          const bei=u=>w.clone().lerp(el,u);
-          teil(arm,bei(.56),bei(-.04),.073,0x454451,1.11,quer);
-          teil(arm,bei(.24),bei(.16),.079,0x956741,1.14,quer);
-          teil(arm,bei(.13),bei(.10),.075,0xfa8532,1.12,quer);
-          teil(arm,bei(.08),bei(-.08),.068,0x454555,1.09,quer);
-        }
-        teil(s,w.clone().lerp(knauf,-.23),knauf,.052,0x494958,1.37,quer);
-        teil(s,w.clone().lerp(knauf,-.15),w.clone().lerp(knauf,.32),.059,0x625260,1.12,quer);
-        teil(s,knauf.clone().lerp(w,.4),knauf,.043,0x52515c,1.45,quer);
-        for(const [finger,r] of [['thumb',.026],['index',.021],['middle',.022],['ring',.020],['pinky',.018]]){
-          const n=s+finger;
-          const ballen=punkt.get(n+1);
-          teil(s,w.clone().lerp(ballen,.34),ballen,r*1.24,0x54505a);
-          for(let j=1;j<=3;j++){
-            const start=punkt.get(n+j),ende=j<3?punkt.get(n+(j+1)):start.clone().lerp(punkt.get(n+2),-.79);
-            teil(n+j,start,ende,r*(1-(j-1)*.08),j===1?0x626371:0x403e46);
-            if(j<3)teil(n+j,ende.clone().lerp(start,.04),ende,r*.79,0xc37840);
-          }
-        }
-      }
-      form.dispose();
-      const finger=new T.BufferGeometry();
-      finger.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-      finger.setAttribute('color',new T.Float32BufferAttribute(farben,3));
-      finger.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));
-      finger.setAttribute('skinWeight',new T.Float32BufferAttribute(gewichte,4));
-      finger.computeVertexNormals();
-      const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.7,metalness:.18,skinning:true});
-      mat.name='Steinhand';
-      const neu=new T.SkinnedMesh(finger,mat);neu.bind(ske,basis.bindMatrix.clone());
-      geo.setIndex(bleibt);
-      basis.parent.add(neu);
-    }
     let basis;
     function paket(loader,datei){
+      const stand = /^assets\/held-/.test(datei) ? '?v=2500' : '';
       const pfad=/^assets\/held-(kobalt|bollwerk|sehne|basalt|basaltberg|orkan)\.glb$/.test(datei);
       if(!pfad || !window.MeshoptDecoder?.supported || !T.KTX2Loader || !o.renderer || !window.Worker)
-        return loader.loadAsync(datei);
+        return loader.loadAsync(datei+stand);
       try {
         basis ||= new T.KTX2Loader().setTranscoderPath('lib/pack/').setWorkerLimit(2).detectSupport(o.renderer);
         loader.setMeshoptDecoder(window.MeshoptDecoder).setKTX2Loader(basis);
-        return loader.loadAsync(datei.replace('assets/','assets/pack/')).then(g=>{
+        return loader.loadAsync(datei.replace('assets/','assets/pack/')+stand).then(g=>{
           let ok=true;g.scene.traverse(n=>{if(n.isMesh&&!n.material.normalMap)ok=false});
           if(!ok)throw Error('Normalmap fehlt');
           return g;
-        }).catch(e=>{console.warn('Originalmodell',datei,e);return loader.loadAsync(datei)});
-      }catch(e){return loader.loadAsync(datei)}
+        }).catch(e=>{console.warn('Originalmodell',datei,e);return loader.loadAsync(datei+stand)});
+      }catch(e){return loader.loadAsync(datei+stand)}
     }
     function lade(datei) {
       if (!holen[datei]) holen[datei] = new Promise((ja, nein) => {
         const l = new T.GLTFLoader();
         paket(l,datei).then((g) => { try { o.optik(() => { const s = g.scene;
-          if (/held-basalt/.test(datei))steinhand(s);
-          const karte = /kobalt|bollwerk|orkan|sehne|basalt|boss-/.test(datei); s.traverse((k) => { if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); if (/basalt/.test(datei)) k.material.color.setScalar(/berg/.test(datei) ? 1.9 : 1.75); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, nein);
+          // Die 2.5-Körper bringen bereits einzeln gewichtete Finger mit.
+          const karte = /kobalt|bollwerk|orkan|sehne|basalt|boss-/.test(datei); s.traverse((k) => { if (k.isSkinnedMesh && /held-/.test(datei)) k.geometry.userData.ensemble25 = true; if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); if (/basalt/.test(datei)) k.material.color.setScalar(/berg/.test(datei) ? 1.9 : 1.75); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, nein);
       }).catch((e) => { delete holen[datei]; throw e; });
       return holen[datei];
     }

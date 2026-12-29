@@ -1753,14 +1753,10 @@ function figurStufen() {
   FIGUREN.stapeln(!!FIGUREN.viel); FIGUREN.budget = FIGUREN.viel || (figurTakt % 3 ? 0 : 1); FIGUREN.beginn();
   const eine = (v, ab, schatten, nah) => {
     const r = v && v.root; if (!r || !r.visible || v.procedural) return; if (!knochenAus.has(v)) { knochenAus.add(v); FIGUREN.knochen(r); if (!schatten) r.traverse((m) => { if (m.isMesh) m.castShadow = false; }); }
-    /* Ausser Sichtweite: gar nicht. Bisher blieb stehen, wer beim letzten
-       Rechnen noch sichtbar war - Dutzende volle Figuren in 200 m. Und wer
-       noch kein einfaches Netz hat, wartet weit weg darauf, statt mit allen
-       zehn Teilen gezeichnet zu werden. */
-    const p = r.position, d = Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z); if (d > LOD_WEITE + 4) { FIGUREN.weg(r); return; }
+    // In Fahrzeugen sind die Koordinaten der Sitzplätze relativ zum Fahrzeug.
+    const p = r.parent && r.parent!==scene ? r.getWorldPosition(figurRadius190.center) : r.position, d = Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z); if (d > LOD_WEITE + 4) { FIGUREN.weg(r); return; }
     if(d>5 && (!wirft190 || !schatten || d>schatten+4) && !FILM?.an && !FOTO?.an){
-      if (!r.parent || r.parent===scene) figurRadius190.center.copy(p);
-      else r.getWorldPosition(figurRadius190.center);
+      figurRadius190.center.copy(p);
       figurRadius190.center.y+=.93;
       if(!_figF.intersectsSphere(figurRadius190)){
         FIGUREN.weg(r);return;
@@ -1769,7 +1765,8 @@ function figurStufen() {
     // Scale LOD with projected height, preserve the existing hysteresis.
     // Zoom keeps faces longer, wide chase cameras prefer the cheaper mesh.
     const dist=d<3 ? d : d/proj;
-    if (!FIGUREN.figur(v, dist, ab, schatten/proj, nah) && d > 42 && FIGUREN.wartet(v)) FIGUREN.weg(r);
+    // Bei noch nicht bereiter Fernstufe das vorhandene Modell weiter zeichnen.
+    FIGUREN.figur(v, dist, ab, schatten/proj, nah);
   };
   stadtOptik(() => {
     const L = rechenLast;
@@ -1948,7 +1945,7 @@ function figurenAusblenden() {
   }
   if (!figurSpar || !actorsReady) return _figAus;
   figurSehfeld();
-  const pruefe = (v) => { const r = v && v.root; if (r && r.visible && !figurImBild(r.position)) { r.visible = false; _figAus.push(r); } };
+  const pruefe = (v) => { const r = v && v.root; if (r && r.visible && !figurImBild(r.parent && r.parent!==scene ? r.getWorldPosition(figurRadius190.center) : r.position)) { r.visible = false; _figAus.push(r); } };
   for (const c of civilians) pruefe(c.visual);
   for (const e of enemies) pruefe(e.visual);
   for (const l of INNEN_LEUTE) pruefe(l.visual);
@@ -19749,7 +19746,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.2.0 · Nachtfaden';
+const BAU_STAND = '2.5.1 · Porträt';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -36922,11 +36919,18 @@ function stromAnlegen() {
    wichtig ist, immer. In den Pruefstaenden rechnet jeder jedes Bild. */
 let wagenBild = 0;
 function unfallHier(x, z, r) { return !!UNFALL && UNFALL.liste.some((u) => Math.hypot(u.mitte.x - x, u.mitte.z - z) < r); }
+function wechselAktiv251(){
+  return typeof WECHSEL!=='undefined' && !!(WECHSEL?.E||WECHSEL?.nah||WECHSEL?.luft||WECHSEL?.laeuft);
+}
 function wagenTakt(car) {
   if (typeof figurSpar === 'undefined' || !figurSpar || car.flucht || car.notfall || car.jagdZiel || car.held || player.platform === car) return 1;
   const p = car.mesh.position, dx = p.x - BLICK.x, dz = p.z - BLICK.z, d2 = dx * dx + dz * dz;
-  const last = typeof WECHSEL!=='undefined' && WECHSEL?.E ? 1 : typeof rechenLast === 'number' ? rechenLast : 0, nah = 35 - 17 * last;
+  const last = wechselAktiv251() ? 1 : typeof rechenLast === 'number' ? rechenLast : 0, nah = 35 - 17 * last;
   if (d2 < nah * nah) return 1;
+  if (wechselAktiv251() && !car.manoever && !car.parkt && !car.taxiHalt) {
+    // Die vorhandene Interpolation bewegt entfernte Wagen zwischen den Wegentscheidungen.
+    return d2>65*65 ? 6 : d2>32*32 ? 3 : 2;
+  }
   if (!figurImBild(p, 5)) {
     if (imAuto() && d2>65*65 && !car.manoever && !car.parkt && !car.taxiHalt) return 6;
     return last > .5 ? 5 : 3;
@@ -42650,7 +42654,7 @@ function ziviPause(c, ci, dtBild) {
   // Im Wagen die Nahzone und sämtliche sichtbaren Figuren wie bisher
   // berechnen. Abseits der Fahrt die Zeit wie bei hoher Last sammeln.
   const fernFahrt = weg>38 && imAuto() && !c.vorhaben && !c.autoWeg && !figurImBild(c.pos);
-  const last = typeof WECHSEL!=='undefined' && WECHSEL?.E ? 1 : rechenLast, stufe = fernFahrt ? 9 : !figurImBild(c.pos) ? (weg > 22 - 12 * last ? (c.autoWeg > 0 ? 3 : last > .5 ? 9 : 6) : 1)
+  const last = wechselAktiv251() ? 1 : rechenLast, stufe = fernFahrt ? 9 : !figurImBild(c.pos) ? (weg > 22 - 12 * last ? (c.autoWeg > 0 ? 3 : last > .5 ? 9 : 6) : 1)
     : weg > 95 - 40 * last ? (last > .5 ? 5 : 4) : weg > 55 - 27 * last ? 3 : weg > 25 - 13 * last ? 2 : 1;
   if ((taktBild + ci) % stufe === 0) return false;
   c.dtRest = (c.dtRest || 0) + dtBild; if (c.gleitX || c.gleitZ) { const p = c.visual.root.position; p.x += c.gleitX * dtBild; p.z += c.gleitZ * dtBild; }
@@ -42741,7 +42745,7 @@ function updateCivilians(dtBild) {
     let stufe = fern ? 3 : 1;
     if (typeof figurSpar !== 'undefined' && figurSpar && !c.geisel && !c.imWagen && c.state !== 'hurt') {
       const rennt = c.state === 'flee' || c.autoWeg > 0;
-      const last = typeof rechenLast === 'number' ? rechenLast : 0;
+      const last = wechselAktiv251() ? 1 : typeof rechenLast === 'number' ? rechenLast : 0;
       stufe = !figurImBild(c.pos) ? (weg > 22 - 12 * last ? (rennt ? 3 : last > .5 ? 9 : 6) : 1)
         : weg > 95 - 40 * last ? (last > .5 ? 5 : 4) : weg > 55 - 27 * last ? 3 : weg > 25 - 13 * last ? 2 : 1;
       c.dtRest = (c.dtRest || 0) + dtBild;
@@ -58992,7 +58996,32 @@ function rettungEinrichten() {
 /* ---- Einen anderen Helden zu Hilfe rufen: Taste U (gefaehrte.js) ---- */
 let RUFRAD = null;
 /* ---- Heldenwechsel im Kampf, Duo-Angriff und die Staerke je Held (wechsel.js) ---- */
+// Nur die Programme der nächsten Montur kompilieren, ohne sie ins Bild zu setzen.
+// Der Probe-Scene gehören keine Objekte. Damit bleibt die Originalhierarchie intakt.
+const wechselProbe251 = new THREE.Scene();
+const wechselProgramme251 = new WeakSet();
+const wechselAuftraege251 = [];
+function wechselVorbereitung251(){
+  if(wechselAktiv251() || WECHSEL.D || TEMPO?.laeuft || window.CITY_SCHUTZ?.verloren)return;
+  if(wechselBilder.length && renderer.initTexture){
+    renderer.initTexture(wechselBilder.shift());return;
+  }
+  const m=wechselAuftraege251.shift();
+  if(!m || !renderer.compile)return;
+  wechselProbe251.environment=scene.environment;
+  wechselProbe251.fog=scene.fog;
+  wechselProbe251.traverseVisible=f=>scene.traverseVisible(q=>{if(q.isLight)f(q)});
+  wechselProbe251.traverse=f=>f(m);
+  try{renderer.compile(wechselProbe251,camera);}
+  finally{delete wechselProbe251.traverse;delete wechselProbe251.traverseVisible;}
+}
 const wechselBilder = [];
+const wechselTexturen = new WeakSet();
+function wechselVorladen251(t) {
+  if(!t || wechselTexturen.has(t))return;
+  wechselTexturen.add(t);
+  wechselBilder.push(t);
+}
 /* ---- City Swing News (nachrichten.js): was du tust, laeuft ueber die Bildschirme ---- */
 function nachrichtEinrichten() {
   if (!window.CITY_NACHRICHTEN || !HELDEN || !nyStadt) return; const KEY = 'city_swing_news'; let schuld = GEWISSEN ? GEWISSEN.schuld : 0, feuer = 0, t = 0;
@@ -59073,10 +59102,14 @@ function wechselEinrichten() {
     },
      fels:()=>KRAFT.basalt?.fels, helden: HELDEN, helfer: () => HELFER, visual: () => heroVisual, einst: EINST, speichern: einstSpeichern, melde: popupScreen, boden: wechselBoden, standFrei: wechselStandFrei, frei: freieSicht, brichAb: brichAngriffAb, schaden: damageEnemy, naehe: (id) => HELDEN.vorbereiten(id),
     hochladen: (l,id) => {
+      FACETTEN?.vorbereiten?.(id);
+      for(const m of l)if(!wechselProgramme251.has(m.material)){
+        wechselProgramme251.add(m.material);wechselAuftraege251.push(m);
+      }
       // Die unsichtbare Haut separat vorbereiten. Die aktive LOD-Auswahl bleibt erhalten.
       if(!l.some(m=>['bollwerk','basaltberg'].includes(m.material.userData.montur)))
         stadtOptik(()=>WERK193?.anlegen({root:heroVisual.root},id,l));
-      for (const m of l) for (const k of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'aoMap']) if (m.material[k] && wechselBilder.indexOf(m.material[k]) < 0) wechselBilder.push(m.material[k]); },
+      for (const m of l) for (const k of ['map', 'normalMap', 'emissiveMap', 'roughnessMap', 'aoMap']) wechselVorladen251(m.material[k]); },
     faden: (a, b) => flashWebShot(a, b, null), netz: (e) => { if (!e.dead) applyWeb(e); }, staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, ruck: (s) => { camShake = Math.max(camShake, s); }, halt: hitstop, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, heldSchlag: heldBewegung, kraft2: regieKraft, punkte: (n, t) => lerne(n, t), nachricht: (id) => { if (NACHRICHT) NACHRICHT.melde('duo', { P: HELDEN.held(id).name }); }, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(), leute: () => civilians, wagen: () => { const l = []; for (const c of cars) if (c.mesh && c.mesh.visible && Math.abs(c.mesh.position.x - player.pos.x) < 14 && Math.abs(c.mesh.position.z - player.pos.z) < 14) l.push(c.mesh); return l; },
     sprich: (id, t) => { const h = HELDEN.held(id), f = '#' + new THREE.Color(h.farbe).lerp(new THREE.Color(0xffffff), .28).getHexString(); if (HELFER) HELFER.zeige(h.name, f, t); if (STIMMEN) STIMMEN.film(h.name, t); },
     schneller: () => (PROG.reflex.ende ? 1.25 : 1), kampf: () => bossNah() || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 26),
@@ -59399,10 +59432,18 @@ function schrittFehler(e) {
   const k = String(e && e.message); const n = (SCHRITT_FEHLER.get(k) || 0) + 1; SCHRITT_FEHLER.set(k, n);
   if (n === 1) console.error('Bild oder Simulationsschritt abgebrochen:', e);
 }
+let wechselRest251=0;
 function animate() {
   requestAnimationFrame(animate);
   if (gefroren) return;
   let dt = Math.min(clock.getDelta(), 0.05);
+  // Lange Einzelbilder nicht als Sprung in der Übergabe wiedergeben.
+  // Nur bei kurzen Ausreißern puffern, bei niedriger Dauerbildrate normal weiterspielen.
+  if(wechselAktiv251() && rechenZeit<26 && dt>.036 && wechselRest251<.032) {
+    wechselRest251+=dt-.033;dt=.033;
+  }else if(wechselRest251>0){
+    const teil=Math.min(wechselRest251,.003,.05-dt);dt+=teil;wechselRest251-=teil;
+  }
   if (!isActive() || !actorsReady) { if (!klangRuht) { klangRuht = true; if (TON) TON.still(); if (STIMMEN) STIMMEN.still(); } if (RADIO && RADIO.da) RADIO.takt(.016, { modus: EINST.musik, kampf: 0, pause: true, unten: 0 }); return; }
   klangRuht = false;
   if (FOTO && FOTO.an) { FOTO.takt(dt); if (sun && sun.shadow) sun.shadow.needsUpdate = true; zeichneBild(); return; }
@@ -60089,7 +60130,7 @@ function simuliere(dt) {
   if (ERSTE) { ersteBremse = 1; ERSTE.takt(dt); }
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
-  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); WECHSEL?.haende?.(); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if (!WECHSEL.E && !WECHSEL.laeuft && !WECHSEL.D && !WECHSEL.luft && !WECHSEL.nah && wechselBilder.length && renderer.initTexture) renderer.initTexture(wechselBilder.shift()); }
+  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); WECHSEL?.haende?.(); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if(wechselBilder.length||wechselAuftraege251.length)wechselVorbereitung251(); }
   if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   eigenAngebotTakt(dt);
   if (LAGER) LAGER.takt(dt);
@@ -60159,7 +60200,7 @@ function simuliere(dt) {
 
     updateAnkerZeichen(dt);
     updateNetzPunkt(dt);
-    const staffeln=!!(WECHSEL?.E||WECHSEL?.luft||WECHSEL?.laeuft);
+    const staffeln=wechselAktiv251();
     stadtPhase22=(stadtPhase22+1)%4;
     const a=stadtIntervall22(0,dt,staffeln), b=stadtIntervall22(1,dt,staffeln),
           c=stadtIntervall22(2,dt,staffeln), d=stadtIntervall22(3,dt,staffeln);

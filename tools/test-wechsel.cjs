@@ -125,3 +125,21 @@ test('2.1 – Basalt endet an der Oberfläche, Sehne schließt die Rolle ab',asy
     assert.ok(root.position.distanceTo(E.nach)<.002,id);
   }
 });
+
+test('Kamerafahrt lässt Verkehr und Figuren im Vordergrund sichtbar', () => {
+  const auto = new THREE.Group(), gast = new THREE.Group(), cam = new THREE.PerspectiveCamera();
+  const { S, HF, p, feind } = baue(undefined, { wagen: () => [auto], versteckt: new Set(), kraft2: () => 1 });
+  cam.position.copy(p.pos).add(new THREE.Vector3(0, 2, 5));
+  auto.position.copy(p.pos).add(new THREE.Vector3(0, 1, 2));
+  gast.position.copy(auto.position);
+  HF.an = { visual: { root: gast }, pos: gast.position };
+  const gegner = new THREE.Group();
+  gegner.position.copy(gast.position);
+  feind(0, 2, { visual: { root: gegner } });
+  S.nah = { t: 0, d: 1 };
+  for (let i = 0; i < 60; i++) {
+    S.kamera(cam, () => {}, 1/60);
+    assert.ok(auto.visible && gast.visible && gegner.visible);
+    assert.ok(Number.isFinite(cam.fov));
+  }
+});

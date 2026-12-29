@@ -112,10 +112,13 @@ function bau(T,optik=fn=>fn()){
   // Gemeinsame Geometrie und ein Material pro sichtbar ausgerüsteter Figur.
   function anlegen(v,id,teile){
     if(!v?.root||!rollen.includes(id))return;
+    // Schalen und Finger sind ab 2.5 im Grundnetz. Keine zweite Rüstung aufsetzen.
+
     let trag;
     const suche=o=>{if(!trag&&(teile||o.visible)&&o.isSkinnedMesh&&o.material?.map&&/Model001_Material001|Helferhaut/.test(o.material.name)
       &&!o.material.userData.visier)trag=o;};
     if(teile)teile.forEach(suche);else v.root.traverse(suche);
+    if(trag?.geometry?.userData?.ensemble25){v.detail193=null;v.form193=Promise.resolve(true);return;}
     if(!trag || !trag.skeleton || trag.skeleton.bones.length!==66 || !/LeftArm$/i.test(trag.skeleton.bones[9]?.name))return;
     if(befestigt.has(trag)){v.detail193=befestigt.get(trag);v.form193=v.detail193.fertig;return;}
     

@@ -182,7 +182,7 @@
       }
       if (F && F.nachT > 0) F.nachT -= dt; kamG = klemm(kamG + (an ? dt / .22 : -dt / .38), 0, 1); if (kamG <= 0) { kamS = 0; return; }
       if (an) begrenze(kz.clone(), kp); const g = kamG * kamG * (3 - 2 * kamG); cam.position.lerp(kp, g); M.lookAt(kp, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += (kamF - cam.fov) * g; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      if (g > .5) for (const e of G) { const w = e.visual && e.visual.root; if (!w || !w.visible || e === F?.boss) continue; const zx = kz.x - cam.position.x, zz = kz.z - cam.position.z, ax = e.pos.x - cam.position.x, az = e.pos.z - cam.position.z, u = klemm((ax * zx + az * zz) / (zx * zx + zz * zz || 1), 0, .8); if (Math.hypot(ax - zx * u, az - zz * u) < .9) { w.visible = false; o.versteckt.add(w); } }
+      // Vordergrund bleibt sichtbar. Nur die direkte Sichtlinie wird in klar.js behandelt.
     };
     const ruhe = (z, w) => { for (const e of G) if (lebt(e) && e !== S.an.boss && e.pos.distanceTo(z) < 16) { o.brichAb(e); e.staggerT = Math.max(e.staggerT || 0, w); } };
     S.beschaeftigt = () => !!(S.an && S.an.z === 'zusammen'); S.frei = () => !!(S.an && S.an.frei); return S;

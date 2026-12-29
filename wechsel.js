@@ -85,6 +85,7 @@
       const key=b+'/'+(H.ruestung||'')+'/'+(H.anzug||'');
       if(bestellung!==key){
         bestellung=key;
+        HF.kraft?.(b);
         o.naehe(b).then(teile=>{
           if(teile)o.hochladen(teile,b);
           else if(b!=='haupt'&&bestellung===key)bestellung='';
@@ -93,7 +94,7 @@
       if(!helferLaedt){
         const id=!HF.figur(H.jetzt) ? H.jetzt : !o.kampf() && !HF.figur(b) ? b : null;
         if(id){
-          holT=1.6;
+          holT=.35;
           helferLaedt=true;
           Promise.resolve(HF.lade(id)).then(v=>{if(!v)holT=2;},()=>{holT=2;})
             .finally(()=>{helferLaedt=false;});
@@ -423,24 +424,27 @@
       const N = S.nah; if (N) { N.t += dt; const u = N.t / N.d; if (u >= 1 || S.D) S.nah = null; else { if (!N.v) { N.v = cam.position.clone().sub(p.pos); const l = Math.hypot(N.v.x, N.v.z); if (l > 5.5) N.v.multiplyScalar(5.5 / l);
           N.v.y=klemm(N.v.y,1.5,3.8);
           if(l<1) {N.v.x=-Math.sin(p.facing)*4; N.v.z=-Math.cos(p.facing)*4;}
-          N.y = p.pos.y; } N.y += (p.pos.y - N.y) * Math.min(1, dt * 9); const g = weich(klemm(u / .086, 0, 1)) * weich(klemm((1 - u) / .38, 0, 1)) * o.kraft2(), b = p.facing; kp.set(p.pos.x + N.v.x * .88, N.y + 1.1 + Math.max(.1, N.v.y - 1.1) * .60, p.pos.z + N.v.z * .88); kz.set(p.pos.x + Math.sin(b) * .8, N.y + 1.25, p.pos.z + Math.cos(b) * .8); 
+          N.y = p.pos.y; } N.y += (p.pos.y - N.y) * Math.min(1, dt * 9); const g = weich(klemm(u / .21, 0, 1)) * weich(klemm((1 - u) / .38, 0, 1)) * o.kraft2(), b = p.facing; kp.set(p.pos.x + N.v.x * .88, N.y + 1.1 + Math.max(.1, N.v.y - 1.1) * .60, p.pos.z + N.v.z * .88); kz.set(p.pos.x + Math.sin(b) * .8, N.y + 1.25, p.pos.z + Math.cos(b) * .8);
           // Mitte zwischen der Übergabestelle und dem anfliegenden Helden.
           // Die Figur hat im Anflug einen anderen Ort als ihr Kollisionskörper.
           const E=S.E; let fov=52;
           if(E && E.id!=='basalt'){
             const ort=o.visual()?.root?.position;
             if(ort){
+              // Den Bildausschnitt stetig auf beide Figuren ziehen.
               const d=ort.clone().sub(p.pos).clampLength(0,6);
+              if(!N.versatz)N.versatz=d.clone();
+              N.versatz.lerp(d,1-Math.exp(-dt*18));
+              d.copy(N.versatz);
               const abstand=klemm(d.length()/3.6,0,1);
-              kp.x+=N.v.x*.37*abstand;kp.z+=N.v.z*.37*abstand;
+              kp.x+=N.v.x*.25*abstand;kp.z+=N.v.z*.25*abstand;
               kp.y+=.62*abstand;
               kz.x+=d.x*.48;kz.z+=d.z*.48;kz.y+=d.y*.56;
-              fov+=13*abstand;
+              fov+=8*abstand;
             }
           }
-          begrenze(V(p.pos.x, N.y + 1.3, p.pos.z), kp); cam.position.lerp(kp, g); M.lookAt(cam.position, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += (fov - cam.fov) * g; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (g > .4 && o.wagen) for (const m of o.wagen()) if (m.visible && (weg(m.position, p.pos, cam.position) < 2.2 || m.position.distanceTo(cam.position) < 4.6)) { m.visible = false; o.versteckt.add(m); } } }
-      /* Steht der Mitstreiter genau vor der Kamera, wird er kurz ausgeblendet */
-      { const HF = o.helfer(), F = HF && HF.an; if (!S.D && !S.E && F && F.frei && F.v && F.v.root.visible && F.pos.distanceTo(cam.position) < 3.2 && weg(F.pos, p.pos, cam.position) < .75) { F.v.root.visible = false; o.versteckt.add(F.v.root); } }
+          begrenze(V(p.pos.x, N.y + 1.3, p.pos.z), kp); cam.position.lerp(kp, g); M.lookAt(cam.position, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += (fov - cam.fov) * g; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); } }
+      // Vordergrund bleibt sichtbar. Nur die direkte Sichtlinie wird in klar.js behandelt.
       const D = S.D; if (D && o.kraft2() > .2) {
         const C = D.C; kz.set(C.x, C.y + 1.25, C.z); if (!D.seite) { const a = V(C.x - D.d.z * 7, C.y + 1.8, C.z + D.d.x * 7), b = V(C.x + D.d.z * 7, C.y + 1.8, C.z - D.d.x * 7); const sperrt = (q) => (o.wagen ? o.wagen().filter((m) => weg(m.position, kz, q) < 2.6).length : 0) * 1.5; D.seite = begrenze(kz.clone(), a) - sperrt(a) >= begrenze(kz.clone(), b) - sperrt(b) ? 1 : -1; }
         /* Ein ruhiger Bogen von der Schulter des Partners bis zur Landung. */
@@ -457,7 +461,7 @@
         D.fov=49+6*ein+6*u(1.42,1.85)-10*u(1.88,2.13)+6*aus;
       }
       kamG = klemm(kamG + (D ? dt / .2 : -dt / .4), 0, 1); if (kamG <= 0) return; if (D) begrenze(kz.clone(), kp); const g = weich(kamG); cam.position.lerp(kp, g); M.lookAt(cam.position, kz, V(0, 1, 0)); q1.setFromRotationMatrix(M); cam.quaternion.slerp(q1, g); cam.fov += ((D && D.fov || 50) - cam.fov) * g; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      if (D && g > .4) { const aus = (r) => { if (r && r.visible) { r.visible = false; o.versteckt.add(r); } }; if (o.wagen) for (const m of o.wagen()) if ([D.C, D.pA, D.pB].some((q) => weg(m.position, q, cam.position) < 2.7 || m.position.distanceTo(cam.position) < 3)) aus(m); if (o.leute) for (const c of o.leute()) if (c.visual && weg(c.pos, D.C, cam.position) < .9) aus(c.visual.root); for (const e of G) if (e.visual && e.pos.distanceTo(cam.position) < 3.4 && weg(e.pos, D.C, cam.position) < .8) aus(e.visual.root); }
+      // Vordergrund bleibt sichtbar. Nur die direkte Sichtlinie wird in klar.js behandelt.
     };
 
     /* ================= Staerke je Held ================= */
