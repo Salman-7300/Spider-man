@@ -208,12 +208,13 @@
        Nur feste Teile: bewegt sich eins oder wandert seine Kugel, bleibt es
        kuenftig immer drin. */
     const feste = []; let rund = 0; const F = new T.Frustum(), PM = new T.Matrix4(), KU = new T.Sphere(), A = new T.Vector3();
+    const teilBox214=new T.Box3();
     function kugel(k) {
       const b = new T.Box3(); let ok = true;
       k.traverse((x) => { if (!ok) return; if (x.isLight || x.isInstancedMesh || x.isSkinnedMesh || x.isBone || x.userData && x.userData.sicht) { ok = false; return; }
-        if (x.isSprite) { A.setFromMatrixPosition(x.matrixWorld); KU.set(A, Math.max(x.scale.x, x.scale.y) + 1); b.union(KU.getBoundingBox(new T.Box3())); return; }
+        if (x.isSprite) { A.setFromMatrixPosition(x.matrixWorld); KU.set(A, Math.max(x.scale.x, x.scale.y) + 1); b.union(KU.getBoundingBox(teilBox214)); return; }
         const g = x.geometry; if (!g) return; if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingSphere || !(g.boundingSphere.radius >= 0)) { ok = false; return; }
-        if (x.frustumCulled === false) { ok = false; return; } KU.copy(g.boundingSphere).applyMatrix4(x.matrixWorld); b.union(KU.getBoundingBox(new T.Box3())); });
+        if (x.frustumCulled === false) { ok = false; return; } KU.copy(g.boundingSphere).applyMatrix4(x.matrixWorld); b.union(KU.getBoundingBox(teilBox214)); });
       return ok && !b.isEmpty() ? b.getBoundingSphere(new T.Sphere()) : null;
     }
     S.festeSuchen = function () {
@@ -232,6 +233,7 @@
         const dx = f.x - cx, dz = f.z - cz, weit = Math.sqrt(dx * dx + dz * dz) - f.r;
         /* Hinter der Nebelgrenze ist alles nur noch Nebelfarbe. */
         if (scene.fog && scene.fog.far > 50 && weit > scene.fog.far) { k.visible = false; versteckt.push(k); n++; continue; }
+        if (weit < 12) continue;
         if (schatten && weit < 105) { if (f.wirft === undefined) { f.wirft = f.innen = false; k.traverse((m) => { if (!m.isMesh) return; if (m.userData.nurInnen) f.innen = true; else if (m.castShadow) f.wirft = true; }); } if (f.wirft || S.innen && f.innen) continue; }
         for (let j = 0; j < 6; j++) { const q = P[j], m = q.normal; if (m.x * f.x + m.y * f.y + m.z * f.z + q.constant < -f.r) { k.visible = false; versteckt.push(k); n++; break; } }
       }

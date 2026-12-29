@@ -1750,12 +1750,17 @@ function figurStufen() {
   if (!figurSpar) figurSehfeld();
   const proj=clamp(camera.projectionMatrix.elements[5]*.57735,.78,1.42);
   const wirft190=renderer.shadowMap.enabled && sun?.castShadow;
-  FIGUREN.stapeln(!!FIGUREN.viel); FIGUREN.budget = FIGUREN.viel || (figurTakt % 3 ? 0 : 1); FIGUREN.beginn();
+  // Beim ersten X keine Canvas-Rücklesevorgänge oder neuen Fernmodelle.
+  // Vorhandene Stufen bleiben nutzbar, andernfalls zeichnet figur() das Original.
+  const uebergabe = wechselAktiv251();
+  if(!uebergabe) FIGUREN.stapeln(!!FIGUREN.viel);
+  FIGUREN.budget = uebergabe ? 0 : FIGUREN.viel || (figurTakt % 3 ? 0 : 1);
+  FIGUREN.beginn();
   const eine = (v, ab, schatten, nah) => {
     const r = v && v.root; if (!r || !r.visible || v.procedural) return; if (!knochenAus.has(v)) { knochenAus.add(v); FIGUREN.knochen(r); if (!schatten) r.traverse((m) => { if (m.isMesh) m.castShadow = false; }); }
     // In Fahrzeugen sind die Koordinaten der Sitzplätze relativ zum Fahrzeug.
     const p = r.parent && r.parent!==scene ? r.getWorldPosition(figurRadius190.center) : r.position, d = Math.hypot(p.x - k.x, p.y + 0.9 - k.y, p.z - k.z); if (d > LOD_WEITE + 4) { FIGUREN.weg(r); return; }
-    if(d>5 && (!wirft190 || !schatten || d>schatten+4) && !FILM?.an && !FOTO?.an){
+    if(d>12 && (!wirft190 || !schatten || d>schatten+4) && !FILM?.an && !FOTO?.an){
       figurRadius190.center.copy(p);
       figurRadius190.center.y+=.93;
       if(!_figF.intersectsSphere(figurRadius190)){
@@ -1772,7 +1777,7 @@ function figurStufen() {
     const L = rechenLast;
     const weg = (g) => { const p = g.position; if ((!VERDECKT || !VERDECKT.kugel(p.x, p.y + .95, p.z, 1.25)) && (p.y > -1.6 || durchSchacht(p.x, p.y + .9, p.z, 1.3))) return false; FIGUREN.weg(g); return true; };
     for (const c of civilians) if (!(c.zu = weg(c.visual.root))) eine(c.visual, (15 - 2.5 * L) * FIGUR_NAEHE, 32 - 10 * L, 4.4 - .7 * L);
-    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 7 * L, 45 - 12 * L, e.visual.eigenerKoerper ? 19 - 5 * L : 7 - 1.4 * L);      /* eigener Koerper: schon ein Netz, die Zwischenstufe spart nichts */
+    for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 4 * L, 45 - 12 * L, e.visual.eigenerKoerper ? 19 - 3 * L : 12);      /* eigener Koerper: schon ein Netz, die Zwischenstufe spart nichts */
     for (const g of AUTO_FAHRER) eine(g.visual, 9, 0, 3.4);
     for (const g of BUS_GAST) eine(g.visual, 9, 0, 4);
     for (const g of ZUG_GAST) eine(g.visual, 10, 0, 5);
@@ -1959,7 +1964,8 @@ function figurenAusblenden() {
     if (!(renderer.shadowMap.enabled && sun?.castShadow)) {
       // Der Radstapel hat kein eigenes Frustum-Culling. Vor dem Stapeln
       // ganze Fahrzeuge ausschließen, mit Reserve für offene Türen und Busse.
-      const p=m.position;
+      const p=m.parent && m.parent!==scene ? m.getWorldPosition(_figK.center) : m.position;
+      if(p.distanceToSquared(camera.position)<144)return;
       _figK.center.set(p.x,p.y+1.35,p.z);
       _figK.radius=lang?10:5.8;
       if (!_figF.intersectsSphere(_figK)) {m.visible=false;_figAus.push(m)}
@@ -19763,7 +19769,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.11.0 · Bewegung';
+const BAU_STAND = '2.14.0 · Sicht und Wechsel';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -32358,9 +32364,11 @@ function sitzMerken(g, m, platz) {
   g.sitzAuf = m; g.sitzPlatz = platz; g.sitzOrt = [dx * co - dz * si, r.position.y - m.position.y, dx * si + dz * co, r.rotation.y - ry];
 }
 function updateAutoFahrer(dt) {
+  const pool=updateAutoFahrer.pool ||= {nah:[], belegt:new Set(), abstand:new Map()};
   if (!AUTO_FAHRER.length) { baueAutoFahrer(); if (!AUTO_FAHRER.length) return; }
   /* Cars and trucks share the driver pool; buses keep their own seated pool. */
-  const nah = [];
+  const {nah,belegt:retained,abstand}=pool;
+  nah.length=0; retained.clear(); abstand.clear();
   for (const c of cars) {
     if (c.aus || !c.mesh || !c.mesh.userData.fahrerSitz) continue;
     /* M1: ausgestiegen (Autodieb an der Tuer, eingeklemmter Fahrer liegt
@@ -32373,14 +32381,15 @@ function updateAutoFahrer(dt) {
     const d2 = (p.x - BLICK.x) * (p.x - BLICK.x) +
                (p.z - BLICK.z) * (p.z - BLICK.z);
     if (d2 > AUTO_FAHRER_WEITE * AUTO_FAHRER_WEITE) continue;
-    nah.push({ c, d2 });
+    nah.push(c); abstand.set(c,d2);
   }
-  nah.sort((a, b) => a.d2 - b.d2);
-  const retained = new Set(AUTO_FAHRER.map(f => f.auto).filter(c => nah.some(n => n.c === c)));
+  nah.sort((a,b)=>abstand.get(a)-abstand.get(b));
+  for(const f of AUTO_FAHRER)if(abstand.has(f.auto))retained.add(f.auto);
+  let frei=0;
   for (let i = 0; i < AUTO_FAHRER.length; i++) {
     const f = AUTO_FAHRER[i];
-    const pick = retained.has(f.auto) ? { c: f.auto } : nah.find(n => !retained.has(n.c));
-    const ziel = pick ? pick.c : null;
+    while(frei<nah.length && retained.has(nah[frei]))frei++;
+    const ziel = retained.has(f.auto) ? f.auto : nah[frei] || null;
     if (ziel) retained.add(ziel);
     if (f.auto !== ziel) f.auto = ziel;    // die Blockfiguren bleiben aus
     if (!ziel || !figurImBild(ziel.mesh.position, 4)) { f.visual.root.visible = false; continue; }
@@ -33233,7 +33242,7 @@ function heliAABB(h) {
 let HELI = null;
 function heliLaden(loader) {
   if (HELI || !window.CITY_HELI || !helis.length) return;
-  HELI = window.CITY_HELI(THREE, { szene: scene, helis, optik: stadtOptik, kollider: colliders, addCollider, spieler: player, kamera: camera, SFX, pan: (dx, dz) => { camera.getWorldDirection(_klangVor); const h = Math.hypot(_klangVor.x, _klangVor.z) || 1, d = Math.hypot(dx, dz) || 1; return clamp((dx * -_klangVor.z + dz * _klangVor.x) / (d * h), -1, 1) * .7; }, nacht: () => SAUM_NACHT.value,
+  HELI = window.CITY_HELI(THREE, { wechsel: wechselAktiv251, szene: scene, helis, optik: stadtOptik, kollider: colliders, addCollider, spieler: player, kamera: camera, SFX, pan: (dx, dz) => { camera.getWorldDirection(_klangVor); const h = Math.hypot(_klangVor.x, _klangVor.z) || 1, d = Math.hypot(dx, dz) || 1; return clamp((dx * -_klangVor.z + dz * _klangVor.x) / (d * h), -1, 1) * .7; }, nacht: () => SAUM_NACHT.value,
     linien: { x: Array.from({ length: 11 }, (_, i) => RASTER_X1 - 500 + i * PITCH), z: Array.from({ length: BLOCKS_Z + 1 }, (_, i) => RASTER_Z0 + i * PITCH) },
     boden: (x, z, y) => y === undefined ? groundY(x, z) : groundY(x, z, y), neuer: () => makeHeliMesh(), melde: () => popupScreen('📹 SKYLINE LIVE berichtet über dich'),
     kampf: () => { if (bossNah()) return true; let n = 0; for (const e of enemies) if (!e.dead && e.state !== 'patrol' && e.state !== 'idle' && Math.abs(e.pos.x - player.pos.x) < 26 && Math.abs(e.pos.z - player.pos.z) < 26 && ++n > 1) return true; return false; } });
@@ -57627,6 +57636,15 @@ function wechsleGrafik(meldung) {
 }
 function wendeGrafikAn() {
   const stufeG = EINST.grafik, schatten = stufeG !== 'niedrig';
+  if(grafikGezeigt && grafikArt(grafikGezeigt)!==grafikArt(stufeG)){
+    // Auch derzeit ausgeblendete Monturen beim nächsten Zeichnen neu binden.
+    const materialien=new Set();
+    scene.traverse(m=>{
+      if(Array.isArray(m.material))for(const mat of m.material)materialien.add(mat);
+      else if(m.material)materialien.add(m.material);
+    });
+    for(const mat of materialien)if(mat)mat.needsUpdate=true;
+  }
   grafikGezeigt = stufeG;
   if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(grafikArt(stufeG) < 2);
   renderer.shadowMap.enabled = schatten;
@@ -57641,9 +57659,9 @@ function wendeGrafikAn() {
   FOG_FERN_MAX = stufeG === 'niedrig' ? 260 : (stufeG === 'mittel' ? 380 : 520);
   scene.fog.far = Math.min(scene.fog.far, FOG_FERN_MAX);
   /* Weit entfernte Figuren werden bei niedriger Stufe früher ausgeblendet. */
-  LOD_WEITE = stufeG === 'niedrig' ? 70 : (stufeG === 'mittel' ? 100 : 130);
+  LOD_WEITE = stufeG === 'niedrig' ? 86 : (stufeG === 'mittel' ? 100 : 130);
   /* Ab wie vielen Bildpunkten ein Kleinteil noch gezeichnet wird, und wie frueh Figuren einfacher werden. */
-  if (SICHT) SICHT.kleinPx = { niedrig: 5, mittel: 3.4, hoch: 2.2, ultra: 1.6 }[stufeG] || 2.2;
+  if (SICHT) SICHT.kleinPx = { niedrig: 3.9, mittel: 3.4, hoch: 2.2, ultra: 1.6 }[stufeG] || 2.2;
   FIGUR_NAEHE = stufeG === 'niedrig' ? .6 : stufeG === 'mittel' ? .74 : 1;
   if (regenPunkte) regenPunkte.visible = REGEN.erlaubt && REGEN.staerke > 0.02;
 }
@@ -59018,6 +59036,9 @@ let RUFRAD = null;
 const wechselProbe251 = new THREE.Scene();
 const wechselProgramme251 = new WeakSet();
 const wechselAuftraege251 = [];
+const wechselLicht214=[];
+let lichtZeit214=-Infinity;
+function lichtProbe214(f){for(const l of wechselLicht214)f(l);}
 function wechselVorbereitung251(){
   if(wechselAktiv251() || WECHSEL.D || TEMPO?.laeuft || window.CITY_SCHUTZ?.verloren)return;
   if(wechselBilder.length && renderer.initTexture){
@@ -59027,7 +59048,14 @@ function wechselVorbereitung251(){
   if(!m || !renderer.compile)return;
   wechselProbe251.environment=scene.environment;
   wechselProbe251.fog=scene.fog;
-  wechselProbe251.traverseVisible=f=>scene.traverseVisible(q=>{if(q.isLight)f(q)});
+  // Einen Durchlauf pro kurzer Serie statt pro Kleidungsstück.
+  const jetzt=performance.now();
+  if(jetzt-lichtZeit214>200){
+    wechselLicht214.length=0;
+    scene.traverseVisible(q=>{if(q.isLight)wechselLicht214.push(q)});
+    lichtZeit214=jetzt;
+  }
+  wechselProbe251.traverseVisible=lichtProbe214;
   wechselProbe251.traverse=f=>f(m);
   try{renderer.compile(wechselProbe251,camera);}
   finally{delete wechselProbe251.traverse;delete wechselProbe251.traverseVisible;}

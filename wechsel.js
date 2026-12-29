@@ -73,6 +73,21 @@
     S.naechster = () => { const l = S.liste(); if (l.length < 2) return false; wunsch = l[(l.indexOf(S.partner()) + 1) % l.length]; o.einst.partner = wunsch; o.speichern(); holT = 0; return true; };
     // Die aktuelle Paarung vorbereiten. Keine komplette Heldengalerie im RAM.
     let bestellung='', helferLaedt=false;
+    const bereit214=new Set();
+    let vorlauf214=false,ruhe214=0;
+    function vorlauf(b,HF){
+      // Auf kleinen Geräten nur das aktive Paar. Sonst jeweils eine weitere Haut.
+      if(vorlauf214 || helferLaedt || druck || !HF.figur(b) || o.kampf() ||
+         typeof navigator==='undefined' || navigator.connection?.saveData ||
+         (navigator.deviceMemory || 4)<6 || ++ruhe214<4)return;
+      ruhe214=0;
+      const id=S.liste().find(id=>id!==b && id!=='haupt' && !bereit214.has(id));
+      if(!id)return;
+      vorlauf214=true;
+      o.naehe(id).then(teile=>{
+        if(teile){bereit214.add(id);o.hochladen(teile,id);}
+      }).catch(()=>{}).finally(()=>{vorlauf214=false;});
+    }
     function holen(dt) {
       if ((holT -= dt) > 0 || S.laeuft || S.E || S.D || S.nah || S.luft) return;
       holT=.25;
@@ -87,10 +102,11 @@
         bestellung=key;
         HF.kraft?.(b);
         o.naehe(b).then(teile=>{
-          if(teile)o.hochladen(teile,b);
+          if(teile){bereit214.add(b);o.hochladen(teile,b);}
           else if(b!=='haupt'&&bestellung===key)bestellung='';
         }).catch(()=>{if(bestellung===key){bestellung='';holT=2;}});
       }
+      vorlauf(b,HF);
       if(!helferLaedt){
         const id=!HF.figur(H.jetzt) ? H.jetzt : !o.kampf() && !HF.figur(b) ? b : null;
         if(id){
@@ -115,7 +131,10 @@
       wechsel.then((ok) => { S.laeuft = false; if (!ok) { o.melde(name(nach) + ' ist noch unterwegs'); return; } war.p.copy(p.pos); war.y=p.facing; war.steht=steht(); fertig(von, nach, war, da); }).catch(() => { S.laeuft = false; }); return true;
     };
     function fertig(von, nach, war, da) {
-      const HF = o.helfer(), kampf = o.kampf(), e = war.steht ? zielNah(13) : null; S.cd = kampf ? 3.2 : 1.6; S.zaehler.gewechselt++; wunsch = von; o.einst.partner = von; o.speichern(); S.gesehen.add(nach); holT = 0; p.iFrames = Math.max(p.iFrames || 0, 1.1);
+      const HF = o.helfer(), kampf = o.kampf(), e = war.steht ? zielNah(13) : null; S.cd = kampf ? 3.2 : 1.6; S.zaehler.gewechselt++; wunsch = von; o.einst.partner = von;
+      // localStorage erst nach der Übergabe schreiben.
+      if(typeof requestIdleCallback==='function')requestIdleCallback(()=>o.speichern(),{timeout:800});
+      else o.speichern(); S.gesehen.add(nach); holT = 0; p.iFrames = Math.max(p.iFrames || 0, 1.1);
       if (rederuhe <= 0) { rederuhe = 9; ruf(nach, 'wechsel'); } const f = HF && HF.schein ? HF.schein(nach, o.visual(), p) : null; if (f) f.K.A.kugel(V(p.pos.x, p.pos.y + 1, p.pos.z), .72, .32); o.SFX.swoosh && o.SFX.swoosh();
       const anker=nach==='haupt' ? o.anker?.() || war.p.clone().add(V(7,15,4)) : null;
       if (anker) o.SFX.thwip?.();

@@ -192,8 +192,8 @@
       if (neu) for (let i = 0; i < kacheln.length; i++) {              // Kleinteile ferner Kacheln weglassen
         const v = kacheln[i], u = v.userData, b = u.kiste; if (!u.marken) continue; W.copy(letzt.p); if (v.parent.matrixWorld.elements[12] || v.parent.matrixWorld.elements[14]) W.sub(V.setFromMatrixPosition(v.parent.matrixWorld));
         const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), nebel = scene.fog && scene.fog.far > 50 && Math.sqrt(dx * dx + dz * dz) > scene.fog.far;
-        if (u.L) { const k = aus.ST.an ? aus.ST.stufe(d) : -1, h = k >= 0 && u.L[k] || u.voll; if (v.geometry !== h) v.geometry = h; if (h !== u.voll) { h.drawRange.count = nebel ? 0 : Infinity; continue; } }
-        const grenze = d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
+        if (u.L) { const k = d>22 && aus.ST.an ? aus.ST.stufe(d) : -1, h = k >= 0 && u.L[k] || u.voll; if (v.geometry !== h) v.geometry = h; if (h !== u.voll) { h.drawRange.count = nebel ? 0 : Infinity; continue; } }
+        const grenze = d<22 ? 0 : d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
         v.geometry.drawRange.count = nebel ? 0 : e < 0 ? Infinity : e;      // hinter der Nebelgrenze gar nicht
       }
       let k = 0, g = 0, s = 0;

@@ -91,21 +91,26 @@
     /* Der Landeplatz kommt, sobald die Stadt fertig steht (Hindernisse aendern sich nicht mehr). */
     let zahl = -1, ruhig = 0;
     function platzWarten() {
-      if (Math.abs(o.kollider.length - zahl) > 60) { zahl = o.kollider.length; ruhig = 0; return; } if (++ruhig < 90) return; H.fertig = true;
+      if (Math.abs(o.kollider.length - zahl) > 60) { zahl = o.kollider.length; ruhig = 0; return; } if (++ruhig < 90 || o.wechsel?.()) return; H.fertig = true;
       o.optik(() => { karte(); platzBauen(); if (H.platz) { const h = o.neuer(); o.helis.push(h); baue(h, 'rettung'); h.mesh.position.set(H.platz.x, H.platz.y - KUFE, H.platz.z); h.gier = H.platz.w; h.zustand = 'steht'; h.t = zw(18, 34); h.drehzahl = 0; h.richt = 1; } });
     }
 
     /* ---- Dachlandeplatz ---- Achteck auf Stuetzen, auf einem Dach, um das
        herum nichts Hoeheres steht. Jeder Spielstand hat eine andere Stadt. */
     function platzBauen() {
-      let best = null, wert = 1e9;
+      // Erst die günstigsten Dächer testen. Bei Gleichstand gewinnt wie zuvor das letzte.
+      let best = null;
+      const daecher = [];
       for (const c of o.kollider) {
         const b = c.x1 - c.x0, t = c.z1 - c.z0; if (b < 12.5 || t < 12.5 || b > 60 || t > 60 || c.h < 24 || c.h > 112 || c.base) continue; const x = (c.x0 + c.x1) / 2, z = (c.z0 + c.z1) / 2; if (x < -290 || x > 168 || Math.abs(z) > 172) continue;
-        const w = Math.hypot(x, z) + Math.max(0, c.h - 70) * 2 + Math.max(0, 16 - Math.min(b, t)) * 6; if (w > wert) continue;
+        const w = Math.hypot(x, z) + Math.max(0, c.h - 70) * 2 + Math.max(0, 16 - Math.min(b, t)) * 6; daecher.push({c,x,z,w});
+      }
+      daecher.reverse().sort((a,b)=>a.w-b.w);
+      for(const {c,x,z} of daecher){
         /* Aufbauten darunter duerfen bleiben, ringsum darf nichts den Rotor stoeren */
         let hh = c.h, frei = true; for (const q of o.kollider) if (q.h > hh && q.x1 > x - 9.6 && q.x0 < x + 9.6 && q.z1 > z - 9.6 && q.z0 < z + 9.6) { hh = q.h; if (hh > c.h + 6 || q.base) { frei = false; break; } } if (!frei) continue; const y = Math.max(c.h + 2.4, hh + 1.7);
         for (const q of o.kollider) if (q.h > y && q.x1 > x - 13 && q.x0 < x + 13 && q.z1 > z - 13 && q.z0 < z + 13) { frei = false; break; } if (!frei) continue;
-        wert = w; best = { x, z, dach: c.h, y };
+        best = { x, z, dach: c.h, y }; break;
       }
       if (!best) return; const P = H.platz = best; P.w = Math.round(zw(0, 3)) * Math.PI / 2 + Math.PI / 4;
       const g = new T.Group(); g.name = 'Heli Landeplatz'; g.position.set(P.x, P.y, P.z);

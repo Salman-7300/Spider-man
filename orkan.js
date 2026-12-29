@@ -42,7 +42,10 @@
     const kupfer = new T.MeshStandardMaterial({ color: 0xb9713a, roughness: .38, metalness: .1 }), dunkel = new T.MeshStandardMaterial({ color: 0x1b1830, roughness: .6, metalness: .1 }), licht = new T.MeshBasicMaterial({ color: 0xd9ccff, toneMapped: false });
     function speerBauen() {
       const s = new T.Group(), z = (m, r1, r2, l, y, n) => { const q = new T.Mesh(new T.CylinderGeometry(r1, r2, l, n || 10), m); q.position.y = y; q.castShadow = true; s.add(q); return q; }; z(dunkel, .017, .017, 1.45, -.10); z(kupfer, .024, .010, .16, -.88); for (let i = 0; i < 5; i++) z(kupfer, .027, .027, .022, .36 + i * .045, 14); for (let i = 0; i < 3; i++) z(kupfer, .024, .024, .03, -.35 + i * .16, 12);
-      z(kupfer, .034, .026, .07, .62, 12); for (const x of [-1, 1]) { const q = new T.Mesh(new T.BoxGeometry(.020, .40, .030), kupfer); q.position.set(x * .040, .83, 0); q.rotation.z = x * -.035; q.castShadow = true; s.add(q); const e = new T.Mesh(new T.ConeGeometry(.018, .14, 6), kupfer); e.position.set(x * .032, 1.09, 0); s.add(e); } const k = new T.Mesh(new T.OctahedronGeometry(.030), licht); k.position.y = .80; k.scale.y = 3.2; s.add(k); const r = new T.Mesh(new T.CylinderGeometry(.0205, .0205, .10, 10), licht); r.position.y = .20; s.add(r); return s;
+      z(kupfer, .034, .026, .07, .62, 12); for (const x of [-1, 1]) { const q = new T.Mesh(new T.BoxGeometry(.020, .40, .030), kupfer); q.position.set(x * .040, .83, 0); q.rotation.z = x * -.035; q.castShadow = true; s.add(q); const e = new T.Mesh(new T.ConeGeometry(.018, .14, 6), kupfer); e.position.set(x * .032, 1.09, 0); s.add(e); } const k = new T.Mesh(new T.OctahedronGeometry(.030), licht); k.position.y = .80; k.scale.y = 3.2; s.add(k); const r = new T.Mesh(new T.CylinderGeometry(.0205, .0205, .10, 10), licht); r.position.y = .20; s.add(r);
+      s.name='Orkan_Speer';
+      for(const teil of s.children){teil.frustumCulled=false;teil.userData.immer=true;}
+      return s;
     }
     const speer = speerBauen(); g.add(speer); K.speerBauen = speerBauen; const SP = K.speer; SP.pos = V(); SP.v = V(); SP.q = new T.Quaternion(); SP.getroffen = new Set();
     const handOrt = (h) => o.hand(V(), h || 'R');
