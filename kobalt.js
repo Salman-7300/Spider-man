@@ -140,7 +140,7 @@
     const impulse = []; for (let i = 0; i < 12; i++) { const m = new T.Mesh(zyl, strahlMat); m.visible = false; m.frustumCulled = false; m.renderOrder = 7; g.add(m); impulse.push({ m, t: 9 }); }
     function impuls() {
       if (K.impulsCd > 0) return true; K.impulsCd = W.impuls.takt; K.seite = -K.seite; const hand = K.seite > 0 ? 'L' : 'R', z = zielPunkt(46, .955); o.hand(tmp, hand); zeige(z.ort, hand);
-      const q = impulse.find((i) => i.t >= 1) || impulse[0]; q.t = 0; q.r = .10; q.a = tmp.clone(); q.b = z.ort.clone(); klang.impuls(); K.zaehler.impuls++; treffLicht(z.ort, 1); blitz(z.ort, .85, .7); q.stern = .11; if (o.wagenTreffer) o.wagenTreffer(z.ort, .9, .26);
+      const q = impulse.find((i) => i.t >= 1) || impulse[0]; q.t = 0; q.r = .10; q.a = tmp.clone(); q.b = z.ort.clone(); klang.impuls(); K.zaehler.impuls++; treffLicht(z.ort, 1); blitz(z.ort, .85, .7); q.stern = .11; if(!z.e&&!z.wagen)o.materialTreffer?.(z.ort,2); if (o.wagenTreffer) o.wagenTreffer(z.ort, .9, .26);
       if (z.e) { o.schaden(z.e, W.impuls.dmg, 'punch'); z.e.staggerT = Math.max(z.e.staggerT || 0, .35); tmp2.copy(z.ort).sub(tmp).setY(0).normalize(); if (!z.e.boss) { z.e.vel.x += tmp2.x * 3.2; z.e.vel.z += tmp2.z * 3.2; } K.zaehler.treffer++; }
       return true;
     }
@@ -158,7 +158,7 @@
         Z.t += dt; Z.hitze = Math.min(1, Z.hitze + dt * W.strahl.hitze); if (Z.hitze >= 1) { Z.zu = true; Z.an = false; klang.aus(); o.popup('Strahl überhitzt'); }
         const z = zielPunkt(W.strahl.weit, .972), folge = Z.t < .05 ? 1 : 1 - Math.exp(-dt * 16); if (folge === 1) treffEnde.copy(z.ort); else treffEnde.lerp(z.ort, folge);
         Z.e = z.e; zeige(treffEnde, 'R'); K.arm.t = .22; if (!K.flug && p.onGround) p.facing = Math.atan2(treffEnde.x - p.pos.x, treffEnde.z - p.pos.z);
-        strahlTakt -= dt; if (strahlTakt <= 0) { strahlTakt = .10; treffLicht(treffEnde, .55); if (o.wagenTreffer) o.wagenTreffer(treffEnde, 1.1, .15); const by = o.boden(treffEnde.x, treffEnde.z, treffEnde.y + .4); if (!z.e && Math.abs(treffEnde.y - by) < .3) { brand(V(treffEnde.x, by, treffEnde.z), .75); if (Math.random() < .5) funke(treffEnde, tmp3.set(zu() * .5, 1.4, zu() * .5), .28, .9, [.40, .37, .35], true); }
+        strahlTakt -= dt; if (strahlTakt <= 0) { strahlTakt = .10; treffLicht(treffEnde, .55); if(!z.e&&!z.wagen)o.materialTreffer?.(z.ort,1); if (o.wagenTreffer) o.wagenTreffer(treffEnde, 1.1, .15); const by = o.boden(treffEnde.x, treffEnde.z, treffEnde.y + .4); if (!z.e && Math.abs(treffEnde.y - by) < .3) { brand(V(treffEnde.x, by, treffEnde.z), .75); if (Math.random() < .5) funke(treffEnde, tmp3.set(zu() * .5, 1.4, zu() * .5), .28, .9, [.40, .37, .35], true); }
           for (const e of G.slice()) { if (!lebt(e) || Math.hypot(e.pos.x - treffEnde.x, e.pos.z - treffEnde.z) > 1.0 || Math.abs(e.pos.y + 1 - treffEnde.y) > 1.3) continue; o.schaden(e, W.strahl.dps * .10, 'punch'); K.zaehler.treffer++; o.brichAb(e); e.staggerT = Math.max(e.staggerT || 0, .30); if (!e.boss) { const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1; e.vel.x += dx / l * 1.6; e.vel.z += dz / l * 1.6; if (e.dead) stosse(e, dx / l, dz / l, 11, 4.5); } } }
         o.ruck(.018);
       } else { Z.hitze = Math.max(0, Z.hitze - dt * W.strahl.kuehl); if (Z.zu && Z.hitze < .25) Z.zu = false; }
@@ -332,7 +332,7 @@
       const B = K.brenn; if (!B) return; if (p.dead || !o.ist()) { K.brenn = null; return; } B.t += dt; B.ein = Math.min(1, B.ein + dt / .14); const f = klemm(B.t / W.brenn.dauer, 0, 1);
       if (B.wagen && B.wagen.mesh) B.ort.set(B.wagen.mesh.position.x, B.wagen.mesh.position.y + .9, B.wagen.mesh.position.z); else if (B.e && lebt(B.e)) B.ort.lerp(tmp.set(B.e.pos.x, B.e.pos.y + 1.1, B.e.pos.z), 1 - Math.exp(-dt * 12));
       p.facing = Math.atan2(B.ort.x - p.pos.x, B.ort.z - p.pos.z); if (!K.flug && p.onGround) { p.vel.x = p.vel.z = 0; }
-      if ((B.takt -= dt) <= 0) { B.takt = .1; treffLicht(B.ort, .8); if (o.wagenTreffer) o.wagenTreffer(B.ort, 1.4, .3);
+      if ((B.takt -= dt) <= 0) { B.takt = .1; treffLicht(B.ort, .8); o.materialTreffer?.(B.ort,2); if (o.wagenTreffer) o.wagenTreffer(B.ort, 1.4, .3);
         for (const e of G.slice()) { if (!lebt(e)) continue; const dx = B.ort.x - e.pos.x, dz = B.ort.z - e.pos.z, d = Math.hypot(dx, dz); if (d > 6 || Math.abs(e.pos.y + 1 - B.ort.y) > 3) continue; o.brichAb(e); e.staggerT = Math.max(e.staggerT || 0, .5); if (!e.boss && d > .7) { e.vel.x = dx / d * W.brenn.sog; e.vel.z = dz / d * W.brenn.sog; } if (d < 1.7) o.schaden(e, W.brenn.tick, 'punch'); } }
       o.ruck(.03 + .06 * f);
       if (f >= 1) { const ort = B.ort.clone(); K.brenn = null; K.brennAus = .16; explosion(ort, W.brenn.radius, W.brenn.dmg); blitz(ort, 4.4, 1); if (o.wagenTreffer) { o.wagenTreffer(ort, 3, 1); } o.ruck(.4); o.halt(.09); }
@@ -533,7 +533,7 @@
       if (!an_ && B.t < KERN.lade && Math.random() < .8) { const w = tmp2.set(zu(), zu(), zu()).normalize().multiplyScalar(.7 + Math.random() * .5); funke(tmp.copy(kernO).add(w), w.multiplyScalar(-2.4), .04, .3, [1, .75, .35]); }
       kernRohr.visible = kernMantel.visible = an_; if (an_) {
         if (!B.ab) { B.ab = true; klang.knall(); o.ruck(.3); o.halt(.05); } const e_ = V().copy(kernO).addScaledVector(kernR, 64), f = o.trifft(kernO, e_), lang = 64 * Math.min(1, f), u = klemm((B.t - KERN.lade) / .12, 0, 1) * klemm((KERN.ende - B.t) / .18, 0, 1); e_.copy(kernO).addScaledVector(kernR, lang); lege(kernRohr, kernO, e_, .24 * u * puls); lege(kernMantel, kernO, e_, .72 * u * puls); kernRohr.material.uniforms.l.value = kernMantel.material.uniforms.l.value = lang; o.ruck(.06);
-        if ((B.takt -= dt) <= 0) { B.takt = .08; treffLicht(e_, 1); if (o.wagenTreffer) o.wagenTreffer(e_, 1.8, .4); if (o.boden(e_.x, e_.z, e_.y + .4) > e_.y - .4) brand(V(e_.x, o.boden(e_.x, e_.z, e_.y + .4), e_.z), 1.5);
+        if ((B.takt -= dt) <= 0) { B.takt = .08; treffLicht(e_, 1); o.materialTreffer?.(e_,2); if (o.wagenTreffer) o.wagenTreffer(e_, 1.8, .4); if (o.boden(e_.x, e_.z, e_.y + .4) > e_.y - .4) brand(V(e_.x, o.boden(e_.x, e_.z, e_.y + .4), e_.z), 1.5);
           for (const e of G.slice()) { if (!lebt(e)) continue; tmp.set(e.pos.x, e.pos.y + 1.05, e.pos.z); const s = klemm(tmp2.copy(tmp).sub(kernO).dot(kernR), 0, lang); if (tmp2.copy(kernO).addScaledVector(kernR, s).distanceTo(tmp) > 1.35) continue; o.brichAb(e); o.schaden(e, 13, 'kick'); K.zaehler.treffer++; if (!e.boss) stosse(e, kernR.x, kernR.z, 7, 1.6); else e.staggerT = Math.max(e.staggerT || 0, .3); treffLicht(tmp.clone(), .7); } }
       }
       if (B.t > KERN.ende + .25) K.kern = null;

@@ -107,3 +107,25 @@ test('Turmkern trägt länger als die Außenstützen, Basis bleibt stehen',()=>{
   assert.equal([...world].some(c=>c.h>4),basis268);
  }
 });
+for(const [material,limit] of [['Glas',1],['Ziegel',3],['Beton',5],['Stahl',9],['Holz',2]]){
+ test('Kobalt trifft '+material+' im vierten Stock ohne Fundamentschaden',()=>{
+   const scene=new T.Scene(),wall=new T.Mesh(new T.BoxGeometry(12,21,12),new T.MeshStandardMaterial({name:material}));
+   wall.position.y=10.5;scene.add(wall);wall.updateMatrixWorld();
+   const koll={x0:-6,x1:6,z0:-6,z1:6,h:21};
+   const stadt=D.stadt(T,{szene:scene,haeuser:[{x:0,z:0,w:12,d:12,h:21,koll}],modell:()=>wall,
+     frei(){},details(){},sicht(){},spar:()=>true,trifft:()=>1,boden:()=>0});
+   const fest=(x,y)=>new T.Raycaster(V(x,y,7),V(0,0,-1),0,3).intersectObject(wall).length>0;
+   assert.ok(fest(0,13));
+   for(let j=1;j<limit;j++)assert.equal(stadt.strahl(V(0,13,6)).stufe,0);
+   assert.ok(fest(0,13));
+   assert.equal(stadt.strahl(V(0,13,6)).stufe,1);
+   assert.ok(!fest(0,13)&&fest(1.7,13)&&fest(0,2));
+   for(let j=0;j<35;j++)stadt.strahl(V(0,13,6));
+   assert.equal(stadt.liste.size,0);assert.equal(stadt.flecken.size,1);
+   assert.ok(stadt.flugteile.length<=18);
+   assert.ok(wall.geometry.attributes.uv.array.every(Number.isFinite));
+   assert.equal(stadt.strahl(V(0,30,6)),undefined);
+   for(let j=0;j<170;j++)stadt.takt(1/60);
+   assert.equal(stadt.flugteile.length,0);
+ });
+}

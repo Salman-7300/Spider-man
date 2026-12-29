@@ -9717,7 +9717,7 @@ function loadGlbAssets(done) {
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
       let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     };
-    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=28000':''),einlesen,undefined,finish);
+    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=29000':''),einlesen,undefined,finish);
     if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
     else standard();
   }
@@ -19843,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.80.0 · Stadt in Bewegung';
+const BAU_STAND = '2.90.0 · Stadt in Bewegung';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -53814,6 +53814,7 @@ function dynamikStart224(){
       }
     },
     spar:()=>EINST.grafik==='niedrig'||istTouch,
+    klirr:q=>SFX.glas?.(Math.min(.6,6/(1+player.pos.distanceTo(q)))),
     staub268:(q,j)=>{staubWolke(q,3+j*.44,.46);},
     einsturz:(q,hoch,haus)=>{
       if(hoch){
@@ -53831,7 +53832,11 @@ function dynamikStart224(){
         if(trupp){trupp.bergung=true;trupp.wartet=2.5;trupp.gross269=hoch}
       }
       for(const c of civilians){
-        if(c.pos.distanceToSquared(q)>(hoch?42*42:24*24))continue;
+        if(c.pos.distanceToSquared(q)>(hoch?42*42:24*24)||c.imWagen||c.getragen||Math.abs(c.pos.y-q.y)>5)continue;
+        if(c.state==='walk'&&c.pos.distanceToSquared(q)<(hoch?81:25)){
+          c.schreck190={t:elapsed,x:q.x,z:q.z};
+          if(!c.hilfeBar&&c.pos.distanceToSquared(q)<9&&!c.eventId&&!c.geisel)hurtCivilian(c,true);
+        }
         if(c.state==='hurt'&&c.hilfeBar)rettung224(c);
         else if(c.state==='walk'||c.state==='flee'){c.state='flee';c.fleeT=8;c.fleeFrom=q.clone()}
       }
@@ -59291,7 +59296,7 @@ function kraefteEinrichten() {
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => lerne(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },
     dach: (x, z) => { let h = null; for (const c of collidersNear(x, z)) if (!c.klein && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && (h === null || c.h > h)) h = c.h; return h; },
-    boden: groundY, koerper: collideBody, trifft: weltTreffer, frei: freieSicht, wagenZiel, wagenTreffer, innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
+    boden: groundY, koerper: collideBody, trifft: weltTreffer, frei: freieSicht, wagenZiel, wagenTreffer, materialTreffer:(q,k)=>!FILM?.an&&DYNAMIK224?.strahl(q,k), innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
     /* SCHATTEN taucht aus dem Rauch auf: was beim Haupthelden das Netz tut, tut hier jede Kraft. */
     schaden: (e, d, a) => { if (e.schatten && e.schatten.fenster > 0) schattenNetz(e); damageEnemy(e, d, a); }, brichAb: brichAngriffAb, funken: treffEffekt, hand: heroHandPos,
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, popup: popupScreen, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },

@@ -321,20 +321,20 @@
         float haut193=smoothstep(.03,.095,k193.z)*smoothstep(-.143,-.107,f193);
         float spec193=max(0.,dot(n193,h193));
         ${auge?`
-          float t193=1.-smoothstep(.001,.0028,length(vec2(abs(k193.x+.003)-.032,f193-.002)));
-          gl_FragColor.rgb+=e193*(vec3(.39,.55,.69)*pow(spec193,53.)+vec3(.61,.71,.75)*t193);
+          float t193=1.-smoothstep(.0007,.00145,length(vec2(abs(k193.x+.003)-.032,f193-.002)));
+          gl_FragColor.rgb+=e193*(vec3(.23,.25,.26)*pow(spec193,53.)+vec3(.33,.38,.42)*t193);
         `:`
           float w193=1.-smoothstep(.013,.05,length(vec2(a193-.051,f193+.039)));
           float li193=1.-smoothstep(.002,.015,length(vec2(1.9*max(a193-.013,0.),f193+.063)));
           float o193=1.-smoothstep(.003,.023,length(vec2(a193-.031,f193-.008)));
           vec3 farbe=gl_FragColor.rgb;
-          farbe*=vec3(1.+.102*w193,1.-.078*w193,1.-.077*w193)*(1.-.14*o193);
-          farbe=mix(farbe,farbe*vec3(1.095,.665,.69),li193*.68);
+          farbe*=vec3(1.+.024*w193,1.-.019*w193,1.-.019*w193)*(1.-.048*o193);
+          farbe=mix(farbe,farbe*vec3(1.095,.665,.69),li193*.24);
           float nase242=(1.-smoothstep(.006,.026,a193))*(1.-smoothstep(.006,.035,abs(f193+.031)));
           float schatten242=(1.-smoothstep(.003,.014,abs(a193-.023)))*(1.-smoothstep(.001,.013,abs(f193+.055)));
           farbe*=1.-.075*schatten242-.085*o193;
           farbe+=vec3(.053,.038,.031)*nase242*pow(spec193,14.);
-          farbe+=vec3(.049,.041,.036)*pow(spec193,22.)+vec3(.16,.047,.021)*pow(1.-clamp(dot(n193,v193),0.,1.),3.);
+          farbe+=vec3(.049,.041,.036)*pow(spec193,22.)+vec3(.043,.029,.023)*pow(1.-clamp(dot(n193,v193),0.,1.),3.);
           gl_FragColor.rgb=mix(gl_FragColor.rgb,farbe,e193*haut193);
         `}
       }`);
@@ -369,7 +369,7 @@
               vec3 f=position-vec3(0.,csGesicht.x,0.);
               csOrt=f;
               float breite=csGesicht.y, kinn=csGesicht.z, u=csZeit+csGesicht.w;
-              float oben=smoothstep(-.153,-.088,f.y)*(1.-csHut*.86);
+              float oben=.19*smoothstep(-.153,-.088,f.y)*(1.-csHut*.86);
               float kiefer=1.-smoothstep(-.082,-.019,f.y);
               transformed.x*=1.+oben*(.067*breite+.078*kiefer*kinn);
               transformed.y-=.008*kinn*kiefer*oben;
@@ -383,7 +383,7 @@
                 transformed.z+=.044*ansatz226*smoothstep(.018,.074,f.y);
                 transformed.y-=.012*ansatz226*smoothstep(.025,.069,f.y);
                 float strich=smoothstep(.014,.126,f.y)*(1.-.78*ansatz226);
-                float knick=.43*strich*(1.-csHut);
+                float knick=.18*strich*(1.-csHut);
                 transformed.y+=knick*(.009+.026*csSpiel.x+f.x*csSpiel.y*.23);
                 transformed.z+=knick*(.011*csSpiel.x-.019*csSpiel.w);
                 transformed.x+=.021*knick*csSpiel.x;
@@ -409,7 +409,7 @@
                 ${klasse==='auge' ? `
                   transformed.y-=blinzeln*(f.y*.96+.002);
                   transformed.z-=.007*blinzeln;
-                  transformed.x+=.0041*csMiene.z*(1.-blinzeln);
+                  transformed.x+=.0026*csMiene.z*(1.-blinzeln);
                   transformed.y+=.0028*csFolge.x*(1.-blinzeln);
                 ` : `
                   float lid=(1.-smoothstep(.012,.026,abs(a-.032)))*(1.-smoothstep(.010,.027,abs(f.y)))*vorne;
@@ -422,15 +422,15 @@
                   transformed.z+=blinzeln*lid*.004;
                   float mund=vorne*(1.-smoothstep(.024,.043,abs(f.y+.065)))*(1.-smoothstep(.042,.062,a));
                   float wange=smoothstep(.009,.032,a);
-                  float laecheln=csSpiel.z<0.?-.51:.023+csSpiel.z*.13+.07*sin(u*1.35);
+                  float laecheln=csSpiel.z<0.?-.24:.009*sin(u*1.35);
                   laecheln=clamp(laecheln+csMiene.x*(csSpiel.z<0.?1.:.26),-1.,1.);
                   float heben236=max(laecheln,0.)*(1.-smoothstep(.004,.029,abs(f.y+.034)))*vorne*wange;
-                  transformed.y+=.009*mund*wange*laecheln*(1.+.14*sign(f.x)*csSpiel.x)+.0038*heben236;
-                  transformed.z+=.0028*heben236;
+                  transformed.y+=.009*mund*wange*laecheln*(1.+.14*sign(f.x)*csSpiel.x)+.0006*heben236;
+                  transformed.z+=.0003*heben236;
                   transformed.y-=.0015*max(0.,laecheln)*lid*sign(f.y);
                   transformed.x+=.0025*sign(f.x)*mund*wange*laecheln;
                   float braue=(csSpiel.z<0.?1.:.58)*vorne*(1.-smoothstep(.004,.019,abs(f.y-.027)))*(1.-smoothstep(.045,.065,a));
-                  transformed.y+=braue*(.009*csMiene.y+.0034*csMiene.z*sign(f.x));
+                  transformed.y+=braue*(.0025*csMiene.y+.0034*csMiene.z*sign(f.x));
                   float nerv=smoothstep(.42,.93,csMiene.y);
                   transformed.y-=.0058*kiefer*vorne*nerv;
                   transformed.z+=.0022*mund*nerv;
@@ -440,9 +440,9 @@
                   transformed.x-=.004*sign(f.x)*mund*csFolge.y;
                   transformed.y+=.0026*braue*sign(f.x)*csFolge.y;
                   transformed.x-=.004*sign(f.x)*mund*csSilbe;
-                  transformed.y+=.0032*wange*mund*max(0.,laecheln);
+
                   transformed.y+=braue*(csSpiel.z<0.?((a-.032)*.27):.003*sin(.87*u+f.x*19.));
-                  transformed.z+=.008*csSpiel.x*vorne*(1.-smoothstep(.008,.028,a))*(1.-smoothstep(.012,.04,abs(f.y+.03)));
+                  transformed.z+=.002*csSpiel.x*vorne*(1.-smoothstep(.008,.028,a))*(1.-smoothstep(.012,.04,abs(f.y+.03)));
                 `}
               `}
             }`);
@@ -473,12 +473,12 @@
             float nah236=1.-smoothstep(1.3,3.8,length(vViewPosition));
             float punkt236=sin(csOrt.x*1021.+sin(y*491.))*sin(y*1289.+csOrt.z*372.);
             float sommersprossen236=smoothstep(.71,.95,punkt236)*wange*nah236*step(.43,csSpiel.y);
-            gl_FragColor.rgb*=1.-.19*lid-.19*sommersprossen236;
-            gl_FragColor.rgb+=vec3(.025,.007,.004)*nah236*wange*(.5+.5*sin(a*134.+y*59.));
+            gl_FragColor.rgb*=1.-.075*lid-.06*sommersprossen236;
+            gl_FragColor.rgb+=vec3(.005,.002,.001)*nah236*wange*(.5+.5*sin(a*134.+y*59.));
             gl_FragColor.rgb*=vec3(1.+.009*wange,1.-.037*wange,1.-.026*wange);
             float stoppeln=max(step(csSpiel.z,-.5),mod(csTyp226,2.)*step(.58,csSpiel.w))*smoothstep(.54,.91,csSpiel.y+abs(csOrt.x)*4.);
             float bart=(1.-smoothstep(-.079,-.048,y-a*.43))*(1.-smoothstep(.088,.125,-y))*vorn;
-            gl_FragColor.rgb*=1.-.38*stoppeln*bart;
+            gl_FragColor.rgb*=1.-.13*stoppeln*bart;
             if(abs(y)<.13 && vorn>.01 && length(vViewPosition)<6.){
               float nah226=vorn*(1.-smoothstep(3.,6.,length(vViewPosition)));
               float mann=mod(csTyp226,2.);
@@ -488,32 +488,32 @@
               float mund=abs(y+.066-.004*smoothstep(.011,.032,a));
               float lippe=(1.-smoothstep(.002,.010, mund))*(1.-smoothstep(.013,.031,a));
               vec3 farbe=gl_FragColor.rgb;
-              farbe*=1.-.32*bogen+.12*nase;
+              farbe*=1.-.17*bogen+.025*nase;
               farbe*=vec3(1.+.015*wange,1.-.029*wange,1.-.016*wange);
-              farbe*=mix(vec3(1.),vec3(.96,.76,.81),lippe*(1.-.69*mann));
+              farbe=mix(farbe,vec3(dot(farbe,vec3(.28,.57,.15))),lippe*.27);
               float kinn=smoothstep(.066,.086,-y+.45*a)*(1.-smoothstep(.092,.116,-y))*(1.-smoothstep(.069,.094,a));
               float schnurr=(1.-smoothstep(.003,.01,abs(y+.053+.31*a)))*smoothstep(.001,.009,a)*(1.-smoothstep(.029,.039,a));
               float dichte=csTyp226==5.?.68:csTyp226==3.?.52:csTyp226==1.?.23:.47;
               float haar=.94+.06*sin(csOrt.x*1396.+sin(y*1133.)*3.);
-              farbe*=1.-mann*dichte*haar*max(kinn,schnurr)*(1.-lippe);
+              farbe*=1.-mann*dichte*.34*haar*max(kinn,schnurr)*(1.-lippe);
               // Reduce baked blush and add only resolvable skin detail.
               float lum=dot(farbe,vec3(.2126,.7152,.0722));
-              farbe=mix(farbe,vec3(lum),.105+.14*wange);
+              farbe=mix(farbe,vec3(lum),.13+.03*wange);
               vec2 uvH=csOrt.xy*920.;
               float fein=1.-smoothstep(.7,2.7,max(fwidth(uvH.x),fwidth(uvH.y)));
               float pore=sin(uvH.x+sin(uvH.y*1.42))*sin(uvH.y+.53*sin(uvH.x));
               farbe*=1.+fein*.042*pore;
               float socket228=1.-smoothstep(.006,.023,length(vec2(a-.033,(y-.008)*1.41)));
               float cheek228=1.-smoothstep(.006,.028,length(vec2(a-.047,(y+.023)*1.7)));
-              farbe*=1.-.15*socket228+.075*cheek228;
+              farbe*=1.-.04*socket228+.012*cheek228;
               float age252=smoothstep(.35,.91,csSpiel.y);
               float fold252=abs(y+.033+max(0.,a-.013)*1.46);
               float rim252=1.-smoothstep(.0003,.0021,fold252);
-              farbe*=1.-.18*rim252*age252*smoothstep(.012,.019,a)*(1.-smoothstep(.029,.039,a));
+              farbe*=1.-.065*rim252*age252*smoothstep(.012,.019,a)*(1.-smoothstep(.029,.039,a));
               float lower252=abs(y+.012-.28*abs(a-.032));
               farbe*=1.-.14*age252*socket228*(1.-smoothstep(.0005,.0025,lower252));
               float lips252=(1.-smoothstep(.001,.0035,mund))*lippe;
-              farbe*=1.-.36*lips252;
+              farbe*=1.-.13*lips252;
               farbe+=vec3(.047,.014,.009)*lippe*(1.-lips252);
               farbe*=mix(vec3(1.),vec3(1.05,1.,.945),wange);
               farbe=mix(farbe,vec3(lum),.105*(1.-lippe));
@@ -528,17 +528,18 @@
             vec3 iris=mix(vec3(.86,.61,.41),vec3(.48,.79,.85),step(.61,csSpiel.w));
             vec3 auge226=gl_FragColor.rgb;
             float hell=dot(auge226,vec3(.21,.72,.07));
+            auge226=mix(auge226,vec3(.59,.55,.49),.17*smoothstep(.007,.011,length(vec2(abs(csOrt.x)-.031,csOrt.y))));
             float pigment=smoothstep(.012,.065,hell)*(1.-smoothstep(.17,.43,hell));
             auge226*=mix(vec3(.91,.90,.88),iris*1.32,pigment);
             float rad245=length(vec2(abs(csOrt.x)-.031,csOrt.y));
             float ring245=1.-smoothstep(.0007,.0019,abs(rad245-.0058));
             float theta252=atan(csOrt.y,abs(csOrt.x)-.031);
             auge226*=1.+.11*sin(theta252*31.+rad245*750.)*pigment;
-            auge226*=1.-.39*ring245;
-            auge226*=1.-.51*(1.-smoothstep(.0022,.0033,rad245));
+            auge226*=1.-.18*ring245;
+            auge226*=1.-.25*(1.-smoothstep(.0022,.0033,rad245));
             auge226+=vec3(.11,.14,.16)*(1.-smoothstep(.0005,.0015,length(vec2(abs(csOrt.x+.002)-.031,csOrt.y+.003))));
             auge226*=1.-.18*smoothstep(.001,.008,csOrt.y);
-            auge226+=vec3(.39,.43,.48)*(1.-smoothstep(.0006,.002,punkt));
+            auge226+=vec3(.13,.15,.17)*(1.-smoothstep(.0006,.002,punkt));
             gl_FragColor.rgb=mix(gl_FragColor.rgb,auge226,nahA);
           }`);
         });
@@ -621,7 +622,7 @@
                 float lippe=1.-smoothstep(.002,.012,abs(f+.062));
                 float crest=smoothstep(-.075,-.065,f)*(1.-smoothstep(-.063,-.056,f));
                 float seite=smoothstep(.002,.022,a)*sign(position.x);
-                transformed.x+=.0062*mund*seite*csLippen.y;
+                transformed.x+=.004*mund*seite*csLippen.y;
                 transformed.z+=mund*(.006*lippe*csLippen.x-.004*crest*csLippen.z);
                 transformed.y+=mund*crest*.003*csLippen.z;
                 transformed.z+=.0036*lippe*laut*mund;
@@ -656,18 +657,18 @@
           for(let i=0;i<p.count;i++){
             const x=p.getX(i),y=p.getY(i)-y0,z=p.getZ(i),w=Math.abs(x);
             if(haar){
-              const spitze=i<144?0:((i-144)%25)/24;
+              const spitze=i<152?0:Math.floor((i-152)%25/5)/4;
               const oben=Math.max(0,Math.min(1,(y-.038)*14));
-              const lang=id===2&&i>=494&&i<844?spitze*spitze:0;
+              const lang=id===2&&i>=502&&i<852?spitze*spitze:0;
               p.setXYZ(i,x+oben*(id===1?.018:-.005)+Math.sin(y*82)*.007*lang,
-                y+y0+oben*(id===1?.022:id===0?-.003:.009)-lang*.066,
+                y+y0+oben*(id===1?.005:id===0?-.006:.001)-lang*.047-Math.max(0,y-.114)*.62,
                 z+oben*.006*Math.sin(x*63+id)-lang*.012);
             }else if(y>-.16&&y<.113&&z>.015){
               const b=(u,v,a,h)=>Math.exp(-(((w-u)/a)**2+((y-v)/h)**2))*Math.min(1,(z-.015)*24);
-              const kiefer=b(.061,-.078,.034,.036),kinn=b(.012,-.098,.032,.021);
-              const nase=b(0,-.031,.014,.021),wange=b(.055,-.032,.028,.021);
-              p.setXYZ(i,x+Math.sign(x)*r*(.009*kiefer-.004*wange+.002*nase),
-                y+y0+r*(.004*kinn-.003*nase),z+r*(.008*nase-.005*kinn+.004*wange+.003*b(.028,.026,.034,.016)));
+              const kiefer=b(.061,-.078,.034,.043),kinn=b(.012,-.098,.032,.021);
+              const nase=b(0,-.031,.014,.021);
+              p.setXYZ(i,x+Math.sign(x)*r*(.0034*kiefer+.0006*nase),
+                y+y0+r*(.001*kinn-.0015*nase),z+r*(.002*nase-.001*kinn+.001*b(.028,.026,.034,.016)));
             }
           }
           if(haar)g.computeVertexNormals();
@@ -731,7 +732,7 @@
           if(z.length===52)for(let j=0;j<2;j++){
             const i=24+j*14,seite=j?1:-1,m=.8+.18*seite*blick;
             const blinzeln=Math.max(0,1-Math.abs(((t+a.versatz+j*.013)%4.7)-2.1)*9);
-            z[i]=blinzeln;z[i+1]=blinzeln*.82;z[i+2]=z[3]*.75;
+            z[i]=blinzeln*.25;z[i+1]=blinzeln*.2;z[i+2]=z[3]*.75;
             z[i+3]=b*m;z[i+4]=f*.38;z[i+5]=rund*.63;z[i+6]=b*.68;
             z[i+7]=f*m;z[i+8]=b*m;z[i+9]=sprech*vokal*m;
             z[i+10]=sprech*(1-vokal)*m;z[i+11]=rund*(1-sprech);
