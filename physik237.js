@@ -90,21 +90,36 @@
         wurfraum.removeRigidBody(b);
       }
     }
-    // 2.44: Two isolated simulation slots. A despawned actor cannot leak
-    // WASM worlds: the next occupant explicitly frees the older slot.
+    // One physics tick for the whole crowd. Per-actor scenery uses separate
+    // filter bits so a roof underneath A cannot become an invisible floor for B.
     const slots244=[];
+    let raum=null,frame=0,last=-1;
+    function bild254(){
+      frame++;
+      for(const slot of [...slots244])if(frame-slot.seen>120)slot.ende();
+    }
     function sturz244(T,S,o){
-      if(slots244.length===2)slots244.shift().ende();
-      const world=new R.World({x:0,y:-17.5,z:0});
+      if(slots244.length===2)slots244[0].ende();
+      const world=raum ||= new R.World({x:0,y:-17.5,z:0});
       let live=true;
-      const ende=()=>{if(live){live=false;world.free()}};
-      const slot={ende};
+      const bodies=[],wall=new Map(),bit=slots244.some(z=>z.bit===1)?2:1;
+      const ende=()=>{
+        if(!live)return;
+        live=false;
+        slots244.splice(slots244.indexOf(slot),1);
+        for(const c of wall.values())world.removeCollider(c,false);
+        for(const body of bodies)world.removeRigidBody(body);
+        if(!slots244.length){world.free();raum=null;last=-1}
+      };
+      const slot={ende,bit,seen:frame};
       slots244.push(slot);
+      const umgebung=((bit<<2)<<16)|bit;
+      const figur=(bit<<16)|3|(bit<<2);
       try{
         const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), Q=()=>new T.Quaternion();
         const p=S.p, mass=S.masz, right=p[13].clone().sub(p[10]).normalize();
         const forward=V(Math.sin(S.blick),0,Math.cos(S.blick));
-        const up=V(0,1,0), parts=[], rot=[], wall=new Map();
+        const up=V(0,1,0), parts=[], rot=[];
         world.numSolverIterations=6;
         function part(a,b,r,kg){
           const center=p[a].clone().lerp(p[b],.5), v=S.v[a].clone().lerp(S.v[b],.5).clampLength(0,20);
@@ -116,7 +131,8 @@
           const rad=r*mass;
           const shape=len<.01?R.ColliderDesc.ball(rad):R.ColliderDesc.capsule(Math.max(.01,len*.5-rad*.56),rad)
             .setRotation(Q().setFromUnitVectors(up,delta.normalize()));
-          world.createCollider(shape.setFriction(.87).setRestitution(.059).setMass(kg),body);
+          bodies.push(body);
+          world.createCollider(shape.setCollisionGroups(figur).setFriction(.87).setRestitution(.059).setMass(kg),body);
           const k=parts.length;parts.push({body,center});rot[k]=Q();return k;
         }
         const motoren=[];
@@ -153,7 +169,8 @@
           bind(i,a);bind(i+1,b);bind(i+2,end);links.push({i,a,b,end});
         }
         const floor=world.createRigidBody(R.RigidBodyDesc.fixed());
-        world.createCollider(R.ColliderDesc.cuboid(5,.12,5).setFriction(.94),floor);
+        bodies.push(floor);
+        world.createCollider(R.ColliderDesc.cuboid(5,.12,5).setCollisionGroups(umgebung).setFriction(.94),floor);
         let lastWalls;
         function scene(){
           const h=p[0],y=o.boden(h.x,h.z,h.y+.38);
@@ -169,7 +186,7 @@
             if(!wall.has(key)){
               const box=R.ColliderDesc.cuboid((c.x1-c.x0)/2,(c.h-min)/2,(c.z1-c.z0)/2)
                 .setTranslation((c.x0+c.x1)/2,(min+c.h)/2,(c.z0+c.z1)/2);
-              wall.set(key,world.createCollider(box));
+              wall.set(key,world.createCollider(box.setCollisionGroups(umgebung)));
             }
             if(wanted.size>=32)break;
           }
@@ -186,8 +203,12 @@
             const kraft=S.t<.19?1:S.t<.52?.12:.56;
             for(const m of motoren)m.j.configureMotorPosition(m.ziel,42*kraft,4*kraft);
           }
-          world.timestep=dt/n;
-          for(let j=0;j<n;j++)world.step();
+          slot.seen=frame;
+          if(!frame||last!==frame){
+            last=frame;
+            world.timestep=dt/n;
+            for(let j=0;j<n;j++)world.step();
+          }
           for(let k=0;k<parts.length;k++){
             const q=parts[k].body.rotation();
             rot[k].set(q.x,q.y,q.z,q.w);
@@ -204,7 +225,29 @@
         return {step,ende,rot,links,motoren:motoren.length};
       }catch(err){ende();throw err}
     }
-    return {sturz244,wurf,takt,entfernen,stats,hat:f=>active.has(f),anzahl:()=>active.size};
+    // Short lived island per damaged bay. Coordinates relative to the facade.
+    function platten257(anzahl,breite,hoehe){
+      const w=new R.World({x:0,y:-18,z:0}),teile=[];
+      w.timestep=1/60;
+      w.createCollider(R.ColliderDesc.cuboid(18,.2,15).setTranslation(0,-.18,0));
+      for(let j=0;j<anzahl;j++){
+        const reihe=Math.floor(j/2),seite=j%2?1:-1;
+        const y=1.5+(hoehe-2.4)*(reihe+.5)/(anzahl/2),r=breite*.205;
+        const body=w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(seite*breite*.235,y,-1.3)
+          .setLinvel(seite*(.48+.12*(j%3)),0,.9+Math.sin(j)*.68)
+          .setAngvel(.35*Math.cos(j),.25*Math.sin(j),seite*(.55+.21*(j%4))).setCcdEnabled(true));
+        w.createCollider(R.ColliderDesc.cuboid(r,.145,.91).setFriction(.87).setRestitution(.06),body);
+        body.setEnabled(false);teile.push({body,ab:reihe*.058,aktiv:false});
+      }
+      let tick=0;
+      return {teile,schritt(t){
+        while(tick/60<t){
+          for(const k of teile)if(!k.aktiv&&tick/60>=k.ab){k.body.setEnabled(true);k.aktiv=true}
+          w.step();tick++;
+        }
+      },ende:()=>w.free()};
+    }
+    return {platten257,bild254,anzahl254:()=>slots244.length,sturz244,wurf,takt,entfernen,stats,hat:f=>active.has(f),anzahl:()=>active.size};
   }
   root.CITY_PHYSIK237={simulation};
   if(typeof document!=='undefined'){

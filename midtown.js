@@ -725,6 +725,7 @@ function bauen(T, o) {
     // und die Kollisionsform jedes Turms bleiben identisch.
     if(h<42){
       if(h>9 && house.visual==='merged'){
+        const start257=deco.length;
         const stone = x>=330 ? 0x7d5140 : z>75 ? 0x9f7158 : 0x827a71;
         for(const [dy,col] of [[.33,stone],[.56,0x44332f],[1.21,stone]])
           deco.push({w:w+.13,h:.16,d:d+.13,x,y:h+o.slab-dy,z,farbe:col});
@@ -737,6 +738,7 @@ function bauen(T, o) {
             deco.push({x:x-1.6+j*.99,y:h+o.slab+1.91-l*.5,z:z-d*.5+1,w:.69,h:l,d:.025,farbe:[0xeee3cb,0x4b657e,0xb0473c,0xccae87][j],rx:-.12});
           }
         }
+        house.dach257?.push(...deco.slice(start257));
       }
       continue;
     }

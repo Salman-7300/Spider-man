@@ -100,7 +100,7 @@
     function neu(e, z, w) { const R = e.kran; R.z = z; R.t = 0; R.gemacht = false; Object.assign(R, w || {}); if (offen(R)) { R.satt = 0; R.fest = false; } }
     const frei = (x, z, y) => o.platz(x, z, y);
     function waehle(e) {
-      if (S.haus > .4 && !S.schrott && e.kran.uhr > 9 && e.kran.uhr - (e.kran.hausT ?? -10) > 17) { const q = hauswand(e); e.kran.hausT = e.kran.uhr; if (q) { S.wand = q; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; neu(e, 'zumHaus', { stoer: 0, noch: 3 }); S.zaehler.haus = (S.zaehler.haus || 0) + 1; o.klang('motor'); sage('haus', 'Er geht auf das Haus los! Schlag auf ihn ein, bis er ablässt!'); return; } }
+      if (S.haus > .4 && !S.schrott && e.kran.uhr > 9 && e.kran.uhr - (e.kran.hausT ?? -10) > 17) { const q = hauswand(e); e.kran.hausT = e.kran.uhr; if (q) { S.wand = q; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; neu(e, 'zumHaus', { stoer: 0, noch: 3, schlag259:0, warn259:false }); S.zaehler.haus = (S.zaehler.haus || 0) + 1; o.klang('motor'); sage('haus', 'Er geht auf das Haus los! Schlag auf ihn ein, bis er ablässt!'); return; } }
       const R = e.kran, d = e.pos.distanceTo(p.pos);
       // Später Wechsel der Distanz. Ein ausgewichener Wurf eröffnet eine Konterchance.
       if(R.phase>0 && R.letzte==='wurf' && !R.hat && d>5 && d<15 && !S.schrott){
@@ -140,8 +140,14 @@
         case 'reisst': { P = mix(H.zieht2, H.steht, glatt(R.t / .5)); if (R.t > .5) neu(e, 'steht'); break; }
         /* ---- Er geht auf das Haus los: hingehen, ausholen, Wand treffen ---- */
         case 'zumHaus': { const q = S.wand, ax = q.sx - e.pos.x, az = q.sz - e.pos.z, l = Math.hypot(ax, az); dreh(l > .5 ? Math.atan2(ax, az) : q.a, 8); if (l > .35 && R.t < 6) { const s = Math.min(l, 4.4 * dt); e.pos.x += ax / l * s; e.pos.z += az / l * s; e.pos.y = o.boden(e.pos.x, e.pos.z, e.pos.y + .8); gang = 4.4; } else { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } if (gestoert(e)) break; break; }
-        case 'hausHolt': { dreh(S.wand.a, 9); const u = R.t / (1.85-.18*R.phase); P = mix(H.steht, H.ausholt, glatt(u * 1.4)); if (gestoert(e)) break; if (u >= 1) { neu(e, 'hausSchlag', { stoer: R.stoer, noch: R.noch - 1, hat: false }); setz('wurf', { d: .24 }); B.ziel.set(S.wand.x, S.wand.y, S.wand.z); o.klang('sausen'); } break; }
-        case 'hausSchlag': { P = mix(H.ausholt, H.wirft, glatt(R.t / .16)); if (!R.hat && B.m === 'wurf' && B.t >= B.d) { R.hat = true; S.haus = Math.max(0, Math.round((S.haus - .2)*10)/10); o.klang('krach'); o.klang('wucht'); o.ruck(.45); o.funken(B.pos, 2, 0xffd9a0); o.hausTreffer(B.pos.clone(), V(-Math.sin(S.wand.a), 0, -Math.cos(S.wand.a))); o.popupWelt('Haus ' + Math.round(S.haus * 100) + ' %', B.pos, S.haus > .5 ? '#ffd0a0' : '#ff8a7a'); setz('zurueck', { d: .7 }); } if (gestoert(e)) break; if (R.t > 1.15) { if (R.noch > 0 && S.haus > .4) { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } else neu(e, 'steht'); } break; }
+        case 'hausHolt': { dreh(S.wand.a, 9); const final259=R.noch===1;
+          const u = R.t / (final259?2.45:1.85-.18*R.phase);
+          if(final259 && !R.warn259){R.warn259=true;o.ring(V(S.wand.x,e.pos.y+.1,S.wand.z),4.6,0xff682f,1.3)}
+           P = mix(H.steht, H.ausholt, glatt(u * 1.4)); if (gestoert(e)) break; if (u >= 1) { neu(e, 'hausSchlag', { stoer: R.stoer, noch: R.noch - 1, hat: false }); setz('wurf', { d: .24 }); B.ziel.set(S.wand.x, S.wand.y, S.wand.z); o.klang('sausen'); } break; }
+        case 'hausSchlag': { P = mix(H.ausholt, H.wirft, glatt(R.t / .16)); if (!R.hat && B.m === 'wurf' && B.t >= B.d) { R.hat = true; S.haus = Math.max(0, Math.round((S.haus - .2)*10)/10); o.klang('krach'); o.klang('wucht'); o.ruck(.45); o.funken(B.pos, 2, 0xffd9a0); R.schlag259=(R.schlag259||0)+1;
+          o.hausTreffer(B.pos.clone(), V(-Math.sin(S.wand.a), 0, -Math.cos(S.wand.a)),R.schlag259===2?2:1);
+          if(R.schlag259===2)o.popupWelt('Stützen brechen! Jetzt unterbrechen!',e.pos,'#ffb452');
+           o.popupWelt('Haus ' + Math.round(S.haus * 100) + ' %', B.pos, S.haus > .5 ? '#ffd0a0' : '#ff8a7a'); setz('zurueck', { d: .7 }); } if (gestoert(e)) break; if (R.t > 1.15) { if (R.noch > 0 && S.haus > .4) { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } else neu(e, 'steht'); } break; }
         case 'dreht': { const u = R.t / .75; P = mix(H.steht, H.kreis0, glatt(u * 1.6)); dreh(zum, 5); if (u >= 1) { neu(e, 'kreisel', { runde: 0, hieb: 0 }); setz('kreist', { w: e.facing - 1.9, r: 2.2, mitte: V(), hoehe: 0 }); } break; }
         case 'kreisel': {
           const ges = W.runden[R.phase] * 6.283, u = klemm(R.runde / ges, 0, 1), s = W.drehung[R.phase] * klemm(R.t / .5, .35, 1) * (1 - .55 * klemm((u - .88) / .12, 0, 1)); B.w += s * dt; R.runde += s * dt; e.facing = B.w; const ruhe = 1.6 * dt; if (d > 2.4 && frei(e.pos.x + dx / d * ruhe, e.pos.z + dz / d * ruhe, e.pos.y)) { e.pos.x += dx / d * ruhe; e.pos.z += dz / d * ruhe; }

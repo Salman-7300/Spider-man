@@ -500,6 +500,16 @@
               float socket228=1.-smoothstep(.006,.023,length(vec2(a-.033,(y-.008)*1.41)));
               float cheek228=1.-smoothstep(.006,.028,length(vec2(a-.047,(y+.023)*1.7)));
               farbe*=1.-.15*socket228+.075*cheek228;
+              float age252=smoothstep(.35,.91,csSpiel.y);
+              float fold252=abs(y+.033+max(0.,a-.013)*1.46);
+              float rim252=1.-smoothstep(.0003,.0021,fold252);
+              farbe*=1.-.18*rim252*age252*smoothstep(.012,.019,a)*(1.-smoothstep(.029,.039,a));
+              float lower252=abs(y+.012-.28*abs(a-.032));
+              farbe*=1.-.14*age252*socket228*(1.-smoothstep(.0005,.0025,lower252));
+              float lips252=(1.-smoothstep(.001,.0035,mund))*lippe;
+              farbe*=1.-.36*lips252;
+              farbe+=vec3(.047,.014,.009)*lippe*(1.-lips252);
+              farbe*=mix(vec3(1.),vec3(1.05,1.,.945),wange);
               farbe=mix(farbe,vec3(lum),.105*(1.-lippe));
               farbe+=vec3(.043,.024,.016)*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
               farbe+=vec3(.022,.016,.013)*max(0.,1.-lum*3.)*smoothstep(-.105,-.032,y);
@@ -516,7 +526,9 @@
             auge226*=mix(vec3(.91,.90,.88),iris*1.32,pigment);
             float rad245=length(vec2(abs(csOrt.x)-.031,csOrt.y));
             float ring245=1.-smoothstep(.0007,.0019,abs(rad245-.0058));
-            auge226*=1.-.32*ring245;
+            float theta252=atan(csOrt.y,abs(csOrt.x)-.031);
+            auge226*=1.+.11*sin(theta252*31.+rad245*750.)*pigment;
+            auge226*=1.-.39*ring245;
             auge226*=1.-.51*(1.-smoothstep(.0022,.0033,rad245));
             auge226+=vec3(.11,.14,.16)*(1.-smoothstep(.0005,.0015,length(vec2(abs(csOrt.x+.002)-.031,csOrt.y+.003))));
             auge226*=1.-.18*smoothstep(.001,.008,csOrt.y);
@@ -656,6 +668,17 @@
         z[1]=Math.min(1,besorgt);
         z[2]=Math.min(1,a.silbe.value);
         z[3]=Math.min(1,Math.max(0,d.y-.36*besorgt));
+        if(z.length>=24){
+          const sprech=z[2],f=z[0],b=z[1],blick=d.z,rund=Math.min(1,Math.max(0,a.impuls.y));
+          for(let j=0;j<2;j++){
+            const l=4+j*6, asym=.73+(j?1:-1)*.25*blick;
+            z[l]=b*.47;z[l+1]=z[3]*asym;z[l+2]=f*asym;
+            z[l+3]=Math.max(d.w,.32*f);z[l+4]=f*.64;z[l+5]=b*.41*asym;
+          }
+          z[16]=rund;z[17]=sprech*(1-rund);z[18]=sprech*.67;
+          z[19]=sprech*.54;z[20]=rund*.4;z[21]=b*.55;
+          z[22]=Math.max(b,f*.25);z[23]=Math.max(sprech*.68,b*.53);
+        }
       }
       if(!['idle','walk','warten','sitzen'].includes(key))return;
       if(!a.basis) a.basis=['neck','head','spine2','leftshoulder','rightshoulder','leftforearm','rightforearm'].map(n=>v.knochen[n]).filter(Boolean)

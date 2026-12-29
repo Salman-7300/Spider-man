@@ -51,3 +51,15 @@ test('Nicht tödlicher Sturz aktiviert zehn Gelenkmotoren, bleibt endlich und l�
  }
  assert.ok(s.still && !s.rig244);
 });
+test('Gleichzeitige Stürze teilen einen Takt und werden separat abgeräumt',async()=>{
+ const engine=CITY_PHYSIK237.simulation(await init);
+ const [a,x]=start(engine),[b,y]=start(engine);
+ assert.equal(engine.anzahl254(),2);
+ for(let i=0;i<12;i++){
+   engine.bild254();a.schritt(x,1/60);b.schritt(y,1/60);
+   assert.ok(x.rapier244&&y.rapier244&&x.p[0].distanceTo(y.p[0])<3);
+ }
+ assert.ok(x.p[0].distanceTo(y.p[0])>.05);
+ x.rig244.ende();assert.equal(engine.anzahl254(),1);
+ engine.bild254();b.schritt(y,1/60);assert.ok(y.rapier244);y.rig244.ende();assert.equal(engine.anzahl254(),0);
+});

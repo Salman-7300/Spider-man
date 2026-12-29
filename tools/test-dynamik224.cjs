@@ -49,3 +49,36 @@ test('Stützenbruch öffnet Obergeschoss, lässt Trümmer zur Ruhe kommen und al
  for(let i=0;i<180;i++)d.takt(1/60);
  assert.equal(d.stuerze.length,0);assert.equal(d.flugteile.length,0);
 });
+test('Abriss kündigt den letzten Schlag einmal an und kann noch unterbrochen werden',()=>{
+ const window={};require('node:vm').runInNewContext(require('fs').readFileSync(require.resolve('../abriss.js'),'utf8'),{window});
+ const player={pos:V(4,0,0),onGround:true,vel:V()};let rings=0;
+ const S=window.CITY_ABRISS(T,{player,szene:new T.Scene(),ring(){rings++},ruck(){},klang(){},leiste(){},zeit:()=>1,popupWelt(){}});
+ const e={pos:V(),facing:0,vel:V(),visual:{root:new T.Group(),play(){}}};S.beginne(e);
+ S.wand={x:1,y:2,z:0,a:0};Object.assign(e.kran,{z:'hausHolt',noch:1,stoer:0});
+ for(let i=0;i<5;i++)S.fuehrt(e,.02);
+ assert.equal(rings,1);e.kran.stoer=4;S.fuehrt(e,.02);assert.equal(e.kran.z,'schwindel');
+});
+test('Stadthaus verliert Dach und Kollision, Schaden übersteht einen Neustart',()=>{
+ const original=global.localStorage;
+ let speicher,alarme=0;
+ global.localStorage={getItem:()=>speicher,setItem:(k,v)=>speicher=v};
+ function haus(){
+  const szene=new T.Scene(),m=new T.Mesh(new T.BoxGeometry(12,21,12),new T.MeshBasicMaterial());
+  m.position.y=10.5;szene.add(m);
+  const koll={x0:-6,x1:6,z0:-6,z1:6,h:21},world=new Set([koll]);
+  const d=D.stadt(T,{szene,seed:10,haeuser:[{x:0,z:0,w:12,d:12,h:21,koll}],modell:()=>m,
+    frei(){},details(){},alarm(){},sicht(){},spar:()=>true,add:c=>world.add(c),entferne:c=>world.delete(c),
+    einsturz:()=>alarme++,trifft:()=>1,boden:()=>0});
+  d.laden();return {d,world,m};
+ }
+ try{
+  const a=haus();for(let i=0;i<6;i++)a.d.treffer(V(0,1,6));
+  for(let i=0;i<250;i++)a.d.takt(1/60);
+  for(const {d,world,m} of [a,haus()]){
+   assert.equal(d.liste.get(0).stufe,5);assert.equal(d.stuerze.length,0);
+   assert.ok([...world].every(c=>c.h<=2));
+   assert.equal(m.geometry.index.count,0);
+  }
+  assert.equal(alarme,2);
+ }finally{global.localStorage=original}
+});

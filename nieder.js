@@ -44,12 +44,25 @@
         if (N.t < N.liegt) return true;
         /* Lage merken: von hier aus steht er auf. Fuesse zeigen nach vorn. */
         const P = N.S.p, f = b.addVectors(P[12], P[15]).multiplyScalar(.5).sub(P[3]); N.blick = Math.atan2(f.x, f.z); N.hp = k.hips.getWorldPosition(V()); N.hq = k.hips.getWorldQuaternion(Q()); N.bild = []; for (const n in k) if (n !== 'hips' && k[n].isBone) N.bild.push([k[n], k[n].quaternion.clone()]);
+        // Niedrigere Schulter bestimmt die Stützseite. Auf dem Bauch
+        // erst über die Seite drehen, dann in die Aufstehpose überblenden.
+        const quer=V().subVectors(P[7],P[4]).normalize(),hoch=V().subVectors(P[2],P[0]).normalize();
+        N.seite=quer.y<0?1:-1;
+        N.bauch=V().crossVectors(quer,hoch).y<-.32;
+        N.stuetz=Math.min(1,Math.abs(quer.y)+.22);
         N.ph = 2; N.t = 0; e.facing = N.blick; const g = N.hoch, x = N.hp.x - Math.sin(N.blick) * auf(VOR, 0) * g, z = N.hp.z - Math.cos(N.blick) * auf(VOR, 0) * g; N.ort = V().set(x, o.boden(x, z, N.hp.y + .5), z);
       }
-      const u = N.t / N.dauer, w = weich(N.t / .42); e.pos.copy(N.ort); o.koll(e); v.root.position.copy(e.pos); v.root.rotation.set(0, N.blick, 0); v.root.updateMatrixWorld(true); v.probe('g_auf', Math.min(.999, u)); const hip = k.hips, g = N.hoch;
+      const u = N.t / N.dauer, w = weich(N.t / (N.bauch?.52:.39)); e.pos.copy(N.ort); o.koll(e); v.root.position.copy(e.pos); v.root.rotation.set(0, N.blick, 0); v.root.updateMatrixWorld(true); v.probe('g_auf', Math.min(.999, u)); const hip = k.hips, g = N.hoch;
       a.set(e.pos.x + Math.sin(N.blick) * auf(VOR, u) * g, e.pos.y + auf(HOCH, u) * g + .05 * (1 - weich(u * 2.2)), e.pos.z + Math.cos(N.blick) * auf(VOR, u) * g);
       hip.getWorldQuaternion(q); hip.position.copy(hip.parent.worldToLocal(b.copy(N.hp).lerp(a, w))); hip.parent.getWorldQuaternion(q2).invert(); hip.quaternion.copy(q2.multiply(q.copy(N.hq).slerp(hip.getWorldQuaternion(Q()), w)));
       if (w < 1) for (const [c, alt] of N.bild) { const ziel = q.copy(c.quaternion); c.quaternion.copy(alt).slerp(ziel, w); }
+      const kraft=Math.sin(Math.PI*Math.min(1,u/.68))**2;
+      if(kraft>0){
+        const arm=N.seite>0?k.rightarm:k.leftarm;
+        if(arm)arm.rotateZ(-N.seite*.21*kraft*N.stuetz);
+        if(k.spine2)k.spine2.rotateZ(N.seite*kraft*(N.bauch?.24:.12));
+        if(k.head)k.head.rotateX(-.11*kraft);
+      }
       if (u >= 1) { const B = []; for (const n in k) if (k[n].isBone) B.push([k[n], k[n].quaternion.clone()]); ende(e); e.staggerT = .05; e.nachPose = { t: 0, B }; e.attackCd = Math.max(e.attackCd || 0, .7); if (e.fuss) e.fuss.aus = true; e.fussW = 0; }
       return true;
     };

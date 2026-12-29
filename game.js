@@ -7456,7 +7456,7 @@ function sammleHausBox(w, h, d, x, y, z, texIdx, modell, hf, index) {
   dach.setAttribute('normal', new THREE.Float32BufferAttribute(td.n, 3));
   dach.setAttribute('uv', new THREE.Float32BufferAttribute(td.u, 2));
   const k = kachelSchluessel(x, z);
-  wand.userData.haus224=index;
+  wand.userData.haus224=index;dach.userData.haus224=index;
   const w2 = modell ? hausWaendeFall : hausWaendeProd;
   const d2 = modell ? hausDaecherFall : hausDaecherProd;
   inEimer(w2, texIdx + '|' + k, wand);
@@ -7523,6 +7523,7 @@ function baueHausMeshes() {
       const m = new THREE.Mesh(fasseGeometrien(liste), dachMat);
       m.castShadow = true; m.receiveShadow = true;
       cityGroup.add(m);
+      m.userData.bauten=liste.map(g=>g.userData.haus224);
       /* Die Dachplatten gehoeren zur selbstgebauten Kiste und muessen mit
          ihr verschwinden, sobald ein echtes Gebaeudemodell darueber
          steht: das Modell bringt sein eigenes Dach mit, die alte Platte
@@ -8361,6 +8362,7 @@ function makeBuildingMesh(w, h, d, x, z, schau, info) {
   const uferEcke=x>SHORE_X0 && x<SHORE_X0+22 && z>15 && z<36 && h>13 && h<=55 && w>=7 && d>=7;
   const tankX=x-w*.5+1.95,tankZ=z-d*.5+1.95;
   const belegt=uferEcke ? (px,pz,bx,bz)=>Math.abs(px-tankX)<1.76+bx/2 && Math.abs(pz-tankZ)<1.76+bz/2 : null;
+  const dachStart257=DEKO_KOPIE.length;
   schmueckeHaus(w, h, d, x, z, null, schau, hf, belegt);
   _bauJetzt = bauVorher;
   /* Das ganze Dach ist frei - es steht nichts mehr darauf, was Platz
@@ -8417,6 +8419,7 @@ function makeBuildingMesh(w, h, d, x, z, schau, info) {
       break;
     }
   }
+  kiste.dach257=DEKO_KOPIE.slice(dachStart257);
   if (h > 55 && Math.random() < 0.5) {
     /* Wasserturm: alle Türme teilen sich eine Geometrie und werden als
        Instanzen gezeichnet – das kostet zusammen einen Zeichenaufruf. */
@@ -8478,7 +8481,7 @@ function baueWassertuerme() {
   const mesh = new THREE.InstancedMesh(geo,
     new THREE.MeshLambertMaterial({ vertexColors: true }), wassertuerme.length);
   const m = new THREE.Matrix4();
-  wassertuerme.forEach((t, i) => { m.makeTranslation(t.x, t.y, t.z); mesh.setMatrixAt(i, m); });
+  wassertuerme.forEach((t, i) => { m.makeTranslation(t.x, t.y, t.z); mesh.setMatrixAt(i, m); t.mesh=mesh;t.idx=i; });
   /* ---- Der Tank ist fest, die Beine sind es nicht ----
      Die Masse stehen oben in nimm(): vier Beine von 0 bis 1,6 m (je
      9 cm dick), darauf der Tank von 1,3 bis 3,9 m mit 1,4 bis 1,6 m
@@ -9714,7 +9717,7 @@ function loadGlbAssets(done) {
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
       let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     };
-    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=25000':''),einlesen,undefined,finish);
+    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=26000':''),einlesen,undefined,finish);
     if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
     else standard();
   }
@@ -19840,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.50.0 · Gesichter, Körperphysik und Gebäudeschäden';
+const BAU_STAND = '2.60.0 · Stadt in Bewegung';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -46409,6 +46412,7 @@ function flussGegner(dt) {
     if (!e.boss && !e.nieder && !e.greift && !e.gepackt && !e.gehalten && !e.anWand) FLUSS.platz(e, v, dt, !!e.attack); }
 }
 function updateEnemies(dtBild) {
+  globalThis.CITY_PHYSIK237?.welt?.bild254?.();
   if (FLUSS) { FLUSS.bild++; for (const e of enemies) if (e && e.visual) FLUSS.vorher(e.visual); }
   verteileAngriffsrechte(dtBild);
   if (GANGKAMPF) GANGKAMPF.gruppe(dtBild);
@@ -52872,7 +52876,9 @@ function respVorOrt(ein, dt) {
 /* Arbeit: sichern bzw. versorgen. */
 function respArbeit(ein, dt) {
   if (ein.art === 'feuer') {      // geloescht wird, bis nichts mehr brennt
-    if (ein.t < 60 && (ein.t < 3 || UNFALL && (UNFALL.brennend(ein.evId) || UNFALL.nachloeschen(ein.evId)))) return;
+    if(ein.bergung){
+      if(ein.t<12)return;
+    }else if (ein.t < 60 && (ein.t < 3 || UNFALL && (UNFALL.brennend(ein.evId) || UNFALL.nachloeschen(ein.evId)))) return;
     respErledige(ein); ein.zustand = 'ABFAHRT'; ein.t = 0; for (const p of ein.leute) { p.zustand = 'ZURUECK'; p.route = null; } return;
   }
   /* War der Spieler schneller, bleibt nur eine kurze Nachkontrolle. */
@@ -53039,7 +53045,7 @@ function respPerson(ein, p, dt) {
     v.bodenAusgleich(Math.min(1, dt * 12));
     if (v.zehenAusgleich) v.zehenAusgleich(groundY(p.pos.x, p.pos.z, p.pos.y), 1);
   }
-  if (ein.art === 'feuer' && UNFALL) { if (p.zustand === 'ARBEIT') UNFALL.arbeit(ein, p, ein.leute.indexOf(p), dt); else if (p.gelegt) { p.gelegt = false; } }
+  if (ein.art === 'feuer' && !ein.bergung && UNFALL) { if (p.zustand === 'ARBEIT') UNFALL.arbeit(ein, p, ein.leute.indexOf(p), dt); else if (p.gelegt) { p.gelegt = false; } }
 }
 
 /* Wohin genau geht diese Kraft? Nicht auf das Ziel drauf, sondern
@@ -53050,7 +53056,7 @@ function respPerson(ein, p, dt) {
    Ziel; bei mehreren Taetern teilen sich die Leute auf, damit nicht
    drei Beamte um denselben Eingesponnenen stehen. */
 function respPersonZiel(ein, p) {
-  if (ein.art === 'feuer' && UNFALL) { const q = UNFALL.platz(ein, ein.leute.indexOf(p)); if (q) return q; }
+  if (ein.art === 'feuer' && !ein.bergung && UNFALL) { const q = UNFALL.platz(ein, ein.leute.indexOf(p)); if (q) return q; }
   const n = Math.max(1, ein.leute.length);
   const i = Math.max(0, ein.leute.indexOf(p));
   /* Bei mehreren Zielen wird reihum zugeteilt. */
@@ -53721,6 +53727,34 @@ function dynamikStart224(){
     frei:m=>STAPEL?.entnehme224?.(m),
     add:addCollider,entferne:kollRaus,boden:groundY,trifft:weltTreffer,
     sicht:c=>{VERDECKT?.oeffne224?.(c);renderer.shadowMap.needsUpdate=true},
+    abbau257:h=>{
+      const c=h.koll;
+      for(const obj of colliders.slice()){
+        const x=(obj.x0+obj.x1)/2,z=(obj.z0+obj.z1)/2;
+        if(obj!==c&&(obj.bau===c||obj.dachProp&&obj.y0>=c.h-.2&&x>=c.x0&&x<=c.x1&&z>=c.z0&&z<=c.z1)){
+          if(obj.sicht?.instanz)kamFadeSetze(obj,0);
+          kollRaus(obj);
+        }
+      }
+      const aufDach=t=>t.x>=c.x0&&t.x<=c.x1&&t.z>=c.z0&&t.z<=c.z1&&t.y>=c.h-.2&&t.y<c.h+7;
+      const weg=new THREE.Matrix4().makeScale(0,0,0).setPosition(h.x,-50,h.z);
+      function entferneInstanz(m,i){
+        if(!m)return;
+        m.setMatrixAt(i,weg);
+        m.instanceMatrix.needsUpdate=true;
+      }
+      for(const t of DACH_TEILE)if(aufDach(t))entferneInstanz(t.mesh,t.idx);
+      for(const t of wassertuerme)if(aufDach(t))entferneInstanz(t.mesh,t.idx);
+      TEIL_STELLEN.Prop_ACUnit?.forEach((t,i)=>{
+        if(aufDach(t))for(const m of TEIL_NETZE.Prop_ACUnit||[])entferneInstanz(m,i);
+      });
+      for(const t of h.dach257||[]){
+        const a=t.geom?.attributes.position;
+        if(!a||!t.vn)continue;
+        for(let i=0;i<t.vn;i++)a.setXYZ(t.vo+i,h.x,0,h.z);
+        a.needsUpdate=true;
+      }
+    },
     details:b=>{
       const schild=scene.getObjectByName('Avenues');
       if(schild)for(const m of schild.layers.mask===0?schild.children:[schild]){
@@ -53739,6 +53773,11 @@ function dynamikStart224(){
     spar:()=>EINST.grafik==='niedrig'||istTouch,
     einsturz:q=>{
       staubWolke(q,3.6,.3);
+      if(UNFALL&&!RESP.liste.some(e=>e.art==='feuer'&&Math.hypot(e.ort.x-q.x,e.ort.z-q.z)<50)
+          &&RESP.liste.filter(e=>e.art==='feuer').length<2){
+        const trupp=respStarte({id:'bergung-'+RESP.naechsteId,ort:q,schwere:3,gegner:[],zivilisten:[]},'feuer',[]);
+        if(trupp){trupp.bergung=true;trupp.wartet=2.5}
+      }
       for(const c of civilians){
         if(c.pos.distanceToSquared(q)>24*24)continue;
         if(c.state==='hurt'&&c.hilfeBar)rettung224(c);
@@ -58942,7 +58981,7 @@ function abrissEinrichten() {
     platz: (x, z, y) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && versteckFrei(x, z, y, .5), popup: popupScreen, popupWelt: popupWorld, haus: (x,z) => DYNAMIK224 ? !!DYNAMIK224.suche({x,z},1.6) : inGebaeude(x,z),
     bruch224:(q,k)=>DYNAMIK224?.treffer(q,k),
     druck224:(q,r)=>schaden224(q,r,.85,false),
-    hausTreffer: (q, n) => { DYNAMIK224?.treffer(q); schaden224(q.clone().addScaledVector(n,.65),3,.8,false); staubWolke(q, 2.2, q.y - .6); if (TRICK) { TRICK.splitter(q, 'stein', 20, 6, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); TRICK.splitter(q, 'glas', 10, 5, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); for (let i = 0; i < 7; i++) TRICK.wolke(V3(q.x + rand(-.8, .8), q.y + rand(-.8, .8), q.z + rand(-.8, .8)), 'staub', 1.1, V3(n.x * 4 + rand(-1, 1), rand(-1, 1), n.z * 4 + rand(-1, 1))); } },
+    hausTreffer: (q, n, kraft=1) => { DYNAMIK224?.treffer(q,kraft); schaden224(q.clone().addScaledVector(n,.65),3,.8,false); staubWolke(q, 2.2, q.y - .6); if (TRICK) { TRICK.splitter(q, 'stein', 20, 6, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); TRICK.splitter(q, 'glas', 10, 5, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); for (let i = 0; i < 7; i++) TRICK.wolke(V3(q.x + rand(-.8, .8), q.y + rand(-.8, .8), q.z + rand(-.8, .8)), 'staub', 1.1, V3(n.x * 4 + rand(-1, 1), rand(-1, 1), n.z * 4 + rand(-1, 1))); } },
     /* BASALT als Helfer: laesst im rechten Moment eine Saeule wachsen */
     helfer: () => { const F = KRAFT.basalt && KRAFT.basalt.fels, m = MISSION.daten; if (!F || !HELFER || !HELFER.an || !m || !m.helfer || !m.show || m.show.helfer !== 'basalt') return null; return { saeule: (x, z, h, r) => { const y = groundY(x, z, player.pos.y + 2); F.pfeiler(x, y, z, h, { r, dauer: 2.6 }); F.brocken(V3(x, y, z), 8, 4, .12); if (KRAFT.basalt.klang) KRAFT.basalt.klang.beben(); } }; },
     verletze: (d, von, stoss) => { if (player.rollT > 0 || player.dodgeT > 0) { player.konterT = 1.45; player.konterZiel = ABRISSBIRNE.an; popupWorld('Ausgewichen!', player.pos, '#9fe8ff'); return; } const war = player.hp; damagePlayer(d, von); if (stoss && player.hp < war && !player.dead) { const x = player.pos.x - von.x, z = player.pos.z - von.z, l = Math.hypot(x, z) || 1; player.vel.x += x / l * stoss; player.vel.z += z / l * stoss; } },
