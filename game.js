@@ -9714,7 +9714,7 @@ function loadGlbAssets(done) {
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
       let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     };
-    const standard=()=>loader.load(GLB_SLOTS[slot],einlesen,undefined,finish);
+    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=24300':''),einlesen,undefined,finish);
     if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
     else standard();
   }
@@ -19835,7 +19835,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.40.0 · Stadt und Physik';
+const BAU_STAND = '2.44.0 · Stadtleben und Sturzphysik';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -46284,7 +46284,7 @@ const STURZ_AN=typeof window !== 'undefined' && !!window.CITY_STURZ && !/[?&]stu
 const STURZ_ART={ hook:['kopf',3.4,1.6,4.2], hook2:['kopf',3.4,1.6,-4.2], uppercut:['kopf',2.0,5.4,.6], kick:['brust',6.2,1.9,1.2], luftangriff:['brust',6.0,1.2,1.4],
   feger:['beine',4.6,2.4,2.2], knie:['bauch',3.6,2.2,.8], stampfen:['alle',3.2,4.6,2.0], punch3:['brust',5.0,2.4,1.4], punch:['kopf',3.0,1.0,1.0], punch2:['brust',3.6,1.2,-1.4] };
 function sturzWucht(e) {
-  const a=player.attack, w={blick:e.facing,vx:clamp(e.vel.x,-17,17),vy:clamp(e.vel.y,-14,11),vz:clamp(e.vel.z,-17,17)};
+  const a=player.attack, w={ko244:true,blick:e.facing,vx:clamp(e.vel.x,-17,17),vy:clamp(e.vel.y,-14,11),vz:clamp(e.vel.z,-17,17)};
   let x=e.pos.x-player.pos.x, z=e.pos.z-player.pos.z; const v=Math.hypot(e.vel.x,e.vel.z), d=Math.hypot(x,z);
   if(v>2.5 || d>6){ x=e.vel.x; z=e.vel.z; if(v<.3){x=-Math.sin(e.facing);z=-Math.cos(e.facing);} }
   const l=Math.hypot(x,z)||1; w.x=x/l; w.z=z/l;
@@ -46314,15 +46314,47 @@ function niederLandung(e, vx, vy, vz) {
   if((e.flugT||0)<.20 || wucht<4.2+schwer*1.8)return false;
   return NIEDER.start(e,vx,vy,vz);
 }
+// Beim endgültigen K.o. bleibt das Rohr im selben Fade wie der Körper.
+function sturzRohr(v) {
+  if ((v.waffeFuer || v.rolleZeug)!=='schlaeger') return;
+  const n=v.rolleNetze?.find(m=>m.name.endsWith('righthand'));
+  if (!n?.geometry || !n.visible) return;
+  const V=THREE.Vector3, Q=THREE.Quaternion;
+  if (!n.geometry.boundingBox) n.geometry.computeBoundingBox();
+  const box=n.geometry.boundingBox, c=box.getCenter(new V()), p=n.localToWorld(c.clone());
+  const q=n.getWorldQuaternion(new Q()), ziel=new Q().setFromUnitVectors(new V(0,0,1),new V(.8,0,.6));
+  const halb=box.getSize(new V()).z*n.getWorldScale(new V()).z*.5;
+  const tmp=new V(), inv=new Q(), vel=new V(-1.5,.4,.45);
+  v.root.attach(n);
+  let t=0, ruhe=false;
+  return dt=>{
+    if (ruhe) return;
+    t+=dt;
+    vel.y-=12*dt;
+    p.addScaledVector(vel,dt);
+    const y=groundY(p.x,p.z,p.y+.35);
+    const boden=Number.isFinite(y)?y+.035:-Infinity;
+    q.slerp(ziel,Math.min(1,dt*6));
+    if (p.y<=boden+halb*Math.abs(tmp.set(0,0,1).applyQuaternion(q).y)) {
+      q.copy(ziel); p.y=boden; vel.multiplyScalar(.32); vel.y*=-.6;
+      ruhe=vel.y<.3;
+    }
+    n.quaternion.copy(v.root.getWorldQuaternion(inv).invert()).multiply(q);
+    n.position.copy(v.root.worldToLocal(tmp.copy(p))).sub(tmp.copy(c).multiply(n.scale).applyQuaternion(n.quaternion));
+    if (t>3) ruhe=true;
+  };
+}
 function sturzSchritt(e, dt) {
   if(!STURZ_AN || !e.visual || !e.visual.knochen || e.visual.procedural || e.sturz===null)return false;
   if(!e.sturz){
     if(e.liegt || e.anWand)return false;
     e.sturz=sturzWelt().start(e.visual.knochen,e.visual.root,sturzWucht(e));
     if(!e.sturz)return false;                     // Skelett ohne alle Knochen: alte Fallbewegung
+    if(e.sturz.rapier244)e.sturz.rohr=sturzRohr(e.visual);
     e.deadT=Math.max(e.deadT,3.4); e.liegt=false; e.geworfen=0;
     if(e.warn)e.warn.visible=false; if(e.blockZ)e.blockZ.visible=false;
   }
+  e.sturz.rohr?.(dt);
   const S=e.sturz, auf=STURZ.schritt(S,dt), h=S.p[0], v=S.v[0];
   if(auf){
     const gy=groundY(h.x,h.z,h.y+.4); e.pos.set(h.x,Math.min(h.y,gy===null||gy===undefined ? h.y : Math.max(gy,h.y-.9)),h.z);

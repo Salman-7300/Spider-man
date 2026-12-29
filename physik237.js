@@ -90,7 +90,112 @@
         wurfraum.removeRigidBody(b);
       }
     }
-    return {wurf,takt,entfernen,stats,hat:f=>active.has(f),anzahl:()=>active.size};
+    // 2.44: Two isolated simulation slots. A despawned actor cannot leak
+    // WASM worlds: the next occupant explicitly frees the older slot.
+    const slots244=[];
+    function sturz244(T,S,o){
+      if(slots244.length===2)slots244.shift().ende();
+      const world=new R.World({x:0,y:-17.5,z:0});
+      let live=true;
+      const ende=()=>{if(live){live=false;world.free()}};
+      const slot={ende};
+      slots244.push(slot);
+      try{
+        const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), Q=()=>new T.Quaternion();
+        const p=S.p, mass=S.masz, right=p[13].clone().sub(p[10]).normalize();
+        const forward=V(Math.sin(S.blick),0,Math.cos(S.blick));
+        const up=V(0,1,0), parts=[], rot=[], wall=new Map();
+        world.numSolverIterations=6;
+        function part(a,b,r,kg){
+          const center=p[a].clone().lerp(p[b],.5), v=S.v[a].clone().lerp(S.v[b],.5).clampLength(0,20);
+          v.y=Math.min(S.hochMax,v.y);
+          const delta=p[b].clone().sub(p[a]), len=delta.length();
+          const omega=delta.clone().cross(S.v[b].clone().sub(S.v[a])).multiplyScalar(1/Math.max(.01,len*len)).clampLength(0,10);
+          const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(center.x,center.y,center.z)
+            .setLinvel(v.x,v.y,v.z).setAngvel(omega).setLinearDamping(.42).setAngularDamping(3.35).setCcdEnabled(true));
+          const rad=r*mass;
+          const shape=len<.01?R.ColliderDesc.ball(rad):R.ColliderDesc.capsule(Math.max(.01,len*.5-rad*.56),rad)
+            .setRotation(Q().setFromUnitVectors(up,delta.normalize()));
+          world.createCollider(shape.setFriction(.87).setRestitution(.059).setMass(kg),body);
+          const k=parts.length;parts.push({body,center});rot[k]=Q();return k;
+        }
+        function joint(a,b,pivot,axis,min,max){
+          const x=pivot.clone().sub(parts[a].center),y=pivot.clone().sub(parts[b].center);
+          const kind=axis?R.JointData.revolute(x,y,axis):R.JointData.spherical(x,y);
+          const j=world.createImpulseJoint(kind,parts[a].body,parts[b].body,true);
+          j.setContactsEnabled(false);
+          if(axis)j.setLimits(min,max);
+        }
+        const hip=part(10,13,.131,13), torso=part(0,2,.141,24), head=part(3,3,.116,5);
+        joint(hip,torso,p[0].clone().lerp(p[1],.32),right,-.52,.58);
+        joint(torso,head,p[2],right,-.54,.56);
+        const point=[],links=[];
+        function bind(i,k){point[i]={k,offset:p[i].clone().sub(parts[k].center)}}
+        bind(0,hip);bind(1,torso);bind(2,torso);bind(3,head);
+        for(const i of [4,7,10,13]){
+          const leg=i>=10;
+          const a=part(i,i+1,leg?.085:.058,leg?7.4:2.6);
+          const b=part(i+1,i+2,leg?.064:.047,leg?4.7:1.75);
+          const end=part(i+2,i+2,leg?.071:.054,leg?1.6:.85);
+          const d=p[i+1].clone().sub(p[i]).normalize(), e=p[i+2].clone().sub(p[i+1]).normalize();
+          const bend=Math.acos(Math.max(-1,Math.min(1,d.dot(e))));
+          const axis=d.clone().cross(e);
+          if(axis.length()<.13)axis.copy(d).cross(forward).multiplyScalar(leg?-1:1);
+          if(axis.length()<.01)axis.copy(right);
+          axis.normalize();
+          joint(leg?hip:torso,a,p[i]);
+          joint(a,b,p[i+1],axis,-bend,Math.max(.01,(leg?2.36:2.46)-bend));
+          joint(b,end,p[i+2],axis,-.39,.42);
+          bind(i,a);bind(i+1,b);bind(i+2,end);links.push({i,a,b,end});
+        }
+        const floor=world.createRigidBody(R.RigidBodyDesc.fixed());
+        world.createCollider(R.ColliderDesc.cuboid(5,.12,5).setFriction(.94),floor);
+        let lastWalls;
+        function scene(){
+          const h=p[0],y=o.boden(h.x,h.z,h.y+.38);
+          floor.setTranslation({x:h.x,y:(Number.isFinite(y)?y:-1000)-.12,z:h.z},false);
+          if(lastWalls===S.waende)return;
+          lastWalls=S.waende;
+          const wanted=new Set();
+          for(const c of S.waende||[]){
+            const min=c.y0??0;
+            if(c.h<=min||c.x1<=c.x0||c.z1<=c.z0||c.h<h.y-3||min>h.y+3)continue;
+            const key=[c.x0,c.x1,c.z0,c.z1,min,c.h].join('/');
+            wanted.add(key);
+            if(!wall.has(key)){
+              const box=R.ColliderDesc.cuboid((c.x1-c.x0)/2,(c.h-min)/2,(c.z1-c.z0)/2)
+                .setTranslation((c.x0+c.x1)/2,(min+c.h)/2,(c.z0+c.z1)/2);
+              wall.set(key,world.createCollider(box));
+            }
+            if(wanted.size>=32)break;
+          }
+          for(const [key,c] of wall)if(!wanted.has(key)){world.removeCollider(c,false);wall.delete(key)}
+        }
+        const temp=V();
+        function step(dt){
+          if(!live)return false;
+          if(!(dt>0))return true;
+          scene();
+          const n=Math.max(1,Math.ceil(dt*90));
+          world.timestep=dt/n;
+          for(let j=0;j<n;j++)world.step();
+          for(let k=0;k<parts.length;k++){
+            const q=parts[k].body.rotation();
+            rot[k].set(q.x,q.y,q.z,q.w);
+          }
+          for(let i=0;i<point.length;i++){
+            const {k,offset}=point[i],body=parts[k].body;
+            temp.copy(offset).applyQuaternion(rot[k]).add(body.translation());
+            if(!Number.isFinite(temp.x+temp.y+temp.z)||temp.distanceToSquared(p[i])>4)return false;
+            p[i].copy(temp);
+            S.v[i].copy(body.velocityAtPoint(temp));
+          }
+          return true;
+        }
+        return {step,ende,rot,links};
+      }catch(err){ende();throw err}
+    }
+    return {sturz244,wurf,takt,entfernen,stats,hat:f=>active.has(f),anzahl:()=>active.size};
   }
   root.CITY_PHYSIK237={simulation};
   if(typeof document!=='undefined'){

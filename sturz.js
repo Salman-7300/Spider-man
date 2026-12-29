@@ -55,6 +55,12 @@
          sonst wie eine Feder in die Luft. */
       let tief = 0; for (let i = 0; i < N; i++) { const b = o.boden(S.p[i].x, S.p[i].z, S.p[i].y + .6); if (b !== null && b !== undefined) tief = Math.max(tief, b + DICK[i] * S.masz + .01 - S.p[i].y); }
       if (tief > 0 && tief < .8) for (const p of S.p) p.y += tief; S.hochMax = w.hochMax === undefined ? 26 : w.hochMax;
+      if (w.ko244 && globalThis.CITY_PHYSIK237?.welt?.sturz244) {
+        try {
+          S.rig244=globalThis.CITY_PHYSIK237.welt.sturz244(T,S,o);
+          S.rapier244=true;
+        } catch(e) { console.warn('Sturz mit Punktmodell',e); }
+      }
       aus.zahl++; return S;
     };
 
@@ -64,7 +70,12 @@
       dt = Math.min(dt, .05); S.t += dt; S.wt -= dt; if (S.wt <= 0) { S.wt = .12; kaesten(S); }
       for (let i = 0; i < N; i++) { const b = o.boden(S.p[i].x, S.p[i].z, S.p[i].y + .35); S.boden[i] = b === null || b === undefined ? -1e3 : b; }
       const n = Math.max(1, Math.ceil(dt / .0085)), h = dt / n, spann = Math.max(0, 1 - S.t / .42); let tempo = 0;
-      for (let k = 0; k < n; k++) {
+      if(S.rig244){
+        let ok=false;
+        try { ok=S.rig244.step(dt); } catch(e) { console.warn('Sturz mit Punktmodell',e); }
+        if(!ok){ S.rig244.ende(); S.rig244=null; S.rapier244=false; }
+      }
+      if(!S.rig244)for (let k = 0; k < n; k++) {
         for (let i = 0; i < N; i++) { const p = S.p[i], v = S.v[i]; v.y -= 17.5 * h; v.multiplyScalar(1 - .35 * h); const l = v.length(); if (l > 26) v.multiplyScalar(26 / l); S.alt[i].copy(p); p.addScaledVector(v, h); }
         for (let r = 0; r < 7; r++) {
           for (let j = 0; j < BAND.length; j++) {
@@ -84,7 +95,9 @@
       /* erster Bodenkontakt von Ruecken oder Huefte: fuer Staub und Ton */
       let auf = 0; if (!S.auf && (S.p[0].y < S.boden[0] + .2 || S.p[1].y < S.boden[1] + .2)) { S.auf = true; auf = 1; }
       S.ruhe = tempo < .35 ? S.ruhe + dt : 0; if (S.ruhe > .3 || S.t > 4) S.still = true;
-      zeigen(S); return auf ? 'auf' : true;
+      zeigen(S);
+      if(S.still && S.rig244){ S.rig244.ende(); S.rig244=null; }
+      return auf ? 'auf' : true;
     };
     /* Knie beugen nach vorn, Ellbogen nach hinten - sonst knicken sie falsch. */
     function gelenke(S) {
@@ -116,6 +129,17 @@
     }
     function zeigen(S) {
       const P = S.p;
+      if(S.rig244){
+        const {rot,links}=S.rig244,hu=S.kn.hips;
+        hu.parent.updateWorldMatrix(true,false); hu.position.copy(P[0]); hu.parent.worldToLocal(hu.position);
+        setze(S,'hips',rot[0]);setze(S,'spine',q2.copy(rot[0]).slerp(rot[1],.52));
+        setze(S,'spine1',rot[1]);setze(S,'spine2',rot[1]);setze(S,'neck',rot[2]);setze(S,'head',rot[2]);
+        setze(S,'leftshoulder',rot[1]);setze(S,'rightshoulder',rot[1]);
+        for(const {i,a,b,end} of links){
+          setze(S,NAMEN[i],rot[a]);setze(S,NAMEN[i+1],rot[b]);setze(S,NAMEN[i+2],rot[end]);
+        }
+        return;
+      }
       basis(rH, d1.subVectors(P[1], P[0]), tmp.subVectors(P[13], P[10])); rH.multiply(S.b0);
       basis(rB, d1.subVectors(P[2], P[0]), tmp.subVectors(P[7], P[4])); rB.multiply(S.b1);
       const hu = S.kn.hips; hu.parent.updateWorldMatrix(true, false); hu.position.copy(P[0]); hu.parent.worldToLocal(hu.position);

@@ -330,6 +330,10 @@
           vec3 farbe=gl_FragColor.rgb;
           farbe*=vec3(1.+.102*w193,1.-.078*w193,1.-.077*w193)*(1.-.14*o193);
           farbe=mix(farbe,farbe*vec3(1.095,.665,.69),li193*.68);
+          float nase242=(1.-smoothstep(.006,.026,a193))*(1.-smoothstep(.006,.035,abs(f193+.031)));
+          float schatten242=(1.-smoothstep(.003,.014,abs(a193-.023)))*(1.-smoothstep(.001,.013,abs(f193+.055)));
+          farbe*=1.-.075*schatten242-.085*o193;
+          farbe+=vec3(.053,.038,.031)*nase242*pow(spec193,14.);
           farbe+=vec3(.049,.041,.036)*pow(spec193,22.)+vec3(.16,.047,.021)*pow(1.-clamp(dot(n193,v193),0.,1.),3.);
           gl_FragColor.rgb=mix(gl_FragColor.rgb,farbe,e193*haut193);
         `}
@@ -372,11 +376,11 @@
               transformed.z+=.006*kiefer*oben*breite;
               ${klasse==='haar' ? `
                 // Keep the fringe attached at the brow, let the ends move freely.
-                float ansatz226=step(5.5,csTyp226)*step(csTyp226,6.5)*(1.-csHut)*smoothstep(.0,.06,f.z);
+                float ansatz226=0.;
                 transformed.z+=.044*ansatz226*smoothstep(.018,.074,f.y);
                 transformed.y-=.012*ansatz226*smoothstep(.025,.069,f.y);
                 float strich=smoothstep(.014,.126,f.y)*(1.-.78*ansatz226);
-                float knick=strich*(1.-csHut);
+                float knick=.43*strich*(1.-csHut);
                 transformed.y+=knick*(.009+.026*csSpiel.x+f.x*csSpiel.y*.23);
                 transformed.z+=knick*(.011*csSpiel.x-.019*csSpiel.w);
                 transformed.x+=.021*knick*csSpiel.x;
@@ -412,20 +416,20 @@
                   transformed.z+=blinzeln*lid*.004;
                   float mund=vorne*(1.-smoothstep(.024,.043,abs(f.y+.065)))*(1.-smoothstep(.042,.062,a));
                   float wange=smoothstep(.009,.032,a);
-                  float laecheln=csSpiel.z<0.?-.51:.14+csSpiel.z*.6+.32*sin(u*1.35);
-                  laecheln=clamp(laecheln+csMiene.x,-1.,1.);
+                  float laecheln=csSpiel.z<0.?-.51:.023+csSpiel.z*.13+.07*sin(u*1.35);
+                  laecheln=clamp(laecheln+csMiene.x*(csSpiel.z<0.?1.:.26),-1.,1.);
                   float heben236=max(laecheln,0.)*(1.-smoothstep(.004,.029,abs(f.y+.034)))*vorne*wange;
                   transformed.y+=.009*mund*wange*laecheln*(1.+.14*sign(f.x)*csSpiel.x)+.0038*heben236;
                   transformed.z+=.0028*heben236;
                   transformed.y-=.0015*max(0.,laecheln)*lid*sign(f.y);
                   transformed.x+=.0025*sign(f.x)*mund*wange*laecheln;
-                  float braue=vorne*(1.-smoothstep(.004,.019,abs(f.y-.027)))*(1.-smoothstep(.045,.065,a));
+                  float braue=(csSpiel.z<0.?1.:.58)*vorne*(1.-smoothstep(.004,.019,abs(f.y-.027)))*(1.-smoothstep(.045,.065,a));
                   transformed.y+=braue*(.009*csMiene.y+.0034*csMiene.z*sign(f.x));
                   float nerv=smoothstep(.42,.93,csMiene.y);
                   transformed.y-=.0058*kiefer*vorne*nerv;
                   transformed.z+=.0022*mund*nerv;
                   float unterlippe=1.-smoothstep(-.082,-.056,f.y);
-                  transformed.y-=.0105*csSilbe*vorne*unterlippe*oben;
+                  transformed.y-=.004*csSilbe*vorne*unterlippe*oben;
                   transformed.z+=mund*(.003*csSilbe+.004*csFolge.y);
                   transformed.x-=.004*sign(f.x)*mund*csFolge.y;
                   transformed.y+=.0026*braue*sign(f.x)*csFolge.y;
@@ -621,6 +625,12 @@
         if(s.y>.0001) hut.position.y+=.018/s.y;
       }
       v.mimik=gesicht(teile,nr,false,!!hut,+v.modell.slice(8)||1);
+      const mund=teile.find(m=>m.morphTargetDictionary?.Smile===0);
+      if(v.mimik){
+        v.mimik.mund244=mund;
+        v.mimik.stil243=wahl(nr,43)*2-1;
+        v.mimik.schritt243=wahl(nr,44)*Math.PI*2;
+      }
     }
 
     /* Der Mischer kann die letzte Pose behalten. Nur die tatsächlich
@@ -633,15 +643,34 @@
     }
     function alltag(v,t,key) {
       const a=v.mimik;
-      if(!a || !['idle','walk','warten','sitzen'].includes(key))return;
-      if(!a.basis) a.basis=['neck','head','spine2'].map(n=>v.knochen[n]).filter(Boolean)
+      if(!a)return;
+      if(a.mund244){
+        const z=a.mund244.morphTargetInfluences,d=a.reaktion;
+        const freundlich=Math.max(0,d.x), besorgt=Math.max(0,-d.x);
+        z[0]=Math.min(1,freundlich+.08*(1+Math.sin(t*a.tempo+a.versatz)));
+        z[1]=Math.min(1,besorgt);
+        z[2]=Math.min(1,a.silbe.value);
+        z[3]=Math.min(1,Math.max(0,d.y-.36*besorgt));
+      }
+      if(!['idle','walk','warten','sitzen'].includes(key))return;
+      if(!a.basis) a.basis=['neck','head','spine2','leftshoulder','rightshoulder','leftforearm','rightforearm'].map(n=>v.knochen[n]).filter(Boolean)
         .map(b=>[b,new T.Quaternion(),new T.Quaternion()]);
       const u=t*a.tempo+a.versatz;
       const schauen=Math.sin(.94*u)*Math.max(0,Math.sin(.61*u))**2+.73*(a.kopf||0);
       const ruhe=key==='walk'?.45:1;
+      const stil=a.stil243||0,gang=key==='walk',sitz=key==='sitzen';
+      const last=gang?0:Math.sin(u*.87+(a.schritt243||0))*.033;
+      const atem=Math.sin(u*2.15+.45*stil);
       for(const [b,q,neu] of a.basis) {
         q.copy(b.quaternion);
-        if(b===v.knochen.spine2) drehung.set(.012*Math.sin(2.07*u),.019*schauen,0);
+        if(b===v.knochen.spine2) drehung.set(.015*atem+(gang?.046:.022)*stil,.033*schauen,last);
+        else if(b===v.knochen.leftshoulder||b===v.knochen.rightshoulder){
+          const side=b===v.knochen.leftshoulder?1:-1;
+          drehung.set(0,side*(.04*stil+.009*atem),side*.019*atem-last*.46);
+        }else if(b===v.knochen.leftforearm||b===v.knochen.rightforearm){
+          const side=b===v.knochen.leftforearm?1:-1;
+          drehung.set(0,sitz?0:side*(.057+.051*stil)*(gang?1.5:.6),0);
+        }
         else drehung.set(.024*Math.sin(1.33*u)-.015,.128*schauen*ruhe,.023*ruhe*Math.sin(.82*u+a.seite));
         b.quaternion.multiply(neu.setFromEuler(drehung));
         neu.copy(b.quaternion);
