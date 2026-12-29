@@ -119,12 +119,16 @@
           world.createCollider(shape.setFriction(.87).setRestitution(.059).setMass(kg),body);
           const k=parts.length;parts.push({body,center});rot[k]=Q();return k;
         }
+        const motoren=[];
         function joint(a,b,pivot,axis,min,max){
           const x=pivot.clone().sub(parts[a].center),y=pivot.clone().sub(parts[b].center);
           const kind=axis?R.JointData.revolute(x,y,axis):R.JointData.spherical(x,y);
           const j=world.createImpulseJoint(kind,parts[a].body,parts[b].body,true);
           j.setContactsEnabled(false);
-          if(axis)j.setLimits(min,max);
+          if(axis){
+            j.setLimits(min,max);
+            if(S.aktiv246 && j.configureMotorPosition) motoren.push({j,ziel:Math.min(max*.7,b===1?.18:.32)});
+          }
         }
         const hip=part(10,13,.131,13), torso=part(0,2,.141,24), head=part(3,3,.116,5);
         joint(hip,torso,p[0].clone().lerp(p[1],.32),right,-.52,.58);
@@ -177,6 +181,11 @@
           if(!(dt>0))return true;
           scene();
           const n=Math.max(1,Math.ceil(dt*90));
+          // Abfangen, nachgeben und vor dem Aufstehen wieder anspannen.
+          if(motoren.length){
+            const kraft=S.t<.19?1:S.t<.52?.12:.56;
+            for(const m of motoren)m.j.configureMotorPosition(m.ziel,42*kraft,4*kraft);
+          }
           world.timestep=dt/n;
           for(let j=0;j<n;j++)world.step();
           for(let k=0;k<parts.length;k++){
@@ -192,7 +201,7 @@
           }
           return true;
         }
-        return {step,ende,rot,links};
+        return {step,ende,rot,links,motoren:motoren.length};
       }catch(err){ende();throw err}
     }
     return {sturz244,wurf,takt,entfernen,stats,hat:f=>active.has(f),anzahl:()=>active.size};

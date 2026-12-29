@@ -36,3 +36,16 @@ test('Abriss – Nachbeben lässt sich überspringen, durch Deckung abfangen ode
  welle();assert.equal(sum,9);player.onGround=false;welle();player.onGround=true;frei=.2;welle();assert.equal(sum,9);
  e.kran.z='steckt';e.kran.dauer=1;e.kran.beben={};assert.ok(S.netz(e));assert.equal(e.kran.beben,null);
 });
+test('Stützenbruch öffnet Obergeschoss, lässt Trümmer zur Ruhe kommen und alarmiert nur einmal',()=>{
+ const scene=new T.Scene(),m=new T.Mesh(new T.BoxGeometry(12,21,12),new T.MeshBasicMaterial());
+ m.position.y=10.5;scene.add(m);
+ const koll={x0:-6,x1:6,z0:-6,z1:6,h:21},world=new Set([koll]);let alarms=0;
+ const d=D.stadt(T,{szene:scene,seed:7,haeuser:[{x:0,z:0,w:12,d:12,h:21,koll}],modell:()=>m,
+   frei(){},details(){},alarm(){},sicht(){},spar:()=>true,add:c=>world.add(c),entferne:c=>world.delete(c),
+   einsturz:()=>alarms++,trifft:()=>1,boden:()=>0});
+ const hit=()=>d.treffer(V(0,1,6)),solid=()=>[...world].some(c=>c.x0<0&&c.x1>0&&c.z1>5&&c.y0<8&&c.h>8);
+ hit();hit();hit();assert.ok(solid());assert.equal(hit().stufe,4);assert.ok(!solid());hit();
+ assert.ok([...d.liste.values()][0].gruppe.children.some(m=>m.isInstancedMesh&&m.count===12));assert.equal(alarms,1);assert.equal(d.stuerze.length,1);
+ for(let i=0;i<180;i++)d.takt(1/60);
+ assert.equal(d.stuerze.length,0);assert.equal(d.flugteile.length,0);
+});

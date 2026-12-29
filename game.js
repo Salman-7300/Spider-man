@@ -9714,7 +9714,7 @@ function loadGlbAssets(done) {
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
       let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     };
-    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=24300':''),einlesen,undefined,finish);
+    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=25000':''),einlesen,undefined,finish);
     if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
     else standard();
   }
@@ -17697,6 +17697,11 @@ function makeGlbVisual(m) {
       /* Detailstufe nach Entfernung: Skelett-Animation ist teuer, deshalb
          weit entfernte Figuren ausblenden bzw. seltener animieren. */
       const dist2 = root.position.distanceToSquared(BLICK);
+      // Fernbereich: alte Nahmimik einmal abräumen, dann keine Morph-Arbeit mehr.
+      if(dist2>=100 && this?.mimik?.nah250){
+        this.mimik.mund244?.morphTargetInfluences?.fill(0);
+        this.mimik.nah250=false;
+      }
       if (dist2 > LOD_WEITE * LOD_WEITE) { root.visible = false; return; }
       root.visible = true;
       /* Jede schattenwerfende Figur wird ein zweites Mal gezeichnet, für
@@ -18062,7 +18067,7 @@ function makeGlbVisual(m) {
         const u = locker && dist2 < 81 ? mixer.time : null;
         ruheHand('left', 1, u);
         ruheHand('right', 1, u === null ? null : u + 2.37);
-        if (dist2 < 100 && this?.mimik) FACETTEN.alltag(this, elapsed, want);
+        if (dist2 < 100 && this?.mimik) { this.mimik.nah250=true; FACETTEN.alltag(this, elapsed, want); }
       }
     },
     /* art: 'punch' oder 'kick' – damit ein Tritt auch wie ein Tritt
@@ -19835,7 +19840,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.44.0 · Stadtleben und Sturzphysik';
+const BAU_STAND = '2.50.0 · Gesichter, Körperphysik und Gebäudeschäden';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -46299,9 +46304,23 @@ function sturzWucht(e) {
 }
 function sturzWelt() {
   if(!STURZ)STURZ=window.CITY_STURZ(THREE,{boden:(x,z,y)=>groundY(x,z,y),
-    waende:(x,z,r)=>collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)
+    waende:(x,z,r)=>{
+      const boxes=collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)
       /* Wer auf der Motorhaube landet, liegt auf ihr und nicht im Autokasten. */
-      .map((c)=>sturzHaube && c===sturzHaube.c && elapsed<sturzHaube.bis ? {x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:0,h:.90} : c)});
+      .map((c)=>sturzHaube && c===sturzHaube.c && elapsed<sturzHaube.bis ? {x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:0,h:.90} : c);
+      for(const car of cars){
+        const m=car.mesh;if(!m?.visible)continue;
+        const p=m.position;
+        if(Math.abs(x-p.x)>r+3||Math.abs(z-p.z)>r+3)continue;
+        const yaw=m.rotation.y,dx=Math.sin(yaw),dz=Math.cos(yaw);
+        // Überlappende Abschnitte statt großer diagonaler Hüllbox.
+        for(const f of [-1.34,0,1.34]){
+          const X=p.x+f*dx,Z=p.z+f*dz;
+          boxes.push({x0:X-.86,x1:X+.86,z0:Z-.86,z1:Z+.86,y0:p.y+.06,h:p.y+(f? .87:1.39)});
+        }
+      }
+      return boxes;
+    }});
   return STURZ;
 }
 /* ---- Niedergeschlagen, aber nicht besiegt (nieder.js) ---- */
@@ -53718,11 +53737,22 @@ function dynamikStart224(){
       }
     },
     spar:()=>EINST.grafik==='niedrig'||istTouch,
+    einsturz:q=>{
+      staubWolke(q,3.6,.3);
+      for(const c of civilians){
+        if(c.pos.distanceToSquared(q)>24*24)continue;
+        if(c.state==='hurt'&&c.hilfeBar)rettung224(c);
+        else if(c.state==='walk'||c.state==='flee'){c.state='flee';c.fleeT=8;c.fleeFrom=q.clone()}
+      }
+      if(!respVoll()&&!RESP.liste.some(e=>Math.hypot(e.ort.x-q.x,e.ort.z-q.z)<32&&e.art==='polizei')){
+        respStarte({id:'sperre-'+RESP.naechsteId,ort:q,schwere:3,gegner:[],zivilisten:[]},'polizei',[]);
+      }
+    },
     alarm:q=>{
       BEZIRK190?.melde('crash',q,elapsed,19,4);
       LEUTE?.zeugen?.(q,'unfall',null);
       for(const c of civilians)if(c.state==='walk' && c.pos.distanceToSquared(q)<196){
-        c.state='flee';c.fleeT=5;c.fleeFrom=q.clone();
+        c.state='flee';c.fleeT=Math.max(c.fleeT||0,5);c.fleeFrom=q.clone();
       }
     }
   });
@@ -60375,7 +60405,7 @@ function simuliere(dt) {
   if (KRAFT.kobalt && KRAFT.kobalt.vorher) KRAFT.kobalt.vorher();
   if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
   if (FAHREN && welt) FAHREN.schritt(dt);
-  if(welt && DYNAMIK224?.flugteile.length)DYNAMIK224.takt(dt);
+  if(welt && (DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length))DYNAMIK224.takt(dt);
   updatePlayer(dt);
   if(welt){metroGrenzen(dt);metroBedienung(dt);}
   megaFlussTakt(dt);             // M3: liest nur, schreibt keine Bewegung

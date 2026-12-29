@@ -57,6 +57,7 @@
       if (tief > 0 && tief < .8) for (const p of S.p) p.y += tief; S.hochMax = w.hochMax === undefined ? 26 : w.hochMax;
       if (w.ko244 && globalThis.CITY_PHYSIK237?.welt?.sturz244) {
         try {
+          S.aktiv246=!!w.aktiv246;
           S.rig244=globalThis.CITY_PHYSIK237.welt.sturz244(T,S,o);
           S.rapier244=true;
         } catch(e) { console.warn('Sturz mit Punktmodell',e); }

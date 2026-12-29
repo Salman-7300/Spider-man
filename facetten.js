@@ -514,6 +514,11 @@
             float hell=dot(auge226,vec3(.21,.72,.07));
             float pigment=smoothstep(.012,.065,hell)*(1.-smoothstep(.17,.43,hell));
             auge226*=mix(vec3(.91,.90,.88),iris*1.32,pigment);
+            float rad245=length(vec2(abs(csOrt.x)-.031,csOrt.y));
+            float ring245=1.-smoothstep(.0007,.0019,abs(rad245-.0058));
+            auge226*=1.-.32*ring245;
+            auge226*=1.-.51*(1.-smoothstep(.0022,.0033,rad245));
+            auge226+=vec3(.11,.14,.16)*(1.-smoothstep(.0005,.0015,length(vec2(abs(csOrt.x+.002)-.031,csOrt.y+.003))));
             auge226*=1.-.18*smoothstep(.001,.008,csOrt.y);
             auge226+=vec3(.39,.43,.48)*(1.-smoothstep(.0006,.002,punkt));
             gl_FragColor.rgb=mix(gl_FragColor.rgb,auge226,nahA);

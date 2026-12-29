@@ -90,7 +90,7 @@ function schneide(T,m,b){
  m.geometry=h;if(g.userData.schnitt)g.dispose();return true;
 }
 function stadt(T,o){
- const V=(...a)=>new T.Vector3(...a),trupp=new T.Group(),liste=new Map(),flugteile=[];
+ const V=(...a)=>new T.Vector3(...a),trupp=new T.Group(),liste=new Map(),flugteile=[],stuerze=[];
  trupp.name='Einsatzstellen';o.szene.add(trupp);
  const stein=new T.DodecahedronGeometry(1),beton=new T.MeshStandardMaterial({color:0x80766b,roughness:.97});
  const kasten=new T.BoxGeometry(),innen=new T.MeshStandardMaterial({color:0x504943,roughness:.96});
@@ -112,14 +112,14 @@ function stadt(T,o){
   const {h,seite}=ziel,i=o.haeuser.indexOf(h);
   const zuvor=liste.get(i);
   if(!zuvor&&liste.size>=32)return null;
-  const stufe=alt?alt.stufe:Math.min(3,(zuvor?.stufe||0)+k);
-  if(zuvor?.stufe===3)return zuvor;
+  const stufe=alt?alt.stufe:zuvor?.stufe===3 && k>0 && h.h>10 ? 4 : Math.min(3,(zuvor?.stufe||0)+k);
+  if(zuvor?.stufe>=stufe)return zuvor;
   const s=zuvor?.seite||seite,a=s[0],t=a==='x'?'z':'x',n=s[1]==='1'?1:-1;
-  const c=h.koll,rand=c[s],r=Math.min([0,1.55,2.38,3.15][stufe],(c[t+'1']-c[t+'0'])/2-.55);
+  const c=h.koll,rand=c[s],r=Math.min([0,1.55,2.38,3.15,4.35][stufe],(c[t+'1']-c[t+'0'])/2-.55);
   const mid=zuvor?.mid??Math.max(c[t+'0']+r+.35,Math.min(c[t+'1']-r-.35,q[t]));
   const l=Math.max(c[t+'0']+.18,mid-r),u=Math.min(c[t+'1']-.18,mid+r);
-  const tiefe=Math.min([0,1.6,3.2,5.6][stufe],c[a+'1']-c[a+'0']-.5);
-  const b={y0:-1.1,y1:[0,3.35,4.55,6.65][stufe]};
+  const tiefe=Math.min([0,1.6,3.2,5.6,7.2][stufe],c[a+'1']-c[a+'0']-.5);
+  const b={y0:-1.1,y1:[0,3.35,4.55,6.65,Math.min(16.2,c.h-.7)][stufe]};
   b[t+'0']=l;b[t+'1']=u;b[s]=rand+2.6*n;b[a+(n>0?'0':'1')]=rand-tiefe*n;
   const obj=o.modell(h);
   const meshe=[];
@@ -162,13 +162,47 @@ function stadt(T,o){
    m.scale.set(v,v*1.32,v);m.rotation.set(j,j*.7,j*.13);gruppe.add(m);
   }
   if(stufe>1)for(const k of [-1,1])block(k<0?l+.28:u-.28,3.54,-tiefe*.56,.6,.18,tiefe*.82,beton);
+  if(stufe===3){
+   // Die beiden restlichen Stützen tragen die Decken über der Öffnung.
+   for(const f of [l+.48,u-.48])block(f,b.y1/2,-.68,.37,b.y1,.43,beton);
+  }
+  if(stufe===4){
+   // Offene Etagen und abgestürzte Geschossplatten. Die Mitte bleibt begehbar.
+   for(let y=3.45;y<b.y1-.4;y+=3.45){
+    block(mid,y,-tiefe+.57,u-l,.28,1.14,beton);
+    for(const f of [l+.26,u-.26])block(f,y,-tiefe*.56,.33,.23,tiefe*.82,stahl);
+   }
+   for(const f of [l+.62,u-.62]){
+    const pos=punkt(f,0,-1.28);
+    const teil={x0:pos.x-.55,x1:pos.x+.55,z0:pos.z-.55,z1:pos.z+.55,y0:0,h:.84,bau:c,bruch224:true};
+    neu.push(teil);o.add(teil);
+   }
+   const menge=o.spar()?12:24, batch=new T.InstancedMesh(kasten,beton,menge);
+   gruppe.add(batch);batch.frustumCulled=false;
+   const tmp=new T.Object3D();
+   const fall=(zeit)=>{
+    for(let j=0;j<menge;j++){
+     const y0=4.5+(b.y1-5)*(j%6)/5,seit=j%2?1:-1;
+     const t0=Math.max(0,zeit-.055*(j%6)),u0=Math.min(1,10*t0*t0/y0);
+     const f=mid+seit*((u-l)*.5-.67)*(.22+.78*u0);
+     tmp.position.copy(punkt(f,y0*(1-u0)+.38+.10*(j%5),-.7-(j%4)*.52+u0*.33));
+     tmp.scale.set(a==='x'?1.34:1.75,.28+.06*(j%3),a==='x'?1.75:1.34);
+     tmp.rotation.set(.44*Math.cos(j)*u0,j*.06*u0,.63*Math.sin(j+1)*u0);
+     tmp.updateMatrix();batch.setMatrixAt(j,tmp.matrix);
+    }
+    batch.instanceMatrix.needsUpdate=true;
+    if(zeit>=1.8&&batch.computeBoundingSphere){batch.computeBoundingSphere();batch.frustumCulled=true}
+   };
+   fall(alt?2:0);
+   if(!alt){stuerze.push({fall,t:0});o.einsturz?.(punkt(mid,1.2,1.6))}
+  }
   for(const mat of [innen,stahl,beton]){
    for(const geo of [kasten,stein]){
-    const arr=gruppe.children.filter(m=>m.material===mat&&m.geometry===geo);
+    const arr=gruppe.children.filter(m=>!m.isInstancedMesh&&m.material===mat&&m.geometry===geo);
     if(!arr.length)continue;
     const batch=new T.InstancedMesh(geo,mat,arr.length);
     arr.forEach((m,j)=>{m.updateMatrix();batch.setMatrixAt(j,m.matrix);gruppe.remove(m)});
-    batch.receiveShadow=true;gruppe.add(batch);
+    batch.receiveShadow=true;batch.computeBoundingSphere?.();batch.matrixAutoUpdate=false;gruppe.add(batch);
    }
   }
   const stand={i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
@@ -190,11 +224,15 @@ function stadt(T,o){
   let data;try{data=JSON.parse(localStorage.getItem(schluessel))}catch{return}
   if(data?.seed!==o.seed||!Array.isArray(data.stellen))return;
   for(const a of data.stellen.slice(0,32)){
-   const h=o.haeuser[a?.i];if(!h||!Number.isInteger(a.i)||!['x0','x1','z0','z1'].includes(a.seite)||![1,2,3].includes(a.stufe)||!Number.isFinite(a.mid))continue;
+   const h=o.haeuser[a?.i];if(!h||!Number.isInteger(a.i)||!['x0','x1','z0','z1'].includes(a.seite)||![1,2,3,4].includes(a.stufe)||!Number.isFinite(a.mid))continue;
    const q=V(h.x,2,h.z);q[a.seite[0]==='x'?'z':'x']=a.mid;treffer(q,0,a);
   }
  }
  function takt(dt){
+  for(let i=stuerze.length-1;i>=0;i--){
+   const f=stuerze[i];f.t+=dt;f.fall(f.t);
+   if(f.t>=1.8)stuerze.splice(i,1);
+  }
   const phys=globalThis.CITY_PHYSIK237?.welt;
   if(phys)phys.takt(dt,flugteile,o,o.gegner?.()||[]);
   for(let j=flugteile.length-1;j>=0;j--){
@@ -206,7 +244,7 @@ function stadt(T,o){
    f.m.rotation.x+=dt*4;f.m.rotation.z+=dt*f.v.x;
   }
  }
- return {liste,treffer,takt,suche,laden,flugteile};
+ return {liste,treffer,takt,suche,laden,stuerze,flugteile};
 }
 root.CITY_DYNAMIK={teile,flug,schneide,stadt};
 })(typeof window==='undefined'?module.exports:window);

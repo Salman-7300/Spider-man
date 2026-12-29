@@ -3,7 +3,7 @@ global.window=global;
 require('../physik237');
 require('../sturz');
 const init=import('../vendor/rapier-0.17.3.js').then(async R=>{await R.init();return R});
-function start(engine,ko244=true){
+function start(engine,ko244=true,aktiv246=false){
  const root=new T.Group(),bones={};
  function add(name,parent,x,y,z=0){
    const b=new T.Bone();bones[name]=b;(bones[parent]||root).add(b);b.position.set(x,y,z);
@@ -18,7 +18,7 @@ function start(engine,ko244=true){
  }
  global.CITY_PHYSIK237.welt=engine;
  const api=CITY_STURZ(T,{boden:()=>0,waende:()=>[{x0:-4,x1:4,y0:0,h:4,z0:2,z1:3}]});
- return [api,api.start(bones,root,{ko244,x:0,z:1,blick:0,art:'brust',vx:1,vy:1,vz:3,stoss:2,hoch:1,dreh:1})];
+ return [api,api.start(bones,root,{ko244,aktiv246,x:0,z:1,blick:0,art:'brust',vx:1,vy:1,vz:3,stoss:2,hoch:1,dreh:1})];
 }
 test('K.O. mit 15 Körpern, Gelenken, Wandkontakt und Bodenruhe',async()=>{
  const [api,s]=start(CITY_PHYSIK237.simulation(await init));
@@ -41,4 +41,13 @@ test('Zwei Slots, Punktmodell bei Überlauf, Aufstehen und fehlendem WASM',async
  for(const [a,q] of [start(engine,false),start(null)]){
    assert.ok(!q.rig244);assert.ok(a.schritt(q,1/60));
  }
+});
+test('Nicht tödlicher Sturz aktiviert zehn Gelenkmotoren, bleibt endlich und löst die Welt',async()=>{
+ const [api,s]=start(CITY_PHYSIK237.simulation(await init),true,true);
+ assert.equal(s.rig244.motoren,10);
+ for(let i=0;i<260;i++){
+   api.schritt(s,1/60);
+   assert.ok(s.rapier244 && s.p.every(p=>Number.isFinite(p.lengthSq())&&p.y>-.2));
+ }
+ assert.ok(s.still && !s.rig244);
 });

@@ -20,19 +20,25 @@
     S.start = function (e, vx, vy, vz) {
       const v = e.visual, k = v && v.knochen; if (!k || !k.hips || e.nieder || !v.probe || !v.hatClip('g_auf')) return false;
       v.root.position.copy(e.pos); v.root.updateMatrixWorld(true); const l = Math.hypot(vx, vz) || 1, ruhe = k.hips.userData.ruheOrt || k.hips.position, hoch = a.copy(ruhe).applyMatrix4(k.hips.parent.matrixWorld).y - v.root.position.y;
-      const P = o.sturz().start(k, v.root, { blick: e.facing, vx: vx * .85, vy: Math.max(vy, -5) * .4, vz: vz * .85, x: vx / l, z: vz / l, art: 'brust', stoss: .9, hoch: .5, dreh: (Math.random() - .5) * 2.4, hochMax: 2.2 }); if (!P) return false;
+      const P = o.sturz().start(k, v.root, { ko244:true, aktiv246:true, blick: e.facing, vx: vx * .85, vy: Math.max(vy, -5) * .4, vz: vz * .85, x: vx / l, z: vz / l, art: 'brust', stoss: .9, hoch: .5, dreh: (Math.random() - .5) * 2.4, hochMax: 2.2 }); if (!P) return false;
       const art = e.typ && e.typ.art; e.nieder = { S: P, ph: 0, t: 0, hoch: hoch > .3 ? hoch : .98, liegt: (LIEGT[art] === undefined ? .3 : LIEGT[art]) + Math.random() * .3, dauer: DAUER[art] || 1.3, bild: null }; e.geworfen = 0; e.ein = null; e.wegflug = null; e.kippT = 0; o.brichAb(e); S.zahl++; return true;
     };
-    function ende(e) { const h = e.visual.knochen.hips; if (h.userData.ruheOrt) h.position.copy(h.userData.ruheOrt); e.nieder = null; }
+    function ende(e) { e.nieder?.S.rig244?.ende(); const h = e.visual.knochen.hips; if (h.userData.ruheOrt) h.position.copy(h.userData.ruheOrt); e.nieder = null; }
     S.schritt = function (e, dt) {
       const N = e.nieder; if (!N) return false; const v = e.visual, k = v.knochen;
-      if (e.dead || e.webT > 0 && e.webStufe >= 3 || e.gehalten || e.gepackt || e.anWand || e.finish || e.film) { S.abgebrochen++; if (e.dead) e.nieder = null; else ende(e); return false; }
+      if (e.dead || e.webT > 0 && e.webStufe >= 3 || e.gehalten || e.gepackt || e.anWand || e.finish || e.film) { N.S.rig244?.ende(); S.abgebrochen++; if (e.dead) e.nieder = null; else ende(e); return false; }
       N.t += dt; v.root.visible = true; e.staggerT = Math.max(e.staggerT, .12); e.vel.set(0, 0, 0); if (S.liegt(e)) e.iFrames = Math.max(e.iFrames || 0, .06);
       if (e.warn) e.warn.visible = false; e.hpBar.g.visible = e.hp < (e.hpMax || 1e9);
       if (N.ph === 0) {
         const r = o.sturz().schritt(N.S, dt), h = N.S.p[0], y = o.boden(h.x, h.z, h.y + .5); e.pos.set(h.x, y === null || y === undefined ? e.pos.y : y, h.z);
         if (r === 'auf') { N.auf = N.t; o.staub(h, .9); o.ton(.55); }
-        if (N.S.still || N.auf !== undefined && N.t > N.auf + .30 && Math.hypot(N.S.v[0].x, N.S.v[0].z) < .5 || N.t > 1.9) { N.ph = 1; N.t = 0; } if (h.y < -20) { ende(e); return false; } return true;
+        // Rapier hält den Beckenschwerpunkt über der Oberfläche. Erst nach
+        // stabiler Bodenlage von Becken UND Brust in die Erholung wechseln.
+        if(N.S.aktiv246 && Number.isFinite(y)){
+          const flach=h.y-y<.43 && N.S.p[1].y-y<.58;
+          N.ruhe246=flach && N.S.v[0].length()<.83 ? (N.ruhe246||0)+dt : 0;
+        }
+        if (N.ruhe246>.12 || N.S.still || N.auf !== undefined && N.t > N.auf + .30 && Math.hypot(N.S.v[0].x, N.S.v[0].z) < .5 || N.t > 1.9) { N.S.rig244?.ende(); N.S.rig244=null; N.ph = 1; N.t = 0; } if (h.y < -20) { ende(e); return false; } return true;
       }
       if (N.ph === 1) {
         if (N.t < N.liegt) return true;
