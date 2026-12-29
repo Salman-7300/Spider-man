@@ -65,8 +65,9 @@ async function starte(breite, hoehe, seed, opt) {
     (r) => r.fulfill({ path: THREE_DATEI, contentType: 'application/javascript' }));
   await page.route('http://webhero.test/**', (route) => {
     const p = new URL(route.request().url()).pathname;
-    const f = path.join(WURZEL, p === '/' ? '/index.html' : p);
-    if (!f.startsWith(WURZEL) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'nf' });
+    const vorher=opt?.vergleich225 && /^\/assets\/(pack\/)?(civilian[2-8]?|(?:held|boss|gegner)-[a-z]+)\.glb$/.test(p);
+    const f = path.join(vorher ? path.resolve(opt.vergleich225) : WURZEL, p === '/' ? '/index.html' : p);
+    if ((!vorher && !f.startsWith(WURZEL)) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'nf' });
     const t = f.endsWith('.html') ? 'text/html; charset=utf-8'
             : f.endsWith('.js') ? 'application/javascript'
             : f.endsWith('.css') ? 'text/css'

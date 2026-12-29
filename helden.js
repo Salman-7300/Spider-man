@@ -39,7 +39,7 @@
     const holen = {};
     let basis;
     function paket(loader,datei){
-      const stand = /^assets\/held-/.test(datei) ? '?v=2500' : '';
+      const stand = /^assets\/held-/.test(datei) ? '?v=22600' : '';
       const pfad=/^assets\/held-(kobalt|bollwerk|sehne|basalt|basaltberg|orkan)\.glb$/.test(datei);
       if(!pfad || !window.MeshoptDecoder?.supported || !T.KTX2Loader || !o.renderer || !window.Worker)
         return loader.loadAsync(datei+stand);

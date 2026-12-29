@@ -142,6 +142,12 @@
       const gemischt = liste.some((m) => m.material !== liste[0].material);
       liste.forEach((m, j) => { const L = m.parent.isLOD ? m.parent : null, G = { m, w: wurzel, ziel: L || m, s, von: B[j][0], bis: B[j][1], mat: m.material, raus: false, kiste: kiste(j), zu: false, k: -1 }; glieder.push(G); s.G.push(G); if (gemischt) { let b = beob.get(m.material); if (!b) { b = { m: m.material, w: farben(m.material), g: [] }; beob.set(m.material, b); proben.push(b); } b.g.push(G); } let k = m; while (k && k !== wurzel) { let K = vonKnoten.get(k); if (!K) { K = { o: k, m: new Float64Array(10), g: [], lod: k === m && !!L || hausVon.get(m) === k }; merke(K); vonKnoten.set(k, K); knoten.push(K); } K.g.push(G); k = k.parent; } });
     }
+    // Bei Geometrieänderung nur das betroffene Original wieder einzeln zeichnen.
+    S.entnehme224=m=>{
+      if(!bekannt.has(m))return;
+      for(const G of glieder)if(G.m===m&&!G.raus)wirfRaus(G);
+      letzte=null;
+    };
     function wirfRaus(G) {
       if (G.raus) return; G.raus = true; S.raus++; G.s.um = true; packe(G.s); if (--G.s.n < 1) G.s.v.visible = false;
     }

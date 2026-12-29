@@ -52,18 +52,25 @@
     G.anfahren = function (c, w) {
       if (!c || c.state === 'hurt' || c.geisel || c.imWagen || c.mitfahrt || c.dachRettung || c.getragen || c.auf) return false;
       o.loesen(c); const l = Math.hypot(w.vx, w.vz) || 1, x = w.vx / l, z = w.vz / l, t = w.tempo;
-      c.hp = 0; c.state = 'hurt'; c.hurtT = 75; c.hilfeBar = true; c.vomHeld = true; c.vel.set(0, 0, 0); c.autoWeg = 0; c.gleitX = c.gleitZ = 0;
+      c.hp = 0; c.state = 'hurt'; c.hurtT = 75; c.hilfeBar = true; c.vomHeld = w.quelle!=='abriss'; c.vel.set(0, 0, 0); c.autoWeg = 0; c.gleitX = c.gleitZ = 0;
       const S = o.sturz();
       if (S && c.visual && c.visual.knochen && !c.visual.procedural) {
         const vorher = new Map(); for (const n in c.visual.knochen) { const b = c.visual.knochen[n]; if (b && b.quaternion) vorher.set(b, b.quaternion.clone()); } const hp = c.visual.knochen.hips.position.clone();
         const seit = w.seite || 1; /* Beine zuerst: der Koerper rollt ueber die Haube und fliegt schraeg nach vorn weg. */
         c.sturz = S.start(c.visual.knochen, c.visual.root, { blick: c.facing, vx: w.vx * .62 + z * seit * (1 + t * .07), vy: 1.4 + Math.min(4.6, t * .22), vz: w.vz * .62 - x * seit * (1 + t * .07), x, z, art: 'beine', stoss: 1.2 + Math.min(4, t * .22), hoch: 1.1, dreh: seit * (1.4 + t * .06), hochMax: 7.5 }); if (c.sturz) { c.sturz.vorher = vorher; c.sturz.hp = hp; }
       }
-      G.zaehler.angefahren++; const st = P_().statistik; if (st) st.angefahren = (st.angefahren || 0) + 1;
+      o.rettung?.(c);
+      if(w.quelle==='abriss'){
+        o.zeugen?.(c.pos,'unfall',c);
+        o.popup('Hilfe!',c.pos,'#ffd7bc');
+        return true;
+      }
+      if(w.quelle==='kraft')G.zaehler.kraft=(G.zaehler.kraft||0)+1;
+      else G.zaehler.angefahren++; const st = P_().statistik; if (st && !w.quelle) st.angefahren = (st.angefahren || 0) + 1;
       /* Die Strafe: je schneller, desto teurer. Mehrere kurz hintereinander zaehlen einzeln. */
       const schwer = t > 13, ab = schwer ? 11 : 8; serie = serieT > 0 ? serie + 1 : 1; serieT = 2.6; G.schuld = G.schuld + 1; const vor = G.stufe();
       o.setzeRuf(-ab); o.SFX.schrei && o.SFX.schrei(c.pos); o.klang(c.pos);
-      zeig(serie > 1 ? serie + ' PASSANTEN ANGEFAHREN' : 'PASSANT ANGEFAHREN', 'Ruf −' + ab * serie + '\nSteig aus und hilf mit C, dann verzeiht dir die Stadt schneller.', '#ff5a55', 4.2);
+      zeig(w.quelle ? 'PASSANT DURCH FÄHIGKEIT VERLETZT' : serie > 1 ? serie + ' PASSANTEN ANGEFAHREN' : 'PASSANT ANGEFAHREN', 'Ruf −' + ab + '\nMit C Erste Hilfe leisten.', '#ff5a55', 4.2);
       if (G.stufe() < vor) stufenT = 4.4; o.popup(ZEILEN[(G.zaehler.angefahren * 7) % ZEILEN.length], { x: c.pos.x + 2.4, y: c.pos.y, z: c.pos.z + 1.6 }, '#ffb3ad');
       if (o.zeugen) o.zeugen(c.pos, 'unfall', c);
       return true;

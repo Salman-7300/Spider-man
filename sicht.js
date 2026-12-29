@@ -135,7 +135,7 @@
       for (const v of kacheln) {
         const u = v.userData; if (!ST.taugt(v)) continue; const g = u.voll || v.geometry; if (!u.marken || g.index.count < 900) continue; u.L = null; v.geometry = g;
         const bis = ST.FEHLER.map((e) => { const gr = e * px / ST.PX; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < gr) return u.marken[q]; return g.index.count; });
-        g.drawRange.count = Infinity; ST.bitte({ g, mat: v.material, bis, fertig: (s) => { if (px !== aus.kleinPx) return; u.voll = g; u.L = ST.netzeVon(g, s); letzt.cam = null; } });
+        g.drawRange.count = Infinity; ST.bitte({ g, mat: v.material, bis, fertig: (s) => { if (u.bruch224 || px !== aus.kleinPx) return; u.voll = g; u.L = ST.netzeVon(g, s); letzt.cam = null; } });
       }
       letzt.cam = null;
     };

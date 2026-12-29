@@ -75,7 +75,7 @@
       if (!c.held) {
         const fahrer = !c.ausPark;
         c.held = { alt: { axis: c.axis, lane: c.lane, dir: c.dir, s: c.s }, v: 0, vq: 0, lenk: 0, gier: c.mesh.rotation.y, dGier: 0, y: c.mesh.position.y, vy: 0, nick: 0, roll: 0, schaden: 0, rauch: 0, hit: 0 };
-        if (o.verkehrLos) o.verkehrLos(c); c.held.v = (c.tempoJetzt || 0) * .3; F.wagen.push(c); c.leer = true; c.mesh.rotation.order = 'YXZ';
+        uebernehmen224(c); if (o.verkehrLos) o.verkehrLos(c); c.held.v = (c.tempoJetzt || 0) * .3; F.wagen.push(c); c.leer = true; c.mesh.rotation.order = 'YXZ';
         c.held.fahrerDrin = fahrer;
       }
       F.auto = c; const w = c.held; w.t = 0; w.von = P.pos.clone(); w.vonGier = P.facing;
@@ -186,6 +186,19 @@
       if (wucht > 4.2) verbeulen(c, x, z, wucht);
       if (wucht > 7) { o.unfall190?.(V(x,y,z),wucht); schaden(c, wucht); o.staub(V(x, y - .4, z), .7 + k); }
     }
+    const verkehr224=new Map();
+    function uebernehmen224(c){
+      const vorher=verkehr224.get(c);
+      if(vorher){Object.assign(c.held,vorher);verkehr224.delete(c)}
+    }
+    F.treffer224=(c,ort,kraft)=>{
+      if(!c.mesh||c.kaputt||c.notfall||c.eventId||c.wrack||!(kraft>0))return;
+      const w=c.held||verkehr224.get(c)||{schaden:0,rauch:0,heiss:0};
+      if(!c.held)verkehr224.set(c,w);
+      w.schaden=Math.min(100,w.schaden+kraft*39/Math.sqrt(werte(c).masse));
+      verbeulen(c,ort.x,ort.z,6+kraft*13);
+      if(w.schaden>=100)c.kaputt=true;
+    };
     function schaden(c, v) {
       // Nur die normale Aufprallgeschwindigkeit zählt. Ein Streifer ist kein Frontalcrash.
       const d = Math.max(0, v - 6);
@@ -229,10 +242,19 @@
     F.verbeulen = (c, x, z, w) => verbeulen(c, x, z, w);
     function verbeulen(c, x, z, wucht) {
       if (!WG || (c.beultCd || 0) > o.zeit()) return; c.beultCd = o.zeit() + .12; const m = c.mesh, [hb, hl] = halb(c), dx = x - m.position.x, dz = z - m.position.z, s = Math.sin(m.rotation.y), k = Math.cos(m.rotation.y);
-      let l = dx * s + dz * k, q = dx * k - dz * s; const f = Math.max(Math.abs(l) / hl, Math.abs(q) / hb, .01); l /= f; q /= f; l *= .98; q *= .94;
+      let l = dx * s + dz * k, q = dx * k - dz * s; if(Math.hypot(l,q)<.05)l=hl; const f = Math.max(Math.abs(l) / hl, Math.abs(q) / hb, .01); l /= f; q /= f; l *= .98; q *= .94;
       _bp.set(q, .72, l); _br.set(Math.abs(q) / hb > .9 && Math.abs(l) / hl < .86 ? -Math.sign(q) : -q / hb * .25, 0, Math.abs(l) / hl > .85 ? -Math.sign(l) : -l / hl * .2).normalize();
+      c.dellen=true;o.vergiss224?.(m);
       WG.beule(T, m, _bp, _br, klemm(wucht * .0135, .06, .27));
-      if (wucht > 12 && !m.userData.scherben) { m.userData.scherben = true; m.localToWorld(_bp.set(q * .7, 1.35, l * .4)); WG.glas(T, _bp, V(c.vx * .5, 2, c.vz * .5), 22); o.SFX.glas(.10); }
+      if (wucht > 12 && !m.userData.scherben) { m.userData.scherben = true; m.localToWorld(_bp.set(q * .7, 1.35, l * .4)); WG.glas(T, _bp, V((c.vx||0) * .5, 2, (c.vz||0) * .5), 22); o.SFX.glas(.10); }
+    }
+    // Eingabe einmal abfragen, in begrenzten Schritten integrieren.
+    function bewegen224(c,dt,E,kontakt){
+      const n=Math.max(1,Math.min(6,Math.ceil(dt*90-1e-8)));
+      for(let i=0;i<n;i++){
+        physik(c,dt/n,E);
+        if(kontakt!==null)kontakte(c,dt/n,kontakt);
+      }
     }
     function physik(c, dt, E) {
       const w = c.held, m = c.mesh, W = werte(c), [hb, hl] = halb(c); let yaw = w.gier; const p = m.position;
@@ -255,7 +277,8 @@
          tempo dreht der Wagen eng, bei Tempo weit und ruhig. Die Raeder
          schlagen erst zuegig, dann langsamer ein und laufen schneller zurueck,
          als sie einschlagen. */
-      const av = Math.abs(vl), max = Math.min(W.lenk, Math.atan(W.quer * (E.hand ? 1.5 : 1) * W.stand / Math.max(9, av * av))), eingabe = klemm(E.lenk,-1,1);
+      const haftung=1-.21*klemm(o.nass224?.()||0,0,1)-.13*klemm((w.schaden-40)/60,0,1);
+      const av = Math.abs(vl), max = Math.min(W.lenk, Math.atan(W.quer * haftung * (E.hand ? 1.5 : 1) * W.stand / Math.max(9, av * av))), eingabe = klemm(E.lenk,-1,1);
       // Kleine Korrekturen um die Mitte, voller Einschlag bleibt verfügbar.
       // Normiert filtern, damit beim Beschleunigen nie ein alter, zu großer
       // Radeinschlag in die schnelle Kurve mitgenommen wird.
@@ -290,7 +313,7 @@
       } else { w.schub = 0; if (av > 3) w.fest = 0; }
       c.vx = fx * vl + fz * vq; c.vz = fz * vl - fx * vq; yaw += w.dGier * dt;
       fx = Math.sin(yaw); fz = Math.cos(yaw); let l2 = c.vx * fx + c.vz * fz, q2 = c.vx * fz - c.vz * fx;
-      const griff = (E.hand ? 1.7 : W.griff * 1.45) * (Math.abs(q2) > 5 ? .55 : 1), qVor = q2; q2 *= Math.exp(-griff * dt); // Seitenführung darf keine zusätzliche Bewegungsenergie erzeugen.
+      const griff = (E.hand ? 1.7 : W.griff * 1.45 * haftung) * (Math.abs(q2) > 5 ? .55 : 1), qVor = q2; q2 *= Math.exp(-griff * dt); // Seitenführung darf keine zusätzliche Bewegungsenergie erzeugen.
       if (!E.hand && Math.abs(l2) > .5) l2 = Math.sign(l2) * Math.sqrt(l2 * l2 + .75 * (qVor * qVor - q2 * q2));
       w.rutsch = Math.abs(q2); c.vx = fx * l2 + fz * q2; c.vz = fz * l2 - fx * q2; w.gier = yaw;
       if (o.kippen) { const ab = o.kippen().fahre(c, hb, hl, fx, fz, dt); if (ab > 0) { c.vx *= 1 - ab; c.vz *= 1 - ab; if (F.auto === c) { o.wackel(.05 + ab * .5); if (ab > .12) { w.schaden += 2; verbeulen(c, p.x + fx * hl, p.z + fz * hl, 6.5); } } } }
@@ -334,8 +357,12 @@
       const yv = o.groundY(p.x + fx * hl * .6, p.z + fz * hl * .6, p.y + .7), yh = o.groundY(p.x - fx * hl * .6, p.z - fz * hl * .6, p.y + .7), yb = (yv + yh) / 2;
       if (p.y > yb + .12) { w.vy -= 24 * dt; p.y += w.vy * dt; if (p.y <= yb) { if (w.vy < -4) { o.SFX.crash(.05, 0); if (F.auto === c) o.wackel(.12); } p.y = yb; w.vy = 0; } }
       else { p.y += (yb - p.y) * Math.min(1, dt * 14); w.vy = 0; }
-      const laengs = (vl - vAlt) / Math.max(dt, .001); w.nick += (klemm(-laengs * .0024, -.05, .045) - Math.atan2(yv - yh, hl * 1.2) - w.nick) * Math.min(1, dt * 7);
-      w.roll += (klemm(w.dGier * vl * .0042, -.075, .075) - w.roll) * Math.min(1, dt * 6);
+      const laengs = (vl - vAlt) / Math.max(dt, .001);
+      const nick=klemm(-laengs*.0024,-.05,.045)-Math.atan2(yv-yh,hl*1.2);
+      const roll=klemm(w.dGier*vl*.0042,-.075,.075);
+      w.vn224=((w.vn224||0)+(nick-w.nick)*236*dt)/(1+21*dt);
+      w.vr224=((w.vr224||0)+(roll-w.roll)*185*dt)/(1+17*dt);
+      w.nick+=w.vn224*dt;w.roll+=w.vr224*dt;
       m.rotation.set(w.nick, w.gier, w.roll);
       /* Fuer Verkehr und Passanten: Achse, Spur und Richtung mitfuehren. */
       if (Math.abs(fx) > Math.abs(fz)) { c.axis = 'x'; c.dir = fx * (vl < -.5 ? -1 : 1) > 0 ? 1 : -1; c.s = p.x; c.lane = p.z; } else { c.axis = 'z'; c.dir = fz * (vl < -.5 ? -1 : 1) > 0 ? 1 : -1; c.s = p.z; c.lane = p.x; }
@@ -355,7 +382,7 @@
         if ((q.x-p.x)**2+(q.z-p.z)**2 > (hl+al)**2) continue;
         for (const s of [-1, 0, 1]) for (const t of al > 3 ? [-1, -.5, 0, .5, 1] : [-1, 0, 1]) {
           const x = p.x + fx * (hl - hb) * s, z = p.z + fz * (hl - hb) * s, u = q.x + ax * (al - ab) * t, v = q.z + az * (al - ab) * t, d = Math.hypot(x - u, z - v);
-          if (r - d > tief) { tief = r - d; nx = (x - u) / (d || 1); nz = (z - v) / (d || 1); kx = (x + u) / 2; kz = (z + v) / 2; }
+          if (r - d > tief) { tief = r - d; nx = d>1e-6 ? (x-u)/d : fz; nz = d>1e-6 ? (z-v)/d : -fx; kx = (x + u) / 2; kz = (z + v) / 2; }
         }
         if (!tief) continue;
         const M = werte(c).masse, N = (TYP[a.typ && a.typ.art] || TYP.pkw).masse, teil = N / (M + N), AS = !a.held && a.schub, rel = (c.vx - (AS ? AS.x : a.vx || 0)) * nx + (c.vz - (AS ? AS.z : a.vz || 0)) * nz;
@@ -368,7 +395,7 @@
                stehen zu bleiben. Er rollt aus und faehrt danach auf seine Spur zurueck. */
             if (!a.schub) { o.verkehrLos(a); a.schub = { x: 0, z: 0, d: 0, t: 0 }; } const S = a.schub; S.x = klemm(S.x - nx * s, -14, 14); S.z = klemm(S.z - nz * s, -14, 14); S.d = klemm(S.d + dr * .8, -1.8, 1.8); S.t = 1; a.tempoJetzt = 0; if ((a.hupCd || 0) <= 0) { o.hupe(q.x, q.z); a.hupCd = 1.4; } }
           else { q.x -= nx * s * .10; q.z -= nz * s * .10; a.mesh.rotation.y += klemm(dr * .16, -.4, .4); a.tempoJetzt = 0; a.kurve = 1.5; if ((a.hupCd || 0) <= 0) { o.hupe(q.x, q.z); a.hupCd = 1.4; } }
-          knall(c, w, -rel, kx, p.y + .7, kz); if (-rel > 5) verbeulen(a, kx, kz, -rel * .9);
+          knall(c, w, -rel, kx, p.y + .7, kz); if (!a.held && -rel>7) F.treffer224(a,{x:kx,z:kz},Math.min(2.6,(-rel-6)*.064)); else if (-rel > 5) verbeulen(a, kx, kz, -rel * .9);
           if (a.held && -rel > 7) { schaden(a, -rel); if (F.auto === a) o.wackel(klemm(-rel / 40, .1, .4)); }
           if (F.gerammt && -rel > 4) F.gerammt(c, a, -rel);
         }
@@ -395,16 +422,21 @@
     const WG_zu = [];
     const LEER = { gas: 0, brems: 0, lenk: 0, hand: false };
     function schritt(dt) {
+      for(const [c,w] of verkehr224){
+        if(c.held){uebernehmen224(c);continue}
+        if(!c.mesh||c.aus||!o.cars.includes(c)){loescheMotor(w);verkehr224.delete(c);continue}
+        if(w.schaden>=28&&w.heiss<24)motor(c,w,dt);
+      }
       F.rausCd = Math.max(0, F.rausCd - dt); if (WG) WG.takt(T, dt); if (o.kippen && (F.wagen.length || o.kippen().liste.length)) o.kippen().takt(dt);
       if (F.druck) { const D = F.druck; D.t += dt; if (!o.haelt() || !darf()) { F.druck = null; if (darf()) ein(D.k, 'normal'); } else if (D.t > .26) { F.druck = null; ein(D.k, art(D.k) === 'bus' ? 'normal' : 'reissen'); } }
       for (let i = WG_zu.length - 1; i >= 0; i--) if ((WG_zu[i][1] -= dt) <= 0) { WG.oeffnen(WG_zu[i][0], false, 11); WG_zu.splice(i, 1); }
       for (let i = F.wagen.length - 1; i >= 0; i--) {
         const c = F.wagen[i], w = c.held;
         if (!c.ki && (w.schaden >= 28 || w.brand || w.heiss)) motor(c, w, dt);
-        if (c === F.auto) { const E = o.eingabe(); if (w.ein || w.t < .45) { E.gas = E.lenk = 0; E.brems = 0; E.hand = true; } else w.rollt = false; physik(c, dt, E); kontakte(c, dt); fahrt(c, dt, E); continue; }
+        if (c === F.auto) { const E = o.eingabe(); if (w.ein || w.t < .45) { E.gas = E.lenk = 0; E.brems = 0; E.hand = true; } else w.rollt = false; bewegen224(c,dt,E,false); fahrt(c, dt, E); continue; }
         /* Wagen mit eigenem Fahrer (auftrag.js): gleiche Physik, andere Haende. */
-        if (c.ki) { w.rollt = false; physik(c, dt, c.kaputt ? LEER : c.ki(c, dt)); kontakte(c, dt, true); continue; }
-        if (Math.abs(w.v) > .05 || Math.hypot(c.vx, c.vz) > .1 || Math.abs(w.dGier) > .02) { w.rollt = true; physik(c, dt, LEER); if (Math.hypot(c.vx, c.vz) < .25) { c.vx = c.vz = w.v = w.dGier = 0; } }
+        if (c.ki) { w.rollt = false; bewegen224(c,dt,c.kaputt?LEER:c.ki(c,dt),true); continue; }
+        if (Math.abs(w.v) > .05 || Math.hypot(c.vx, c.vz) > .1 || Math.abs(w.dGier) > .02) { w.rollt = true; bewegen224(c,dt,LEER,null); if (Math.hypot(c.vx, c.vz) < .25) { c.vx = c.vz = w.v = w.dGier = 0; } }
         const m = c.mesh.position, d = Math.hypot(m.x - P.pos.x, m.z - P.pos.z);
         if (d > 130 && o.zurueck(c)) { loescheMotor(w); F.wagen.splice(i, 1); }
       }
@@ -414,7 +446,7 @@
       P.pos.copy(m.position); P.pos.y += .02; P.vel.set(c.vx, 0, c.vz); P.onGround = true; P.state = 'ground'; P.facing = w.gier; P.platform = null; P.jumps = 0;
       if (o.gefallen(P.pos)) { aus(true); return; }
       o.heldSitzt(c, w, dt);
-      o.kamera(w.gier, w.v, dt); F.kamDist += (werte(c).kam + tempo * .055 - F.kamDist) * Math.min(1, dt * 2);
+      o.kamera(w.gier, w.v, dt); F.kamDist += (werte(c).kam + tempo * .055 + Math.min(.7,(w.rutsch||0)*.09) - F.kamDist) * (-Math.expm1(-dt*3));
       const gang = klemm(Math.abs(w.v) / werte(c).vmax, 0, 1) * 4.2, dreh = c.kaputt ? 0 : .22 + .78 * (gang >= 4 ? .9 : (gang % 1) * .72 + .12 * Math.floor(gang));
       o.SFX.fahrMotor(c.kaputt ? 0 : 1, dreh, Math.max(E.gas, E.brems > 0 && w.v < .5 ? E.brems : 0), klemm((w.rutsch - 2.2) / 6, 0, 1));
       if (c.typ.art === 'polizei') { const b = m.userData.blaulicht; if (b) { const t = (o.zeit() * 6) % 2 < 1; b.children[0].visible = w.licht && t; b.children[1].visible = w.licht && !t; } if (w.licht) { w.sir = (w.sir || 0) - dt; if (w.sir <= 0) { w.sir = .55; w.hoch = !w.hoch; o.SFX.sirene(w.hoch ? 880 : 640, .05, 0); } } }
@@ -451,7 +483,7 @@
     /* Einen fertigen Wagen uebernehmen, ohne dass jemand einsteigt. */
     F.nimm = (c, gier) => {
       c.held = { alt: { axis: c.axis, lane: c.lane, dir: c.dir, s: c.s }, v: 0, vq: 0, lenk: 0, gier, dGier: 0, y: c.mesh.position.y, vy: 0, nick: 0, roll: 0, schaden: 0, rauch: 0, hit: 0, t: 9, fahrerDrin: false };
-      c.vx = c.vz = 0; c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(0, gier, 0); if (!o.cars.includes(c)) o.cars.push(c); F.wagen.push(c); return c;
+      uebernehmen224(c); c.vx = c.vz = 0; c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(0, gier, 0); if (!o.cars.includes(c)) o.cars.push(c); F.wagen.push(c); return c;
     };
     F.lass = (c) => { loescheMotor(c.held); const i = F.wagen.indexOf(c); if (i >= 0) F.wagen.splice(i, 1); const j = o.cars.indexOf(c); if (j >= 0) o.cars.splice(j, 1); };
     F.hinweis = hinweis; F.naechstes = naechstes; F.ein = ein; F.aus = aus; F.schritt = schritt; F.taste = taste; F.TYP = TYP; F.tuer = tuer;

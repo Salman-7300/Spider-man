@@ -20,10 +20,10 @@
   window.CITY_BOSS = function (T, o) {
     const V = (x, y, z) => new T.Vector3(x || 0, y || 0, z || 0), B = { an: null, laedt: {} };
     const KOERPER = B.koerper = {
-      ENFORCER: { datei: 'assets/boss-enforcer.glb?v=2500', groesse: 1.38, glut: [1.15, 1.6, 2.3], licht: 0xff7a2a },
-      SCHATTEN: { datei: 'assets/boss-schatten.glb?v=2500', groesse: 1.12, glut: [1.2, 1.5, 2.0], licht: 0x9a6bff },
-      REFLEX: { datei: 'assets/boss-reflex.glb?v=2500', groesse: 1.05, glut: [1.15, 1.45, 1.9], licht: 0xff4a60 },
-      ABRISS: { datei: 'assets/boss-abriss.glb?v=2500', groesse: 1.42, glut: [1.1, 1.5, 2.1], licht: 0xfff0c8 },
+      ENFORCER: { datei: 'assets/boss-enforcer.glb?v=22600', groesse: 1.38, glut: [1.15, 1.6, 2.3], licht: 0xff7a2a },
+      SCHATTEN: { datei: 'assets/boss-schatten.glb?v=22600', groesse: 1.12, glut: [1.2, 1.5, 2.0], licht: 0x9a6bff },
+      REFLEX: { datei: 'assets/boss-reflex.glb?v=22600', groesse: 1.05, glut: [1.15, 1.45, 1.9], licht: 0xff4a60 },
+      ABRISS: { datei: 'assets/boss-abriss.glb?v=22600', groesse: 1.42, glut: [1.1, 1.5, 2.1], licht: 0xfff0c8 },
     };
     /* vorab laden, damit beim Auftritt nichts nachkommt */
     B.hol = (name) => { const K = KOERPER[name]; if (!K) return Promise.resolve(null); return B.laedt[name] || (B.laedt[name] = o.lade(K.datei).catch((e) => { delete B.laedt[name]; console.warn('Boss:', e && e.message || e); return null; })); };

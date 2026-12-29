@@ -1678,7 +1678,8 @@ catch (e) {
 renderer.setSize(window.innerWidth, window.innerHeight);
 function displayLimit181(){
   const coarse=window.matchMedia?.('(pointer: coarse)')?.matches;
-  const max=coarse?Math.max(1,Math.min(1.65,Math.sqrt(1500000/Math.max(1,window.innerWidth*window.innerHeight)))):2;
+  const budget=coarse && displayLimit181.spar?1040000:1500000;
+  const max=coarse?Math.max(1,Math.min(1.65,Math.sqrt(budget/Math.max(1,window.innerWidth*window.innerHeight)))):2;
   return Math.min(window.devicePixelRatio||1,max);
 }
 renderer.setPixelRatio(displayLimit181());
@@ -1786,7 +1787,7 @@ function figurStufen() {
       if (VERDECKT && !c.held && VERDECKT.kugel(p.x, p.y + 1, p.z, (c.typ && c.typ.laenge || 4.6) / 2 + .7)) { FIGUREN.weg(m); continue; }
       /* Sehr weit weg faehrt schon das gemeinsame Netz aus midtown.js. */
       if (b && b.layers.mask === 0) { FIGUREN.weg(m); continue; }
-      const weg200=Math.hypot(p.x-k.x,p.y-k.y,p.z-k.z), ganz200=c.held||c.wrack||FOTO?.an||FILM?.an;
+      const weg200=Math.hypot(p.x-k.x,p.y-k.y,p.z-k.z), ganz200=c.held||c.dellen||c.kaputt||c.wrack||FOTO?.an||FILM?.an;
       FIGUREN.auto(m, weg200, ganz200 || c.taxiHalt || c.wrack || a === 'polizei' || a === 'rtw' || c.notfall || a === 'bus' ? 1e9 : a === 'lkw' ? 48 : 15 - 4 * L) || FIGUREN.raeder(m,ganz200?0:weg200/proj); }
     if (FAHREN) for (const h of FAHREN.wagen) {
       const m=h.mesh;
@@ -1867,7 +1868,7 @@ function verdecktEinrichten() {
     if (!c.bau || c.klein || c.h < 6 || c.y0 !== undefined && c.y0 > .4) continue; const mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2, t = T.find((k) => Math.abs(k.x - mx) < k.w / 2 && Math.abs(k.z - mz) < k.d / 2);
     if (t && /Brutal/.test(t.modell)) continue;         // steht auf Stuetzen, man sieht darunter durch
     const r = t ? Math.min(3.6, Math.min(t.w, t.d) * .28) + .6 : 2.0; if (c.x1 - c.x0 - 2 * r < 1.5 || c.z1 - c.z0 - 2 * r < 1.5) continue;
-    L.push({ x0: c.x0 + r, x1: c.x1 - r, z0: c.z0 + r, z1: c.z1 - r, h: c.h - 1.2, rand: r });
+    L.push({ x0: c.x0 + r, x1: c.x1 - r, z0: c.z0 + r, z1: c.z1 - r, h: c.h - 1.2, rand: r, quelle:c });
   }
   VERDECKT = window.CITY_VERDECKT(THREE, { kasten: L }); if (SICHT) SICHT.verdeckt = VERDECKT; if (STAPEL) STAPEL.verdeckt = VERDECKT;
   const alt = renderer.shadowMap.render; renderer.shadowMap.render = function () { const a = VERDECKT.aktiv; VERDECKT.aktiv = false; try { return alt.apply(this, arguments); } finally { VERDECKT.aktiv = a; } };
@@ -1891,6 +1892,8 @@ function zeichneBild() {
     KLAR.vorBild(camera, renderer, player.pos, !player.dead && !(FINISHER && FINISHER.an) && !(FILM && FILM.an) && !(LEUTE && LEUTE.szene && LEUTE.szene.c) && !(DROHNE && DROHNE.steuert()) && !MISSION_INTERIOR.active);
   }
   if (VERDECKT) { camera.updateMatrixWorld(); VERDECKT.takt(_verdP.setFromMatrixPosition(camera.matrixWorld)); }
+  // Kamerastand erst nach allen Physikschritten auswerten.
+  if(metropole?.verkehr)metropole.verkehr(cars,camera.position,!!INTRO?.an);
   if (FIGUREN) figurStufen();
   if (STAPEL) { camera.updateMatrixWorld(); STAPEL.vor(camera, !(sun && sun.shadow && renderer.shadowMap.enabled) || !sun.castShadow ? false : sun.shadow.autoUpdate || sun.shadow.needsUpdate); }
   if (NETZSTUFEN && NETZSTUFEN.los) NETZSTUFEN.vor(camera);
@@ -7428,6 +7431,7 @@ function sammleHausBox(w, h, d, x, y, z, texIdx, modell, hf, index) {
   dach.setAttribute('normal', new THREE.Float32BufferAttribute(td.n, 3));
   dach.setAttribute('uv', new THREE.Float32BufferAttribute(td.u, 2));
   const k = kachelSchluessel(x, z);
+  wand.userData.haus224=index;
   const w2 = modell ? hausWaendeFall : hausWaendeProd;
   const d2 = modell ? hausDaecherFall : hausDaecherProd;
   inEimer(w2, texIdx + '|' + k, wand);
@@ -7486,6 +7490,7 @@ function baueHausMeshes() {
       const m = new THREE.Mesh(fasseGeometrien(liste), wandMats[+schluessel.split('|')[0]]);
       m.castShadow = true; m.receiveShadow = true;
       cityGroup.add(m);
+      m.userData.bauten=liste.map(g=>g.userData.haus224);
       ziel.push(m); HAUS_FASSADEN.push(m);
     }
     for (const [, liste] of daecher) {
@@ -9589,6 +9594,7 @@ function ladeFertigMelden() {
   });
   /* Die Stadt steht: ab jetzt nur noch zeichnen, was man sieht (sicht.js). */
   if (SICHT) sichtEinrichten();
+  dynamikStart224();
   /* Erst alle Shader, einen je Bild, dann das erste Stadtbild. */
   if (!TEMPO || window.__WEBHERO_TEST__ && !window.__WEBHERO_WAERMEN) { erstesBild(); return; }
   const bar = document.getElementById('ladebar'), txt = document.getElementById('ladetext');
@@ -19769,7 +19775,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.14.0 · Sicht und Wechsel';
+const BAU_STAND = '2.26.0 · Gesichter und Rüstungen';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -25701,7 +25707,9 @@ function schlagSchritt(a, dt) {
     const u = Math.min(1, dt / Math.max(zeit, 0.001));
     const weg = hatZiel ? rest : z || b.verloren ? 0 :
       Math.max(0, b.schwung - b.start.distanceTo(player.pos));
-    v = Math.min(8.5, weg * (2 * u - u * u) / Math.max(dt, 0.001));
+    const stil224=typeof HELDEN!=='undefined'&&HELDEN?.jetzt;
+    const gewicht224=stil224==='basalt'?1.55:a.type==='kick'?1.8:stil224==='sehne'?2.35:2;
+    v = Math.min(8.5, weg * (1-Math.pow(1-u,gewicht224)) / Math.max(dt, 0.001));
   }
   if (!hatZiel && z) b.verloren = true;
   if (v > 0 && b.reichweite) {
@@ -31109,7 +31117,7 @@ function updateHeroVisual(dt) {
     const a=player.attack;
     // Die alternativen Folgen verwenden dieselben Faustschläge und Haken.
     // Ihre kurzen Clips erreichen das Ziel sonst vor dem Schadenszeitpunkt.
-    if(a.wechsel196)REBORN.auftakt(heroVisual,bewegungsPose(heroVisual),a,ANGRIFF_FENSTER[a.art]?.treff??.5);
+    if(REBORN&&a.tritt)REBORN.auftakt(heroVisual,bewegungsPose(heroVisual),a,ANGRIFF_FENSTER[a.art]?.treff??.5,HELDEN?.jetzt);
     const zielFaust=a.type==='punch' && /^(punch[23]?|hook2?)$/.test(a.art) && a.tritt.ziel && !a.tritt.verloren;
     if(a.frei && !zielFaust)heroVisual.folgeKontakt?.(a);
     else if(heroVisual.schlagStand){
@@ -36990,6 +36998,7 @@ function updateCars(dtBild) {
     car.aus = !fahren;
     if (!fahren) { car.tempoJetzt = 0; continue; }
     if (car.held) continue;                     // gehoert dem Helden, siehe auto.js
+    if(car.kaputt && !car.schub){car.tempoJetzt=0;continue}
     if (car.wrack) { car.tempoJetzt = 0; continue; }      // steht als Unfallwagen, siehe unfall.js
     if (car.manoever) { if (PARKEN) PARKEN.fahre(car, dtBild); continue; }      // parkt gerade ein oder aus
     /* Gesammelt wird, was ausgelassen wurde - so geht keine Zeit verloren. */
@@ -37318,7 +37327,7 @@ function updateCars(dtBild) {
   }
   if (VERKEHR) VERKEHR.takt(dtBild, BLICK);
   if (STROM) STROM.takt(dtBild); else if (actorsReady) stromAnlegen();
-  if(metropole && metropole.verkehr)metropole.verkehr(cars,player.pos,!!INTRO?.an);
+
 }
 
 /* ======================= Selbst fahren: die Anschluesse =======================
@@ -37559,7 +37568,7 @@ function neueWagentypen() {
 }
 function fahrenAnlegen() {
   const P = player; let sitzSkala = null;
-  return window.CITY_FAHREN(THREE, { unfall190:(p,v)=>{
+  return window.CITY_FAHREN(THREE, { vergiss224:m=>FIGUREN?.autoVergiss?.(m), nass224:()=>REGEN.staerke, unfall190:(p,v)=>{
     BEZIRK190?.melde('crash',p,elapsed,Math.min(16,6+v*.45),2.1);
     FEST190?.crash(p,elapsed,v);
   }, ohneNetz: () => !!heldKraft(),
@@ -37594,7 +37603,9 @@ function fahrenAnlegen() {
       const frisch = w.t < 1.5; w.rueck = v < -2.5 ? (w.rueck || 0) + dt : 0;
       if (!frisch && (mausRuhe < 0.7 || Math.abs(v) < 0.8)) return;
       const k = 1 - Math.exp(-dt * (frisch ? 5 : 3.6 * clamp(Math.abs(v) / 7, 0.3, 1)));
-      camYaw = dampAngle(camYaw, gier + clamp((w.dGier || 0) * 0.22, -0.32, 0.32) + Math.PI + (w.rueck > 1.4 ? Math.PI : 0), k); camPitch = lerp(camPitch, 0.24, k * 0.6);
+      const ziel224=clamp((w.dGier||0)*.24,-.34,.34)*clamp(Math.abs(v)/6,0,1);
+      w.blick224=(w.blick224||0)+(ziel224-(w.blick224||0))*(-Math.expm1(-dt*8));
+      camYaw = dampAngle(camYaw, gier + w.blick224 + Math.PI + (w.rueck > 1.4 ? Math.PI : 0), k); camPitch = lerp(camPitch, 0.24, k * 0.6);
     },
     /* Die Figur sitzt mit denselben Regeln am Steuer wie jeder Fahrer. */
     heldSitzt: (c, w, dt) => {
@@ -43575,7 +43586,7 @@ function ziviSturz() {
   return ziviSturzBau;
 }
 function gewissenAnlegen() {
-  return window.CITY_GEWISSEN(THREE, { prog: () => PROG, ruf: () => ruf, setzeRuf, punkte: (n) => lerne(n), popup: popupWorld, popupScreen, SFX, sturz: ziviSturz, boden: groundY, zeit: () => elapsed,
+  return window.CITY_GEWISSEN(THREE, { rettung:rettung224, prog: () => PROG, ruf: () => ruf, setzeRuf, punkte: (n) => lerne(n), popup: popupWorld, popupScreen, SFX, sturz: ziviSturz, boden: groundY, zeit: () => elapsed,
     klang: (p) => klangZivilTreffer(p, true), staub: (p, g) => staubWolke(p, g), zeugen: (p, art, c) => { if (LEUTE && LEUTE.zeugen) LEUTE.zeugen(p, art, c); },
     loesen: (c) => { if (c.sozialPartner) sozialEnde(c, true); if (c.saAnker) saAbbruch(c, 'verletzt', true); if (c.handy) c.handy.visible = false; if (c.schirm) c.schirm.visible = false; if (LEUTE) LEUTE.brichAb(c); if (c.vorhaben) { c.vorhaben = null; if (c.zeichen) c.zeichen.visible = false; } } });
 }
@@ -44288,7 +44299,7 @@ function fluchtRichtung(e, dx, dz) {
 
 function inGebaeude(x, z) {
   for (const c of collidersNear(x, z)) {
-    if (c.klein) continue;
+    if (c.klein || c.y0>2) continue;
     if (x > c.x0 - 0.6 && x < c.x1 + 0.6 && z > c.z0 - 0.6 && z < c.z1 + 0.6) return true;
   }
   return false;
@@ -53576,7 +53587,75 @@ function wagenZiel(weit, min) {
   }
   return best ? { c: best, ort: new THREE.Vector3(best.mesh.position.x, best.mesh.position.y + .85, best.mesh.position.z) } : null;
 }
+let DYNAMIK224=null;
+function dynamikStart224(){
+  if(!window.CITY_DYNAMIK||DYNAMIK224)return;
+  DYNAMIK224=window.CITY_DYNAMIK.stadt(THREE,{
+    szene:scene,seed:WELT_KEIM,haeuser:HAUS_KISTEN,fassaden:HAUS_FASSADEN,
+    modell:h=>HAUS_MODELLE.find(m=>m.userData.hausKiste===h),
+    frei:m=>STAPEL?.entnehme224?.(m),
+    add:addCollider,entferne:kollRaus,boden:groundY,trifft:weltTreffer,
+    sicht:c=>{VERDECKT?.oeffne224?.(c);renderer.shadowMap.needsUpdate=true},
+    details:b=>{
+      const schild=scene.getObjectByName('Avenues');
+      if(schild)for(const m of schild.layers.mask===0?schild.children:[schild]){
+        if(m.isMesh&&window.CITY_DYNAMIK.schneide(THREE,m,b))STAPEL?.entnehme224?.(m);
+      }
+      const root=BI.mesh;if(!root)return;
+      for(const m of root.layers.mask===0?root.children:[root]){
+        const u=m.userData, k=u.kiste;
+        if(k&&(k[3]<b.x0||k[0]>b.x1||k[5]<b.z0||k[2]>b.z1))continue;
+        if(u.voll)m.geometry=u.voll;
+        if(window.CITY_DYNAMIK.schneide(THREE,m,b)){
+          u.marken=null;u.voll=u.L=null;u.bruch224=true;STAPEL?.entnehme224?.(m);
+        }
+      }
+    },
+    spar:()=>EINST.grafik==='niedrig'||istTouch,
+    alarm:q=>{
+      BEZIRK190?.melde('crash',q,elapsed,19,4);
+      LEUTE?.zeugen?.(q,'unfall',null);
+      for(const c of civilians)if(c.state==='walk' && c.pos.distanceToSquared(q)<196){
+        c.state='flee';c.fleeT=5;c.fleeFrom=q.clone();
+      }
+    }
+  });
+  DYNAMIK224.laden();
+}
+function schaden224(ort,radius,kraft,held){
+  if(!GEWISSEN||ort.y<-.3 || !(kraft>0))return 0;
+  let n=0;
+  for(const c of civilians){
+    if(c.state==='hurt'||c.geisel||c.imWagen||c.getragen||c.auf||c.mitfahrt||c.dachRettung||c.eventId||c.rettung||!c.visual?.root)continue;
+    const dx=c.pos.x-ort.x,dz=c.pos.z-ort.z,dy=c.pos.y+.9-ort.y;
+    if(dx*dx+dz*dz+dy*dy>(radius+.32)**2)continue;
+    const ziel=c.pos.clone();ziel.y+=.9;
+    if(weltTreffer(ort,ziel)<.97)continue;
+    const jetzt=elapsed;
+    c.last224=(jetzt-(c.zeit224??-5)<.65?c.last224:0)+kraft;
+    c.zeit224=jetzt;if(c.last224<.5)continue;
+    c.last224=0;
+    const v=Math.min(15,6+kraft*7),f=v/Math.max(.4,Math.hypot(dx,dz));
+    if(GEWISSEN.anfahren(c,{vx:dx*f,vz:dz*f,tempo:v,quelle:held?'kraft':'abriss'}))n++;
+  }
+  return n;
+}
+function rettung224(c){
+  if(respWartetAuf(c)||respVoll()||c.pos.y<-.2)return;
+  const nah=RESP.liste.find(r=>r.art==='ems' && r.zustand==='ANGEFORDERT' && r.ziele.length<3 && Math.hypot(r.ort.x-c.pos.x,r.ort.z-c.pos.z)<9);
+  if(nah)nah.ziele.push(c);
+  else respStarte({ort:c.pos,id:'unfall-'+RESP.naechsteId,schwere:2},'ems',[c]);
+}
 function wagenTreffer(ort, radius, anteil) {
+  if(typeof DYNAMIK224!=='undefined'&&DYNAMIK224 && !FILM?.an){
+    schaden224(ort,Math.min(radius,5),anteil,true);
+    if(anteil>=.5 && radius>=1.25 && ort.y<7 && elapsed>=(player.bruchZeit224||0)){
+      const ziel=DYNAMIK224.suche(ort,Math.min(2.6,radius));
+      if(ziel){player.bruchZeit224=elapsed+.52;DYNAMIK224.treffer(ort)}
+    }
+    if(anteil>=.3)for(const c of cars)if(c.mesh&&!c.aus&&!c.notfall&&!c.flucht&&!c.eventId&&c.mesh.position.distanceToSquared(ort)<(radius+1.5)**2)
+      FAHREN?.treffer224?.(c,ort,anteil);
+  }
   let n = 0;
   for (const c of kraftZiele()) {
     if (!c.flucht || c.aus || !c.mesh) continue; const m = c.mesh.position; if (Math.hypot(m.x - ort.x, m.z - ort.z) > radius + 1.9 || Math.abs(m.y + .8 - ort.y) > radius + 1.2) continue;
@@ -57646,6 +57725,8 @@ function wendeGrafikAn() {
     for(const mat of materialien)if(mat)mat.needsUpdate=true;
   }
   grafikGezeigt = stufeG;
+  displayLimit181.spar=stufeG==='niedrig';
+  if(istTouch && !FEINBILD?.moeglich())renderer.setPixelRatio(displayLimit181());
   if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(grafikArt(stufeG) < 2);
   renderer.shadowMap.enabled = schatten;
   if (sun) sun.castShadow = schatten;
@@ -58692,8 +58773,10 @@ function abrissEinrichten() {
   if (!window.CITY_ABRISS || !BOSS) return;
   const nah = (q, w) => { const l = klangLage(q.x, q.z, w); return l; };
   ABRISSBIRNE = stadtOptik(() => window.CITY_ABRISS(THREE, { player, szene: scene, film: () => FILM, zeit: () => elapsed, boden: groundY, trifft: weltTreffer, brichAb: brichAngriffAb, leiste: updateBoss, lebt: (e) => enemies.indexOf(e) >= 0,
-    platz: (x, z, y) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && versteckFrei(x, z, y, .5), popup: popupScreen, popupWelt: popupWorld, haus: (x, z) => inGebaeude(x, z),
-    hausTreffer: (q, n) => { staubWolke(q, 2.2, q.y - .6); if (TRICK) { TRICK.splitter(q, 'stein', 20, 6, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); TRICK.splitter(q, 'glas', 10, 5, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); for (let i = 0; i < 7; i++) TRICK.wolke(V3(q.x + rand(-.8, .8), q.y + rand(-.8, .8), q.z + rand(-.8, .8)), 'staub', 1.1, V3(n.x * 4 + rand(-1, 1), rand(-1, 1), n.z * 4 + rand(-1, 1))); } },
+    platz: (x, z, y) => !inWater(x, z) && !onBridge(x, z) && !inGebaeude(x, z) && versteckFrei(x, z, y, .5), popup: popupScreen, popupWelt: popupWorld, haus: (x,z) => DYNAMIK224 ? !!DYNAMIK224.suche({x,z},1.6) : inGebaeude(x,z),
+    bruch224:(q,k)=>DYNAMIK224?.treffer(q,k),
+    druck224:(q,r)=>schaden224(q,r,.85,false),
+    hausTreffer: (q, n) => { DYNAMIK224?.treffer(q); schaden224(q.clone().addScaledVector(n,.65),3,.8,false); staubWolke(q, 2.2, q.y - .6); if (TRICK) { TRICK.splitter(q, 'stein', 20, 6, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); TRICK.splitter(q, 'glas', 10, 5, n, groundY(q.x + n.x * 2, q.z + n.z * 2, 2)); for (let i = 0; i < 7; i++) TRICK.wolke(V3(q.x + rand(-.8, .8), q.y + rand(-.8, .8), q.z + rand(-.8, .8)), 'staub', 1.1, V3(n.x * 4 + rand(-1, 1), rand(-1, 1), n.z * 4 + rand(-1, 1))); } },
     /* BASALT als Helfer: laesst im rechten Moment eine Saeule wachsen */
     helfer: () => { const F = KRAFT.basalt && KRAFT.basalt.fels, m = MISSION.daten; if (!F || !HELFER || !HELFER.an || !m || !m.helfer || !m.show || m.show.helfer !== 'basalt') return null; return { saeule: (x, z, h, r) => { const y = groundY(x, z, player.pos.y + 2); F.pfeiler(x, y, z, h, { r, dauer: 2.6 }); F.brocken(V3(x, y, z), 8, 4, .12); if (KRAFT.basalt.klang) KRAFT.basalt.klang.beben(); } }; },
     verletze: (d, von, stoss) => { if (player.rollT > 0 || player.dodgeT > 0) { player.konterT = 1.45; player.konterZiel = ABRISSBIRNE.an; popupWorld('Ausgewichen!', player.pos, '#9fe8ff'); return; } const war = player.hp; damagePlayer(d, von); if (stoss && player.hp < war && !player.dead) { const x = player.pos.x - von.x, z = player.pos.z - von.z, l = Math.hypot(x, z) || 1; player.vel.x += x / l * stoss; player.vel.z += z / l * stoss; } },
@@ -59189,7 +59272,7 @@ function filmEinrichten() {
   const wrack = []; const wrackWeg = (w) => { scene.remove(w.m); kollRaus(w.c); wrack.splice(wrack.indexOf(w), 1); };
   const groesse = (e) => BOSS && e.koerper && BOSS.koerper[e.koerper] ? BOSS.koerper[e.koerper].groesse : (e.typ && e.typ.groesse) || 1;
   const wagenVorbild = (ort) => { let best = null, bw = 1e9; for (const c of cars) { if (!c.mesh || c.held || !c.typ || c.typ.art !== 'pkw' && c.typ.art !== 'taxi') continue; const w = c.mesh.position.distanceTo(ort) + (c.typ.art === 'taxi' ? 60 : 0); if (w < bw) { bw = w; best = c.mesh; } } return best; };
-  FILM = window.CITY_FILM(THREE, { bossText: (n,t) => STIMMEN?.bossText?.(n,t) || t, sprich: (n, t) => (STIMMEN ? STIMMEN.film(n, t) : 0), reich: () => SCHATTENREICH, birne: (a, w) => { if (ABRISSBIRNE) ABRISSBIRNE.film(a, w); }, trick: TRICK, groesse, wagenVorbild, szene: scene, optik: stadtOptik, linse: REGIE ? REGIE.bild.film : null, sturm: (k) => { STURM.ziel = k; }, lichtAus: filmLichtAus, kugel: (id) => KRAFT[id] && KRAFT[id].A,
+  FILM = window.CITY_FILM(THREE, { bruch224:q=>DYNAMIK224?.treffer(q,3), bossText: (n,t) => STIMMEN?.bossText?.(n,t) || t, sprich: (n, t) => (STIMMEN ? STIMMEN.film(n, t) : 0), reich: () => SCHATTENREICH, birne: (a, w) => { if (ABRISSBIRNE) ABRISSBIRNE.film(a, w); }, trick: TRICK, groesse, wagenVorbild, szene: scene, optik: stadtOptik, linse: REGIE ? REGIE.bild.film : null, sturm: (k) => { STURM.ziel = k; }, lichtAus: filmLichtAus, kugel: (id) => KRAFT[id] && KRAFT[id].A,
     /* Ein Wagen, der im Film zu Bruch ging, bleibt als Wrack liegen - mit
        Kollision, sonst liefe man hindurch. Hoechstens zwei, dann weg. */
     wrack: (m, ort, rx, rz) => { while (wrack.length > 1) wrackWeg(wrack[0]); const c = { x0: ort.x - rx, x1: ort.x + rx, z0: ort.z - rz, z1: ort.z + rz, h: ort.y + 1.25, klein: true, wrack: true }; addCollider(c); gitterZahl.clear(); wrack.push({ m, c }); },
@@ -60154,6 +60237,7 @@ function simuliere(dt) {
   if (KRAFT.kobalt && KRAFT.kobalt.vorher) KRAFT.kobalt.vorher();
   if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
   if (FAHREN && welt) FAHREN.schritt(dt);
+  if(welt && DYNAMIK224?.flugteile.length)DYNAMIK224.takt(dt);
   updatePlayer(dt);
   if(welt){metroGrenzen(dt);metroBedienung(dt);}
   megaFlussTakt(dt);             // M3: liest nur, schreibt keine Bewegung
@@ -62307,6 +62391,14 @@ if (window.__WEBHERO_TEST__ === true) {
        HAUS_KISTEN wird in makeBuildingMesh gefuellt und ist damit die
        einzige vollstaendige Liste der Haeuser - Kollider enthalten auch
        Pylonen, Parkautos und Stadtmoebel. */
+    figur225(modell,nr){
+      return stadtOptik(()=>{
+        const look=ziviLook(nr,'_',0);look.modell=modell;
+        const v=makeCharacterVisual('civilian',{zivi:look});
+        passantKleiden(v,nr,false);return v;
+      });
+    },
+    dynamik224(){return {stadt:DYNAMIK224,schaden:schaden224,trifft:weltTreffer,abriss:ABRISSBIRNE,ems:RESP.liste,strahl:wagenTreffer,drin:inGebaeude,innen:(x,z)=>collidersNear(x,z).filter(c=>!c.klein&&x>c.x0-.6&&x<c.x1+.6&&z>c.z0-.6&&z<c.z1+.6).map(c=>[c.id,c.y0,c.h,c.bruch224])}},
     hausKisten() {
       return HAUS_KISTEN.map((b) => ({ w: +b.w.toFixed(2), h: +b.h.toFixed(2),
                                        d: +b.d.toFixed(2),

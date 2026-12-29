@@ -234,7 +234,7 @@
       for (let i = 0; i < P.length; i += 3) {
         const dx = P[i] - p.x, dy = (P[i + 1] - p.y) * .8, dz = P[i + 2] - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R) continue;
         const h = Math.sin(O[i] * 12.1 + O[i + 1] * 17.7 + O[i + 2] * 8.3) * .5 + .5;
-        const f = tief * (1 - d / R) ** 2 * (1 + 1.5*d/R) * (.85 + .25*h);
+        const f = tief * (1 - d / R) ** 2 * (1 + 1.5*d/R) * (.85 + .25*h + Math.max(0,tief-.12)*1.6*Math.sin(O[i+1]*21 + O[i+2]*3));
         // Verformte Stellen werden matt und dunkel, tiefe Schrammen legen Metall frei.
         if (k.name === 'Body' && k.geometry.attributes.color) {
           const C = k.geometry.attributes.color.array, q = Math.min(.85, f * 3.9);

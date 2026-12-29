@@ -34,6 +34,10 @@
       }
       for (let i = 0; i < NB; i++) { const p = i * NS; for (let s = 1; s < NS; s++) if (tafel[p + s - 1] > tafel[p + s]) tafel[p + s] = tafel[p + s - 1]; }
     }
+    S.oeffne224=c=>{
+      const i=B.findIndex(b=>b.quelle===c);
+      if(i>=0){B.splice(i,1);cx=1e9;S.nr++}
+    };
     S.takt = function (p) { S.gilt = S.an && p.y > .4 && !(S.innen && Math.abs(p.x - cx) + Math.abs(p.y - cy) + Math.abs(p.z - cz) < .3); if (!S.gilt) { if (cx !== 1e9 && !S.innen) { cx = 1e9; S.nr++; } return; } const a = p.x - cx, b = p.y - cy, c = p.z - cz; if (a * a + b * b + c * c < .64 && !S.innen) return; const t = performance.now(); cx = p.x; cy = p.y; cz = p.z; baue(); S.nr++; S.ms = S.ms * .9 + (performance.now() - t) * .1; };
     const pruefe = (a0, a1, dmin, t) => { let s = Math.floor(Math.log(dmin / D0) / LF); if (s < 0) return false; if (s >= NS) s = NS - 1; const k0 = Math.floor(a0 / W), k1 = Math.floor(a1 / W); if (k1 - k0 > 300) return false; for (let k = k0; k <= k1; k++) if (tafel[(((k % NB) + NB) % NB) * NS + s] < t) return false; S.weg++; return true; };
     /* true = sicher unsichtbar */

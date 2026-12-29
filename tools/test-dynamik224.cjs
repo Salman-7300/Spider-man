@@ -1,0 +1,38 @@
+const test=require('node:test'),assert=require('node:assert/strict'),T=require('three'),{CITY_DYNAMIK:D}=require('../dynamik224.js');
+const V=(...a)=>new T.Vector3(...a);
+test('Durchbruch schneidet Geometrie, UVs und Kollision und bleibt im selben Stadtplan erhalten',()=>{
+ const alt=global.localStorage;
+ try{
+ let saved;
+ global.localStorage={getItem:()=>saved,setItem:(_,s)=>saved=s};
+ function ort(seed){
+  const szene=new T.Scene(),m=new T.Mesh(new T.BoxGeometry(10,12,10),new T.MeshBasicMaterial({side:T.DoubleSide}));
+  m.position.y=6;szene.add(m);
+  const koll={x0:-5,x1:5,z0:-5,z1:5,h:12},teile=new Set([koll]);
+  const stadt=D.stadt(T,{szene,seed,haeuser:[{x:0,z:0,w:10,d:10,h:12,koll}],modell:()=>m,
+   frei(){},details(){},alarm(){},sicht(){},spar:()=>true,add:c=>teile.add(c),entferne:c=>teile.delete(c)});
+  stadt.laden();m.updateMatrixWorld();
+  const ray=x=>new T.Raycaster(V(x,1,7),V(0,0,-1),0,4).intersectObject(m).length;
+  return {stadt,teile,m,ray};
+ }
+ const a=ort(1);assert.ok(a.ray(0));for(let i=1;i<=3;i++)assert.equal(a.stadt.treffer(V(0,1,5)).stufe,i);
+ for(const q of [a,ort(1)]){
+  assert.equal(q.ray(0),0);assert.ok(q.ray(4));assert.ok(q.m.geometry.attributes.uv.array.every(Number.isFinite));
+  assert.equal([...q.teile].some(c=>c.x0<0&&c.x1>0&&c.z1>4&&c.y0<2),false);
+  assert.ok(q.stadt.flugteile.length<=18);
+ }
+ assert.equal(ort(2).stadt.liste.size,0);
+ }finally{global.localStorage=alt}
+});
+test('Schneller Splitter bleibt vor einer dünnen Wand',()=>{
+ const p=V(0,2,0),v=V(100,0,0);D.flug(p,v,.04,.05,()=>.25,()=>0);assert.ok(p.x<1&&v.x<0);
+});
+test('Abriss – Nachbeben lässt sich überspringen, durch Deckung abfangen oder mit dem Netz abbrechen',()=>{
+ const window={};require('node:vm').runInNewContext(require('fs').readFileSync(require.resolve('../abriss.js'),'utf8'),{window});
+ const player={pos:V(4,0,0),onGround:true,vel:V()};let sum=0,frei=1;
+ const S=window.CITY_ABRISS(T,{player,szene:new T.Scene(),ring(){},ruck(){},klang(){},popupWelt(){},trifft:()=>frei,verletze:d=>sum+=d});
+ const e={pos:V(),facing:0};S.beginne(e);
+ function welle(){e.kran.beben={t:.01,ort:V(),r:6};S.fuehrt(e,.02)}
+ welle();assert.equal(sum,9);player.onGround=false;welle();player.onGround=true;frei=.2;welle();assert.equal(sum,9);
+ e.kran.z='steckt';e.kran.dauer=1;e.kran.beben={};assert.ok(S.netz(e));assert.equal(e.kran.beben,null);
+});

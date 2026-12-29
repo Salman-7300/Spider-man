@@ -316,7 +316,7 @@
         `}
       }`);
     }
-    function gesicht(teile, nr, grimmig, bedeckt=false) {
+    function gesicht(teile, nr, grimmig, bedeckt=false, typ=1) {
       const augen=teile.find(m=>/^eyes$/i.test(m.name));
       if(!augen) return;
       const y=augenhoehe(augen);
@@ -331,14 +331,16 @@
         const klasse=/hair/i.test(o.name)?'haar':/eyes/i.test(o.name)?'auge':/lash/i.test(o.name)?'wimper':'haut';
         if(!o.material?.isMeshStandardMaterial) continue;
         const m=o.material=kopie(o.material);
-        if(klasse==='auge') m.roughness=.29;
+        if(klasse==='auge') m.roughness=.23;
+        if(klasse==='haut') m.roughness=.76;
+        if(klasse==='haar') m.roughness=.66;
         einbinden(m,klasse,sh=>{
           sh.uniforms.csGesicht={value:merkmale};
           sh.uniforms.csSpiel={value:spiel};
           sh.uniforms.csFolge={value:impuls};sh.uniforms.csMiene={value:reaktion};sh.uniforms.csSilbe=silbe;
           sh.uniforms.csHut={value:bedeckt?1:0};
           sh.uniforms.csZeit=uhr;
-          sh.vertexShader='uniform vec4 csGesicht,csSpiel,csMiene,csFolge; uniform float csZeit,csHut,csSilbe; varying vec3 csOrt;\n'+
+          sh.vertexShader='uniform float csTyp226; uniform vec4 csGesicht,csSpiel,csMiene,csFolge; uniform float csZeit,csHut,csSilbe; varying vec3 csOrt;\n'+
             sh.vertexShader.replace(anfang,anfang+`
             {
               vec3 f=position-vec3(0.,csGesicht.x,0.);
@@ -350,7 +352,11 @@
               transformed.y-=.008*kinn*kiefer*oben;
               transformed.z+=.006*kiefer*oben*breite;
               ${klasse==='haar' ? `
-                float strich=smoothstep(.014,.126,f.y);
+                // Keep the fringe attached at the brow, let the ends move freely.
+                float ansatz226=step(5.5,csTyp226)*step(csTyp226,6.5)*(1.-csHut)*smoothstep(.0,.06,f.z);
+                transformed.z+=.044*ansatz226*smoothstep(.018,.074,f.y);
+                transformed.y-=.012*ansatz226*smoothstep(.025,.069,f.y);
+                float strich=smoothstep(.014,.126,f.y)*(1.-.78*ansatz226);
                 float knick=strich*(1.-csHut);
                 transformed.y+=knick*(.009+.026*csSpiel.x+f.x*csSpiel.y*.23);
                 transformed.z+=knick*(.011*csSpiel.x-.019*csSpiel.w);
@@ -408,12 +414,20 @@
                 `}
               `}
             }`);
-          sh.fragmentShader='varying vec3 csOrt; uniform vec4 csSpiel;\n'+sh.fragmentShader;
+          sh.uniforms.csTyp226={value:typ};
+          sh.fragmentShader='uniform float csTyp226; varying vec3 csOrt; uniform vec4 csSpiel;\n'+sh.fragmentShader;
           if(klasse==='haar')auftrag(sh,vorTon,`{
-            float kamm=csOrt.x*423.+csOrt.z*272.+sin(csOrt.y*36.)*1.63;
-            float licht=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
-            float fasern=(1.-smoothstep(.75,3.8,fwidth(kamm)))*sin(kamm);
-            gl_FragColor.rgb=gl_FragColor.rgb*(1.+.18*fasern)+vec3(.074,.064,.057)*licht*(1.+.36*fasern);
+            // Follow the sweep of the hair, filtering individual strands at distance.
+            float phase=csOrt.x*413.+csOrt.z*254.+sin(csOrt.y*28.+csTyp226)*2.1;
+            float feine=1.-smoothstep(.65,3.,fwidth(phase));
+            float locke=sin(phase*.24+sin(phase*.13));
+            float faser=sin(phase+locke*2.)*.65+.35*sin(phase*1.73);
+            float licht=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+            float ansatz=smoothstep(.018,.117,csOrt.y);
+            float nahH=1.-smoothstep(1.7,5.,length(vViewPosition));
+            vec3 grund=gl_FragColor.rgb;
+            grund*=.78+.18*ansatz+nahH*(.092*locke+.16*faser*feine);
+            gl_FragColor.rgb=grund+vec3(.063,.054,.047)*licht*licht*(1.+.34*faser*feine);
           }`);
           if(klasse==='haut'||klasse==='auge')portrait193(sh,klasse==='auge','csOrt');
           if(klasse==='haut') auftrag(sh,vorTon,`{
@@ -426,10 +440,45 @@
             float stoppeln=step(csSpiel.z,-.5)*smoothstep(.54,.91,csSpiel.y+abs(csOrt.x)*4.);
             float bart=(1.-smoothstep(-.079,-.048,y-a*.43))*(1.-smoothstep(.088,.125,-y))*vorn;
             gl_FragColor.rgb*=1.-.38*stoppeln*bart;
+            if(abs(y)<.13 && vorn>.01 && length(vViewPosition)<6.){
+              float nah226=vorn*(1.-smoothstep(3.,6.,length(vViewPosition)));
+              float mann=mod(csTyp226,2.);
+              float kontur=abs(y-.018-.006*sin(a*61.+csSpiel.y)+.004*mann);
+              float bogen=(1.-smoothstep(.002,.006+mann*.002,kontur))*smoothstep(.007,.018,a)*(1.-smoothstep(.047,.063,a));
+              float nase=1.-smoothstep(.001,.013,length(vec2(a,(y+.029)*.43)));
+              float mund=abs(y+.066-.004*smoothstep(.011,.032,a));
+              float lippe=(1.-smoothstep(.002,.010, mund))*(1.-smoothstep(.013,.031,a));
+              vec3 farbe=gl_FragColor.rgb;
+              farbe*=1.-.32*bogen+.12*nase;
+              farbe*=vec3(1.+.015*wange,1.-.029*wange,1.-.016*wange);
+              farbe*=mix(vec3(1.),vec3(.96,.76,.81),lippe*(1.-.69*mann));
+              float kinn=smoothstep(.066,.086,-y+.45*a)*(1.-smoothstep(.092,.116,-y))*(1.-smoothstep(.069,.094,a));
+              float schnurr=(1.-smoothstep(.003,.01,abs(y+.053+.31*a)))*smoothstep(.001,.009,a)*(1.-smoothstep(.029,.039,a));
+              float dichte=csTyp226==5.?.68:csTyp226==3.?.52:csTyp226==1.?.23:.47;
+              float haar=.94+.06*sin(csOrt.x*1396.+sin(y*1133.)*3.);
+              farbe*=1.-mann*dichte*haar*max(kinn,schnurr)*(1.-lippe);
+              // Reduce baked blush and add only resolvable skin detail.
+              float lum=dot(farbe,vec3(.2126,.7152,.0722));
+              farbe=mix(farbe,vec3(lum),.105+.14*wange);
+              vec2 uvH=csOrt.xy*920.;
+              float fein=1.-smoothstep(.7,2.7,max(fwidth(uvH.x),fwidth(uvH.y)));
+              float pore=sin(uvH.x+sin(uvH.y*1.42))*sin(uvH.y+.53*sin(uvH.x));
+              farbe*=1.+fein*.042*pore;
+              farbe+=vec3(.022,.016,.013)*max(0.,1.-lum*3.)*smoothstep(-.105,-.032,y);
+              gl_FragColor.rgb=mix(gl_FragColor.rgb,farbe,nah226);
+            }
           }`);
           if(klasse==='auge') auftrag(sh,vorTon,`{
             float punkt=length(vec2(abs(csOrt.x-.002)-.031,csOrt.y-.0025));
-            gl_FragColor.rgb=gl_FragColor.rgb*.84+.68*(1.-smoothstep(.0008,.0021,punkt));
+            float nahA=1.-smoothstep(1.6,4.,length(vViewPosition));
+            vec3 iris=mix(vec3(.86,.61,.41),vec3(.48,.79,.85),step(.61,csSpiel.w));
+            vec3 auge226=gl_FragColor.rgb;
+            float hell=dot(auge226,vec3(.21,.72,.07));
+            float pigment=smoothstep(.012,.065,hell)*(1.-smoothstep(.17,.43,hell));
+            auge226*=mix(vec3(.91,.90,.88),iris*1.32,pigment);
+            auge226*=1.-.18*smoothstep(.001,.008,csOrt.y);
+            auge226+=vec3(.39,.43,.48)*(1.-smoothstep(.0006,.002,punkt));
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,auge226,nahA);
           }`);
         });
       }
@@ -537,7 +586,7 @@
         hut.parent.getWorldScale(s);
         if(s.y>.0001) hut.position.y+=.018/s.y;
       }
-      v.mimik=gesicht(teile,nr,false,!!hut);
+      v.mimik=gesicht(teile,nr,false,!!hut,+v.modell.slice(8)||1);
     }
 
     /* Der Mischer kann die letzte Pose behalten. Nur die tatsächlich
@@ -644,7 +693,7 @@
         teil.frustumCulled=false;
         teile.push(teil);
       }
-      v.miene=gesicht(teile,nr,true);
+      v.miene=gesicht(teile,nr,true,false,+vorlage.slice(8)||1);
       for(const q of teile) {
         q.material.skinning=false;
         q.material.color.multiplyScalar(.97);

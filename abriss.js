@@ -94,14 +94,19 @@
     S.faktor = function (e, dmg) { const R = e.kran; if (!R) return 1; if (offen(R)) { R.satt += dmg * 1.3 / (e.hpMax || 1); return 1.3; } if (S.schrott) return .95; if (amHaus(R)) { R.stoer = (R.stoer || 0) + 1; return .85; } sage('huelle', 'Das Gestell schluckt fast alles. Warte, bis die Kugel feststeckt!'); return .52; };
     S.getroffen = function (e) { const R = e.kran; if (R) { R.geholt = .2; if (offen(R)) S.zaehler.getroffen++; } };
     /* Netz, Pfeil, Stein: haelt die Kugel laenger fest */
-    S.netz = function (e) { const R = e.kran; if (!R || R.z !== 'steckt' || R.fest) return false; R.fest = true; R.dauer += 1.3; o.popupWelt('Kugel klebt fest!', B.pos, '#ffe0a0'); return true; };
+    S.netz = function (e) { const R = e.kran; if (!R || R.z !== 'steckt' || R.fest) return false; R.fest = true; R.beben = null; R.dauer += 1.3; o.popupWelt('Kugel klebt fest!', B.pos, '#ffe0a0'); return true; };
 
     /* ======================= Entscheiden ======================= */
     function neu(e, z, w) { const R = e.kran; R.z = z; R.t = 0; R.gemacht = false; Object.assign(R, w || {}); if (offen(R)) { R.satt = 0; R.fest = false; } }
     const frei = (x, z, y) => o.platz(x, z, y);
     function waehle(e) {
-      if (S.haus > .4 && !S.schrott && e.kran.uhr > 9 && e.kran.uhr - (e.kran.hausT || 0) > 15) { const q = hauswand(e); e.kran.hausT = e.kran.uhr; if (q) { S.wand = q; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; neu(e, 'zumHaus', { stoer: 0, noch: 3 }); S.zaehler.haus = (S.zaehler.haus || 0) + 1; o.klang('motor'); sage('haus', 'Er geht auf das Haus los! Schlag auf ihn ein, bis er ablässt!'); return; } }
-      const R = e.kran, d = e.pos.distanceTo(p.pos), L = [['birne', d < 11.5 ? 1.25 : 0], ['kreisel', d < 6.5 ? (p.combo>1?2.1:1.04) : 0], ['wurf', d > 5.5 && d < 22 ? 1.28 : 0], ['fahrt', d>18 ? 2 : R.phase >= 1 && d > 4 ? 1.2 : 0]].map(([n, g_]) => [n, n === R.letzte ? g_ * .25 : g_]); let s = 0; for (const q of L) s += q[1]; if (s <= 0) return; let r = Math.random() * s, w = 'birne'; for (const q of L) { r -= q[1]; if (r <= 0) { w = q[0]; break; } } R.letzte = w; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; S.los(e, w);
+      if (S.haus > .4 && !S.schrott && e.kran.uhr > 9 && e.kran.uhr - (e.kran.hausT ?? -10) > 17) { const q = hauswand(e); e.kran.hausT = e.kran.uhr; if (q) { S.wand = q; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; neu(e, 'zumHaus', { stoer: 0, noch: 3 }); S.zaehler.haus = (S.zaehler.haus || 0) + 1; o.klang('motor'); sage('haus', 'Er geht auf das Haus los! Schlag auf ihn ein, bis er ablässt!'); return; } }
+      const R = e.kran, d = e.pos.distanceTo(p.pos);
+      // Später Wechsel der Distanz. Ein ausgewichener Wurf eröffnet eine Konterchance.
+      if(R.phase>0 && R.letzte==='wurf' && !R.hat && d>5 && d<15 && !S.schrott){
+        R.letzte='fahrt';o.brichAb(e);S.los(e,'fahrt');return;
+      }
+      const L = [['birne', d < 11.5 ? 1.25 : 0], ['kreisel', d < 6.5 ? (p.combo>1?2.1:1.04) : 0], ['wurf', d > 5.5 && d < 22 ? 1.28 : 0], ['fahrt', d>18 ? 2 : R.phase >= 1 && d > 4 ? 1.2 : 0]].map(([n, g_]) => [n, n === R.letzte ? g_ * .25 : g_]); let s = 0; for (const q of L) s += q[1]; if (s <= 0) return; let r = Math.random() * s, w = 'birne'; for (const q of L) { r -= q[1]; if (r <= 0) { w = q[0]; break; } } R.letzte = w; o.brichAb(e); e.warnT = 0; e.attack = null; e.bossAngriff = null; S.los(e, w);
     }
     S.los = function (e, w) {
       const R = e.kran; if (w === 'birne') { S.zaehler.birne++; R.noch = R.phase >= 2 ? 1 : 0; holt(e, 1); sage('birne', 'Lauf aus dem Kreis! Danach steckt die Kugel fest.'); } else if (w === 'kreisel') { S.zaehler.kreisel++; neu(e, 'dreht'); R.w0 = e.facing; o.klang('kette'); sage('kreisel', 'Spring über die Kugel, wenn sie vorbeikommt!'); } else if (w === 'wurf') { S.zaehler.wurf++; neu(e, 'zielt'); o.klang('kette'); } else { S.zaehler.fahrt++; neu(e, 'kniet'); o.klang('motor'); sage('fahrt', 'Er fährt los. Lock ihn gegen eine Wand!'); }
@@ -114,7 +119,15 @@
     const _d = V();
     S.fuehrt = function (e, dt) {
       const R = e.kran; if (!R || e !== S.an) return false; if (e.dead) { ziel.visible = bahn.visible = false; return false; }
-      R.uhr += dt; R.t += dt; if (R.geholt > 0) R.geholt -= dt; const ph = klemm(e.bossPhase || 0, 0, 2); if (ph !== R.phase) R.phase = ph; const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, zum = Math.atan2(dx, dz);
+      if(R.beben && (R.beben.t-=dt)<=0){
+        const {ort,r}=R.beben;R.beben=null;
+        o.ring(ort,r,0xffba57);o.klang('wucht');o.ruck(.17);
+        const d=Math.hypot(p.pos.x-ort.x,p.pos.z-ort.z);
+        if(d>2.4 && d<r && p.onGround && Math.abs(p.pos.y-ort.y)<.8 &&
+           o.trifft(ort.clone().add(V(0,.5,0)),p.pos.clone().add(V(0,.5,0)))>.98)
+          o.verletze(W.welle,ort,6);
+      }
+      R.uhr += dt; R.t += dt; if (R.geholt > 0) R.geholt -= dt; const ph = klemm(e.bossPhase || 0, 0, 2); if (ph !== R.phase) {R.phase=ph;if(ph>0)o.popup('Nachbeben – spring über den zweiten Ring!')} const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, zum = Math.atan2(dx, dz);
       if (R.z === 'steht') { ziel.visible = bahn.visible = false; if (R.hilf) R.hilf = false; if (p.dead) return false; if (R.t > W.pause[R.phase] && !e.attack && !(e.warnT > 0) && !(e.staggerT > 0) && Math.abs(p.pos.y - e.pos.y) < 7 && d < 42) { waehle(e); if (R.z === 'steht') R.t = 0; } if (R.z === 'steht') return false; }
       o.leiste(e, dt); if (e.iFrames > 0) e.iFrames -= dt; e.vel.set(0, 0, 0); e.staggerT = Math.max(0, (e.staggerT || 0) - dt); if (e.warn) e.warn.visible = false; const v = e.visual, gr = v.root.scale.x, dreh = (z, k) => { e.facing += kreis(z - e.facing) * (1 - Math.exp(-dt * k)); }; let P = H.steht, w = klemm(R.t / .16, 0, 1), fuss = 0, gang = 0; hilfeTakt(e, dt);
       const vor = _d.set(Math.sin(e.facing), 0, Math.cos(e.facing));
@@ -127,21 +140,23 @@
         case 'reisst': { P = mix(H.zieht2, H.steht, glatt(R.t / .5)); if (R.t > .5) neu(e, 'steht'); break; }
         /* ---- Er geht auf das Haus los: hingehen, ausholen, Wand treffen ---- */
         case 'zumHaus': { const q = S.wand, ax = q.sx - e.pos.x, az = q.sz - e.pos.z, l = Math.hypot(ax, az); dreh(l > .5 ? Math.atan2(ax, az) : q.a, 8); if (l > .35 && R.t < 6) { const s = Math.min(l, 4.4 * dt); e.pos.x += ax / l * s; e.pos.z += az / l * s; e.pos.y = o.boden(e.pos.x, e.pos.z, e.pos.y + .8); gang = 4.4; } else { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } if (gestoert(e)) break; break; }
-        case 'hausHolt': { dreh(S.wand.a, 9); const u = R.t / 1.7; P = mix(H.steht, H.ausholt, glatt(u * 1.4)); if (gestoert(e)) break; if (u >= 1) { neu(e, 'hausSchlag', { stoer: R.stoer, noch: R.noch - 1, hat: false }); setz('wurf', { d: .24 }); B.ziel.set(S.wand.x, S.wand.y, S.wand.z); o.klang('sausen'); } break; }
-        case 'hausSchlag': { P = mix(H.ausholt, H.wirft, glatt(R.t / .16)); if (!R.hat && B.m === 'wurf' && B.t >= B.d) { R.hat = true; S.haus = Math.max(0, S.haus - .2); o.klang('krach'); o.klang('wucht'); o.ruck(.45); o.funken(B.pos, 2, 0xffd9a0); o.hausTreffer(B.pos.clone(), V(-Math.sin(S.wand.a), 0, -Math.cos(S.wand.a))); o.popupWelt('Haus ' + Math.round(S.haus * 100) + ' %', B.pos, S.haus > .5 ? '#ffd0a0' : '#ff8a7a'); setz('zurueck', { d: .7 }); } if (gestoert(e)) break; if (R.t > 1.15) { if (R.noch > 0 && S.haus > .4) { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } else neu(e, 'steht'); } break; }
+        case 'hausHolt': { dreh(S.wand.a, 9); const u = R.t / (1.85-.18*R.phase); P = mix(H.steht, H.ausholt, glatt(u * 1.4)); if (gestoert(e)) break; if (u >= 1) { neu(e, 'hausSchlag', { stoer: R.stoer, noch: R.noch - 1, hat: false }); setz('wurf', { d: .24 }); B.ziel.set(S.wand.x, S.wand.y, S.wand.z); o.klang('sausen'); } break; }
+        case 'hausSchlag': { P = mix(H.ausholt, H.wirft, glatt(R.t / .16)); if (!R.hat && B.m === 'wurf' && B.t >= B.d) { R.hat = true; S.haus = Math.max(0, Math.round((S.haus - .2)*10)/10); o.klang('krach'); o.klang('wucht'); o.ruck(.45); o.funken(B.pos, 2, 0xffd9a0); o.hausTreffer(B.pos.clone(), V(-Math.sin(S.wand.a), 0, -Math.cos(S.wand.a))); o.popupWelt('Haus ' + Math.round(S.haus * 100) + ' %', B.pos, S.haus > .5 ? '#ffd0a0' : '#ff8a7a'); setz('zurueck', { d: .7 }); } if (gestoert(e)) break; if (R.t > 1.15) { if (R.noch > 0 && S.haus > .4) { neu(e, 'hausHolt', { stoer: R.stoer, noch: R.noch }); setz('hoch', { d: .9 }); o.klang('kette'); } else neu(e, 'steht'); } break; }
         case 'dreht': { const u = R.t / .75; P = mix(H.steht, H.kreis0, glatt(u * 1.6)); dreh(zum, 5); if (u >= 1) { neu(e, 'kreisel', { runde: 0, hieb: 0 }); setz('kreist', { w: e.facing - 1.9, r: 2.2, mitte: V(), hoehe: 0 }); } break; }
         case 'kreisel': {
           const ges = W.runden[R.phase] * 6.283, u = klemm(R.runde / ges, 0, 1), s = W.drehung[R.phase] * klemm(R.t / .5, .35, 1) * (1 - .55 * klemm((u - .88) / .12, 0, 1)); B.w += s * dt; R.runde += s * dt; e.facing = B.w; const ruhe = 1.6 * dt; if (d > 2.4 && frei(e.pos.x + dx / d * ruhe, e.pos.z + dz / d * ruhe, e.pos.y)) { e.pos.x += dx / d * ruhe; e.pos.z += dz / d * ruhe; }
           e.pos.y = o.boden(e.pos.x, e.pos.z, e.pos.y + .8); B.r = 2.2 + (W.weit[R.phase] - 2.2) * Math.sin(Math.PI * klemm(u * 1.06, 0, 1)) ** .7; B.mitte.set(e.pos.x, e.pos.y + .92, e.pos.z); P = H.kreis; w = klemm(R.t / .2, 0, 1); if ((R.hieb -= dt) <= 0 && Math.hypot(p.pos.x - B.pos.x, p.pos.z - B.pos.z) < R0 + .55 && p.pos.y - e.pos.y < 1.15 && p.pos.y > e.pos.y - 1.5) { R.hieb = .7; o.verletze(W.kreisel, B.pos, 8); }
-          if ((R.saus = (R.saus || 0) - dt) <= 0) { R.saus = 6.283 / s * .5; o.klang('sausen'); } if (Math.random() < dt * 22) o.staub(V(B.pos.x, e.pos.y, B.pos.z), .5); const q = o.trifft(t1.set(e.pos.x, e.pos.y + 1, e.pos.z), t2.copy(B.pos)); if (q < .97 && R.t > .5) { o.funken(B.pos, 1.6, 0xffd080); o.klang('stahl'); o.ruck(.2); R.runde = ges; }
+          if ((R.saus = (R.saus || 0) - dt) <= 0) { R.saus = 6.283 / s * .5; o.klang('sausen'); } if (Math.random() < dt * 22) o.staub(V(B.pos.x, e.pos.y, B.pos.z), .5); const q = o.trifft(t1.set(e.pos.x, e.pos.y + 1, e.pos.z), t2.copy(B.pos)); if (q < .97 && R.t > .5) { o.bruch224?.(t1.clone().lerp(t2,q),1); o.funken(B.pos, 1.6, 0xffd080); o.klang('stahl'); o.ruck(.2); R.runde = ges; }
           if (R.runde >= ges) { neu(e, 'schwindel', { dauer: 2.2 }); setz('schleift'); B.v.set(Math.cos(B.w) * 4, 2, -Math.sin(B.w) * 4); o.klang('aufsetzen'); o.popupWelt('Ihm ist schwindlig!', e.pos, '#ffe0a0'); } break; }
         case 'schwindel': { const a = Math.sin(R.uhr * 5.2) * .10; P = mix(H.kreis, H.schwindel, glatt(R.t / .35)); P = Object.assign({}, P); P.h = P.h.slice(); P.h[1] += a; P.h[5] = (P.h[5] || 0) + a; if (R.t > R.dauer || R.satt > .14) neu(e, 'steht'); break; }
         case 'zielt': { const u = R.t / .85; dreh(zum, u < .75 ? 8 : 0); P = mix(H.steht, H.ausholt, glatt(u * 1.7)); bahnZeig(e, 17, .85, u); if (u >= 1) { neu(e, 'wirft'); bahn.visible = false; const h = handOrt(e), l = 17, f = klemm(o.trifft(t1.set(e.pos.x, e.pos.y + 1.1, e.pos.z), t2.set(e.pos.x + vor.x * l, e.pos.y + 1.1, e.pos.z + vor.z * l)), 0, 1); setz('wurf', { d: .42 * Math.max(.25, f) }); B.von.copy(h); B.pos.copy(h); B.ziel.set(e.pos.x + vor.x * (l * f - R0 * .6), e.pos.y + 1.0, e.pos.z + vor.z * (l * f - R0 * .6)); R.wand = f < .98; R.hat = false; o.klang('sausen'); } break; }
-        case 'wirft': { P = mix(H.ausholt, H.wirft, glatt(R.t / .14)); if (!R.hat && Math.hypot(p.pos.x - B.pos.x, p.pos.z - B.pos.z) < R0 + .5 && Math.abs(p.pos.y + .9 - B.pos.y) < 1.35) { R.hat = true; o.verletze(W.wurf, B.pos, 9); } if (B.m === 'wurf' && B.t >= B.d) { if (R.wand) { o.funken(B.pos, 2, 0xffd080); o.klang('stahl'); o.ruck(.25); o.staub(V(B.pos.x, B.pos.y - .8, B.pos.z), 1.6); } setz('zurueck', { d: .75 }); } if (B.m === 'schleift' && R.t > .5) neu(e, 'steht'); if (R.t > 2) { setz('schleift'); neu(e, 'steht'); } break; }
+        case 'wirft': { P = mix(H.ausholt, H.wirft, glatt(R.t / .14)); if (!R.hat && Math.hypot(p.pos.x - B.pos.x, p.pos.z - B.pos.z) < R0 + .5 && Math.abs(p.pos.y + .9 - B.pos.y) < 1.35) { R.hat = true; o.verletze(W.wurf, B.pos, 9); } if (B.m === 'wurf' && B.t >= B.d) { if (R.wand) { o.bruch224?.(B.pos,1); o.funken(B.pos, 2, 0xffd080); o.klang('stahl'); o.ruck(.25); o.staub(V(B.pos.x, B.pos.y - .8, B.pos.z), 1.6); } setz('zurueck', { d: .75 }); } if (B.m === 'schleift' && R.t > .5) neu(e, 'steht'); if (R.t > 2) { setz('schleift'); neu(e, 'steht'); } break; }
         case 'kniet': { const u = R.t / .95; dreh(zum, u < .8 ? 7 : 1); P = mix(H.steht, H.kniet, glatt(u * 1.8)); bahnZeig(e, 15, 1.35, u); if (Math.random() < dt * 24) o.staub(V(e.pos.x - vor.x * .8 + zu() * .5, e.pos.y, e.pos.z - vor.z * .8 + zu() * .5), .7); o.ruck(.03); if (u >= 1) { neu(e, 'faehrt', { hat: false, dir: vor.clone() }); bahn.visible = false; o.klang('motor'); } break; }
         case 'faehrt': {
           P = H.kniet; w = 1; const s = W.tempo * klemm(R.t / .25, .3, 1), soll = kreis(zum - Math.atan2(R.dir.x, R.dir.z)); if (!R.hat && Math.abs(soll) < 1.1) { const a = Math.atan2(R.dir.x, R.dir.z) + klemm(soll, -.55 * dt, .55 * dt); R.dir.set(Math.sin(a), 0, Math.cos(a)); } e.facing = Math.atan2(R.dir.x, R.dir.z); const nx = e.pos.x + R.dir.x * s * dt, nz = e.pos.z + R.dir.z * s * dt, wand = o.trifft(t1.set(e.pos.x, e.pos.y + .9, e.pos.z), t2.set(e.pos.x + R.dir.x * (s * dt + 1.0), e.pos.y + .9, e.pos.z + R.dir.z * (s * dt + 1.0))) < 1;
-          if (wand) { S.zaehler.abgewuergt++; neu(e, 'abgewuergt', { dauer: 3.3 }); const m = V(e.pos.x + R.dir.x * .9, e.pos.y, e.pos.z + R.dir.z * .9); o.einschlag(m, 1.2); o.funken(V(m.x, m.y + 1.2, m.z), 2.6, 0xffc070); o.klang('krach'); o.ruck(.5); o.zeitlupe(.22); o.popupWelt('Motor abgewürgt!', e.pos, '#ffe0a0'); break; }
+          if (wand) {
+            o.bruch224?.(V(nx+R.dir.x,e.pos.y+1.3,nz+R.dir.z),R.phase===2?2:1);
+            S.zaehler.abgewuergt++; neu(e, 'abgewuergt', { dauer: 3.3 }); const m = V(e.pos.x + R.dir.x * .9, e.pos.y, e.pos.z + R.dir.z * .9); o.einschlag(m, 1.2); o.funken(V(m.x, m.y + 1.2, m.z), 2.6, 0xffc070); o.klang('krach'); o.ruck(.5); o.zeitlupe(.22); o.popupWelt('Motor abgewürgt!', e.pos, '#ffe0a0'); break; }
           if (!frei(nx, nz, e.pos.y) && R.t > .2) { neu(e, 'bremst'); break; } e.pos.x = nx; e.pos.z = nz; e.pos.y = o.boden(nx, nz, e.pos.y + .8); if (Math.random() < .8) o.staub(V(e.pos.x - R.dir.x * .9 + zu() * .5, e.pos.y, e.pos.z - R.dir.z * .9 + zu() * .5), .8); if (Math.random() < .5) o.funken(V(e.pos.x - R.dir.x * .6 + zu() * .5, e.pos.y + .1, e.pos.z - R.dir.z * .6), .4, 0xffb050);
           if (!R.hat && d < 1.55 && Math.abs(p.pos.y - e.pos.y) < 1.3) { R.hat = true; o.verletze(W.fahrt, e.pos, 11); } if (R.t > 1.55) neu(e, 'bremst'); break; }
         case 'bremst': { P = mix(H.kniet, H.steht, glatt(R.t / .5)); w = 1; const s = 7 * (1 - R.t / .5); if (s > 0 && R.dir && frei(e.pos.x + R.dir.x * s * dt, e.pos.z + R.dir.z * s * dt, e.pos.y)) { e.pos.x += R.dir.x * s * dt; e.pos.z += R.dir.z * s * dt; o.staub(V(e.pos.x, e.pos.y, e.pos.z), .5); } if (R.t > .55) neu(e, 'steht'); break; }
@@ -165,6 +180,12 @@
       if (R.z !== 'kreisel' && R.z !== 'faehrt') S.hilfe = null;
     }
     function einschlag(e, ort) {
+      o.druck224?.(ort,3.8);
+      if(e.kran.phase>0){
+        // Der orange Ring kündigt ein überspringbares Nachbeben an.
+        e.kran.beben={ort:ort.clone(),t:.72,r:e.kran.phase===2?7.2:5.8};
+        o.ring(ort,e.kran.beben.r,0xff7840);
+      }
       o.einschlag(ort, 1.5); o.ruck(.5); o.klang('wucht'); o.staub(ort, 2.6); o.ring(ort, 7, 0xffc070); o.funken(V(ort.x, ort.y + .3, ort.z), 1.6, 0xffc070); if (!trifftHeld(V(ort.x, ort.y + .9, ort.z), 2.4, W.birne, 9)) { const d = Math.hypot(p.pos.x - ort.x, p.pos.z - ort.z); if (d < 5 && p.onGround && Math.abs(p.pos.y - ort.y) < 1) o.verletze(W.welle, ort, 5); }
     }
     function losreissen(e) { neu(e, 'reisst'); B.zittern = 0; setz('zurueck', { d: .42 }); o.klang('reisst'); o.einschlag(B.ziel.clone(), .5); o.staub(B.ziel, 1.4); o.ruck(.2); }

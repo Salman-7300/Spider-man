@@ -87,16 +87,20 @@
     if(p.wechsel196?.id===id)return wechsel[id];
   }
   // Gegengewicht nur vor und nach dem Kontakt. Das Ende bleibt der Hand-IK überlassen.
-  function auftakt(v,m,a,treff){
-    if(!a?.wechsel196||a.tritt?.vorlauf>0||!v.knochen)return;
-    const k=v.knochen,seite=a.wechsel196, x=a.t;
+  const stil224={haupt:[1,1,.95],basalt:[1.55,.72,1.35],sehne:[.72,1.42,.74],kobalt:[.88,.8,1.55],orkan:[1.1,1.24,1.16]};
+  function auftakt(v,m,a,treff,held){
+    if(!a||a.tritt?.vorlauf>0||!v.knochen)return;
+    const k=v.knochen,seite=a.wechsel196||(a.arm==='L'?-1:1), x=a.t;
+    const [last,schwung,schutz]=stil224[held]||stil224.haupt;
+    const staerke=a.wechsel196?1:a.type==='kick'?.78:.6;
     const hole=Math.sin(Math.PI*weich(x/(treff*.88)));
     const zurueck=Math.sin(Math.PI*weich((x-treff-.04)/(1-treff-.04)));
-    const d=seite*(a.stufe%2===0?-1:1)*(hole-.73*zurueck);
+    const d=seite*(a.stufe%2===0?-1:1)*(hole-.73*zurueck)*schwung*staerke;
+    m.dreh(k.spine1,(.11*hole-.062*zurueck)*last*staerke,0,a.type==='kick'?-.12*d:.036*d);
     m.dreh(k.spine,.085*hole,.19*d,-.1*d);
     m.dreh(k.spine2,.06*hole,.135*d,-.08*d);
     m.dreh(k.neck,-.075*hole,-.24*d,.13*d);
-    m.dreh(k[a.arm==='L'?'rightforearm':'leftforearm'],-.23*hole,0,.2*d);
+    m.dreh(k[a.arm==='L'?'rightforearm':'leftforearm'],-.23*hole*schutz,0,.2*d);
   }
   // Den schon berechneten Stoß drehen, keine zusätzliche Energie erzeugen.
   function stoss(e,a,x,z,impuls,t){
@@ -107,8 +111,12 @@
        masse*s*(rund?.43:haken?.19:a.wechsel196?.26:0);
     const c=Math.cos(schraeg),q=Math.sin(schraeg);
     e.vel.x+=(x*c-z*q)*impuls;e.vel.z+=(x*q+z*c)*impuls;
-    if(!e.boss&&!e.dead&&!e.training&&a.tritt&&!a.feger)e.reiz196={t,s,hub:a.hebt?1:a.type==='kick'?.75:.4,
-       kraft:masse*clamp(impuls*.17,.25,1),dreh:haken||rund?1:.42};
+    if(e.boss||e.dead||e.training||!a.tritt||a.feger)return;
+    const alt=e.reiz196,rest=alt?alt.kraft*clamp(1-(t-alt.t)/.32):0;
+    const art=a.type||a.art;
+    e.muster224={art,t,n:e.muster224?.art===art&&t-e.muster224.t<1.5?e.muster224.n+1:1};
+    e.reiz196={t,s,quer:x*Math.cos(e.facing||0)-z*Math.sin(e.facing||0),hub:a.hebt?1:a.type==='kick'?.75:.4,
+       kraft:Math.min(1.12*masse,masse*clamp(impuls*.17,.25,1)+rest*.34),dreh:haken||rund?1:.42};
   }
   function reaktion(e,m,t){
     const r=e.reiz196,k=e.visual?.knochen;
@@ -117,6 +125,7 @@
     if(u<0||u>.41||e.dead||e.gehalten||e.attack){e.reiz196=null;return}
     const feder=(z)=>z<0?0:Math.sin(17*z)*Math.exp(-6.4*z)*(1-weich((z-.24)/.11));
     const torso=feder(u)*r.kraft,kopf=feder(u-.041)*r.kraft;
+    m.dreh(k.spine,-.085*torso,.16*r.quer*torso,-.2*r.quer*feder(u-.028)*r.kraft);
     m.dreh(k.spine1,.23*(1-r.hub)*torso,.21*r.s*r.dreh*torso,.13*r.s*torso);
     m.dreh(k.spine2,-.33*r.hub*torso,.37*r.s*r.dreh*torso,0);
     m.dreh(k.neck,-.38*r.hub*kopf,.23*r.s*kopf,.12*r.s*kopf);
@@ -143,11 +152,12 @@
     const quer=Math.abs(p.vel.x*Math.cos(e.facing)-p.vel.z*Math.sin(e.facing));
     const raus=p.vel.x*Math.sin(e.facing)+p.vel.z*Math.cos(e.facing);
     let name;
+    const gelesen=e.muster224?.n>=3 && e.reiz196 && p.attack;
     switch(e.typ.art){
-      case 'brecher':name=quer>2.6?'haken':d<1.17?'boden':raus>1.3?'hammer':null;break;
+      case 'brecher':name=gelesen?'boden':quer>2.6?'haken':d<1.17?'boden':raus>1.3?'hammer':null;break;
       case 'waechter':name=p.attack||raus< -1.5?'schild':quer>2.4?'haken':null;break;
       case 'duellant':name=raus>1.45?'stich':quer>2.35?'hieb_b':null;break;
-      case 'flink':name=quer>2.5?'rund':raus>1.5?'dreh':d<1.1?'jab_l':null;break;
+      case 'flink':name=gelesen?'dreh':quer>2.5?'rund':raus>1.5?'dreh':d<1.1?'jab_l':null;break;
       case 'stuermer':name=quer>2?'haken':raus>1?'hart':null;break;
       case 'werfer':name=d<1.1?'jab_r':null;break;
       case 'schlaeger':name=raus>1.5?'vorn':null;break;
