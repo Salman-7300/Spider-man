@@ -143,15 +143,17 @@
     function auswahl(P) {
       const m = P.m, L = P.lage, q = P.Q ? P.q : m.instanceMatrix.array, B = P.mB.array, C = P.mS && P.mS.array, FB = P.fB && P.fB.array, fq = FB && (P.fq || m.instanceColor.array), ST = P.st, nst = ST.length;
       const px = letzt.p.x, py = letzt.p.y, pz = letzt.p.z, klein = letzt.hoch<345, gross = letzt.hoch / (aus.pixel*(klein?1.32:1));
-      for (let j = 0; j < nst; j++) { const t = ST[j]; t.n = 0; if (t.e) t.weit = Math.max(j ? 40 : 12, t.e * letzt.hoch / (klein?1.06:.84)); } const ab = nst ? ST[0].weit : 1e9;
+      for (let j = 0; j < nst; j++) { const t = ST[j]; t.n = 0; if (t.e) t.weit = Math.max(j ? 40 : 12, t.e * letzt.hoch / (klein?1.27:.84)); } const ab = nst ? ST[0].weit : 1e9;
       let b = 0, s = 0; const vd = aus.verdeckt && aus.verdeckt.gilt ? aus.verdeckt : null;
       for (let i = 0, k = 0; i < P.n; i++, k += 4) {
         const x = L[k], y = L[k + 1], z = L[k + 2], r = L[k + 3];
         if (!(r > 0)) continue;
         const d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
         K.center.set(x, y, z);
-        const zu = vd && r < 30 && vd.kugel(x, y, z, r);
-        if (!zu && (d < r + 8 || r * gross > d && (K.radius = r + 2.15 + d * .068, F.intersectsSphere(K)))) {
+        // Do the cheap tests first. The occlusion walk can touch a whole street.
+        const kandidat = d < r + 8 || r * gross > d && (K.radius = r + 2.15 + d * .068, F.intersectsSphere(K));
+        const zu = kandidat && vd && r < 30 && vd.kugel(x, y, z, r);
+        if (kandidat && !zu) {
           const u = i * 16;
           if (d > ab) { let t = ST[0]; for (let j = 1; j < nst; j++) if (d > ST[j].weit) t = ST[j]; const D = t.m.array, f = t.n++, w = f * 16; for (let j = 0; j < 16; j++) D[w + j] = q[u + j]; if (t.c) { const FD = t.c.array; FD[f * 3] = fq[i * 3]; FD[f * 3 + 1] = fq[i * 3 + 1]; FD[f * 3 + 2] = fq[i * 3 + 2]; } }
           else {
@@ -160,7 +162,7 @@
           b++;
           }
         }
-        if (C && (K.radius = r + 6, S.intersectsSphere(K))) { const u = i * 16, w = s * 16; for (let j = 0; j < 16; j++) C[w + j] = q[u + j]; s++; }
+        if (C && letzt.schatten && (K.radius = r + 6, S.intersectsSphere(K))) { const u = i * 16, w = s * 16; for (let j = 0; j < 16; j++) C[w + j] = q[u + j]; s++; }
       }
       P.nB = b; P.nS = s; P.v.visible = b + (nst ? 0 : s) > 0;
       for (let j = 0; j < nst; j++) { const t = ST[j]; t.f.visible = t.n + (j === nst - 1 ? s : 0) > 0; if (t.n) { schreib(t.m, t.n, 16); if (t.c) schreib(t.c, t.n, 3); } }
@@ -175,13 +177,15 @@
       const hoch = (cam.isPerspectiveCamera ? cam.projectionMatrix.elements[5] : 1) * G.y / 2, e0 = cam.projectionMatrix.elements[0];
       // Puffer in auswahl deckt den Weg bis zur nächsten Sichtprüfung ab.
       // Zwei Meter, 2,4 Grad Drehung und drei Prozent Änderung der Projektion.
+      const mitSchatten=!!(renderer.shadowMap.enabled && sonne && sonne.castShadow);
+      if(letzt.schatten!==mitSchatten){letzt.schatten=mitSchatten;neu=true;}
       if (cam !== letzt.cam || V.distanceToSquared(letzt.p) > 4 || Math.abs(letzt.t.dot(letzt.q)) < .99978 || Math.abs(e0 - letzt.fov) > .03 * e0 || Math.abs(hoch - letzt.hoch) > .2 * hoch) neu = true;
       if (aus.verdeckt && aus.verdeckt.nr !== letzt.vnr) { letzt.vnr = aus.verdeckt.nr; neu = true; }
-      if (sonne) { sonne.getWorldPosition(V); sonne.target.getWorldPosition(W); if (V.distanceToSquared(letzt.s) > 9 || W.distanceToSquared(letzt.z) > 9) neu = true; }
+      if (mitSchatten) { sonne.getWorldPosition(V); sonne.target.getWorldPosition(W); if (V.distanceToSquared(letzt.s) > 9 || W.distanceToSquared(letzt.z) > 9) neu = true; }
       if (neu) {
         letzt.cam = cam; cam.getWorldPosition(letzt.p); letzt.q.copy(letzt.t); letzt.fov = e0; letzt.hoch = hoch;
         F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-        if (sonne) {
+        if (mitSchatten) {
           letzt.s.copy(V); letzt.z.copy(W); const c = sonne.shadow.camera;
           licht.left = c.left; licht.right = c.right; licht.top = c.top; licht.bottom = c.bottom; licht.near = c.near; licht.far = c.far; licht.updateProjectionMatrix();
           licht.position.copy(V); licht.lookAt(W); licht.updateMatrixWorld(true);
@@ -191,7 +195,7 @@
       if (aus.ST && aus.pxFuer !== undefined && aus.pxFuer !== aus.kleinPx) aus.kachelStufen();
       if (neu) for (let i = 0; i < kacheln.length; i++) {              // Kleinteile ferner Kacheln weglassen
         const v = kacheln[i], u = v.userData, b = u.kiste; if (!u.marken) continue; W.copy(letzt.p); if (v.parent.matrixWorld.elements[12] || v.parent.matrixWorld.elements[14]) W.sub(V.setFromMatrixPosition(v.parent.matrixWorld));
-        const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), nebel = scene.fog && scene.fog.far > 50 && Math.sqrt(dx * dx + dz * dz) > scene.fog.far;
+        const dx = Math.max(b[0] - W.x, 0, W.x - b[3]), dy = Math.max(b[1] - W.y, 0, W.y - b[4]), dz = Math.max(b[2] - W.z, 0, W.z - b[5]), d = Math.sqrt(dx * dx + dy * dy + dz * dz), nebel = scene.fog && scene.fog.far > 50 && dx * dx + dz * dz > scene.fog.far * scene.fog.far;
         if (u.L) { const k = d>22 && aus.ST.an ? aus.ST.stufe(d) : -1, h = k >= 0 && u.L[k] || u.voll; if (v.geometry !== h) v.geometry = h; if (h !== u.voll) { h.drawRange.count = nebel ? 0 : Infinity; continue; } }
         const grenze = d<22 ? 0 : d * aus.kleinPx / Math.max(1, hoch); let e = -1; for (let q = 0; q < ZS; q++) if (STUFEN_G[q] < grenze) { e = u.marken[q]; break; }
         v.geometry.drawRange.count = nebel ? 0 : e < 0 ? Infinity : e;      // hinter der Nebelgrenze gar nicht

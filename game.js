@@ -1680,7 +1680,8 @@ function displayLimit181(){
   const coarse=window.matchMedia?.('(pointer: coarse)')?.matches;
   const budget=coarse && displayLimit181.spar?1040000:1500000;
   const max=coarse?Math.max(1,Math.min(1.65,Math.sqrt(budget/Math.max(1,window.innerWidth*window.innerHeight)))):2;
-  return Math.min(window.devicePixelRatio||1,max);
+  const dpi=Math.min(window.devicePixelRatio||1,max);
+  return displayLimit181.minimal?Math.min(dpi*.79,Math.sqrt(760000/Math.max(1,window.innerWidth*window.innerHeight))):dpi;
 }
 renderer.setPixelRatio(displayLimit181());
 /* ---- FEINBILD: eigene Kantenglaettung und Schaerfe (feinbild.js) ---- */
@@ -1770,12 +1771,14 @@ function figurStufen() {
     }
     // Scale LOD with projected height, preserve the existing hysteresis.
     // Zoom keeps faces longer, wide chase cameras prefer the cheaper mesh.
-    const dist=d<3 ? d : d/proj;
+    // Only switch distant meshes earlier, never reduce the visible range.
+    const fern227=EINST.grafik==='niedrig' && !FILM?.an && !FOTO?.an && !uebergabe;
+    const dist=d<3 ? d : d/proj*(1+(fern227?.24:0)*clamp((d-7)/9,0,1));
     // Bei noch nicht bereiter Fernstufe das vorhandene Modell weiter zeichnen.
     FIGUREN.figur(v, dist, ab, schatten/proj, nah);
   };
   stadtOptik(() => {
-    const L = rechenLast;
+    const L = EINST.grafik==="niedrig" && !FOTO?.an && !FILM?.an ? Math.max(.45,rechenLast) : rechenLast;
     const weg = (g) => { const p = g.position; if ((!VERDECKT || !VERDECKT.kugel(p.x, p.y + .95, p.z, 1.25)) && (p.y > -1.6 || durchSchacht(p.x, p.y + .9, p.z, 1.3))) return false; FIGUREN.weg(g); return true; };
     for (const c of civilians) if (!(c.zu = weg(c.visual.root))) eine(c.visual, (15 - 2.5 * L) * FIGUR_NAEHE, 32 - 10 * L, 4.4 - .7 * L);
     for (const e of enemies) if (!e.sturz && !e.boss) eine(e.visual, 24 - 4 * L, 45 - 12 * L, e.visual.eigenerKoerper ? 19 - 3 * L : 12);      /* eigener Koerper: schon ein Netz, die Zwischenstufe spart nichts */
@@ -2182,6 +2185,14 @@ function updateTagNacht(dt) {
   if(!drin && unten<1){
     const frei=(1-unten)*(1-.68*REGEN.staerke), blauzeit=(1-tagAnteil)*frei;
     const tief=gold*frei;
+    // Diffuse sky fill on vertical faces. No extra light or shadow pass.
+    const band230=daemmer*frei;
+    himmelFarbe.lerp(_tagB.setHex(0xff8653),band230*.53);
+    dunstFarbe.lerp(_tagB.setHex(0xefaa9e),band230*.58);
+    himmel.groundColor.lerp(_tagB.setHex(0x80779e),.44*blauzeit);
+    himmel.intensity+=.135*blauzeit+.062*tief;
+    himmel.color.lerp(_tagB.setHex(0x91baff),.34*blauzeit);
+    sun.intensity+=.14*tief;
     sun.intensity*=1+.235*tief+.084*tagAnteil*frei;
     sun.color.lerp(_tagB.setHex(0xffa660),tief*.47);
     himmel.intensity*=1-.14*tief-.079*frei*tagAnteil;
@@ -4908,13 +4919,22 @@ function buildCity() {
         float rinne=smoothstep(3.9,5.75,rand);
         float spur=smoothstep(.03,.25,abs(abs(rand-3.)-.74));
         float lack=(.17+.59*korn+.24*rinne)*naesse;
+        if(naesse>.005 && nah>.001){
+          // Broad pools collect at the road edge, thin tracks break up the reflection.
+          vec2 pos230=vStrasse.xz;
+          float water230=sin(pos230.x*1.63+pos230.y*.79)+sin(pos230.y*2.15-pos230.x*.77);
+          float puddle230=smoothstep(.87,1.58,water230+.39*korn+.51*rinne)*spur;
+          float fres230=glanz*glanz;
+          gl_FragColor.rgb*=1.-.26*puddle230*naesse*nah;
+          gl_FragColor.rgb+=mix(vec3(.23,.36,.48),vec3(.11,.18,.27),nacht)*puddle230*fres230*naesse*nah;
+        }
         gl_FragColor.rgb*=.94+.06*spur;
         gl_FragColor.rgb+=nah*vec3(.039,.042,.058)*nacht*(.46+.54*korn);
         gl_FragColor.rgb+=mix(vec3(.39,.52,.62),vec3(.115,.165,.29),nacht)*
           nah*glanz*glanz*lack*(.72+.28*spur);
         #include <tonemapping_fragment>`);
   };
-  bodenMat.customProgramCacheKey=()=>'cs-asphalt-110';
+  bodenMat.customProgramCacheKey=()=>'cs-asphalt-230';
   {
     /* Alle Streifen in EINE Geometrie. Einzeln gezeichnet waren es mit acht
        Schachtloechern rund zwanzig Zeichenaufrufe, und weil jede Platte ihre
@@ -13760,18 +13780,20 @@ function makeGlbVisual(m) {
         const huefte = ob.getWorldPosition(new THREE.Vector3());
         // Führknie beim Hochpendeln anziehen. Das gestreckte Bein und
         // der freie Arm laufen dem Drehimpuls des Beckens hinterher.
-        const beugung=clamp((1-griff)*(.32+.62*zugBein+.17*schwung)+.18*ab+
+        const pendel229=fahrt*halten*(1-wechsel);
+        const strecken229=pendel229*tief*griff, heben229=pendel229*auf*(1-griff);
+        const beugung=clamp((1-griff)*(.32+.62*zugBein+.17*schwung)+.18*ab+.094*heben229-.064*strecken229+
           .14*impuls+.12*wechsel+.18*federzug*(1-griff)+.088*wind*sign+.144*umgriff*(1-griff)+.113*schwanz*(griff-.5),.014,1);
         // Im Abschwung bleiben die Beine hinter dem Rumpf. Am Tiefpunkt
         // streckt sich das Stützbein, das freie Knie führt den Aufschwung.
         const hinten=.10+.31*Math.max(0,-nach)+.13*schwung+.15*impuls
           -zugBein*(.30+.54*beugung)-.115*tief+.04*vorZug+.11*griff*wechsel+.159*griff*federzug-.07*sign*wind+.112*schwanz+.102*umgriff*sk*sign;
-        const tiefe=.764-.447*beugung-.12*ab-.053*auf+.067*tief;
+        const tiefe=.764-.447*beugung-.12*ab-.053*auf+.067*tief+.027*strecken229-.043*heben229;
         const ziel = huefte.clone().addScaledVector(oben, -tiefe)
           .addScaledVector(vor, -hinten).addScaledVector(rechts, sign * (.079 + beugung*.148+.062*wechsel) + .112*wind - .103*seitZug);
         const knie = huefte.clone().addScaledVector(vor,.68).addScaledVector(rechts,sign*(.154+.102*umgriff)+.092*wind);
         gliedZiel(ob, kn, fuss, ziel, knie, k);
-        drehZuRuhe(fuss, 0.23 + 0.17 * beugung, 0, 0, k);
+        drehZuRuhe(fuss, .20+.16*beugung+.13*strecken229-.085*heben229, .039*wind, -.044*sign*heben229, k);
         drehZuRuhe(knochen[s + 'toebase'], 0.07, 0, 0, k);
         const arm = knochen[s+'arm'], ell = knochen[s+'forearm'], fa = knochen[s+'hand'];
         if (!arm || !ell || !fa) continue;
@@ -19775,7 +19797,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.26.0 · Gesichter und Rüstungen';
+const BAU_STAND = '2.30.0 · Stadtlicht und Bewegung';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -57679,6 +57701,26 @@ try {
 if (!['dynamisch', 'reduziert', 'aus'].includes(EINST.effekte)) EINST.effekte = 'reduziert';
 /* Nach einem Aussetzer der Grafikkarte sparsam starten, siehe schutz.js */
 if (window.CITY_SCHUTZ && window.CITY_SCHUTZ.stufe > 0 && EINST.grafik !== 'niedrig') EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel';
+// Preserve the preference separately from the active shader preset.
+function profil227(wahl){
+  EINST.profil227=wahl==='auto'||wahl==='spar'?wahl:null;
+  EINST.grafik=wahl==='spar'?'niedrig':wahl==='auto'?
+    (typeof TEMPO!=='undefined' && TEMPO?.schwach?'niedrig':istTouch?'mittel':'hoch'):wahl;
+}
+if(EINST.profil227 && !window.CITY_SCHUTZ?.stufe)profil227(EINST.profil227);
+const fps230=document.getElementById('fps230');
+let fpsStart230=0, fpsLetzte230=0, fpsBilder230=0;
+function bildrate230(jetzt){
+  if(!fps230||!EINST.fps230)return;
+  if(!fpsStart230 || jetzt-fpsLetzte230>2000){
+    fpsStart230=fpsLetzte230=jetzt;fpsBilder230=0;fps230.hidden=true;return;
+  }
+  fpsLetzte230=jetzt;fpsBilder230++;
+  const dauer=jetzt-fpsStart230;
+  if(dauer<1000)return;
+  fps230.textContent=Math.round(1000*fpsBilder230/dauer)+' FPS · '+(dauer/fpsBilder230).toFixed(1).replace('.',',')+' ms';
+  fps230.hidden=false;fpsStart230=jetzt;fpsBilder230=0;
+}
 const settingsEl = document.getElementById('settings');
 let grafikNot = null;                   // gewaehlte Stufe, solange die Notbremse eine kleinere haelt
 function einstSpeichern() {
@@ -57726,7 +57768,9 @@ function wendeGrafikAn() {
   }
   grafikGezeigt = stufeG;
   displayLimit181.spar=stufeG==='niedrig';
-  if(istTouch && !FEINBILD?.moeglich())renderer.setPixelRatio(displayLimit181());
+  const minimal=EINST.profil227==='spar', zuvor=!!displayLimit181.minimal;
+  displayLimit181.minimal=minimal;
+  if(minimal!==zuvor || istTouch && !FEINBILD?.moeglich())renderer.setPixelRatio(displayLimit181());
   if (CITY_LOOK && CITY_LOOK.setzeInnenraumDetail) CITY_LOOK.setzeInnenraumDetail(grafikArt(stufeG) < 2);
   renderer.shadowMap.enabled = schatten;
   if (sun) sun.castShadow = schatten;
@@ -57742,6 +57786,7 @@ function wendeGrafikAn() {
   /* Weit entfernte Figuren werden bei niedriger Stufe früher ausgeblendet. */
   LOD_WEITE = stufeG === 'niedrig' ? 86 : (stufeG === 'mittel' ? 100 : 130);
   /* Ab wie vielen Bildpunkten ein Kleinteil noch gezeichnet wird, und wie frueh Figuren einfacher werden. */
+  if (typeof NETZSTUFEN!=='undefined' && NETZSTUFEN) NETZSTUFEN.PX=minimal?1.32:stufeG==='niedrig'?1.06:stufeG==='mittel'?.87:.75;
   if (SICHT) SICHT.kleinPx = { niedrig: 3.9, mittel: 3.4, hoch: 2.2, ultra: 1.6 }[stufeG] || 2.2;
   FIGUR_NAEHE = stufeG === 'niedrig' ? .6 : stufeG === 'mittel' ? .74 : 1;
   if (regenPunkte) regenPunkte.visible = REGEN.erlaubt && REGEN.staerke > 0.02;
@@ -57997,6 +58042,13 @@ window.WEB_HERO_MENU.setHooks({
   if (zu) zu.addEventListener('click', () => zeigeFortschritt(false));
 })();
 (function baueEinstellungen() {
+  const meter=document.getElementById('setFps230');
+  if(meter && fps230){
+    meter.value=EINST.fps230?'an':'aus';
+    meter.addEventListener('change',()=>{
+      EINST.fps230=meter.value==='an';fpsStart230=0;fps230.hidden=true;einstSpeichern();
+    });
+  }
   const maus = document.getElementById('setMaus');
   const ton = document.getElementById('setTon');
   const graf = document.getElementById('setGrafik');
@@ -58015,7 +58067,7 @@ window.WEB_HERO_MENU.setHooks({
       if (EINST.effekte !== 'dynamisch') windAus();
     });
   }
-  maus.value = EINST.maus; ton.value = EINST.ton; graf.value = EINST.grafik;
+  maus.value = EINST.maus; ton.value = EINST.ton; graf.value = EINST.profil227 || EINST.grafik;
   if (mus) mus.value = EINST.musik;
   const sti = document.getElementById('setStimmen'); if (sti) { sti.value = EINST.stimmen || 'an'; sti.addEventListener('change', () => { EINST.stimmen = sti.value; einstSpeichern(); }); }
   if (kar) kar.value = EINST.karte;
@@ -58040,7 +58092,7 @@ window.WEB_HERO_MENU.setHooks({
   zeige();
   maus.addEventListener('input', () => { EINST.maus = +maus.value; zeige(); einstSpeichern(); });
   ton.addEventListener('input', () => { EINST.ton = +ton.value; zeige(); wendeTonAn(); einstSpeichern(); });
-  graf.addEventListener('change', () => { EINST.grafik = graf.value; EINST.grafikSelbst = true; grafikNot = null;
+  graf.addEventListener('change', () => { profil227(graf.value); EINST.grafikSelbst = true; grafikNot = null;
     if (window.CITY_SCHUTZ && (graf.value === 'hoch' || graf.value === 'ultra')) window.CITY_SCHUTZ.zurueck();
     if (typeof wechsleGrafik === 'function') wechsleGrafik(); else wendeGrafikAn();
     einstSpeichern(); });
@@ -59426,7 +59478,7 @@ if (window.CITY_SCHUTZ) window.CITY_SCHUTZ.wache(renderer.domElement, {
   lage() { return EINST.grafik + (TEMPO && TEMPO.laeuft ? ', beim Vorbereiten' : '') + ', ' + renderer.info.programs.length + ' Shader, Ort ' +
     Math.round(player.pos.x) + '/' + Math.round(player.pos.y) + '/' + Math.round(player.pos.z); },
   vorher() { EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel'; einstSpeichern(); progSofort(); },
-  wieder() { if (FEINBILD) FEINBILD.neu(); if (GLANZ && GLANZ.dran) GLANZ.neu(); wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.grafik;
+  wieder() { if (FEINBILD) FEINBILD.neu(); if (GLANZ && GLANZ.dran) GLANZ.neu(); wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.profil227 || EINST.grafik;
     const da = () => { window.CITY_SCHUTZ.warten = false; popupScreen('Grafik läuft wieder, jetzt auf "' + EINST.grafik + '"'); };
     /* Nach der Rueckkehr sind alle Shader weg - auch dann einen nach dem anderen. */
     if (TEMPO && !TEMPO.laeuft) { window.CITY_SCHUTZ.warten = true; TEMPO.vorwaermen({ fertig: da }); } else da(); },
@@ -59545,7 +59597,7 @@ function regleQualitaet(msJetzt) {
       EINST.grafik = EINST.grafik === 'ultra' ? 'hoch' : EINST.grafik === 'hoch' ? 'mittel' : 'niedrig';
       wechsleGrafik('Grafik auf "' + EINST.grafik + '" gestellt - es ruckelte');
       const w = document.getElementById('setGrafik');
-      if (w) w.value = EINST.grafik;
+      if (w) w.value = EINST.profil227 || EINST.grafik;
     }
   } else if (bildZeit < 20) stufeSchlecht = 0;
 }
@@ -59584,7 +59636,9 @@ function animate() {
   }
   zeichneBild(); if (NACHRICHT) NACHRICHT.nachBild(renderer.domElement);
   rechenZeit = rechenZeit * 0.9 + (performance.now() - start) * 0.1; lastRegeln();
-  regleQualitaet(performance.now());
+  const ende230=performance.now();
+  regleQualitaet(ende230);
+  bildrate230(ende230);
   /* Die Minikarte braucht keine 60 Bilder je Sekunde. */
   karteCd -= dt;
   if (karteCd <= 0) { karteCd = 0.05; updateKarte(); }
@@ -62148,8 +62202,8 @@ if (window.__WEBHERO_TEST__ === true) {
     gleitSpiegel() {
       return heroVisual && heroVisual.gleitSpiegel ? heroVisual.gleitSpiegel() : null;
     },
-    setzeGrafik(v) { EINST.grafik = v; wendeGrafikAn(); },
-    wechsleGrafik(v) { EINST.grafik = v; wechsleGrafik(); },
+    setzeGrafik(v) { profil227(v); wendeGrafikAn(); },
+    wechsleGrafik(v) { profil227(v); wechsleGrafik(); },
     tempo: TEMPO,
     netzWand() { return NETZ_WAND; }, netzSchwer, naheWand, netzWandFuer,
     netzPunkt, zipZuNetzPunkt, netz: NETZ,

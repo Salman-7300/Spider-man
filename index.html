@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 2.26.0</title>
+<title>City Swing 2.30.0</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -393,7 +393,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>2.26.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>2.30.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -636,11 +636,15 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </select></div>
     <div class="zeile"><label for="setGrafik">Grafik</label>
       <select id="setGrafik">
+        <option value="auto">Automatisch – an das Gerät anpassen</option>
         <option value="ultra">Ultra – dazu Spiegelungen und Leuchten, nur für starke Grafikkarten</option>
         <option value="hoch">Hoch – Schatten, Regen, weite Sicht</option>
         <option value="mittel">Mittel – Schatten in der Nähe, für Laptops</option>
-        <option value="niedrig">Niedrig – für schwache Rechner</option>
+        <option value="niedrig">Niedrig – ohne Schatten und Regen</option>
+        <option value="spar">Sehr niedrig – reduzierte Auflösung und Ferndetails</option>
       </select></div>
+    <div class="zeile"><label for="setFps230">Bildrate anzeigen</label>
+      <select id="setFps230"><option value="aus">Aus</option><option value="an">FPS und Bildzeit</option></select></div>
     <div class="zeile"><span>Fortschritt</span>
       <button id="setReset" style="width:auto;margin:0;padding:6px 12px;background:#3a2530">Zurücksetzen</button></div>
     <div class="hinweis">Esc schließt dieses Fenster wieder. Die Einstellungen
@@ -744,11 +748,11 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="stufen.js?v=21400"></script>
 <script src="verdeckt.js?v=22400"></script>
 <script src="figuren.js?v=2000"></script>
-<script src="sicht.js?v=22400"></script>
+<script src="sicht.js?v=23000"></script>
 <script src="zubehoer.js?v=4"></script>
 <script src="karosse.js?v=3"></script>
 <script src="city-visuals.js?v=1246"></script>
-<script src="midtown.js?v=22400"></script>
+<script src="midtown.js?v=23000"></script>
 <script src="quartiere.js?v=1201"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js?v=2000"></script>
@@ -780,7 +784,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="auftrag.js?v=4"></script>
 <script src="gegner.js?v=3"></script>
 <script src="fluss.js?v=2"></script>
-<script src="reborn.js?v=22400"></script>
+<script src="reborn.js?v=23000"></script>
 <script src="gangkampf.js?v=2000"></script>
 <script src="nieder.js?v=1"></script>
 <script src="heldenkampf.js?v=1"></script>
@@ -798,13 +802,15 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="stimmen.js?v=1850"></script>
 <script src="mund.js?v=1"></script>
 <script src="werkstatt193.js?v=2500"></script>
-<script src="facetten.js?v=22601"></script>
+<script src="facetten.js?v=23000"></script>
 <script src="lib/ink181.js"></script>
 <script src="signal181.js"></script>
 <script src="folge181.js"></script>
 <script src="viertel190.js?v=1900"></script>
 <script src="funken190.js?v=1900"></script>
 <script src="dynamik224.js?v=22400"></script>
-<script src="game.js?v=22600"></script>
+<output hidden id="fps230" style="position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:5px 10px;background:#071527db;color:#a6f1e4;font:600 12px monospace;border-radius:6px;pointer-events:none;z-index:60;white-space:nowrap"></output>
+<script src="game.js?v=23000"></script>
+
 </body>
 </html>

@@ -264,6 +264,25 @@
         basis+=linie*kante200*(.22+.42*csRand);
         vec3 kontur200=mix(vec3(.26,.64,1.),linie,.66);
         basis+=kontur200*fres*(.22+.28*max(csN.y,0.))*(1.-leuchtet);
+        // Satin highlights follow the view. A narrow edge is filtered in screen space.
+        float close228=1.-smoothstep(3.,7.,length(vViewPosition));
+        if(close228>.001){
+          float rim228=csRand*csRand;
+          float satin228=csStreifen*(.25+.75*platte)+csLicht;
+          float plate228=clamp(.17+.75*kobalt+.37*blitz-.15*sehne,0.,1.);
+          vec3 enamel228=mix(vec3(.39,.54,.73),vec3(.95,.83,.62),smoothstep(.15,.55,csR.y));
+          vec3 reflected228=enamel228*(.22*satin228+.09*rim228)*plate228;
+          float seam228=abs(h-1.785-.5*x);
+          float seamWidth=max(.002,fwidth(seam228));
+          float trim228=1.-smoothstep(.004,.006+seamWidth,seam228);
+          float stone228=sin(x*45.+sin(h*19.))+sin(h*47.+z*28.);
+          float crack228=(1.-smoothstep(.01,.115+fwidth(stone228),abs(stone228)))*stein;
+          float edge228=brust*smoothstep(.03,.13,z);
+          vec3 coat228=basis*(1.-.15*plate228*(1.-csHimmel)) + reflected228;
+          coat228+=edge228*(crack228*vec3(.67,.14,.012)+trim228*linie*(.48*sehne+.25*blitz));
+          coat228+=.048*sehne*csRand*vec3(.55,.78,.34);
+          basis=mix(basis,coat228,close228*(1.-.74*leuchtet));
+        }
         gl_FragColor.rgb=mix(gl_FragColor.rgb,basis,haut);
       }`);
     }
@@ -464,6 +483,11 @@
               float fein=1.-smoothstep(.7,2.7,max(fwidth(uvH.x),fwidth(uvH.y)));
               float pore=sin(uvH.x+sin(uvH.y*1.42))*sin(uvH.y+.53*sin(uvH.x));
               farbe*=1.+fein*.042*pore;
+              float socket228=1.-smoothstep(.006,.023,length(vec2(a-.033,(y-.008)*1.41)));
+              float cheek228=1.-smoothstep(.006,.028,length(vec2(a-.047,(y+.023)*1.7)));
+              farbe*=1.-.15*socket228+.075*cheek228;
+              farbe=mix(farbe,vec3(lum),.105*(1.-lippe));
+              farbe+=vec3(.043,.024,.016)*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
               farbe+=vec3(.022,.016,.013)*max(0.,1.-lum*3.)*smoothstep(-.105,-.032,y);
               gl_FragColor.rgb=mix(gl_FragColor.rgb,farbe,nah226);
             }
@@ -819,6 +843,8 @@
             a=mix(a,vec3(.087,.068,.058),fleck*.69*detail);
             a+=vec3(.75,.72,.69)*r*detail;
           }
+          float closeGuard=1.-smoothstep(4.,12.,length(vViewPosition));
+          a+=closeGuard*schulter*csSpiegel*(.17+.28*csRand);
           gl_FragColor.rgb=max(vec3(.0),a);
         }`);
       });

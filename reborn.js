@@ -32,6 +32,10 @@
     s.phase=ziel;
     const drall=Math.sin(ziel+.38);
     s.drall=nach(s.drall,drall*s.lauf,2.1*rate,dt);
+    // Angular velocity survives the renderer catching up to the facing angle.
+    const yaw=Number.isFinite(s.richtung)?p.facing-s.richtung:0;
+    s.richtung=p.facing;
+    s.neigung=nach(s.neigung||0,frei?clamp(Math.sin(yaw)/Math.max(dt,.008)*.16,-1,1)*s.lauf:0,9,dt);
     if(!frei)return;
     const weit=s.lauf,schritt=weit*drall,schulter=s.drall*zug;
     const puls=s.stand*Math.sin(1.48*t+seite*8);
@@ -45,9 +49,16 @@
     const verlagerung=.063*last*s.drall+.028*puls;
     m.dreh(k.spine,.048*tritt,-.068*s.drall,-verlagerung);
     m.dreh(k.head,-.035*tritt,.055*s.drall,.48*verlagerung);
-    const kurve=weit*s.kante;
+    const kurve=clamp(weit*s.kante+.78*s.neigung,-1,1);
+    // Transfer the weight to the planted side, then let the shoulders follow.
+    const feder=weit*Math.sin(2*ziel-.94), lastwechsel=weit*Math.sin(ziel-.36);
+    const schub=id==='basalt'?1.26:id==='sehne'?.73:id==='kobalt'?.82:1;
+    m.dreh(k.spine,.046*feder*schub+.075*antritt,-.069*lastwechsel,.105*kurve-.051*lastwechsel*schub);
+    m.dreh(k.spine2,-.028*feder*schub,.096*s.drall,.029*lastwechsel);
+    m.dreh(k.neck,-.018*feder*schub-.063*antritt,-.036*s.drall,-.069*kurve+.023*lastwechsel);
+
     const winkel=schulter+seite*(.72*weit+.47*s.stand)+.09*kurve;
-    m.dreh(k.spine1,nick*.72,-.31*schritt*zug,-.13*kurve+.027*s.drall);
+    m.dreh(k.spine1,nick*.72+.016*puls,-.31*schritt*zug-.027*puls,-.13*kurve+.027*s.drall+seite*.11*s.stand);
     m.dreh(k.spine2,nick*.28+.032*puls,winkel,.046*s.drall+seite*.21*puls);
     m.dreh(k.neck,-.86*nick-.022*puls,-.8*winkel+.29*schritt*zug+.26*kurve,.047*kurve);
     m.dreh(k.head,-.016*puls,.16*kurve-.021*puls,-.051*s.drall);
@@ -58,6 +69,10 @@
       m.dreh(k[arm+'shoulder'],.044*s.bremse,j*(.061*schritt+.56*offen),j*.063*s.drall);
       m.dreh(k[arm+'arm'],j*zug*(schritt-s.drall),j*offen,j*(.13*s.bremse+seite*w));
       const laden=Math.max(0,j*schritt);
+      const schwung229=weit*Math.sin(ziel-.43);
+      m.dreh(k[arm+'arm'],-.13*j*schwung229*schub,-.05*j*stopp,j*.047*antritt);
+      m.dreh(k[arm+'forearm'],-.105*weit-.073*j*schwung229,.036*j*puls,0);
+      m.dreh(k[arm+'hand'],.091*j*(schwung229-s.drall),0,.058*j*nachlauf);
       const pendel=last*(.21*stopp-.13*nachlauf);
       m.dreh(k[arm+'arm'],pendel-.095*j*schritt,0,j*(.11*stopp+.055*laden));
       m.dreh(k[arm+'forearm'],hand*w-.21*laden+.14*nachlauf,j*.079*s.drall,j*(.11*weit-.055*puls));
@@ -93,7 +108,17 @@
     const k=v.knochen,seite=a.wechsel196||(a.arm==='L'?-1:1), x=a.t;
     const [last,schwung,schutz]=stil224[held]||stil224.haupt;
     const staerke=a.wechsel196?1:a.type==='kick'?.78:.6;
-    const hole=Math.sin(Math.PI*weich(x/(treff*.88)));
+    const vor=Math.max(.08,Math.min(.86,treff));
+    const hole=Math.sin(Math.PI*weich(x/(vor*.88)));
+    // Free the strike pose at contact so the wrist solver owns the reach.
+    const kontakt=x<vor?Math.sin(Math.PI*weich((x-vor*.28)/(.72*vor))):-.65*Math.sin(Math.PI*weich((x-vor)/(.72*(1-vor))));
+    const kraft=kontakt*staerke*last, hak=a.type==='kick';
+    const schlag=a.arm==='L'?'left':'right',gegen=schlag==='left'?'right':'left';
+    m.dreh(k.spine1,.077*kraft,-seite*.095*kraft,.043*seite*kraft);
+    m.dreh(k.spine2,.033*kraft,-seite*.074*kraft,-.028*seite*kraft);
+    m.dreh(k.neck,-.091*kraft,.134*seite*kraft,0);
+    m.dreh(k[gegen+'forearm'],-.26*(hole+.51*kontakt)*schutz,0,.07*seite*kontakt);
+    if(!hak)m.dreh(k[schlag+'shoulder'],.037*kraft,-seite*.128*kraft,0);
     const zurueck=Math.sin(Math.PI*weich((x-treff-.04)/(1-treff-.04)));
     const d=seite*(a.stufe%2===0?-1:1)*(hole-.73*zurueck)*schwung*staerke;
     m.dreh(k.spine1,(.11*hole-.062*zurueck)*last*staerke,0,a.type==='kick'?-.12*d:.036*d);
@@ -125,6 +150,13 @@
     if(u<0||u>.41||e.dead||e.gehalten||e.attack){e.reiz196=null;return}
     const feder=(z)=>z<0?0:Math.sin(17*z)*Math.exp(-6.4*z)*(1-weich((z-.24)/.11));
     const torso=feder(u)*r.kraft,kopf=feder(u-.041)*r.kraft;
+    const versatz=feder(u-.068)*r.kraft;
+    m.dreh(k.head,-.15*kopf*r.hub,.13*versatz*r.s,.074*versatz*r.quer);
+    for(const j of [1,-1]){
+      const arm=j>0?'left':'right';
+      m.dreh(k[arm+'shoulder'],-.16*torso,.21*j*versatz,-.073*j*torso);
+      m.dreh(k[arm+'forearm'],-.24*versatz,0,.18*j*versatz);
+    }
     m.dreh(k.spine,-.085*torso,.16*r.quer*torso,-.2*r.quer*feder(u-.028)*r.kraft);
     m.dreh(k.spine1,.23*(1-r.hub)*torso,.21*r.s*r.dreh*torso,.13*r.s*torso);
     m.dreh(k.spine2,-.33*r.hub*torso,.37*r.s*r.dreh*torso,0);

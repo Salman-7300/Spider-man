@@ -198,11 +198,17 @@ function bauen(T, o) {
         float gegenlicht=pow(halo,4.);
         pearl+=saumlicht*gegenlicht*mix(vec3(.21,.17,.13),vec3(.86,.29,.097),dusk)*(.3+.7*light);
         pearl*=1.-.24*smoothstep(.63,.80,f)*hoch;
+        // Backlit cloud rims and atmospheric scattering share the cloud field.
+        float silver230=rand*gegenlicht*(1.-rain);
+        pearl+=silver230*mix(vec3(.37,.32,.24),vec3(.95,.45,.15),dusk);
         color=mix(color,pearl,wolke*.91);
+        float arc230=smoothstep(.012,.13,y)*(1.-smoothstep(.15,.54,y));
+        color+=arc230*dusk*(1.-rain)*(1.-.84*wolke)*vec3(.14,.041,.013);
+        color=mix(color,vec3(.07,.105,.215),blue*.22*smoothstep(.09,.68,y));
         color+=vec3(.165,.042,.074)*dusk*(1.-rain)*(1.-wolke)*smoothstep(.015,.15,y)*(1.-smoothstep(.16,.39,y));
         color+=vec3(1.,.433,.118)*rand*(.12+.54*west)*dusk;
         float off=smoothstep(-.10,.028,sunDir.y)*(1.-rain*.88);
-        float radius=mix(.021,.104,dusk);
+        float radius=mix(.018,.058,dusk);
         float disk=1.-smoothstep(radius-.003,radius+.003,length(d-sunDir));
         color+=mix(vec3(1.,.8,.46),vec3(1.,.39,.085),dusk)*
             (pow(halo,21.)*.33+pow(halo,118.)*.39)*off*(1.-.63*wolke);
@@ -263,6 +269,10 @@ function bauen(T, o) {
         float bogen=1.-smoothstep(.024,.23,abs(refl.y-.083));
         glass+=vec3(.93,.284,.074)*bogen*dusk*(.12+.39*glanz)*(1.-rain);
         glass+=vec3(.08,.127,.21)*light*smoothstep(-.04,.23,refl.y);
+        float edge230=smoothstep(.21,.36,max(f.x,f.y)) * raster;
+        glass*=1.-.22*edge230;
+        glass+=horizon*(.08+.22*dusk)*bogen*(1.-.65*lit)*(1.-rain*.5);
+        wall*=.87+.13*smoothstep(.0,28.,p.y);
         vec3 col=mix(wall,glass,mix(.32*(1.-abs(n.y)),panes*.88,raster));
         bool spire=base.r>.89;
         if(spire) col=base*vec3(1.,.927,.78)*(1.23-.34*light);
