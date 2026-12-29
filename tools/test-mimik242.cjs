@@ -1,9 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
-for(let i=1;i<=8;i++)test('Zivilist '+i+' – 24 lokale Gesichtsposen',()=>{
+for(let i=1;i<=8;i++)test('Zivilist '+i+' – 52 lokale Gesichtsposen',()=>{
  const raw=fs.readFileSync(path.resolve(__dirname,'../assets/civilian'+(i===1?'':i)+'.glb')),n=raw.readUInt32LE(12);
  const j=JSON.parse(raw.subarray(20,20+n)),m=j.meshes.find(m=>m.name==='Body'),pr=m.primitives[0];
  assert.deepEqual(m.extras.targetNames.slice(0,4),['Smile','Concern','Speak','BrowRaise']);
- assert.equal(new Set(m.extras.targetNames).size,24);assert.equal(pr.targets.length,24);assert.deepEqual(m.weights,Array(24).fill(0));
+ assert.equal(new Set(m.extras.targetNames).size,52);assert.equal(pr.targets.length,52);assert.deepEqual(m.weights,Array(52).fill(0));
  const get=(i,K,n)=>new K(raw.buffer,raw.byteOffset+28+j.bufferViews[i].byteOffset+raw.readUInt32LE(12),n);
  for(const t of pr.targets){
    const a=j.accessors[t.POSITION], s=a.sparse;

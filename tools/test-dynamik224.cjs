@@ -22,6 +22,14 @@ test('Durchbruch schneidet Geometrie, UVs und Kollision und bleibt im selben Sta
   assert.ok(q.stadt.flugteile.length<=18);
  }
  assert.equal(ort(2).stadt.liste.size,0);
+ const stand=JSON.parse(saved);
+ const ort1=stand.stellen[0];
+ assert.ok(Number.isFinite(ort1.zeit279));
+ ort1.zeit279-=86401000;saved=JSON.stringify(stand);
+ assert.equal(ort(1).stadt.liste.get(0).stufe,2);
+ ort1.zeit279-=86401000;saved=JSON.stringify(stand);
+ assert.ok(ort(1).ray(0));assert.equal(ort(1).stadt.liste.size,0);
+
  }finally{global.localStorage=alt}
 });
 test('Schneller Splitter bleibt vor einer dünnen Wand',()=>{

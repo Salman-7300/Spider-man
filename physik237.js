@@ -114,18 +114,22 @@
       const slot={ende,bit,seen:frame};
       slots244.push(slot);
       const umgebung=((bit<<2)<<16)|bit;
-      const figur=(bit<<16)|3|(bit<<2);
+      const figur=(bit<<16)|(3^bit)|(bit<<2);
       try{
         const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), Q=()=>new T.Quaternion();
-        const p=S.p, mass=S.masz, right=p[13].clone().sub(p[10]).normalize();
+        const p=S.p.slice(), speeds=S.v.slice(), mass=S.masz, right=p[13].clone().sub(p[10]).normalize();
         const forward=V(Math.sin(S.blick),0,Math.cos(S.blick));
         const up=V(0,1,0), parts=[], rot=[];
         world.numSolverIterations=6;
+        function extra(a,b,f,delta=V()){
+          speeds.push(speeds[a].clone().lerp(speeds[b],f));
+          return p.push(p[a].clone().lerp(p[b],f).add(delta))-1;
+        }
         function part(a,b,r,kg){
-          const center=p[a].clone().lerp(p[b],.5), v=S.v[a].clone().lerp(S.v[b],.5).clampLength(0,20);
+          const center=p[a].clone().lerp(p[b],.5), v=speeds[a].clone().lerp(speeds[b],.5).clampLength(0,20);
           v.y=Math.min(S.hochMax,v.y);
           const delta=p[b].clone().sub(p[a]), len=delta.length();
-          const omega=delta.clone().cross(S.v[b].clone().sub(S.v[a])).multiplyScalar(1/Math.max(.01,len*len)).clampLength(0,10);
+          const omega=delta.clone().cross(speeds[b].clone().sub(speeds[a])).multiplyScalar(1/Math.max(.01,len*len)).clampLength(0,10);
           const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(center.x,center.y,center.z)
             .setLinvel(v.x,v.y,v.z).setAngvel(omega).setLinearDamping(.42).setAngularDamping(3.35).setCcdEnabled(true));
           const rad=r*mass;
@@ -143,12 +147,11 @@
           j.setContactsEnabled(false);
           if(axis){
             j.setLimits(min,max);
-            if(S.aktiv246 && j.configureMotorPosition) motoren.push({j,b,min,max,ziel:Math.min(max*.7,b===1?.18:.32)});
+            if(S.aktiv246 && j.configureMotorPosition) motoren.push({j,b,min,max,ziel:b>=15?0:Math.min(max*.7,b===1?.06:.32)});
           }
         }
-        const hip=part(10,13,.131,13), torso=part(0,2,.141,24), head=part(3,3,.116,5);
-        joint(hip,torso,p[0].clone().lerp(p[1],.32),right,-.52,.58);
-        joint(torso,head,p[2],right,-.54,.56);
+        const l1=extra(0,1,.32),l2=extra(0,1,.64),l3=extra(0,1,.94),neck=extra(2,3,.52);
+        const hip=part(10,13,.131,13), torso=part(l3,2,.133,10), head=part(3,3,.116,4);
         const point=[],links=[];
         function bind(i,k){point[i]={k,offset:p[i].clone().sub(parts[k].center)}}
         bind(0,hip);bind(1,torso);bind(2,torso);bind(3,head);
@@ -163,11 +166,30 @@
           if(axis.length()<.13)axis.copy(d).cross(forward).multiplyScalar(leg?-1:1);
           if(axis.length()<.01)axis.copy(right);
           axis.normalize();
-          joint(leg?hip:torso,a,p[i]);
+          if(leg)joint(hip,a,p[i]);
           joint(a,b,p[i+1],axis,-bend,Math.max(.01,(leg?2.36:2.46)-bend));
           joint(b,end,p[i+2],axis,-.39,.42);
           bind(i,a);bind(i+1,b);bind(i+2,end);links.push({i,a,b,end});
         }
+        // Preserve the original fifteen indices for saved poses and limbs.
+        const lower=part(0,l1,.095,5),mid=part(l1,l2,.095,5),upper=part(l2,l3,.096,4),cerv=part(2,neck,.06,1);
+        joint(hip,lower,p[0],right,-.22,.25);
+        joint(lower,mid,p[l1],right,-.18,.22);
+        joint(mid,upper,p[l2],forward,-.19,.19);
+        joint(upper,torso,p[l3],right,-.16,.22);
+        joint(torso,cerv,p[2],right,-.28,.32);
+        joint(cerv,head,p[neck],right,-.27,.28);
+        for(const {i,a,end} of links){
+          if(i<10){
+            const base=extra(1,i,.23),bone=part(base,i,.048,.8);
+            joint(torso,bone,p[base],forward,-.29,.29);
+            joint(bone,a,p[i]);
+          }else{
+            const toe=extra(i+2,i+2,0,forward.clone().multiplyScalar(.16*mass));
+            joint(end,part(i+2,toe,.043,.4),p[i+2],right,-.32,.42);
+          }
+        }
+        const getroffen=new Set();
         const floor=world.createRigidBody(R.RigidBodyDesc.fixed());
         bodies.push(floor);
         world.createCollider(R.ColliderDesc.cuboid(5,.12,5).setCollisionGroups(umgebung).setFriction(.94),floor);
@@ -186,7 +208,9 @@
             if(!wall.has(key)){
               const box=R.ColliderDesc.cuboid((c.x1-c.x0)/2,(c.h-min)/2,(c.z1-c.z0)/2)
                 .setTranslation((c.x0+c.x1)/2,(min+c.h)/2,(c.z0+c.z1)/2);
-              wall.set(key,world.createCollider(box.setCollisionGroups(umgebung)));
+              const col=world.createCollider(box.setCollisionGroups(umgebung));
+              col.auto276=c.auto276;
+              wall.set(key,col);
             }
             if(wanted.size>=32)break;
           }
@@ -227,6 +251,19 @@
             last=frame;
             world.timestep=dt/n;
             for(let j=0;j<n;j++)world.step();
+          }
+          if(o.aufprall)for(const col of wall.values()){
+            const car=col.auto276;
+            if(!car||getroffen.has(car))continue;
+            for(const {body} of parts){
+              const v=body.linvel(),speed=Math.hypot(v.x,v.y,v.z);
+              if(speed<2.4)continue;
+              let hit=false;
+              world.contactPair(body.collider(0),col,m=>{if(m.numSolverContacts()>0)hit=true});
+              if(hit){
+                getroffen.add(car);o.aufprall(car,V().copy(body.translation()),Math.min(.56,speed*.031));break;
+              }
+            }
           }
           for(let k=0;k<parts.length;k++){
             const q=parts[k].body.rotation();

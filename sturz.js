@@ -133,9 +133,9 @@
       if(S.rig244){
         const {rot,links}=S.rig244,hu=S.kn.hips;
         hu.parent.updateWorldMatrix(true,false); hu.position.copy(P[0]); hu.parent.worldToLocal(hu.position);
-        setze(S,'hips',rot[0]);setze(S,'spine',q2.copy(rot[0]).slerp(rot[1],.52));
-        setze(S,'spine1',rot[1]);setze(S,'spine2',rot[1]);setze(S,'neck',rot[2]);setze(S,'head',rot[2]);
-        setze(S,'leftshoulder',rot[1]);setze(S,'rightshoulder',rot[1]);
+        setze(S,'hips',rot[0]);setze(S,'spine',q2.copy(rot[15]).slerp(rot[16],.5));
+        setze(S,'spine1',rot[17]);setze(S,'spine2',rot[1]);setze(S,'neck',rot[18]);setze(S,'head',rot[2]);
+        setze(S,'leftshoulder',rot[19]);setze(S,'rightshoulder',rot[20]);
         for(const {i,a,b,end} of links){
           setze(S,NAMEN[i],rot[a]);setze(S,NAMEN[i+1],rot[b]);setze(S,NAMEN[i+2],rot[end]);
         }

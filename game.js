@@ -9717,7 +9717,7 @@ function loadGlbAssets(done) {
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
       let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     };
-    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=27000':''),einlesen,undefined,finish);
+    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=28000':''),einlesen,undefined,finish);
     if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
     else standard();
   }
@@ -19843,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.70.0 · Stadt in Bewegung';
+const BAU_STAND = '2.80.0 · Stadt in Bewegung';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -43716,7 +43716,7 @@ function hurtCivilian(c, attacker) {
     c.state = 'hurt';
     /* Verletzte stehen nicht mehr von allein auf – sie warten auf Hilfe.
        Erst nach einer langen Weile rappelt sich jemand selbst hoch. */
-    c.hurtT = 40;
+    c.markiert279=false; c.hurtT = 40;
     c.hilfeBar = true; c.vonMir = !attacker;
     /* Was eine Bande drei Strassen weiter anrichtet, konnte der Held nicht
        verhindern - das kostet nichts. Wer daneben steht und zusieht, verliert
@@ -43757,7 +43757,7 @@ function ersteHilfe() {
   if (!ziel) return false;
   if (STIMMEN) STIMMEN.sag('hilfe', { bei: .3 });
   ziel.state = 'walk'; ziel.hurtT = 0; ziel.hp = 20;
-  ziel.hilfeBar = false; ziel.savedCd = 12;
+  ziel.markiert279=false; ziel.hilfeBar = false; ziel.savedCd = 12;
   if (ziel.kreuz) ziel.kreuz.visible = false;
   ziel.ruhePose = 'jubel'; ziel.poseT = 2.5;
   const eigen = !!ziel.vomHeld, rufHilfe = Math.round((eigen ? 5 : 9) * skillWert('dankbarkeit'));   // wer selbst angefahren hat, bekommt nur einen Teil zurueck
@@ -46338,6 +46338,7 @@ function sturzWucht(e) {
 }
 function sturzWelt() {
   if(!STURZ)STURZ=window.CITY_STURZ(THREE,{boden:(x,z,y)=>groundY(x,z,y),
+    aufprall:(car,q,k)=>FAHREN?.treffer224?.(car,q,k),
     waende:(x,z,r)=>{
       const boxes=collidersNear(x,z).filter((c)=>c.x1>x-r && c.x0<x+r && c.z1>z-r && c.z0<z+r)
       /* Wer auf der Motorhaube landet, liegt auf ihr und nicht im Autokasten. */
@@ -46350,7 +46351,7 @@ function sturzWelt() {
         // Überlappende Abschnitte statt großer diagonaler Hüllbox.
         for(const f of [-1.34,0,1.34]){
           const X=p.x+f*dx,Z=p.z+f*dz;
-          boxes.push({x0:X-.86,x1:X+.86,z0:Z-.86,z1:Z+.86,y0:p.y+.06,h:p.y+(f? .87:1.39)});
+          boxes.push({auto276:car,x0:X-.86,x1:X+.86,z0:Z-.86,z1:Z+.86,y0:p.y+.06,h:p.y+(f? .87:1.39)});
         }
       }
       return boxes;
@@ -52910,6 +52911,15 @@ function respVorOrt(ein, dt) {
 function respArbeit(ein, dt) {
   if (ein.art === 'feuer') {      // geloescht wird, bis nichts mehr brennt
     if(ein.bergung){
+      if(ein.t>=(ein.suche279||0)){
+        ein.suche279=ein.t+2;
+        for(const c of civilians){
+          if(!c.hilfeBar||c.state!=='hurt'||Math.abs(c.pos.y-ein.ort.y)>4)continue;
+          if(Math.hypot(c.pos.x-ein.ort.x,c.pos.z-ein.ort.z)>(ein.gross269?33:17))continue;
+          rettung224(c);
+          if(!c.markiert279){c.markiert279=true;popupWorld('Bergung · Hilfe benötigt',c.pos,'#ffb456')}
+        }
+      }
       if(ein.t<(ein.gross269?23:12))return;
     }else if (ein.t < 60 && (ein.t < 3 || UNFALL && (UNFALL.brennend(ein.evId) || UNFALL.nachloeschen(ein.evId)))) return;
     respErledige(ein); ein.zustand = 'ABFAHRT'; ein.t = 0; for (const p of ein.leute) { p.zustand = 'ZURUECK'; p.route = null; } return;

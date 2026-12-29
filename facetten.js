@@ -635,6 +635,47 @@
       v.filmMiene=mimik;
     }
 
+    // Formvarianten teilen sich Skinning, UVs und relative Mimikdaten.
+    const formen271=new WeakMap();
+    function schnitt271(teile,nr,hut){
+      const auge=teile.find(m=>m.name==='Eyes'),kopf=teile.find(m=>m.name==='Body');
+      if(!auge||kopf?.morphTargetInfluences?.length!==52)return;
+      const y0=augenhoehe(auge);
+      for(const m of teile){
+        const haar=m.name==='Hair';
+        if(m!==kopf&&(!haar||hut))continue;
+        const id=Math.floor(wahl(nr,haar?72:71)*(haar?3:2)),basis=m.geometry;
+        let s=formen271.get(basis);
+        if(!s)formen271.set(basis,s=[]);
+        if(!s[id]){
+          const g=new T.BufferGeometry();
+          g.setIndex(basis.index);
+          for(const [k,v] of Object.entries(basis.attributes))g.setAttribute(k,['position','normal'].includes(k)?v.clone():v);
+          g.morphAttributes=basis.morphAttributes;g.morphTargetsRelative=basis.morphTargetsRelative;
+          const p=g.attributes.position,r=id?1:-1;
+          for(let i=0;i<p.count;i++){
+            const x=p.getX(i),y=p.getY(i)-y0,z=p.getZ(i),w=Math.abs(x);
+            if(haar){
+              const spitze=i<144?0:((i-144)%25)/24;
+              const oben=Math.max(0,Math.min(1,(y-.038)*14));
+              const lang=id===2&&i>=494&&i<844?spitze*spitze:0;
+              p.setXYZ(i,x+oben*(id===1?.018:-.005)+Math.sin(y*82)*.007*lang,
+                y+y0+oben*(id===1?.022:id===0?-.003:.009)-lang*.066,
+                z+oben*.006*Math.sin(x*63+id)-lang*.012);
+            }else if(y>-.16&&y<.113&&z>.015){
+              const b=(u,v,a,h)=>Math.exp(-(((w-u)/a)**2+((y-v)/h)**2))*Math.min(1,(z-.015)*24);
+              const kiefer=b(.061,-.078,.034,.036),kinn=b(.012,-.098,.032,.021);
+              const nase=b(0,-.031,.014,.021),wange=b(.055,-.032,.028,.021);
+              p.setXYZ(i,x+Math.sign(x)*r*(.009*kiefer-.004*wange+.002*nase),
+                y+y0+r*(.004*kinn-.003*nase),z+r*(.008*nase-.005*kinn+.004*wange+.003*b(.028,.026,.034,.016)));
+            }
+          }
+          if(haar)g.computeVertexNormals();
+          g.computeBoundingSphere();s[id]=g;
+        }
+        m.geometry=s[id];
+      }
+    }
     function passant(v,nr) {
       if(!v || v.procedural || v.mimik || !/^civilian[2-8]?$/.test(v.modell)) return;
       const teile=[];
@@ -647,6 +688,7 @@
         hut.parent.getWorldScale(s);
         if(s.y>.0001) hut.position.y+=.018/s.y;
       }
+      schnitt271(teile,nr,hut);
       v.mimik=gesicht(teile,nr,false,!!hut,+v.modell.slice(8)||1);
       const mund=teile.find(m=>m.morphTargetDictionary?.Smile===0);
       if(v.mimik){
@@ -686,6 +728,15 @@
           z[6]*=1-.42*sprech;z[12]*=1-.42*sprech;z[18]=sprech*.67;
           z[19]=sprech*.54;z[20]=rund*.4;z[21]=b*.55;
           z[22]=Math.max(b,f*.25);z[23]=Math.max(sprech*(.39+.42*vokal),b*.53);
+          if(z.length===52)for(let j=0;j<2;j++){
+            const i=24+j*14,seite=j?1:-1,m=.8+.18*seite*blick;
+            const blinzeln=Math.max(0,1-Math.abs(((t+a.versatz+j*.013)%4.7)-2.1)*9);
+            z[i]=blinzeln;z[i+1]=blinzeln*.82;z[i+2]=z[3]*.75;
+            z[i+3]=b*m;z[i+4]=f*.38;z[i+5]=rund*.63;z[i+6]=b*.68;
+            z[i+7]=f*m;z[i+8]=b*m;z[i+9]=sprech*vokal*m;
+            z[i+10]=sprech*(1-vokal)*m;z[i+11]=rund*(1-sprech);
+            z[i+12]=sprech*Math.max(0,seite*Math.sin(t*5+a.versatz))*.52;z[i+13]=f*m*.8;
+          }
         }
       }
       if(!['idle','walk','warten','sitzen'].includes(key))return;

@@ -3,7 +3,7 @@ global.window=global;
 require('../physik237');
 require('../sturz');
 const init=import('../vendor/rapier-0.17.3.js').then(async R=>{await R.init();return R});
-function start(engine,ko244=true,aktiv246=false){
+function start(engine,ko244=true,aktiv246=false,aufprall){
  const root=new T.Group(),bones={};
  function add(name,parent,x,y,z=0){
    const b=new T.Bone();bones[name]=b;(bones[parent]||root).add(b);b.position.set(x,y,z);
@@ -17,12 +17,12 @@ function start(engine,ko244=true,aktiv246=false){
   add(side+'upleg','hips',s*.109,-.05);add(side+'leg',side+'upleg',0,-.418,.06);add(side+'foot',side+'leg',0,-.422,-.054);
  }
  global.CITY_PHYSIK237.welt=engine;
- const api=CITY_STURZ(T,{boden:()=>0,waende:()=>[{x0:-4,x1:4,y0:0,h:4,z0:2,z1:3}]});
+ const car={};const api=CITY_STURZ(T,{aufprall,boden:()=>0,waende:()=>[{auto276:car,x0:-4,x1:4,y0:0,h:4,z0:2,z1:3}]});
  return [api,api.start(bones,root,{ko244,aktiv246,x:0,z:1,blick:0,art:'brust',vx:1,vy:1,vz:3,stoss:2,hoch:1,dreh:1})];
 }
-test('K.O. mit 15 Körpern, Gelenken, Wandkontakt und Bodenruhe',async()=>{
+test('K.O. mit 23 Körpern, Gelenken, Wandkontakt und Bodenruhe',async()=>{
  const [api,s]=start(CITY_PHYSIK237.simulation(await init));
- assert.equal(s.rig244.rot.length,15);
+ assert.equal(s.rig244.rot.length,23);
  const lengths=s.rig244.links.map(({i})=>s.p[i].distanceTo(s.p[i+1]));
  let impact=0;
  for(let j=0;j<251;j++){
@@ -42,9 +42,9 @@ test('Zwei Slots, Punktmodell bei Überlauf, Aufstehen und fehlendem WASM',async
    assert.ok(!q.rig244);assert.ok(a.schritt(q,1/60));
  }
 });
-test('Nicht tödlicher Sturz aktiviert zehn Gelenkmotoren, bleibt endlich und löst die Welt',async()=>{
+test('Nicht tödlicher Sturz aktiviert 18 Gelenkmotoren, bleibt endlich und löst die Welt',async()=>{
  const [api,s]=start(CITY_PHYSIK237.simulation(await init),true,true);
- assert.equal(s.rig244.motoren,10);
+ assert.equal(s.rig244.motoren,18);
  for(let i=0;i<260;i++){
    api.schritt(s,1/60);
    assert.ok(s.rapier244 && s.p.every(p=>Number.isFinite(p.lengthSq())&&p.y>-.2));
@@ -72,4 +72,11 @@ test('Stützphase reagiert auf Fußkontakt und Hüftgeschwindigkeit',async()=>{
    assert.ok(!v.stand||v.support);
  }
  x.rig244?.ende();
+});
+test('Fahrzeug erhält nur einen Stoß pro Sturz trotz mehrerer Körperkontakte',async()=>{
+ const hits=[];
+ const [api,s]=start(CITY_PHYSIK237.simulation(await init),true,false,(car,q,k)=>hits.push([q,k]));
+ for(let i=0;i<120;i++)api.schritt(s,1/60);
+ assert.equal(hits.length,1);assert.ok(hits[0][0].z>1.5&&hits[0][1]>0);
+ s.rig244?.ende();
 });

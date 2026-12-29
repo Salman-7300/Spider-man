@@ -121,18 +121,36 @@ function stadt(T,o){
     const dx=Math.abs(offset-(j-1.5)*1.6);
     lager[j]=Math.max(0,lager[j]-k*Math.max(.065,.48-.13*dx));
   }
+  // Vier Felder geben nicht mehr getragene Last an ihre nächsten Nachbarn ab.
+  const druck=[0,0,0,0],gewicht=.14+Math.min(.10,h.h/780);
+  let rest=0;
+  for(let j=0;j<4;j++){
+    const anteil=Math.min(gewicht,lager[j]);
+    druck[j]=anteil;rest+=gewicht-anteil;
+  }
+  for(let r=1;r<4;r++)for(let j=0;j<4;j++){
+    let frei=gewicht-Math.min(gewicht,lager[j]);
+    for(let d=1;d<r;d++)if(lager[j-d]>gewicht||lager[j+d]>gewicht)frei=0;
+    const nachbarn=[j-r,j+r].filter(k=>lager[k]>gewicht);
+    for(const k of nachbarn){druck[k]+=frei/nachbarn.length;rest-=frei/nachbarn.length}
+  }
+  if(!alt)for(let j=0;j<4;j++){
+    const ueber=Math.max(0,druck[j]-lager[j]);
+    rest+=ueber;lager[j]=Math.max(0,lager[j]-ueber*.34);
+  }
+  const moment=lager.reduce((m,v,j)=>m+(1-v)*(j-1.5),0)/2;
   const last=lager.reduce((a,b)=>a+b,0);
   // A separate core takes load only after a breach. Eccentric blows
   // break the perimeter first, central blows reach the service core.
   const turm=!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>28&&h.h<=78&&h.d<=26&&h.w<=26&&/^Turm_/.test(h.modell||'');
   const reserve=turm?Math.ceil(h.h/18):0;
   let kern=alt?.kern??zuvor?.kern??reserve;
-  const neigung=alt?.neigung??Math.max(-1,Math.min(1,(zuvor?.neigung||0)+offset*.09));
-  if(turm&&!alt&&zuvor?.stufe===4&&last<.7)kern=Math.max(0,kern-k*Math.max(.25,1-Math.abs(offset)*.12));
+  const neigung=alt?.neigung??Math.max(-1,Math.min(1,(zuvor?.neigung||0)+offset*.09+moment*.18));
+  if(turm&&!alt&&zuvor?.stufe===4&&last<.7)kern=Math.max(0,kern-k*(1+Math.max(0,rest)*.16)*Math.max(.25,1-Math.abs(offset)*.12));
   if(turm&&zuvor?.stufe===4){zuvor.kern=kern;zuvor.neigung=neigung}
   const ganz=!!zuvor&&zuvor.stufe===4&&((turm&&kern<=0)||(h.h<=28&&h.h>10&&h.w<=22&&h.d<=22))&&last<.31;
   const stufe=alt?alt.stufe:ganz?5:zuvor?.stufe===3 && last<1.6 && k>0 && h.h>10 ? 4 : Math.min(3,(zuvor?.stufe||0)+k);
-  if(zuvor?.stufe>=stufe){zuvor.lager=lager;if(!alt)speichern();return zuvor;}
+  if(zuvor?.stufe>=stufe){zuvor.lager=lager;zuvor.druck=druck;zuvor.rest=rest;zuvor.zeit279=Date.now();if(!alt)speichern();return zuvor;}
   const s=zuvor?.seite||seite,a=s[0],t=a==='x'?'z':'x',n=s[1]==='1'?1:-1;
   const c=h.koll,rand=c[s],r=Math.min([0,1.55,2.38,3.15,4.35,5][stufe],(c[t+'1']-c[t+'0'])/2-.55);
   const mid=zuvor?.mid??Math.max(c[t+'0']+r+.35,Math.min(c[t+'1']-r-.35,q[t]));
@@ -174,7 +192,7 @@ function stadt(T,o){
         if(!schneide(T,copy,{...b,y0:lo-.001,y1:hi+.001},true))continue;
         copy.position.sub(segment.position);segment.add(copy);
       }
-      etagen.push({segment,y:segment.position.y});
+      etagen.push({segment,y:segment.position.y,h:hi-lo,v:0,pos:segment.position.y});
     }
   }
   let anzahl=0;
@@ -274,10 +292,27 @@ function stadt(T,o){
      const slab=block(side<0?l+.32:u-.32,1.1+j*1.22,-1.35,.9+.68*Math.abs(Math.sin(j*12)),.27,2.9,beton);
      slab.rotation[a]=side*(.21+.38*Math.cos(j));
    }
+   let schritte=0;
    const fall=(zeit)=>{
+    // Ausbreitung der Bruchfront, Impulsaustausch und Bodenanschlag in festen Schritten.
+    const ziel=Math.floor(Math.min(zeit,ende)*120);
+    while(etagen.length&&schritte<ziel){
+      const sek=++schritte/120;
+      for(let j=0;j<etagen.length;j++){
+        const e=etagen[j],unten=etagen[j-1];
+        if(e.pos<=.35||sek<j*.095/(1+Math.abs(neigung)+rest*.28))continue;
+        e.v+=(17.5-(j===0&&e.pos>e.h*.26?6:0))/120;
+        e.pos=Math.max(.35,e.pos-e.v/120);
+        if(unten&&unten.pos>.35&&e.pos-unten.pos<(e.h+unten.h)*.49&&e.v>unten.v){
+          const v=(e.h*e.v+unten.h*unten.v)/(e.h+unten.h);
+          e.v=unten.v=v;
+        }
+        if(e.pos<=.35)e.v=0;
+      }
+    }
     for(let j=0;j<etagen.length;j++){
-      const {segment,y}=etagen[j];
-      const v=Math.max(0,zeit-j*(hoch?.078:.11)),drop=Math.min(1,(hoch?6.7:8.6)*v*v/y);
+      const {segment,y,pos}=etagen[j];
+      const drop=zeit>=ende?1:Math.min(1,(y-pos)/(y-.35));
       segment.position.y=y*(1-drop)+.35*drop;
       segment.position.x=h.x+Math.sin(j*3.1+1)*drop*.88;
       segment.rotation.z=.14*Math.sin(j+1)*drop;
@@ -330,7 +365,11 @@ function stadt(T,o){
     batch.receiveShadow=true;batch.computeBoundingSphere?.();batch.matrixAutoUpdate=false;gruppe.add(batch);
    }
   }
-  const stand={kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
+  if(alt?.aufbau){
+    for(let j=0;j<=4;j++)block(l+(u-l)*j/4,4,.72,.095,8,.095,stahl);
+    for(let j=0;j<4;j++)block(mid,1.8+j*2,.72,u-l+.36,.12,.92,beton);
+  }
+  const stand={zeit279:alt?.zeit279??Date.now(),druck,rest,kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
   liste.set(i,stand);
   if(!alt){
    const grob=o.spar();
@@ -346,13 +385,19 @@ function stadt(T,o){
   return stand;
  }
  function speichern(){
-   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,stellen:[...liste.values()].map(({i,seite,stufe,mid,lager,kern,neigung})=>({i,seite,stufe,mid,lager,kern,neigung}))}))}catch{}
+   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,stellen:[...liste.values()].map(({i,seite,stufe,mid,lager,kern,neigung,zeit279})=>({i,seite,stufe,mid,lager,kern,neigung,zeit279}))}))}catch{}
  }
  function laden(){
   let data;try{data=JSON.parse(localStorage.getItem(schluessel))}catch{return}
   if(data?.seed!==o.seed||!Array.isArray(data.stellen))return;
   for(const a of data.stellen.slice(0,32)){
    const h=o.haeuser[a?.i];if(!h||!Number.isInteger(a.i)||!['x0','x1','z0','z1'].includes(a.seite)||![1,2,3,4,5].includes(a.stufe)||!Number.isFinite(a.mid))continue;
+   // Nur beim Laden umbauen, damit keine Figur in neuer Geometrie steckt.
+   if(Number.isFinite(a.zeit279)){
+     const tage=(Date.now()-a.zeit279)/86400000;
+     if(tage>=2)continue;
+     if(tage>=1){a.stufe=Math.min(2,a.stufe);a.aufbau=true;a.lager=[.8,.7,.7,.8];delete a.kern;a.neigung=0}
+   }
    const q=V(h.x,2,h.z);q[a.seite[0]==='x'?'z':'x']=a.mid;treffer(q,0,a);
   }
  }
