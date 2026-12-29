@@ -143,7 +143,7 @@
           j.setContactsEnabled(false);
           if(axis){
             j.setLimits(min,max);
-            if(S.aktiv246 && j.configureMotorPosition) motoren.push({j,ziel:Math.min(max*.7,b===1?.18:.32)});
+            if(S.aktiv246 && j.configureMotorPosition) motoren.push({j,b,min,max,ziel:Math.min(max*.7,b===1?.18:.32)});
           }
         }
         const hip=part(10,13,.131,13), torso=part(0,2,.141,24), head=part(3,3,.116,5);
@@ -200,8 +200,27 @@
           const n=Math.max(1,Math.ceil(dt*90));
           // Abfangen, nachgeben und vor dem Aufstehen wieder anspannen.
           if(motoren.length){
-            const kraft=S.t<.19?1:S.t<.52?.12:.56;
-            for(const m of motoren)m.j.configureMotorPosition(m.ziel,42*kraft,4*kraft);
+            // Predict the support point at touchdown from hip velocity.
+            const foot=i=>p[i].y-S.boden[i]<.135;
+            const support=foot(12)||foot(15);
+            const left=foot(12)&&!foot(15)?1:foot(15)&&!foot(12)?0:.5;
+            const dx=p[0].x+S.v[0].x*.095-(left*p[12].x+(1-left)*p[15].x);
+            const dz=p[0].z+S.v[0].z*.095-(left*p[12].z+(1-left)*p[15].z);
+            const drift=Math.min(1,Math.hypot(dx,dz)/(.5*mass));
+            const stand=support&&p[0].y-S.boden[0]>.53*mass&&p[2].y>p[0].y+.18;
+            const brace=Math.min(1,Math.max(0,-S.v[0].y*.18));
+            const kraft=stand?1.12:S.t<.18?.8:S.t<.57?.13:.43;
+            S.balance264={support,stand,drift,brace};
+            for(const m of motoren){
+              const knee=m.b===10||m.b===13,elbow=m.b===4||m.b===7;
+              const delta=knee?.54*brace+.24*drift:elbow?.48*(1-brace):m.b===1?-.3*drift:0;
+              const target=Math.max(m.min,Math.min(m.max,m.ziel+delta));
+              m.j.configureMotorPosition(target,49*kraft,5.2*kraft);
+            }
+            if(stand&&drift<.87&&S.t<.28){
+              const scale=-Math.min(1,dt*60)*1.5;
+              parts[hip].body.applyImpulse({x:dx*scale,y:brace*.68,z:dz*scale},true);
+            }
           }
           slot.seen=frame;
           if(!frame||last!==frame){

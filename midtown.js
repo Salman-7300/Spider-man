@@ -742,7 +742,10 @@ function bauen(T, o) {
       }
       continue;
     }
-    if(h>60)dot(x,h+o.slab+.28,z,1.33,true);
+    const start268=deco.length;
+    if(h>60){const idx=strength.length;dot(x,h+o.slab+.28,z,1.33,true);
+      house.licht268=()=>{glow.attributes.power.setX(idx,0);glow.attributes.power.needsUpdate=true}}
+
     const gold=hash(i,311)<.44, trim=gold?0xc39560:0x62798b;
     function bar(w,h,d,x,y,z,farbe){deco.push({x,y:y+o.slab,z,w,h,d,farbe});}
     for(const sx of [-1,1])for(const sz of [-1,1]){
@@ -756,6 +759,7 @@ function bauen(T, o) {
         bar(.075,hh,.23,x+dir*(w/2+.03),h-.55-hh*.5,z+k*.54,0xf3bd6f);
       }
     }
+    house.dach257?.push(...deco.slice(start268));
   }
   // Pro Abschnitt die höchste passende Front wählen. So bleiben die Motive
   // auch bei einem anderen Stadtplan an begehbaren Straßen sichtbar.

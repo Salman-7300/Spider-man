@@ -377,6 +377,9 @@
               ${klasse==='haar' ? `
                 // Keep the fringe attached at the brow, let the ends move freely.
                 float ansatz226=0.;
+                float weich262=smoothstep(.031,.11,-f.z)*smoothstep(.012,.138,-f.y);
+                transformed.x+=weich262*(.021*csFolge.w+.009*sin(u*3.1+f.y*22.));
+                transformed.z-=weich262*.012*abs(csFolge.w);
                 transformed.z+=.044*ansatz226*smoothstep(.018,.074,f.y);
                 transformed.y-=.012*ansatz226*smoothstep(.025,.069,f.y);
                 float strich=smoothstep(.014,.126,f.y)*(1.-.78*ansatz226);
@@ -393,6 +396,9 @@
                 transformed.xz=mix(transformed.xz,vec2(0.,.04),.21*druck);
               ` : `
                 float phase=mod(u,3.4+csSpiel.y*2.7);
+                float focus263=smoothstep(.085,.124,f.z)*(1.-smoothstep(.003,.019,abs(f.y)));
+                float micro263=.0016*sin(floor(u*1.35)*5.21)*smoothstep(.0,.13,fract(u*1.35));
+                transformed.x+=focus263*micro263;
                 float blinzeln=smoothstep(0.,.062,phase)*(1.-smoothstep(.067,.162,phase));
                 // Leicht versetzte Lider und kurze Doppelschläge bei Anspannung.
                 float echo=smoothstep(.204,.261,phase)*(1.-smoothstep(.275,.375,phase));
@@ -470,7 +476,7 @@
             gl_FragColor.rgb*=1.-.19*lid-.19*sommersprossen236;
             gl_FragColor.rgb+=vec3(.025,.007,.004)*nah236*wange*(.5+.5*sin(a*134.+y*59.));
             gl_FragColor.rgb*=vec3(1.+.009*wange,1.-.037*wange,1.-.026*wange);
-            float stoppeln=step(csSpiel.z,-.5)*smoothstep(.54,.91,csSpiel.y+abs(csOrt.x)*4.);
+            float stoppeln=max(step(csSpiel.z,-.5),mod(csTyp226,2.)*step(.58,csSpiel.w))*smoothstep(.54,.91,csSpiel.y+abs(csOrt.x)*4.);
             float bart=(1.-smoothstep(-.079,-.048,y-a*.43))*(1.-smoothstep(.088,.125,-y))*vorn;
             gl_FragColor.rgb*=1.-.38*stoppeln*bart;
             if(abs(y)<.13 && vorn>.01 && length(vViewPosition)<6.){
@@ -675,9 +681,11 @@
             z[l]=b*.47;z[l+1]=z[3]*asym;z[l+2]=f*asym;
             z[l+3]=Math.max(d.w,.32*f);z[l+4]=f*.64;z[l+5]=b*.41*asym;
           }
-          z[16]=rund;z[17]=sprech*(1-rund);z[18]=sprech*.67;
+          const vokal=.5+.5*Math.sin(t*13.4+a.versatz);
+          z[16]=Math.max(rund,sprech*vokal*.84);z[17]=sprech*(1-z[16]);
+          z[6]*=1-.42*sprech;z[12]*=1-.42*sprech;z[18]=sprech*.67;
           z[19]=sprech*.54;z[20]=rund*.4;z[21]=b*.55;
-          z[22]=Math.max(b,f*.25);z[23]=Math.max(sprech*.68,b*.53);
+          z[22]=Math.max(b,f*.25);z[23]=Math.max(sprech*(.39+.42*vokal),b*.53);
         }
       }
       if(!['idle','walk','warten','sitzen'].includes(key))return;

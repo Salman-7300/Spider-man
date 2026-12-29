@@ -156,6 +156,7 @@ function bauen(T, o) {
   // Dieselbe Rechnung wie setzeHausModelle: welcher Turmstil steht darunter?
   const UNTEN = [['glas', 0x3d5661], ['pfeiler', 0x8f8b7e], ['loch', 0x735449], ['glas', 0x566570]];
   /* Ein Haus aus Rueckspruengen. y0: Fuss. Liefert die Oberkante. */
+  let bau268=null;
   function hochhaus(x, z, w, d, y0, stufen, art, nr, ton, stilNr) {
     const stein = ton || (art === 'glas' ? DUNKEL[nr % 3] : STEINE[nr % STEINE.length]);
     const achse = art === 'glas' ? 1.55 : 2.15 + .5 * hash(nr, 3), stock = 3.35;
@@ -164,7 +165,7 @@ function bauen(T, o) {
     for (const [f, h] of stufen) {
       bw = w * f; bd = d * (f * .5 + .5 * Math.max(f, .62));
       if (weiter) weiter.push({ w: bw, h, d: bd, y: y - y0 }); else teil(bw, h, bd, x, y, z, stein, st);
-      addCollider({ x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2, h: y + h, y0: y - (y === y0 ? 1.5 : .4) });
+      addCollider({ bau:bau268?.koll, x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2, h: y + h, y0: y - (y === y0 ? 1.5 : .4) });
       if (weiter) { y += h; continue; }
       // Gesims und Brustung bleiben in der Kollisionskiste, nur 6 cm Vorsprung
       kasten(zier, bw + .12, .5, bd + .12, x, y + h - .25, z, art === 'glas' ? 0x7d8b97 : 0xb0a793);
@@ -179,14 +180,14 @@ function bauen(T, o) {
       kasten(kron, bw * .82, .16, .08, x, y + h - .75, z + bd / 2 + .08, 0xffd9a0); kasten(kron, bw * .82, .16, .08, x, y + h - .75, z - bd / 2 - .08, 0xffd9a0);
       y += h;
     }
-    if (weiter) { const g = o.aufsatz(weiter, stilNr, nr * 7 + 3); g.position.set(x, y0, z); g.updateMatrixWorld(true); gruppe.add(g); }
+    if (weiter) { const g = o.aufsatz(weiter, stilNr, nr * 7 + 3); g.position.set(x, y0, z); g.updateMatrixWorld(true); gruppe.add(g); if(bau268)Object.defineProperty(bau268,"aufsatz268",{value:g,configurable:true}); }
     return { y, bw, bd, ohne, weiter };
   }
   function spitze(art, x, z, q, nr) {
     const istBasis = !!aus.basis && aus.basis.x === x && aus.basis.z === z;
     let { y, bw, bd } = q; const ohne = [1, 1, -1, 0];
     const kup = [0x3f6e60, 0x4b6c5d, 0x6d5138][nr % 3];
-    const block = (w, h, d, f) => { teil(w, h, d, x, y, z, f, ohne); addCollider({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h, y0: y - .4 }); y += h; };
+    const block = (w, h, d, f) => { teil(w, h, d, x, y, z, f, ohne); addCollider({ bau:bau268?.koll,x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h, y0: y - .4 }); y += h; };
     if (art === 'pyramide') {                             // gestuftes Kupferdach
       const n = 6; for (let i = 0; i < n; i++) block(bw * (.94 - i * .145), 1.75, bd * (.94 - i * .145), kup);
       kasten(kron, 1.1, 2.2, 1.1, x, y + 1.1, z, 0xffdf9c); kasten(zier, .22, 9, .22, x, y + 6, z, 0xb9a468);
@@ -227,9 +228,12 @@ function bauen(T, o) {
     const r = hash(nr, 9), sNr = Math.abs(Math.round(h.x * 7.3 + h.z * 3.1)) % 4, [art, ton] = UNTEN[sNr];
     const y0 = h.h + o.slab - .1;
     const stufen = art === 'glas' ? [[.9, 24 * hoch], [.74, 15 * hoch]] : [[.9, 15 * hoch], [.72, 12 * hoch], [.52, 10 * hoch]];
+    bau268=h;h.basis268=h===basisTurm;
+    const start268=[tuerme.length,zier.length,kron.length];
     const q = hochhaus(h.x, h.z, h.w, h.d, y0, stufen, art, nr, ton, sNr);
     if (h === basisTurm) aus.basis = { x: h.x, z: h.z, dach: q.y, bw: q.bw, bd: q.bd, w: h.w, d: h.d, stil: sNr, fuss: y0, stufen: (q.weiter || []).map((s) => ({ y: y0 + s.y, w: s.w, d: s.d })) };
     h.aufstockung = spitze(art === 'glas' || h === basisTurm ? 'technik' : r < .24 ? 'laterne' : 'pyramide', h.x, h.z, q, nr);
+    h.dach257?.push(...tuerme.slice(start268[0]),...zier.slice(start268[1]),...kron.slice(start268[2]));bau268=null;
   }
   aus.aufgestockt = gewaehlt.map((h) => ({ x: h.x, z: h.z, dach: h.h, spitze: +h.aufstockung.toFixed(1) }));
 

@@ -63,3 +63,13 @@ test('Gleichzeitige Stürze teilen einen Takt und werden separat abgeräumt',asy
  x.rig244.ende();assert.equal(engine.anzahl254(),1);
  engine.bild254();b.schritt(y,1/60);assert.ok(y.rapier244);y.rig244.ende();assert.equal(engine.anzahl254(),0);
 });
+test('Stützphase reagiert auf Fußkontakt und Hüftgeschwindigkeit',async()=>{
+ const [a,x]=start(CITY_PHYSIK237.simulation(await init),true,true);
+ for(let i=0;i<45;i++){
+   a.schritt(x,1/60);
+   const v=x.balance264;
+   assert.ok(v.drift>=0&&v.drift<=1&&v.brace>=0&&v.brace<=1);
+   assert.ok(!v.stand||v.support);
+ }
+ x.rig244?.ende();
+});

@@ -9717,7 +9717,7 @@ function loadGlbAssets(done) {
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
       let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     };
-    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=26000':''),einlesen,undefined,finish);
+    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=27000':''),einlesen,undefined,finish);
     if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
     else standard();
   }
@@ -19843,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.60.0 · Stadt in Bewegung';
+const BAU_STAND = '2.70.0 · Stadt in Bewegung';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -45122,6 +45122,13 @@ function damageEnemy(e, dmg, kind, nahkampf = null) {
   e.abfangZeit=undefined;
   e.antwort=e.abwehr=null;
   if (typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an) UEBUNG.treffer(e, kind);
+  if(dmg>0&&!e.boss&&!e.training){
+    const hero=HELDEN?.jetzt||'haupt';
+    const profil=IMPULS266[hero]||IMPULS266.haupt;
+    const dx=e.pos.x-player.pos.x,dz=e.pos.z-player.pos.z;
+    const side=dx*Math.cos(e.facing)-dz*Math.sin(e.facing);
+    e.impuls266={profil,zeit:elapsed,seite:side<0?-1:1,staerke:Math.min(1,dmg/24)};
+  }
   e.hp -= dmg;
   if (typeof MANOEVER !== 'undefined' && MANOEVER) MANOEVER.schadenGemacht(e, dmg);
   if (typeof heldTrifft === 'function') heldTrifft(e, kind, dmg>0 ? nahkampf : null);
@@ -46291,6 +46298,24 @@ let STURZ=null, sturzHaube=null;
 const STURZ_AN=typeof window !== 'undefined' && !!window.CITY_STURZ && !/[?&]sturz=alt/.test(window.location ? window.location.search : '');
 const STURZ_ART={ hook:['kopf',3.4,1.6,4.2], hook2:['kopf',3.4,1.6,-4.2], uppercut:['kopf',2.0,5.4,.6], kick:['brust',6.2,1.9,1.2], luftangriff:['brust',6.0,1.2,1.4],
   feger:['beine',4.6,2.4,2.2], knie:['bauch',3.6,2.2,.8], stampfen:['alle',3.2,4.6,2.0], punch3:['brust',5.0,2.4,1.4], punch:['kopf',3.0,1.0,1.0], punch2:['brust',3.6,1.2,-1.4] };
+// Region, lateral impulse, elevation and spin per fighting style.
+const IMPULS266={haupt:['brust',1.05,1,1.35],kobalt:['brust',1.44,.85,.66],
+  basalt:['alle',1.17,1.61,.64],orkan:['alle',.87,1.75,1.83],sehne:['beine',.72,.68,1.12]};
+function trefferPose266(e){
+    if(e.impuls266&&!e.nieder&&!e.dead){
+      const imp=e.impuls266,u=(elapsed-imp.zeit)/.42;
+      if(u>=1)e.impuls266=null;
+      else if(u>0&&e.visual.knochen){
+        const k=e.visual.knochen,b=bewegungsPose(e.visual);
+        const swing=Math.sin(Math.PI*u)*(1-u)*imp.staerke;
+        const gegen=swing*imp.seite*imp.profil[3];
+        b.dreh(k.spine2,-.26*swing*imp.profil[1],gegen*.26,-gegen*.14);
+        b.dreh(k.head,.16*swing,-.18*gegen,.09*gegen);
+        b.dreh(k.leftarm,0,.2*gegen,-.16*swing);
+        b.dreh(k.rightarm,0,.2*gegen,.16*swing);
+      }
+    }
+}
 function sturzWucht(e) {
   const a=player.attack, w={ko244:true,blick:e.facing,vx:clamp(e.vel.x,-17,17),vy:clamp(e.vel.y,-14,11),vz:clamp(e.vel.z,-17,17)};
   let x=e.pos.x-player.pos.x, z=e.pos.z-player.pos.z; const v=Math.hypot(e.vel.x,e.vel.z), d=Math.hypot(x,z);
@@ -46303,6 +46328,12 @@ function sturzWucht(e) {
   if(e.sturzHoch!==undefined)w.hochMax=e.sturzHoch;
   w.art=art; w.stoss=Math.max(.6,stoss*schwer-v*.55); w.hoch=Math.max(0,hoch*schwer-Math.max(0,e.vel.y)*.6);
   w.dreh=dreh*(a && a.arm==='L' ? -1 : 1);
+  const imp=e.impuls266;
+  if(imp&&elapsed-imp.zeit<.76){
+    const [zone,schub,lift,spin]=imp.profil;
+    if(!k)w.art=zone;
+    w.stoss*=schub;w.hoch*=lift;w.dreh*=spin;
+  }
   return w;
 }
 function sturzWelt() {
@@ -46334,7 +46365,7 @@ function niederLandung(e, vx, vy, vz) {
   if(!NIEDER || e.boss || e.dead || e.training || e.luftFinish || e.wandFinish || e.gehalten || e.gepackt || e.finish || e.webT>0 || player.duell?.e===e || e.inDerLuft>0)return false;
   const v=Math.hypot(vx,vz), schwer=(e.typ && e.typ.standfest)||0, wucht=v+(e.flugT||0)*6.5+(e.slamBis>elapsed-.9 ? 2.5 : 0);
   if((e.flugT||0)<.20 || wucht<4.2+schwer*1.8)return false;
-  return NIEDER.start(e,vx,vy,vz);
+  return NIEDER.start(e,vx,vy,vz,e.impuls266&&elapsed-e.impuls266.zeit<1.4?e.impuls266.profil:null);
 }
 // Beim endgültigen K.o. bleibt das Rohr im selben Fade wie der Körper.
 function sturzRohr(v) {
@@ -46749,7 +46780,8 @@ function updateEnemies(dtBild) {
       } else if (!fliegt && e.fegerBis>elapsed && !e.gehalten && !(e.geworfen>0)) {
         e.visual.gegnerStand?.(e,null,true);
       } else if (e.ein && !fliegt && !e.gehalten && !(e.geworfen>0) && e.visual.einschlag) e.visual.einschlag(e.ein, e.pos, e.visual.root.rotation.y, (e.typ && e.typ.groesse) || 1);
-      if(e.reiz196)REBORN.reaktion(e,bewegungsPose(e.visual),elapsed);
+      trefferPose266(e);
+    if(e.reiz196)REBORN.reaktion(e,bewegungsPose(e.visual),elapsed);
       /* Die Bossphase muss auch im Taumeln nachgefuehrt werden. Sonst
          friert sie ein, solange man den Boss unter Dauerbeschuss haelt -
          gemessen: bei 7,5 Schlaegen pro Sekunde blieb er bis 5 % Leben in
@@ -47841,6 +47873,7 @@ function updateEnemies(dtBild) {
       lage.dreh(kn.head,atem*.49,e.augDreh*.54,-e.augDreh*.081);
       if(!geht && !(e.warnT>0))lage.dreh(kn.spine2,atem,e.augDreh*.11,0);
     }
+    trefferPose266(e);
     if(e.reiz196)REBORN.reaktion(e,bewegungsPose(e.visual),elapsed);
     if (e.nachPose) NIEDER.nach(e, dt, bewegungsPose(e.visual));
     if (e.visual.schild) GEGNER_LOOK.schild(e.visual, (e.schildW = lerp(e.schildW || 0, e.blockT > 0 || e.paradeT > 0 ? 1 : 0, 1 - Math.exp(-dt * 16))));
@@ -52877,7 +52910,7 @@ function respVorOrt(ein, dt) {
 function respArbeit(ein, dt) {
   if (ein.art === 'feuer') {      // geloescht wird, bis nichts mehr brennt
     if(ein.bergung){
-      if(ein.t<12)return;
+      if(ein.t<(ein.gross269?23:12))return;
     }else if (ein.t < 60 && (ein.t < 3 || UNFALL && (UNFALL.brennend(ein.evId) || UNFALL.nachloeschen(ein.evId)))) return;
     respErledige(ein); ein.zustand = 'ABFAHRT'; ein.t = 0; for (const p of ein.leute) { p.zustand = 'ZURUECK'; p.route = null; } return;
   }
@@ -53771,15 +53804,24 @@ function dynamikStart224(){
       }
     },
     spar:()=>EINST.grafik==='niedrig'||istTouch,
-    einsturz:q=>{
+    staub268:(q,j)=>{staubWolke(q,3+j*.44,.46);},
+    einsturz:(q,hoch,haus)=>{
+      if(hoch){
+        // Clear the perimeter and apply a single shock to nearby vehicles.
+        for(const c of cars)if(c.mesh&&!c.aus&&!c.notfall&&!c.flucht&&!c.eventId){
+          const p=c.mesh.position;
+          const d=Math.hypot(Math.max(0,Math.abs(p.x-haus.x)-haus.w/2),Math.max(0,Math.abs(p.z-haus.z)-haus.d/2));
+          if(d<6&&Math.abs(p.y-q.y)<4)FAHREN?.treffer224?.(c,q,.3+.5*(1-d/6));
+        }
+      }
       staubWolke(q,3.6,.3);
       if(UNFALL&&!RESP.liste.some(e=>e.art==='feuer'&&Math.hypot(e.ort.x-q.x,e.ort.z-q.z)<50)
           &&RESP.liste.filter(e=>e.art==='feuer').length<2){
         const trupp=respStarte({id:'bergung-'+RESP.naechsteId,ort:q,schwere:3,gegner:[],zivilisten:[]},'feuer',[]);
-        if(trupp){trupp.bergung=true;trupp.wartet=2.5}
+        if(trupp){trupp.bergung=true;trupp.wartet=2.5;trupp.gross269=hoch}
       }
       for(const c of civilians){
-        if(c.pos.distanceToSquared(q)>24*24)continue;
+        if(c.pos.distanceToSquared(q)>(hoch?42*42:24*24))continue;
         if(c.state==='hurt'&&c.hilfeBar)rettung224(c);
         else if(c.state==='walk'||c.state==='flee'){c.state='flee';c.fleeT=8;c.fleeFrom=q.clone()}
       }

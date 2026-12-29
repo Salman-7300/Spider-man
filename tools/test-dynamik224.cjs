@@ -82,3 +82,20 @@ test('Stadthaus verliert Dach und Kollision, Schaden übersteht einen Neustart',
   assert.equal(alarme,2);
  }finally{global.localStorage=original}
 });
+test('Turmkern trägt länger als die Außenstützen, Basis bleibt stehen',()=>{
+ for(const basis268 of [true,false]){
+  const szene=new T.Scene(),m=new T.Mesh(new T.BoxGeometry(12,65,12),new T.MeshBasicMaterial());
+  m.position.y=32.5;szene.add(m);
+  const koll={x0:-6,x1:6,z0:-6,z1:6,h:65},world=new Set([koll]);
+  const d=D.stadt(T,{szene,seed:10,haeuser:[{x:0,z:0,w:12,d:12,h:65,modell:'Turm_1',basis268,koll}],modell:()=>m,
+    frei(){},details(){},alarm(){},sicht(){},spar:()=>true,add:c=>world.add(c),entferne:c=>world.delete(c),
+    einsturz(){},trifft:()=>1,boden:()=>0});
+  for(let i=0;i<6;i++)d.treffer(V(0,1,6));
+  assert.equal(d.liste.get(0).stufe,4);
+  for(let i=0;i<5;i++)d.treffer(V(0,1,6));
+  assert.equal(d.liste.get(0).stufe,basis268?4:5);
+  for(let i=0;i<410;i++)d.takt(1/60);
+  assert.equal(d.stuerze.length,0);
+  assert.equal([...world].some(c=>c.h>4),basis268);
+ }
+});

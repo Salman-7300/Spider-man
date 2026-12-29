@@ -122,7 +122,15 @@ function stadt(T,o){
     lager[j]=Math.max(0,lager[j]-k*Math.max(.065,.48-.13*dx));
   }
   const last=lager.reduce((a,b)=>a+b,0);
-  const ganz=!!zuvor&&zuvor.stufe===4&&h.h<=28&&h.h>10&&h.w<=22&&h.d<=22&&last<.31;
+  // A separate core takes load only after a breach. Eccentric blows
+  // break the perimeter first, central blows reach the service core.
+  const turm=!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>28&&h.h<=78&&h.d<=26&&h.w<=26&&/^Turm_/.test(h.modell||'');
+  const reserve=turm?Math.ceil(h.h/18):0;
+  let kern=alt?.kern??zuvor?.kern??reserve;
+  const neigung=alt?.neigung??Math.max(-1,Math.min(1,(zuvor?.neigung||0)+offset*.09));
+  if(turm&&!alt&&zuvor?.stufe===4&&last<.7)kern=Math.max(0,kern-k*Math.max(.25,1-Math.abs(offset)*.12));
+  if(turm&&zuvor?.stufe===4){zuvor.kern=kern;zuvor.neigung=neigung}
+  const ganz=!!zuvor&&zuvor.stufe===4&&((turm&&kern<=0)||(h.h<=28&&h.h>10&&h.w<=22&&h.d<=22))&&last<.31;
   const stufe=alt?alt.stufe:ganz?5:zuvor?.stufe===3 && last<1.6 && k>0 && h.h>10 ? 4 : Math.min(3,(zuvor?.stufe||0)+k);
   if(zuvor?.stufe>=stufe){zuvor.lager=lager;if(!alt)speichern();return zuvor;}
   const s=zuvor?.seite||seite,a=s[0],t=a==='x'?'z':'x',n=s[1]==='1'?1:-1;
@@ -137,6 +145,10 @@ function stadt(T,o){
   const meshe=[];
   if(obj)obj.traverse(m=>{if(m.isMesh)meshe.push(m)});
   else for(const m of o.fassaden)if(m.visible&&m.userData.bauten?.includes(i))meshe.push(m);
+  if(turm&&stufe===5&&h.aufsatz268){
+    h.aufsatz268.traverse(m=>{if(m.isMesh)meshe.push(m)});
+    b.y1=Math.max(b.y1,h.aufstockung+.3);
+  }
   if(obj&&stufe===5){
     const box=new T.Box3().setFromObject(obj);
     if(!box.isEmpty()){
@@ -150,9 +162,9 @@ function stadt(T,o){
   // Capture the real facade in horizontal sections before removing its collision box.
   const etagen=[];
   if(stufe===5&&!alt){
-    const count=o.spar()?4:7;
+    const count=turm?Math.min(o.spar()?7:12,Math.ceil(h.h/5)):o.spar()?4:7;
     for(let j=0;j<count;j++){
-      const lo=c.h*j/count,hi=j===count-1?b.y1:c.h*(j+1)/count;
+      const H=turm?(h.aufstockung||c.h):c.h,lo=H*j/count,hi=j===count-1?b.y1:H*(j+1)/count;
       const segment=new T.Group();
       segment.position.set(h.x,(lo+hi)/2,h.z);
       for(const m of meshe){
@@ -173,7 +185,7 @@ function stadt(T,o){
     if(m.geometry.userData.schnitt)m.geometry.setDrawRange(0,0);
   }
   if(!anzahl&&!zuvor)return null;
-  if(stufe===5)o.abbau257?.(h);
+  if(stufe===5){o.abbau257?.(h);h.licht268?.()}
   o.details(b);
   const original={x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:-1,y1:c.h};
   const teileAlt=zuvor?.teile||[c];
@@ -212,6 +224,17 @@ function stadt(T,o){
   }
   if(stufe===5){
    for(const e of etagen)gruppe.add(e.segment);
+   if(turm){
+    // Retain a fractured core, steel reinforcement and leaning fragments.
+
+    for(let i=0;i<34;i++){
+      const mat=i%3?beton:stahl, m=new T.Mesh(kasten,mat);
+      const r=Math.sqrt((i+.5)/34),phi=i*2.39996;
+      m.position.set(h.x+Math.sin(phi)*h.w*.28*r,1.3+1.6*(1-r),h.z+Math.cos(phi)*h.d*.28*r);
+      m.scale.set(i%3?1.7:.16,i%3?.55:2.9,i%3?2.3:.17);
+      m.rotation.set(Math.sin(phi)*.81,phi,Math.cos(phi)*.68);gruppe.add(m);
+    }
+   }
    for(let j=0;j<6;j++){
     const x=(c.x0+c.x1)/2,z=(c.z0+c.z1)/2;
     const plate=new T.Mesh(kasten,beton);
@@ -241,7 +264,9 @@ function stadt(T,o){
    gruppe.add(batch);batch.frustumCulled=false;
    const tmp=new T.Object3D();
    const phys=stuerze.length<2&&globalThis.CITY_PHYSIK237?.welt?.platten257?.(menge,u-l,b.y1);
-   const ende=stufe===5?3.6:2.9;
+   const hoch=turm&&stufe===5;
+   const ende=hoch?6.6:stufe===5?3.6:2.9;
+   let wolken=0;
    const basis=new T.Quaternion().setFromAxisAngle(V(0,1,0),a==='x'?n*Math.PI/2:n===1?0:Math.PI);
    const rot=new T.Quaternion();
    if(stufe===4)for(let j=0;j<12;j++){
@@ -252,12 +277,22 @@ function stadt(T,o){
    const fall=(zeit)=>{
     for(let j=0;j<etagen.length;j++){
       const {segment,y}=etagen[j];
-      const v=Math.max(0,zeit-j*.11),drop=Math.min(1,8.6*v*v/y);
+      const v=Math.max(0,zeit-j*(hoch?.078:.11)),drop=Math.min(1,(hoch?6.7:8.6)*v*v/y);
       segment.position.y=y*(1-drop)+.35*drop;
       segment.position.x=h.x+Math.sin(j*3.1+1)*drop*.88;
       segment.rotation.z=.14*Math.sin(j+1)*drop;
       segment.rotation.y=.095*Math.cos(j*2.7)*drop;
       segment.scale.y=Math.max(.035,1-drop*drop);
+      if(hoch){
+        // Keep the floor plates rigid until the falling stack reaches ground.
+        const tilt=Math.sin(drop*Math.PI),dir=neigung||.28;
+        segment.position[a]=h[a]+n*(tilt*y*.055+drop*.36);
+        segment.position[t]=h[t]+dir*tilt*y*.068;
+        segment.rotation.x=(a==='z'?n:dir)*tilt*.108;
+        segment.rotation.z=-(a==='x'?n:dir)*tilt*.108;
+        segment.scale.y=Math.max(.026,Math.min(1,(1-drop)*y/(h.h/etagen.length*.5)));
+        if(drop>.8&&wolken<=j){wolken=j+1;o.staub268?.(punkt(mid,1.3,1.1),j)}
+      }
       if(drop===1&&segment.parent){
         gruppe.remove(segment);
         for(const m of segment.children)m.geometry.dispose();
@@ -284,7 +319,7 @@ function stadt(T,o){
     if(zeit>=ende&&batch.computeBoundingSphere){batch.computeBoundingSphere();batch.frustumCulled=true}
    };
    fall(alt?ende:0);if(alt)phys?.ende();
-   if(!alt){stuerze.push({fall,t:0,ende,phys,gruppe});o.einsturz?.(punkt(mid,1.2,1.6))}
+   if(!alt){stuerze.push({fall,t:0,ende,phys,gruppe});o.einsturz?.(punkt(mid,1.2,1.6),hoch,h)}
   }
   for(const mat of [innen,stahl,beton]){
    for(const geo of [kasten,stein]){
@@ -295,7 +330,7 @@ function stadt(T,o){
     batch.receiveShadow=true;batch.computeBoundingSphere?.();batch.matrixAutoUpdate=false;gruppe.add(batch);
    }
   }
-  const stand={lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
+  const stand={kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
   liste.set(i,stand);
   if(!alt){
    const grob=o.spar();
@@ -311,7 +346,7 @@ function stadt(T,o){
   return stand;
  }
  function speichern(){
-   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,stellen:[...liste.values()].map(({i,seite,stufe,mid,lager})=>({i,seite,stufe,mid,lager}))}))}catch{}
+   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,stellen:[...liste.values()].map(({i,seite,stufe,mid,lager,kern,neigung})=>({i,seite,stufe,mid,lager,kern,neigung}))}))}catch{}
  }
  function laden(){
   let data;try{data=JSON.parse(localStorage.getItem(schluessel))}catch{return}
