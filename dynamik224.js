@@ -110,10 +110,114 @@ function stadt(T,o){
  const kasten=new T.BoxGeometry(),innen=new T.MeshStandardMaterial({color:0x504943,roughness:.96});
  const stahl=new T.MeshStandardMaterial({color:0x49382f,metalness:.6,roughness:.56});
  const schluessel='city_swing_bauschaeden_v1';
+ // World-space supports from the same connected components as body and camera collision.
+ const hallen=new Map();
+ function tragwerk(h){
+   const b=h.koll.boden;
+   if(!b?.raster)return null;
+   if(hallen.has(h))return hallen.get(h);
+   const p=new Map();
+   for(const box of b.teile){
+     if(!Number.isInteger(box.komp))continue;
+     const v=p.get(box.komp)||{id:box.komp,x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity,h:0,y0:Infinity,energie:0};
+     for(const a of ['x','z']){v[a+'0']=Math.min(v[a+'0'],box[a+'0']);v[a+'1']=Math.max(v[a+'1'],box[a+'1'])}
+     v.h=Math.max(v.h,box.h);v.y0=Math.min(v.y0,box.y0);p.set(v.id,v);
+   }
+   const pfosten=[...p.values()].filter(v=>v.h>=b.yDecke-.2&&v.y0<.6&&v.x1-v.x0<h.w*.14&&v.z1-v.z0<h.d*.14);
+   for(const v of pfosten){
+     v.x=(v.x0+v.x1)/2;v.z=(v.z0+v.z1)/2;
+     v.kapazitaet=Math.min(4.5,Math.max(3,14*(v.x1-v.x0)*(v.z1-v.z0)));
+   }
+   hallen.set(h,pfosten);return pfosten;
+ }
+ function naechste(h,q,max){
+   let best;
+   for(const v of tragwerk(h)||[]){
+     if(v.stufe===3)continue;
+     const d=Math.hypot(Math.max(0,v.x0-q.x,q.x-v.x1),Math.max(0,v.z0-q.z,q.z-v.z1));
+     if(d<max){best=v;max=d}
+   }
+   return best;
+ }
+ // Approximate redistributable slab load. Failed columns transfer most to nearby columns.
+ function bilanz(h){
+   const alle=tragwerk(h),aus=alle.filter(v=>v.stufe===3);
+   let dx=0,dz=0,spitze=0;
+   for(const v of alle){
+     v.last=.46+Math.min(.12,h.h/400);
+     if(v.stufe===3){dx+=(v.x-h.x)/h.w;dz+=(v.z-h.z)/h.d}
+   }
+   for(const v of aus){
+     const frei=alle.filter(w=>w.stufe!==3);
+     const gew=frei.map(w=>1/(.4+(w.x-v.x)**2+(w.z-v.z)**2));
+     const sum=gew.reduce((a,b)=>a+b,0);
+     frei.forEach((w,j)=>w.last+=v.last*gew[j]/sum);
+   }
+   for(const w of alle)if(w.stufe!==3)spitze=Math.max(spitze,w.last/(1-.36*w.energie/w.kapazitaet));
+   const len=Math.hypot(dx,dz),richtung=V(dx,0,dz).multiplyScalar(1/Math.max(.5,len));
+   // A concentrated loss of edge supports tips the slab. Symmetric failure settles vertically.
+   return {richtung,spitze,bruch:aus.length>=Math.ceil(alle.length*.5)||
+     (aus.length>=3&&len>=.92&&spitze>=.81)};
+ }
+ function saeule(h,v,q,k,alt,sekundaer){
+   const i=o.haeuser.indexOf(h),c=h.koll,b=c.boden;
+   if(liste.get(i)?.stufe===5||!v||v.stufe===3||!(k>0))return null;
+   v.energie=Math.min(v.kapazitaet,v.energie+k);v.zeit=alt?.zeit||Date.now();
+   const stufe=v.energie>=v.kapazitaet?3:v.energie>=v.kapazitaet*.6?2:1;
+   if(stufe===v.stufe){if(!alt)speichern();return v}
+   v.stufe=stufe;
+   const y=Math.max(1,Math.min(v.h-.85,q.y)),ort=V(v.x,y,v.z);
+   v.y=y;
+   if(v.gruppe)trupp.remove(v.gruppe);
+   const gruppe=v.gruppe=new T.Group();trupp.add(gruppe);gruppe.name='Betonbruch';
+   const breite=v.x1-v.x0,tiefe=v.z1-v.z0;
+   const schnitt={x0:v.x0-.04,x1:v.x1+.04,z0:v.z0-.04,z1:v.z1+.04,y0:.37,y1:v.h-.07};
+   if(stufe===2){
+     const a=Math.abs(q.x-v.x)>Math.abs(q.z-v.z)?'x':'z';
+     schnitt[a+(q[a]>=v[a]?'0':'1')]=v[a];schnitt.y0=y-.37;schnitt.y1=y+.36;
+   }
+   if(stufe>=2){
+     for(const m of haut(h,i))if(schneide(T,m,schnitt))o.frei(m);
+     o.sicht(c);
+   }
+   if(stufe===3)b.teile=b.teile.filter(t=>t.komp!==v.id);
+   for(let j=0;j<(stufe===3?10:5);j++){
+     const a=j*2.4,r=stufe===3?.17+j*.067:.42*Math.min(breite,tiefe);
+     const m=new T.Mesh(stein,beton);
+     m.position.set(v.x+r*Math.sin(a),stufe===3?.32+.08*Math.sin(j):y-.31+.14*j,v.z+r*Math.cos(a));
+     m.scale.setScalar(stufe===3?.19:.084);m.rotation.set(j,a,j*.2);gruppe.add(m);
+   }
+   for(let j=0;j<4;j++){
+     const m=new T.Mesh(kasten,stufe===1?kohle:stahl);
+     const rad=stufe===1?.49:.27;
+     m.position.set(v.x+Math.round(Math.sin(j*Math.PI/2))*breite*rad,stufe===3?.55:y,v.z+Math.round(Math.cos(j*Math.PI/2))*tiefe*rad);
+     m.scale.set(.026,stufe===3?.58:.76,.026);m.rotation[j%2?'z':'x']=stufe===1?.19:Math.sin(j*4)*.43;gruppe.add(m);
+   }
+   if(!alt){
+     for(let j=0;j<stufe*4;j++)splitter(ort,'x',j%2?1:-1,beton,.09+j*.009,j);
+     o.staub268?.(ort,stufe);o.alarm(ort);
+   }
+   const last=bilanz(h);
+   if(last.bruch&&!alt){
+     const r=last.richtung,a=Math.abs(r.x)>Math.abs(r.z)?'x':'z';
+     return treffer(ort,1,null,sekundaer,{h,seite:a+(r[a]>0?'1':'0'),richtung:r});
+   }
+   if(!alt)speichern();
+   return v;
+ }
  const suche=(q,grenze=2.8)=>{
   let w=null;
   for(const h of o.haeuser){
    const c=h.koll;if(!c||h.d<6||h.w<6||h.h<8||Math.abs(q.x-h.x)>h.w/2+grenze||Math.abs(q.z-h.z)>h.d/2+grenze)continue;
+   if(c.boden&&q.y<c.boden.yDecke){
+     if(liste.get(o.haeuser.indexOf(h))?.stufe===5)continue;
+     const v=naechste(h,q,grenze);
+     if(v){
+       const d=Math.hypot(Math.max(0,v.x0-q.x,q.x-v.x1),Math.max(0,v.z0-q.z,q.z-v.z1));
+       grenze=d;w={h,v};
+     }
+     continue;
+   }
    for(const seite of ['x0','x1','z0','z1']){
     const a=seite[0],t=a==='x'?'z':'x',ab=Math.abs(q[a]-c[seite])+Math.max(0,c[t+'0']-q[t],q[t]-c[t+'1']);
     if(ab<grenze){grenze=ab;w={h,seite}}
@@ -170,12 +274,40 @@ function stadt(T,o){
    }
    for(const [mat,ls] of listen){const batch=new T.InstancedMesh(kasten,mat,ls.length);ls.forEach((v,i)=>batch.setMatrixAt(i,v));batch.frustumCulled=false;group.add(batch)}
  }
+ // Furniture stays separate from the batched walls so a second shot can hit it.
+ const stoff35=new T.MeshStandardMaterial({color:0x357787,roughness:.92}),email35=new T.MeshStandardMaterial({color:0xe8dbc4});
+ function moebelStrahl(von,nach,bis,test){
+   for(const z of liste.values())for(const w of zonen(z.i)){
+     if(!w.moebel?.length||w.ort.distanceToSquared(von)>14400)continue;
+     for(const m of w.moebel)if(m.visible)bis=Math.min(bis,test(von,nach,m.userData.kasten35,0));
+   }
+   return bis;
+ }
+ function inventar(q,strahl){
+   for(const z of liste.values())for(const w of zonen(z.i)){
+     if(!w.moebel?.length||w.ort.distanceToSquared(q)>500)continue;
+     let item,dist=strahl ? .09 : 1.55;
+     for(const m of w.moebel){
+       if(!m.visible)continue;
+       const d=Math.hypot(...axes.map(a=>Math.max(0,Math.abs(m.position[a]-q[a])-m.scale[a]/2)));
+       if(d<dist){dist=d;item=m}
+     }
+     if(!item)continue;
+     const nr=item.userData.satz;
+     for(const m of w.moebel)if(m.userData.satz===nr){
+       m.visible=false;splitter(m.position,w.seite[0],w.seite[1]==='1'?1:-1,m.material,.12,nr);
+     }
+     w.defekt.push(nr);speichern();return true;
+   }
+ }
  function strahl(q,energie=1,zeit=0){
    if(!Number.isFinite(q.x+q.y+q.z+energie)||energie<=0||q.y<.2)return;
+   if(!zeit&&inventar(q,true))return;
    const ziel=suche(q,.78);
+   if(ziel?.v)return zeit?null:saeule(ziel.h,naechste(ziel.h,q,.13),q,energie*.34);
    if(!ziel)return;
    const {h,seite:s}=ziel,c=h.koll,i=o.haeuser.indexOf(h);
-   if(q.y>c.h||liste.get(i)?.stufe===5)return;
+   if(c.boden&&q.y<c.boden.yDecke+1.5||q.y>c.h||liste.get(i)?.stufe===5)return;
    const a=s[0],t=a==='x'?'z':'x',n=s[1]==='1'?1:-1;
    let f;
    for(const z of flecken.values())if(z.h===h&&z.s===s&&z.q.distanceToSquared(q)<.55){f=z;break}
@@ -228,30 +360,44 @@ function stadt(T,o){
  // A building shares its collision hull. Each impacted bay retains its own loads.
  const weitere=new Map(),folgen=[];
  const zonen=i=>[liste.get(i),...(weitere.get(i)||[])].filter(Boolean);
- function folgeschaden(h,s,mid,stufe){
+ function folgeschaden(h,s,mid,stufe,richtung){
    const a=s[0],t=a==='x'?'z':'x',c=h.koll,reich=stufe===5?Math.min(11,h.h*.32):4.8;
    const treff=[];
    for(const b of o.haeuser){
      if(h===b||!b.koll||b.w<6||b.d<6||b.h<8)continue;
      const r=b.koll,dx=Math.max(0,c.x0-r.x1,r.x0-c.x1),dz=Math.max(0,c.z0-r.z1,r.z0-c.z1);
      if(Math.hypot(dx,dz)>reich)continue;
+     if(richtung){
+       const fx=b.x-h.x,fz=b.z-h.z;
+       const vor=richtung.x*fx+richtung.z*fz;
+       const quer=Math.abs(richtung.z*fx-richtung.x*fz);
+       if(vor<-.1||quer>(Math.abs(richtung.z)*(h.w+b.w)+Math.abs(richtung.x)*(h.d+b.d))*.5+1.6)continue;
+     }
      const dist=Math.max(0,r[t+'0']-mid,mid-r[t+'1']);
      if(stufe===4&&(dist>reich||Math.abs(r[s]-c[s])>3))continue;
      const q=V(b.x,1.8,b.z);
      q[a]=r[s];q[t]=Math.max(r[t+'0']+1.65,Math.min(r[t+'1']-1.65,mid));
-     treff.push({b,q,t,dist:dist+Math.abs(r[s]-c[s]),zeit:.32+Math.hypot(dx,dz)/10,stufe});
+     if(richtung){
+       q.x=Math.max(r.x0,Math.min(r.x1,h.x));
+       q.z=Math.max(r.z0,Math.min(r.z1,h.z));
+     }
+     treff.push({b,q,t,dist:dist+Math.abs(r[s]-c[s]),zeit:(richtung?1.12:.32)+Math.hypot(dx,dz)/10,stufe});
    }
    folgen.push(...treff.sort((x,y)=>x.dist-y.dist).slice(0,stufe===5?3:1));
  }
- function treffer(q,k=1,alt=null,sekundaer=false){
-  const ziel=alt?{h:o.haeuser[alt.i],seite:alt.seite}:suche(q);
-  if(!ziel?.h||!Number.isFinite(q.x+q.z+q.y)||q.y<-.1||q.y>8)return null;
+ function treffer(q,k=1,alt=null,sekundaer=false,fallziel=null,nachbar=null){
+  if(!Number.isFinite(q.x+q.y+q.z+k)||q.y<-.1)return null;
+  if(!alt&&!fallziel&&!sekundaer&&k>0)inventar(q,false);
+  const ziel=nachbar?{h:o.haeuser[nachbar.i],seite:nachbar.seite,v:naechste(o.haeuser[nachbar.i],q,2.8)}:fallziel|| (alt?{h:o.haeuser[alt.i],seite:alt.seite}:suche(q));
+  if(ziel?.v)return saeule(ziel.h,ziel.v,q,k,null,sekundaer);
+  if(!fallziel&&ziel?.h?.koll?.boden&&alt?.stufe!==5)return null;
+  if(!ziel?.h||!Number.isFinite(q.x+q.z+q.y)||q.y<-.1||(!fallziel&&q.y>8))return null;
   const {h,seite}=ziel,i=o.haeuser.indexOf(h);
   const alle=zonen(i),quer=seite[0]==='x'?'z':'x';
   if(alle[0]?.stufe===5)return alle[0];
   const zuvor=alle.find(v=>v.seite===seite&&Math.abs(q[quer]-v.mid)<Math.max(3,Math.min(4.5,(v.b[quer+'1']-v.b[quer+'0'])/2+.5)));
   if(!zuvor&&alle.length>=5)return null;
-  if(!zuvor&&liste.size>=32)return null;
+  if(!zuvor&&liste.size>=32&&!fallziel)return null;
   // Vier Auflager. Ein mittiger Treffer verteilt sich auf beide Innenstützen.
   const achse=(zuvor?.seite||seite)[0]==='x'?'z':'x';
   const offset=q[achse]-(zuvor?.mid??q[achse]);
@@ -282,14 +428,14 @@ function stadt(T,o){
   const last=Math.max(0,lager.reduce((a,b)=>a+b,0)-Math.min(.6,fremd*.092));
   // A separate core takes load only after a breach. Eccentric blows
   // break the perimeter first, central blows reach the service core.
-  const turm=!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>28&&h.h<=78&&h.d<=26&&h.w<=26&&/^Turm_/.test(h.modell||'');
+  const turm=!!fallziel||!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>28&&h.h<=78&&h.d<=26&&h.w<=26&&/^Turm_/.test(h.modell||'');
   const reserve=turm?Math.ceil(h.h/18):0;
   let kern=alt?.kern??zuvor?.kern??reserve;
   const neigung=alt?.neigung??Math.max(-1,Math.min(1,(zuvor?.neigung||0)+offset*.09+moment*.18));
   if(turm&&!alt&&zuvor?.stufe===4&&last<.7)kern=Math.max(0,kern-k*(1+Math.max(0,rest)*.16)*Math.max(.25,1-Math.abs(offset)*.12));
   if(turm&&zuvor?.stufe===4){zuvor.kern=kern;zuvor.neigung=neigung}
   const ganz=!!zuvor&&zuvor.stufe===4&&((turm&&kern<=0)||(h.h<=28&&h.h>10&&h.w<=22&&h.d<=22))&&last<.31;
-  const stufe=alt?alt.stufe:ganz?5:zuvor?.stufe===3 && last<1.6 && k>0 && h.h>10 ? 4 : Math.min(3,(zuvor?.stufe||0)+k);
+  const stufe=fallziel?5:alt?alt.stufe:ganz?5:zuvor?.stufe===3 && last<1.6 && k>0 && h.h>10 ? 4 : Math.min(3,(zuvor?.stufe||0)+k);
   if(zuvor?.stufe>=stufe){zuvor.lager=lager;zuvor.druck=druck;zuvor.rest=rest;zuvor.zeit279=Date.now();if(!alt)speichern();return zuvor;}
   const s=zuvor?.seite||seite,a=s[0],t=a==='x'?'z':'x',n=s[1]==='1'?1:-1;
   const c=h.koll,rand=c[s],r=Math.min([0,1.55,2.38,3.15,4.35,5][stufe],(c[t+'1']-c[t+'0'])/2-.55);
@@ -357,7 +503,20 @@ function stadt(T,o){
     if(m.geometry.userData.schnitt)m.geometry.setDrawRange(0,0);
   }
   if(!anzahl&&!zuvor)return null;
-  if(stufe===5){o.abbau257?.(h);h.licht268?.()}
+  let richtung=fallziel?.richtung||alt?.richtung;
+  if(stufe===5&&!richtung){
+    const moment=V();
+    for(const z of alle){
+      const gewicht=z.stufe/4;
+      const normal=z.seite[0],quer=normal==='x'?'z':'x';
+      moment[normal]+=gewicht*(z.seite[1]==='1'?1:-1);
+      moment[quer]+=gewicht*(z.mid-h[quer])*2/(quer==='x'?h.w:h.d);
+    }
+    richtung=moment.multiplyScalar(1/Math.max(1,moment.length()));
+  }
+  if(stufe===5){
+    for(const v of tragwerk(h)||[])if(v.gruppe)trupp.remove(v.gruppe);
+    o.abbau257?.(h);h.licht268?.()}
   o.details(b);
   const original={x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:-1,y1:c.h};
   const teileAlt=alle[0]?.teile||[c];
@@ -377,6 +536,7 @@ function stadt(T,o){
   o.sicht(c);
   const vorigeGruppe=zuvor?.gruppe;
   for(const zuvor of (stufe===5?alle:alle.filter(z=>z.gruppe===vorigeGruppe))){const idx=stuerze.findIndex(f=>f.gruppe===zuvor.gruppe);if(idx>=0)stuerze.splice(idx,1)[0].phys?.ende();trupp.remove(zuvor.gruppe);for(const m of zuvor.gruppe.children)m.dispose?.()}
+  const moebel=[],defekt=Array.isArray(alt?.defekt)?alt.defekt:zuvor?.defekt||[];
   const gruppe=new T.Group();trupp.add(gruppe);
   const punkt=(f,y,d)=>a==='x'?V(rand+n*d,y,f):V(f,y,rand+n*d);
   const block=(f,y,d,breit,hoch,tief,mat)=>{
@@ -431,9 +591,40 @@ function stadt(T,o){
      const dir=Y%7.1<1?1:-1,span=u-l;
      block(mid,Y+1.67,-tiefe+.09,span,3.37,.1,putz);
      block(mid-dir*span*.27,Y+1.14,-tiefe+.19,.92,2.25,.12,stahl);
-     block(mid+dir*span*.23,Y+.84,-tiefe*.78,span*.32,.13,.63,balken);
-     for(const k of [-1,1])block(mid+dir*span*(.23+.13*k),Y+.42,-tiefe*.78,.09,.82,.52,stahl);
-     block(mid+dir*span*.24,Y+1.18,-tiefe*.81,.61,.49,.08,stahl);
+     const typ=(i+Math.round(Y/3.55))%6;
+     const x=mid+dir*span*.24, D=-tiefe*.69, W=Math.min(1.95,span*.39);
+     const teil=(dx,y,d,w,h,b,m)=>{
+       const obj=block(x+dir*dx,Y+y,D+d,w,h,b,m);
+       obj.userData.satz=Math.round(Y/3.55);obj.visible=!defekt.includes(obj.userData.satz);
+       const p=obj.position,r=obj.scale;
+       obj.userData.kasten35={x0:p.x-r.x/2,x1:p.x+r.x/2,z0:p.z-r.z/2,z1:p.z+r.z/2,y0:p.y-r.y/2,h:p.y+r.y/2};
+       moebel.push(obj);
+     };
+     const tisch=()=>{teil(0,.98,0,W,.09,.59,balken);
+       for(const k of [-1,1])teil(k*W*.42,.61,0,.065,.72,.44,stahl)};
+     if(typ===0){ // living room
+       teil(0,.57,0,W,.35,.65,stoff35);teil(0,.96,-.27,W,.55,.13,stoff35);
+       for(const k of [-1,1])teil(k*W*.42,.76,0,.17,.41,.69,stoff35);
+       teil(.1,1.96,-.22,.84,.59,.08,balken);teil(.1,1.96,-.16,.71,.46,.05,email35);
+     }else if(typ===1){ // office
+       tisch();teil(0,1.16,0,.08,.28,.09,stahl);teil(0,1.44,0,.69,.4,.08,stahl);
+       teil(0,1.44,.05,.6,.32,.025,stoff35);teil(.1,1.05,.19,.45,.04,.14,email35);
+     }else if(typ===2){ // shop
+       for(let j=0;j<4;j++){
+         teil(0,.4+j*.48,0,W,.06,.42,balken);
+         for(let k=-1;k<=1;k++)teil(k*W*.28,.56+j*.48,0,W*.2,.26,.25,[email35,stoff35,ziegel][(j+k+1)%3]);
+       }
+     }else if(typ===3){ // café
+       tisch();teil(0,1.13,0,.16,.23,.16,email35);
+       for(const k of [-1,1]){teil(k*.31,.66,.42,.38,.09,.37,stoff35);teil(k*.31,.92,.59,.38,.6,.07,balken);teil(k*.31,.47,.42,.08,.41,.08,stahl)}
+     }else if(typ===4){ // hotel
+       teil(0,.45,0,W,.35,.89,balken);teil(0,.73,0,W,.22,.89,email35);
+       teil(.12,.87,0,W*.63,.11,.88,stoff35);teil(-W*.37,.9,0,W*.22,.15,.55,email35);
+     }else{ // workshop
+       teil(0,.65,0,W,.81,.56,stahl);teil(0,1.08,0,W,.08,.64,beton);
+       for(let j=0;j<3;j++)teil(0,.44+.22*j,.29,W*.9,.16,.06,ziegel);
+       teil(.14,1.25,0,.47,.25,.25,balken);
+     }
      block(mid+dir*.52,Y+2.96,-tiefe*.65,1.08,.06,.47,licht);
      block(mid+dir*span*.39,Y+1.53,-tiefe*.65,.21,3.1,.28,beton).rotation[a]=dir*.04;
      if(Y>0){
@@ -462,6 +653,7 @@ function stadt(T,o){
      const radius=(.5+.55*Math.abs(Math.sin(j*17)))*Math.min(1.7,h.w*.13);
      const m=new T.Mesh(j%4?stein:kasten,j%5===0?innen:j%7===0?stahl:beton);
      m.position.set(h.x+Math.cos(angle)*h.w*.43*rho,.31+1.52*(1-rho),h.z+Math.sin(angle)*h.d*.43*rho);
+     if(richtung){m.position.x+=richtung.x*rho*3;m.position.z+=richtung.z*rho*3}
      m.rotation.set(Math.sin(7*j)*.6,angle,.62*Math.cos(3*j));
      m.scale.set(radius*1.48,j%4?radius*.63:.19,radius);gruppe.add(m);
    }
@@ -488,8 +680,18 @@ function stadt(T,o){
    const tmp=new T.Object3D();
    const phys=stuerze.length<2&&globalThis.CITY_PHYSIK237?.welt?.platten257?.(menge,u-l,b.y1);
    const hoch=turm&&stufe===5;
-   const ende=hoch?6.6:stufe===5?3.6:2.9;
+   const ende=fallziel?Math.max(3.5,Math.sqrt(b.y1/7)+1.4):hoch?6.6:stufe===5?3.6:2.9;
    let wolken=0;
+   // At most one road impact per spatial cell. Use the falling plate's actual position.
+   const bodenkontakte=new Set();
+   function aufschlag(pos,j){
+     if(alt||!richtung||pos.y>1.28||bodenkontakte.has(j))return;
+     bodenkontakte.add(j);
+     const zelle=Math.floor(pos.x/3)+','+Math.floor(pos.z/3);
+     if(bodenkontakte.has(zelle))return;
+     bodenkontakte.add(zelle);
+     o.platte35?.(pos.clone());
+   }
    const basis=new T.Quaternion().setFromAxisAngle(V(0,1,0),a==='x'?n*Math.PI/2:n===1?0:Math.PI);
    const rot=new T.Quaternion();
    if(stufe===4)for(let j=0;j<Math.floor(b.y1/1.35);j++){
@@ -546,6 +748,17 @@ function stadt(T,o){
           for(let k=0;k<6;k++)splitter(punkt(l+(u-l)*(k+.5)/6,1.1+Math.sin(j+k),.45),a,n,k%2?beton:glas,k%2?.28:.14,j+k);
           wolken=j+1;o.staub268?.(punkt(mid,1.3,1.1),j);o.staub268?.(punkt(j%2?l:u,1.2,-h.d*.47),j)}
       }
+      if(richtung){
+        const winkel=Math.min(.38,zeit*zeit*.24)*Math.min(1,(1-drop)*3);
+        const hebel=Math.sin(winkel)*y;
+        segment.position.x=h.x+richtung.x*hebel;
+        segment.position.z=h.z+richtung.z*hebel;
+        segment.rotation.x=richtung.z*winkel;
+        segment.rotation.z=-richtung.x*winkel;
+        for(const part of segment.children){
+           part.position.y=-Math.sin(drop*Math.PI)*(.7+part.userData.seite*richtung[t]*.45);
+        }
+      }
       if(drop===1&&segment.parent){
         gruppe.remove(segment);
         segment.traverse(m=>m.geometry?.dispose());
@@ -556,6 +769,7 @@ function stadt(T,o){
      if(phys){
       const body=phys.teile[j].body,pos=body.translation(),r=body.rotation();
       tmp.position.copy(punkt(mid+pos.x*(a==='x'?-n:n),pos.y,pos.z));
+      aufschlag(tmp.position,j);
       tmp.quaternion.copy(basis).multiply(rot.set(r.x,r.y,r.z,r.w));
       tmp.scale.set((u-l)*.41,.29,1.82);
       tmp.updateMatrix();batch.setMatrixAt(j,tmp.matrix);continue;
@@ -564,6 +778,7 @@ function stadt(T,o){
      const t0=Math.max(0,zeit-.055*(j%6)),u0=Math.min(1,10*t0*t0/y0);
      const f=mid+seit*((u-l)*.5-.67)*(.22+.78*u0);
      tmp.position.copy(punkt(f,y0*(1-u0)+.38+.10*(j%5),-.7-(j%4)*.52+u0*.33));
+     aufschlag(tmp.position,j);
      tmp.scale.set(a==='x'?1.34:1.75,.28+.06*(j%3),a==='x'?1.75:1.34);
      tmp.rotation.set(.44*Math.cos(j)*u0,j*.06*u0,.63*Math.sin(j+1)*u0);
      tmp.updateMatrix();batch.setMatrixAt(j,tmp.matrix);
@@ -572,11 +787,11 @@ function stadt(T,o){
     if(zeit>=ende&&batch.computeBoundingSphere){batch.computeBoundingSphere();batch.frustumCulled=true}
    };
    fall(alt?ende:0);if(alt)phys?.ende();
-   if(!alt){stuerze.push({fall,t:0,ende,phys,gruppe});o.einsturz?.(punkt(mid,1.2,1.6),hoch,h,stufe===5)}
+   if(!alt){stuerze.push({fall,t:0,ende,phys,gruppe});o.einsturz?.(punkt(mid,1.2,1.6),hoch,h,stufe===5,richtung)}
   }
   for(const mat of [innen,stahl,beton,putz,balken,licht]){
    for(const geo of [kasten,stein]){
-    const arr=gruppe.children.filter(m=>!m.isInstancedMesh&&m.material===mat&&m.geometry===geo);
+    const arr=gruppe.children.filter(m=>m.userData.satz===undefined&&!m.isInstancedMesh&&m.material===mat&&m.geometry===geo);
     if(!arr.length)continue;
     const batch=new T.InstancedMesh(geo,mat,arr.length);
     arr.forEach((m,j)=>{m.updateMatrix();batch.setMatrixAt(j,m.matrix);gruppe.remove(m)});
@@ -587,11 +802,11 @@ function stadt(T,o){
     for(let j=0;j<=4;j++)block(l+(u-l)*j/4,4,.72,.095,8,.095,stahl);
     for(let j=0;j<4;j++)block(mid,1.8+j*2,.72,u-l+.36,.12,.92,beton);
   }
-  const stand={zeit279:alt?.zeit279??Date.now(),druck,rest,kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
+  const stand={moebel,defekt,richtung,zeit279:alt?.zeit279??Date.now(),druck,rest,kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
   const neuZonen=stufe===5?[stand]:[...alle.filter(x=>x!==zuvor),stand].sort((a,b)=>b.stufe-a.stufe);
   for(const z of neuZonen)z.teile=neu;
   liste.set(i,neuZonen[0]);weitere.set(i,neuZonen.slice(1));
-  if(!alt&&!sekundaer&&stufe>=4)folgeschaden(h,s,mid,stufe);
+  if(!alt&&!sekundaer&&stufe>=4)folgeschaden(h,s,mid,stufe,richtung);
   if(!alt){
    const grob=o.spar();
    for(let j=0;j<(grob?7:16)&&flugteile.length<(grob?18:48);j++){
@@ -606,7 +821,10 @@ function stadt(T,o){
   return stand;
  }
  function speichern(){
-   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,laser:[...flecken.values()].filter(f=>f.stufe).map(f=>[f.q.x,f.q.y,f.q.z,f.energie,f.zeit]),stellen:[...liste.keys()].flatMap(zonen).map(({i,seite,stufe,mid,lager,kern,neigung,zeit279})=>({i,seite,stufe,mid,lager,kern,neigung,zeit279}))}))}catch{}
+   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,saeulen:[...hallen].flatMap(([h,vs])=>{
+     const i=o.haeuser.indexOf(h);
+     return liste.get(i)?.stufe===5?[]:vs.filter(v=>v.energie).map(v=>[i,v.id,v.y,v.energie,v.zeit])
+   }),laser:[...flecken.values()].filter(f=>f.stufe).map(f=>[f.q.x,f.q.y,f.q.z,f.energie,f.zeit]),stellen:[...liste.keys()].flatMap(zonen).map(({i,seite,stufe,mid,lager,kern,neigung,zeit279,richtung,defekt})=>({i,seite,stufe,mid,lager,kern,neigung,zeit279,richtung,defekt}))}))}catch{}
  }
  function laden(){
   let data;try{data=JSON.parse(localStorage.getItem(schluessel))}catch{return}
@@ -621,6 +839,11 @@ function stadt(T,o){
    }
    const q=V(h.x,2,h.z);q[a.seite[0]==='x'?'z':'x']=a.mid;treffer(q,0,a);
   }
+  if(Array.isArray(data.saeulen))for(const hit of data.saeulen.slice(0,480)){
+    if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite))continue;
+    const [i,id,y,e,zeit]=hit,h=o.haeuser[i];if(!h?.koll||Date.now()-zeit>86400000)continue;
+    const v=tragwerk(h)?.find(p=>p.id===id);if(v)saeule(h,v,V(v.x,y,v.z),e,{zeit});
+  }
   if(Array.isArray(data.laser))for(const hit of data.laser.slice(0,72)){
     if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite)||Date.now()-hit[4]>86400000)continue;
     strahl(V(...hit.slice(0,3)),hit[3],hit[4]);
@@ -630,7 +853,8 @@ function stadt(T,o){
   for(let j=folgen.length-1;j>=0;j--){
     const f=folgen[j];if((f.zeit-=dt)>0)continue;
     folgen.splice(j,1);
-    treffer(f.q,f.stufe===5?2:1,null,true);
+    const marke={i:o.haeuser.indexOf(f.b),seite:['x0','x1','z0','z1'].sort((a,b)=>Math.abs(f.q[a[0]]-f.b.koll[a])-Math.abs(f.q[b[0]]-f.b.koll[b]))[0]};
+    treffer(f.q,f.stufe===5?2:1,null,true,null,marke);
     for(let n=0;n<3;n++){
       const p=f.q.clone();p.y=5.1+n*3.55;p[f.t]+=n*.52;
       if(p.y<f.b.h-.6)strahl(p,3);
@@ -652,7 +876,7 @@ function stadt(T,o){
    f.m.rotation.x+=dt*4;f.m.rotation.z+=dt*f.v.x;
   }
  }
- return {liste,zonen,folgen,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken};
+ return {moebelStrahl,tragwerk,bilanz,liste,zonen,folgen,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken};
 }
 root.CITY_DYNAMIK={teile,flug,schneide,stadt};
 })(typeof window==='undefined'?module.exports:window);

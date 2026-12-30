@@ -10181,7 +10181,7 @@ function bodenProfilSetzen(c, e, bp) {
   c.boden = {
     yDecke,
     oben: { x0: c.x0, x1: c.x1, z0: c.z0, z1: c.z1, y0: yDecke, h: c.h },
-    teile: bp.teile.map((t) => ({ x0: x(t.u0), x1: x(t.u1), z0: z(t.w0), z1: z(t.w1),
+    teile: bp.teile.map((t) => ({ komp:t.komp, x0: x(t.u0), x1: x(t.u1), z0: z(t.w0), z1: z(t.w1),
                                    y0: t.h0 > 0 ? SLAB_H + t.h0 * e.h : y0,
                                    h: t.h1 < bp.decke ? SLAB_H + t.h1 * e.h : yDecke,
                                    offen: t.offen,
@@ -10582,7 +10582,7 @@ function baueBodenRaster(o, di, X0, X1, Z0, Z1, Y0, H, anteil) {
       }
       vorn[k] = klar * 2 >= quer[1] - quer[0] + 1;
     }
-    return { u0, u1, w0, w1, h0: q.h0, h1: q.h1, offen, vorn, tiefe };
+    return { u0, u1, w0, w1, komp:q.komp, h0: q.h0, h1: q.h1, offen, vorn, tiefe };
   });
   const ms = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
   return { ruecksprung: [], decke, teile,
@@ -19843,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.0.0 · Stadt im Einsatz';
+const BAU_STAND = '3.5.0 · Tragende Säulen';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -53844,8 +53844,9 @@ function dynamikStart224(){
     spar:()=>EINST.grafik==='niedrig'||istTouch,
     klirr:q=>SFX.glas?.(Math.min(.6,6/(1+player.pos.distanceTo(q)))),
     staub268:(q,j)=>{staubWolke(q,3+j*.44,.46);},
-    einsturz:(q,hoch,haus,ganz300)=>{
-      if(hoch || ganz300){
+    platte35:q=>fahrzeugKontakt300(q,1.45,.68,'schutt'),
+    einsturz:(q,hoch,haus,ganz300,richtung)=>{
+      if(!richtung&&(hoch || ganz300)){
         fahrzeugKontakt300(q,5,.9,'schutt');
         // Clear the perimeter and apply a single shock to nearby vehicles.
         for(const c of cars)if(c.mesh&&!c.aus&&!c.notfall&&!c.flucht&&!c.eventId){
@@ -59355,7 +59356,7 @@ function kraefteEinrichten() {
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => lerne(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },
     dach: (x, z) => { let h = null; for (const c of collidersNear(x, z)) if (!c.klein && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && (h === null || c.h > h)) h = c.h; return h; },
-    boden: groundY, koerper: collideBody, trifft: weltTreffer, frei: freieSicht, wagenZiel, wagenTreffer, materialTreffer:(q,k)=>!FILM?.an&&DYNAMIK224?.strahl(q,k), innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
+    boden: groundY, koerper: collideBody, trifft: (von,nach)=>{const t=weltTreffer(von,nach);return DYNAMIK224?.moebelStrahl?.(von,nach,t,kameraKastenTreffer)??t}, frei: freieSicht, wagenZiel, wagenTreffer, materialTreffer:(q,k)=>!FILM?.an&&DYNAMIK224?.strahl(q,k), innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
     /* SCHATTEN taucht aus dem Rauch auf: was beim Haupthelden das Netz tut, tut hier jede Kraft. */
     schaden: (e, d, a) => { if (e.schatten && e.schatten.fenster > 0) schattenNetz(e); damageEnemy(e, d, a); }, brichAb: brichAngriffAb, funken: treffEffekt, hand: heroHandPos,
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, popup: popupScreen, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },
@@ -60560,7 +60561,7 @@ function simuliere(dt) {
   if (KRAFT.kobalt && KRAFT.kobalt.vorher) KRAFT.kobalt.vorher();
   if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
   if (FAHREN && welt) FAHREN.schritt(dt);
-  if(welt && (DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length))DYNAMIK224.takt(dt);
+  if(welt && (DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length||DYNAMIK224?.folgen.length))DYNAMIK224.takt(dt);
   updatePlayer(dt);
   if(welt){metroGrenzen(dt);metroBedienung(dt);}
   megaFlussTakt(dt);             // M3: liest nur, schreibt keine Bewegung
