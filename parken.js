@@ -18,7 +18,7 @@
     const held = () => o.held(), weit = (p) => { const h = held(); return Math.hypot(p.x - h.x, p.z - h.z); };
     const leuteDa = (x, z) => o.leuteNah(x, z).some((c) => c.state !== 'hurt' && Math.abs(c.pos.x - x) < 2.6 && Math.abs(c.pos.z - z) < 2.6 && o.asphalt(c.pos.x, c.pos.z)) || Math.hypot(held().x - x, held().z - z) < 3.2 && held().y < 2.4;
     const spender = () => { const h = held(); let b = null, bd = 94; for (const c of o.cars) { if (!c.typ || c.typ.art !== 'pkw' || !frei(c)) continue; const m = c.mesh.position, d = Math.hypot(m.x - h.x, m.z - h.z); if (d > bd && !o.sichtbar(m.x, m.z, 420)) { bd = d; b = c; } } return b; };
-    const frei = (c) => !c.held && !c.aus && !c.flucht && !c.notfall && !c.jagdZiel && !c.eventId && !c.auftrag && !c.bogen && !c.um && !c.sirene && !c.dieb && !c.taxiHalt && !c.fest && !c.manoever && !c.leer && !c.kaputt && !c.eigen;
+    const frei = (c) => !c.schaden300 && !c.held && !c.aus && !c.flucht && !c.notfall && !c.jagdZiel && !c.eventId && !c.auftrag && !c.bogen && !c.um && !c.sirene && !c.dieb && !c.taxiHalt && !c.fest && !c.manoever && !c.leer && !c.kaputt && !c.eigen;
     function stelle(c, L, s, q, ds, dq) { const m = c.mesh; m.position.set(L.achse === 'x' ? s : q, 0, L.achse === 'x' ? q : s); const v = L.achse === 'x' ? [ds * L.dir, dq] : [dq, ds * L.dir]; m.rotation.set(0, Math.atan2(v[0], v[1]), 0); c.axis = L.achse; c.lane = L.lane; c.dir = L.dir; c.s = s; c.quer = 0; }
     function sauber(c) { c.plan = c.will = c.planId = null; c.um = null; c.quer = 0; c.kurve = 0; c.kreuzung = null; c.offen = 0; c.gleitX = c.gleitZ = 0; c.stauT = c.umT = c.wartBogen = c.raeumT = 0; c.fussgaenger = 0; c.blinkt = 0; }
 

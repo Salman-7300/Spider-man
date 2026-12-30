@@ -19843,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '2.90.0 · Stadt in Bewegung';
+const BAU_STAND = '3.0.0 · Stadt im Einsatz';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -32458,7 +32458,7 @@ function updateAutoFahrer(dt) {
     if (c.aus || !c.mesh || !c.mesh.userData.fahrerSitz) continue;
     /* M1: ausgestiegen (Autodieb an der Tuer, eingeklemmter Fahrer liegt
        unsichtbar im Wagen) - dann sitzt dort niemand sichtbar. */
-    if (c.leer || c.wartetFahrer || !c.mesh.visible) {
+    if (c.park300 || c.leer || c.wartetFahrer || !c.mesh.visible) {
       if (c.mesh.userData.insassen) c.mesh.userData.insassen.visible = false;
       continue;
     }
@@ -37069,13 +37069,15 @@ function updateCars(dtBild) {
     /* Jedes Auto hat eine feste Nummer; nur die ersten n sind unterwegs.
        So bleibt dasselbe Auto den ganzen Tag über sichtbar. */
     if (car.nr === undefined) car.nr = cars.indexOf(car);
-    let fahren = car.nr < aktiv || car.flucht || !!car.notfall || !!car.held || !!car.wrack;
+    let fahren = car.nr < aktiv || !!car.schaden300 || car.flucht || !!car.notfall || !!car.held || !!car.wrack;
     if (fahren && !car.mesh.visible && ABSTAND && !car.held && !car.notfall && !car.manoever && !car.wrack && !ABSTAND.passt(car)) fahren = false;      // erst auftauchen, wenn der Platz leer ist
     if (car.mesh.visible !== fahren) car.mesh.visible = fahren;
     car.aus = !fahren;
     if (!fahren) { car.tempoJetzt = 0; continue; }
     if (car.held) continue;                     // gehoert dem Helden, siehe auto.js
-    if(car.kaputt && !car.schub){car.tempoJetzt=0;continue}
+    if(car.park300 || car.kaputt || car.aufgeladen300){
+      car.tempoJetzt=car.vx=car.vz=car.gleitX=car.gleitZ=0;continue
+    }
     if (car.wrack) { car.tempoJetzt = 0; continue; }      // steht als Unfallwagen, siehe unfall.js
     if (car.manoever) { if (PARKEN) PARKEN.fahre(car, dtBild); continue; }      // parkt gerade ein oder aus
     /* Gesammelt wird, was ausgelassen wurde - so geht keine Zeit verloren. */
@@ -37089,7 +37091,9 @@ function updateCars(dtBild) {
     const dt = car.offen; car.offen = 0;
     setzeAutoGrenzen(car);
     if (RESP.trace) car.bremse = null;
-    let ziel = car.speed;
+    const zustand=car.schaden300;
+    if(zustand?.strom>0)zustand.strom=Math.max(0,zustand.strom-dt);
+    let ziel = car.speed*(zustand?.strom>0?.2:1)*(1-Math.min(.8,((zustand?.teile300?.reifen||0)+(zustand?.schaden||0)*.4)/100));
     const VK = VERKEHR, bogen = VK ? (car.taxiHalt || car.schub || VK.plan(car), car.bogen) : null;
     const eigenLaenge = (car.typ ? car.typ.laenge : 4.4);
     /* Ein Fluchtauto hält weder an Ampeln noch hinter Vordermännern –
@@ -37645,7 +37649,25 @@ function neueWagentypen() {
 }
 function fahrenAnlegen() {
   const P = player; let sitzSkala = null;
-  return window.CITY_FAHREN(THREE, { vergiss224:m=>FIGUREN?.autoVergiss?.(m), nass224:()=>REGEN.staerke, unfall190:(p,v)=>{
+  return window.CITY_FAHREN(THREE, {
+    schreck:leuteSchreck,
+    spur:(ort,achse)=>{
+      const q=querAchse(achse),x=ort[q],l=rasterLinieNah(x,q);
+      const spuren=spurMitten(q,l,x>l?1:-1);
+      return spuren.length?spuren.reduce((a,b)=>Math.abs(a-x)<Math.abs(b-x)?a:b)-x:0;
+    },
+    rufen:e=>RESP.liste.filter(a=>a.art==='feuer').length<2?respStarte(e,'feuer',[]):null,
+    abholen:c=>{
+      if(c.ausPark)c.ausPark.belegt=false;
+      FIGUREN?.autoVergiss?.(c.mesh);scene.remove(c.mesh);
+      const idx=cars.indexOf(c);if(idx>=0)cars.splice(idx,1);
+    },
+    explosion:(c,q)=>{
+      SFX.crash(.32,0);treffEffekt(q,4.2,0xff8421);staubWolke(q,4,.6);leuteSchreck(q,28);
+      camShake=Math.max(camShake,.34/(1+player.pos.distanceTo(q)*.06));
+      const b=UNFALL.stelle({ort:q.clone(),brand:1});b.weit=2.7;b.weg=true;
+      for(const other of cars)if(other!==c&&other.mesh&&!other.aus&&!other.kaputt&&other.mesh.position.distanceToSquared(q)<36)FAHREN.treffer224(other,q,.85);
+    }, vergiss224:m=>FIGUREN?.autoVergiss?.(m), nass224:()=>REGEN.staerke, unfall190:(p,v)=>{
     BEZIRK190?.melde('crash',p,elapsed,Math.min(16,6+v*.45),2.1);
     FEST190?.crash(p,elapsed,v);
   }, ohneNetz: () => !!heldKraft(),
@@ -37718,10 +37740,11 @@ function fahrenAnlegen() {
       const p = c.ausPark, weit = (x, z) => Math.hypot(x - P.pos.x, z - P.pos.z) > 120;
       if (p) {
         if (!weit(p.x, p.z)) return false;
+        p.belegt=false;
         parkWagenZeigen(p, true); scene.remove(c.mesh); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); return true;
       }
       const a = c.held.alt; if (!weit(a.axis === 'x' ? a.s : a.lane, a.axis === 'x' ? a.lane : a.s)) return false;
-      Object.assign(c, a); c.held = null; c.leer = false; c.kaputt = false; c.kreuzung = null; c.tempoJetzt = 0; c.kurve = 0; c.mesh.rotation.order = 'XYZ'; c.mesh.rotation.set(0, 0, 0); return true;
+      Object.assign(c, a); c.schaden300=null; c.held = null; c.leer = false; c.kaputt = false; c.kreuzung = null; c.tempoJetzt = 0; c.kurve = 0; c.mesh.rotation.order = 'XYZ'; c.mesh.rotation.set(0, 0, 0); return true;
     },
   });
 }
@@ -52059,7 +52082,7 @@ function respStartQuer(halt, zLinie) {
         if (px > AUTO_X_MAX) continue;
         if (inWater(px, pz) || inGebaeude(px, pz)) continue;
         if (evImBlick(px, pz)) continue;
-        if (Math.hypot(px - player.pos.x, pz - player.pos.z) < 45) continue;
+        if (Math.hypot(px - player.pos.x, pz - player.pos.z) < (halt.motor300?14:45)) continue;
         let frei = true;
         for (const o of cars) {
           if (o.aus || o.axis !== quer || Math.abs(o.lane - spur) > 0.5) continue;
@@ -52078,7 +52101,7 @@ function respStartQuer(halt, zLinie) {
 
 function respStartAufSpur(halt, spur, zLinie) {
   const fahrt = spurSeite(querAchse(halt.achse), spur > zLinie ? 1 : -1);
-  for (const weit of [110, 80, 150, 60, 140, 95, 170, 70]) {
+  for (const weit of (halt.motor300?[16,21,28,33,46,57,79,105]:[110, 80, 150, 60, 140, 95, 170, 70])) {
     const s = halt.s - fahrt * weit;
     const px = halt.achse === 'x' ? s : spur;
     const pz = halt.achse === 'x' ? spur : s;
@@ -52087,8 +52110,8 @@ function respStartAufSpur(halt, spur, zLinie) {
     if (px > AUTO_X_MAX) continue;
     if (s < rasterO(halt.achse) - 3 || s > rasterE(halt.achse) + 3) continue;
     if (inWater(px, pz) || inGebaeude(px, pz)) continue;
-    if (evImBlick(px, pz)) continue;             // nicht vor der Nase
-    if (Math.hypot(px - player.pos.x, pz - player.pos.z) < 45) continue;
+    if (evImBlick(px, pz) && (!halt.motor300 || Math.hypot(px-player.pos.x,pz-player.pos.z)<22)) continue;
+    if (Math.hypot(px - player.pos.x, pz - player.pos.z) < (halt.motor300?14:45)) continue;
     /* Nicht in ein anderes Auto hinein aufmachen. */
     let frei = true;
     for (const o of cars) {
@@ -52525,7 +52548,9 @@ function respIstGesichert(g) {
 }
 
 function respStarte(e, art, ziele) {
-  const halt = respHaltepunkt(e.ort, null, art);
+  const nah300=art==='feuer'&&String(e.id).startsWith('motor300-');
+  const halt = (nah300 && respHaltepunktStufe(e.ort,null,15,6,9.5)) || respHaltepunkt(e.ort, null, art);
+  if(halt&&nah300){halt.motor300=true;halt.stufe??=0}
   if (!halt) { RESP.statistik.ohneHaltepunkt++; return null; }
   if (halt.stufe > 0) RESP.statistik.weiterHalt++;
   const ein = {
@@ -52850,7 +52875,10 @@ function respUnterwegs(ein, dt) {
   if (car.axis === ein.halt.achse && Math.abs(car.lane - ein.halt.lane) < 0.6) {
     /* Auf der Zielspur: jetzt bremsen wir auf den Haltepunkt zu. */
     car.notfallHalt = ein.halt.s;
-    if (d < 3.5) { ein.zustand = 'ANKUNFT'; ein.t = 0; RESP.statistik.angekommen++; }
+    if(ein.halt.motor300&&ein.t>7&&car.tempoJetzt<.6&&d<27){
+      ein.halt.s=car.s;ein.halt.x=car.mesh.position.x;ein.halt.z=car.mesh.position.z;
+      car.notfallHalt=car.s;ein.zustand='ANKUNFT';ein.t=0;RESP.statistik.angekommen++;
+    }else if (d < 3.5) { ein.zustand = 'ANKUNFT'; ein.t = 0; RESP.statistik.angekommen++; }
   }
   /* Notbremse: irgendwann wird nicht mehr gesucht, sonst faehrt ein
      Wagen ewig im Kreis. Das ist ausdruecklich KEINE Ankunft - es wird
@@ -52877,7 +52905,7 @@ function respAnkunft(ein, dt) {
   const px = car ? car.mesh.position.x : ein.halt.x;
   const pz = car ? car.mesh.position.z : ein.halt.z;
   const nah = Math.hypot(px - player.pos.x, pz - player.pos.z) < 32;
-  if (nah && evImBlick(px, pz) && ein.t < 8) return;
+  if (nah && evImBlick(px, pz) && ein.t < (ein.halt.motor300?1.1:8)) return;
   /* ---- Wie viele steigen aus? ----
      Nach der vorhandenen Schwere des Ereignisses, nicht nach der Zahl
      der Gegner: ein einzelner Taeter bei einer schweren Lage bindet
@@ -53816,8 +53844,9 @@ function dynamikStart224(){
     spar:()=>EINST.grafik==='niedrig'||istTouch,
     klirr:q=>SFX.glas?.(Math.min(.6,6/(1+player.pos.distanceTo(q)))),
     staub268:(q,j)=>{staubWolke(q,3+j*.44,.46);},
-    einsturz:(q,hoch,haus)=>{
-      if(hoch){
+    einsturz:(q,hoch,haus,ganz300)=>{
+      if(hoch || ganz300){
+        fahrzeugKontakt300(q,5,.9,'schutt');
         // Clear the perimeter and apply a single shock to nearby vehicles.
         for(const c of cars)if(c.mesh&&!c.aus&&!c.notfall&&!c.flucht&&!c.eventId){
           const p=c.mesh.position;
@@ -53878,15 +53907,15 @@ function rettung224(c){
   if(nah)nah.ziele.push(c);
   else respStarte({ort:c.pos,id:'unfall-'+RESP.naechsteId,schwere:2},'ems',[c]);
 }
-function wagenTreffer(ort, radius, anteil) {
+function wagenTreffer(ort, radius, anteil,art='stoss') {
+  let normal=0;
   if(typeof DYNAMIK224!=='undefined'&&DYNAMIK224 && !FILM?.an){
     schaden224(ort,Math.min(radius,5),anteil,true);
     if(anteil>=.5 && radius>=1.25 && ort.y<7 && elapsed>=(player.bruchZeit224||0)){
       const ziel=DYNAMIK224.suche(ort,Math.min(2.6,radius));
       if(ziel){player.bruchZeit224=elapsed+.52;DYNAMIK224.treffer(ort)}
     }
-    if(anteil>=.3)for(const c of cars)if(c.mesh&&!c.aus&&!c.notfall&&!c.flucht&&!c.eventId&&c.mesh.position.distanceToSquared(ort)<(radius+1.5)**2)
-      FAHREN?.treffer224?.(c,ort,anteil);
+    if(anteil>=.1)normal=fahrzeugKontakt300(ort,radius,anteil,art);
   }
   let n = 0;
   for (const c of kraftZiele()) {
@@ -53894,7 +53923,37 @@ function wagenTreffer(ort, radius, anteil) {
     n++; if (elapsed - (c.rammT === undefined ? -9 : c.rammT) < 1.05) continue;
     c.kraftLadung = (c.kraftLadung || 0) + anteil; if (c.kraftLadung >= .999) { c.kraftLadung = 0; c.rammT = elapsed; }
   }
-  return n;
+  return n+normal;
+}
+// Compute distance to the oriented body instead of the vehicle centre.
+function fahrzeugKontakt300(q,r,k,art){
+ if(!FAHREN)return 0;
+ const hits=[];
+ function box(c,p,x,y,z,ry,w,l){
+   const dx=q.x-x,dz=q.z-z;
+   if(Math.abs(dx)>r+l||Math.abs(dz)>r+l)return;
+   const co=Math.cos(ry),si=Math.sin(ry);
+   const d=Math.hypot(Math.max(0,Math.abs(dx*co-dz*si)-w),Math.max(0,Math.abs(dx*si+dz*co)-l),Math.max(0,Math.abs(q.y-y-.82)-.8));
+   if(d<=r)hits.push({c,p,d});
+ }
+ for(const c of cars)if(c.mesh&&!c.aus&&!c.notfall&&!c.flucht&&!c.eventId&&!c.wrack&&!c.aufgeladen300&&!c.ki){
+   const m=c.mesh;box(c,null,m.position.x,m.position.y,m.position.z,m.rotation.y,(c.typ.breite||2)/2,(c.typ.laenge||4.4)/2);
+ }
+ if(q.y<r+2)for(const p of PARK_AUTOS)if(!p.weg&&!p.belegt)box(null,p,p.x,0,p.z,p.ry,p.halbB||1,p.halbL||2.2);
+ hits.sort((a,b)=>a.d-b.d);
+ let n=0;
+ for(const hit of hits){
+   let {c,p,d}=hit;
+   if(!c){
+     c=autoAusParken(p);if(!c)continue;
+     c.ausPark=p;p.belegt=true;c.park300=true;c.nr=1e6+cars.length;
+     c.axis=Math.abs(Math.sin(p.ry))>.7?'x':'z';c.s=p[c.axis];c.lane=p[c.axis==='x'?'z':'x'];
+     c.mesh.visible=true;scene.add(c.mesh);cars.push(c);
+   }
+   FAHREN.treffer224(c,q,k*(r>2?1-.6*d/r:1),art);n++;
+   if(art==='speer'||art==='laser')break;
+ }
+ return n;
 }
 /* ---- Eigene Auftraege je Held (heldenauftrag.js) ----
    In der Stadt steht ein Zeichen in der Farbe des gespielten Helden. Wer

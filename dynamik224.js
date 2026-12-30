@@ -140,7 +140,37 @@ function stadt(T,o){
    else for(const m of o.fassaden||[])if(m.visible&&m.userData.bauten?.includes(i))arr.push(m);
    return arr;
  }
- function strahl(q,energie=1){
+ // Build a small closed office only behind a broken pane. Batch by material.
+ const licht=new T.MeshBasicMaterial({color:0xffe6af}),putz=new T.MeshStandardMaterial({color:0xa79c88,roughness:.94});
+ const balken=new T.MeshStandardMaterial({color:0x705038,roughness:.85});
+ function raum(f,r,gl){
+   if(f.grund){trupp.remove(f.grund);f.grund.traverse(m=>m.dispose?.())}
+   const group=f.grund=new T.Group();trupp.add(group);group.name='Schnitt · '+f.stoff;
+   group.position.copy(f.pos);group.rotation.y=f.s[0]==='x'?(f.s[1]==='1'?1:-1)*Math.PI/2:f.s[1]==='1'?0:Math.PI;
+   const obj=new T.Object3D(),listen=new Map();
+   function box(x,y,z,w,h,d,mat,roll=0){
+     if(!listen.has(mat))listen.set(mat,[]);
+     obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.z=roll;obj.updateMatrix();listen.get(mat).push(obj.matrix.clone());
+   }
+   const w=r*1.35,h=r*1.48,d=gl?2.16:.42+r*.73;
+   box(0,0,-d,w*2,h*2,.14,gl?putz:kohle);
+   for(const sign of [-1,1]){
+     box(sign*w,0,-d/2,.12,h*2,d,gl?innen:beton);
+     box(0,h*sign,-d/2,w*2,.09,d,gl?innen:beton);
+   }
+   if(gl){
+     box(-w*.54,-h*.19,-d+.17,w*.38,h*1.58,.26,stahl);
+     box(.15,-h*.42,-1.34,w*1.29,.10,.53,balken);
+     box(.18,-h*.42+.24,-1.39,.54,.39,.09,kohle);
+     box(.06,h*.79,-1.42,.84,.075,.63,licht);
+     for(const sign of [-1,1])box(.15+sign*w*.53,-h*.72,-1.32,.08,h*.57,.39,balken);
+   }else{
+     for(let j=0;j<7;j++)box(Math.sin(8*j)*r*.8,Math.cos(j*2.7)*r*.92,-d*.82,r*.51,r*.54,d*.26,f.stoff==='holz'?balken:f.stoff==='ziegel'?ziegel:beton,j);
+     if(f.stoff==='beton'||f.stoff==='stahl')for(const sign of [-1,1])box(sign*r*.4,0,-.28,.034,2*h,.035,stahl,sign*.15);
+   }
+   for(const [mat,ls] of listen){const batch=new T.InstancedMesh(kasten,mat,ls.length);ls.forEach((v,i)=>batch.setMatrixAt(i,v));batch.frustumCulled=false;group.add(batch)}
+ }
+ function strahl(q,energie=1,zeit=0){
    if(!Number.isFinite(q.x+q.y+q.z+energie)||energie<=0||q.y<.2)return;
    const ziel=suche(q,.78);
    if(!ziel)return;
@@ -163,7 +193,7 @@ function stadt(T,o){
      const pos=hit?.point.clone()||q.clone();pos[a]+=n*.05;
      const rand=new T.Mesh(ring,glut);rand.position.copy(pos);rand.rotation.y=a==='x'?n*Math.PI/2:n===1?0:Math.PI;
      trupp.add(rand);
-     f={h,s,q:q.clone(),pos,stoff,rand,energie:0,stufe:0};flecken.set(rand,f);
+     f={h,s,q:q.clone(),pos,stoff,rand,energie:0,stufe:0,zeit:zeit||Date.now(),i};flecken.set(rand,f);
    }
    f.energie+=energie;
    const gl=f.stoff==='glas',limit={glas:1,ziegel:3,holz:2,beton:5,stahl:9}[f.stoff];
@@ -188,20 +218,39 @@ function stadt(T,o){
      }
    }
    f.risse=new T.LineSegments(new T.BufferGeometry().setFromPoints(linien),gl?rissGlas:rissStein);trupp.add(f.risse);
-   if(!gl){
-     if(!f.grund){f.grund=new T.Mesh(kasten,kohle);trupp.add(f.grund)}
-     f.grund.position.copy(f.pos);f.grund.position[a]-=n*.29;
-     f.grund.scale.set(a==='x'?.05:r*2.15,r*2.5,a==='x'?r*2.15:.05);
-   }
+   raum(f,r,gl);
+   if(zeit)return f;
+   f.zeit=Date.now();speichern();
    for(let j=0;j<(gl?15:7);j++)splitter(f.pos,a,n,gl?glas:f.stoff==='ziegel'?ziegel:beton,.055+.09*Math.abs(Math.sin(j)),j);
    o.staub268?.(f.pos,0);if(gl&&level===1)o.klirr?.(f.pos);
    return f;
  }
- function treffer(q,k=1,alt=null){
+ // A building shares its collision hull. Each impacted bay retains its own loads.
+ const weitere=new Map(),folgen=[];
+ const zonen=i=>[liste.get(i),...(weitere.get(i)||[])].filter(Boolean);
+ function folgeschaden(h,s,mid,stufe){
+   const a=s[0],t=a==='x'?'z':'x',c=h.koll,reich=stufe===5?Math.min(11,h.h*.32):4.8;
+   const treff=[];
+   for(const b of o.haeuser){
+     if(h===b||!b.koll||b.w<6||b.d<6||b.h<8)continue;
+     const r=b.koll,dx=Math.max(0,c.x0-r.x1,r.x0-c.x1),dz=Math.max(0,c.z0-r.z1,r.z0-c.z1);
+     if(Math.hypot(dx,dz)>reich)continue;
+     const dist=Math.max(0,r[t+'0']-mid,mid-r[t+'1']);
+     if(stufe===4&&(dist>reich||Math.abs(r[s]-c[s])>3))continue;
+     const q=V(b.x,1.8,b.z);
+     q[a]=r[s];q[t]=Math.max(r[t+'0']+1.65,Math.min(r[t+'1']-1.65,mid));
+     treff.push({b,q,t,dist:dist+Math.abs(r[s]-c[s]),zeit:.32+Math.hypot(dx,dz)/10,stufe});
+   }
+   folgen.push(...treff.sort((x,y)=>x.dist-y.dist).slice(0,stufe===5?3:1));
+ }
+ function treffer(q,k=1,alt=null,sekundaer=false){
   const ziel=alt?{h:o.haeuser[alt.i],seite:alt.seite}:suche(q);
   if(!ziel?.h||!Number.isFinite(q.x+q.z+q.y)||q.y<-.1||q.y>8)return null;
   const {h,seite}=ziel,i=o.haeuser.indexOf(h);
-  const zuvor=liste.get(i);
+  const alle=zonen(i),quer=seite[0]==='x'?'z':'x';
+  if(alle[0]?.stufe===5)return alle[0];
+  const zuvor=alle.find(v=>v.seite===seite&&Math.abs(q[quer]-v.mid)<Math.max(3,Math.min(4.5,(v.b[quer+'1']-v.b[quer+'0'])/2+.5)));
+  if(!zuvor&&alle.length>=5)return null;
   if(!zuvor&&liste.size>=32)return null;
   // Vier Auflager. Ein mittiger Treffer verteilt sich auf beide Innenstützen.
   const achse=(zuvor?.seite||seite)[0]==='x'?'z':'x';
@@ -229,7 +278,8 @@ function stadt(T,o){
     rest+=ueber;lager[j]=Math.max(0,lager[j]-ueber*.34);
   }
   const moment=lager.reduce((m,v,j)=>m+(1-v)*(j-1.5),0)/2;
-  const last=lager.reduce((a,b)=>a+b,0);
+  const fremd=alle.filter(z=>z!==zuvor).reduce((sum,z)=>sum+Math.max(0,4-z.lager.reduce((v,n)=>v+n,0)),0);
+  const last=Math.max(0,lager.reduce((a,b)=>a+b,0)-Math.min(.6,fremd*.092));
   // A separate core takes load only after a breach. Eccentric blows
   // break the perimeter first, central blows reach the service core.
   const turm=!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>28&&h.h<=78&&h.d<=26&&h.w<=26&&/^Turm_/.test(h.modell||'');
@@ -251,7 +301,7 @@ function stadt(T,o){
   if(stufe===5)Object.assign(b,{x0:c.x0-.15,x1:c.x1+.15,z0:c.z0-.15,z1:c.z1+.15,y1:c.h+7});
   if(stufe<5)b.form={t,mitte:(l+u)/2,y:b.y1*.29,w:(u-l)*.55,h:b.y1*.83};
   for(const [key,f] of flecken)if(f.h===h&&(stufe===5||(f.s===s&&f.q.y<b.y1&&f.q[t]>l&&f.q[t]<u))){
-    trupp.remove(f.rand);if(f.risse){trupp.remove(f.risse);f.risse.geometry.dispose()}if(f.grund)trupp.remove(f.grund);flecken.delete(key);
+    trupp.remove(f.rand);if(f.risse){trupp.remove(f.risse);f.risse.geometry.dispose()}if(f.grund){trupp.remove(f.grund);f.grund.traverse(m=>m.dispose?.())}flecken.delete(key);
   }
   const obj=o.modell(h);
   const meshe=[];
@@ -310,10 +360,10 @@ function stadt(T,o){
   if(stufe===5){o.abbau257?.(h);h.licht268?.()}
   o.details(b);
   const original={x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:-1,y1:c.h};
-  const teileAlt=zuvor?.teile||[c];
+  const teileAlt=alle[0]?.teile||[c];
   for(const teil of teileAlt)o.entferne(teil);
   // Stair-step collision approximates the damaged curved boundary.
-  let reste=[original];
+  let reste=stufe===5?[original]:teileAlt.map(c=>({x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:c.y0??-1,y1:c.h}));
   if(b.form){
     for(let j=0;j<5;j++){
       const lo=b.y0+j*(b.y1-b.y0)/5,hi=b.y0+(j+1)*(b.y1-b.y0)/5;
@@ -325,7 +375,8 @@ function stadt(T,o){
   const neu=reste.map(({y1,...p})=>({...p,h:y1,bau:c,bruch224:true}));
   for(const teil of neu)o.add(teil);
   o.sicht(c);
-  if(zuvor){const idx=stuerze.findIndex(f=>f.gruppe===zuvor.gruppe);if(idx>=0)stuerze.splice(idx,1)[0].phys?.ende();trupp.remove(zuvor.gruppe);for(const m of zuvor.gruppe.children)m.dispose?.()}
+  const vorigeGruppe=zuvor?.gruppe;
+  for(const zuvor of (stufe===5?alle:alle.filter(z=>z.gruppe===vorigeGruppe))){const idx=stuerze.findIndex(f=>f.gruppe===zuvor.gruppe);if(idx>=0)stuerze.splice(idx,1)[0].phys?.ende();trupp.remove(zuvor.gruppe);for(const m of zuvor.gruppe.children)m.dispose?.()}
   const gruppe=new T.Group();trupp.add(gruppe);
   const punkt=(f,y,d)=>a==='x'?V(rand+n*d,y,f):V(f,y,rand+n*d);
   const block=(f,y,d,breit,hoch,tief,mat)=>{
@@ -375,19 +426,20 @@ function stadt(T,o){
     if(j%4===0)block(f,y-.14,-.27,.039,r*3.5,.04,stahl).rotation[a]=Math.sin(j*14)*.9;
     rubble(l+(u-l)*(j*.618%1),.29+.12*Math.sin(j),.24+Math.sin(j*6.7)*1.17,r*1.41,j,beton);
   }
+  // Closed rear wall with doors, partitions and staggered office furniture.
   for(let Y=0;Y<b.y1-1.6;Y+=3.55){
-    for(let j=0;j<4;j++){
-      const pos=l+(j+.5)*(u-l)/4;
-      block(pos,Y+1.6,-tiefe+.11,(u-l)*.204,2.38,.19,stahl);
-      block(pos,Y+1.6,-tiefe+.22,.046,2.38,.04,beton);
-      block(pos,Y+1.9,-tiefe+.22,(u-l)*.21,.06,.04,beton);
-    }
-    block(b.form.mitte,Y+2.94,-tiefe+.14,u-l,.22,.33,beton);
-    for(const dir of [-1,1]){
-      const f=b.form.mitte+dir*(u-l)*.36;
-      block(f,Y+1.53,-tiefe*.63,.16,3.04,.18,stahl).rotation[a]=dir*.065;
-      if(Y>0)block(f,Y,-tiefe*.55,(u-l)*.32,.22,tiefe*.82,beton).rotation[a]=dir*.25;
-    }
+     const dir=Y%7.1<1?1:-1,span=u-l;
+     block(mid,Y+1.67,-tiefe+.09,span,3.37,.1,putz);
+     block(mid-dir*span*.27,Y+1.14,-tiefe+.19,.92,2.25,.12,stahl);
+     block(mid+dir*span*.23,Y+.84,-tiefe*.78,span*.32,.13,.63,balken);
+     for(const k of [-1,1])block(mid+dir*span*(.23+.13*k),Y+.42,-tiefe*.78,.09,.82,.52,stahl);
+     block(mid+dir*span*.24,Y+1.18,-tiefe*.81,.61,.49,.08,stahl);
+     block(mid+dir*.52,Y+2.96,-tiefe*.65,1.08,.06,.47,licht);
+     block(mid+dir*span*.39,Y+1.53,-tiefe*.65,.21,3.1,.28,beton).rotation[a]=dir*.04;
+     if(Y>0){
+       block(mid,Y,-tiefe*.69,span,.22,tiefe*.61,beton);
+       block(mid+dir*span*.24,Y-.24,-tiefe*.26,span*.43,.21,tiefe*.24,beton).rotation[a]=dir*.28;
+     }
   }
   if(!alt)for(let j=0;j<8;j++)splitter(punkt(l+(u-l)*(j+.5)/8,b.y1*.62,.18),a,n,glas,.12,j);
   }
@@ -520,9 +572,9 @@ function stadt(T,o){
     if(zeit>=ende&&batch.computeBoundingSphere){batch.computeBoundingSphere();batch.frustumCulled=true}
    };
    fall(alt?ende:0);if(alt)phys?.ende();
-   if(!alt){stuerze.push({fall,t:0,ende,phys,gruppe});o.einsturz?.(punkt(mid,1.2,1.6),hoch,h)}
+   if(!alt){stuerze.push({fall,t:0,ende,phys,gruppe});o.einsturz?.(punkt(mid,1.2,1.6),hoch,h,stufe===5)}
   }
-  for(const mat of [innen,stahl,beton]){
+  for(const mat of [innen,stahl,beton,putz,balken,licht]){
    for(const geo of [kasten,stein]){
     const arr=gruppe.children.filter(m=>!m.isInstancedMesh&&m.material===mat&&m.geometry===geo);
     if(!arr.length)continue;
@@ -536,7 +588,10 @@ function stadt(T,o){
     for(let j=0;j<4;j++)block(mid,1.8+j*2,.72,u-l+.36,.12,.92,beton);
   }
   const stand={zeit279:alt?.zeit279??Date.now(),druck,rest,kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
-  liste.set(i,stand);
+  const neuZonen=stufe===5?[stand]:[...alle.filter(x=>x!==zuvor),stand].sort((a,b)=>b.stufe-a.stufe);
+  for(const z of neuZonen)z.teile=neu;
+  liste.set(i,neuZonen[0]);weitere.set(i,neuZonen.slice(1));
+  if(!alt&&!sekundaer&&stufe>=4)folgeschaden(h,s,mid,stufe);
   if(!alt){
    const grob=o.spar();
    for(let j=0;j<(grob?7:16)&&flugteile.length<(grob?18:48);j++){
@@ -551,12 +606,12 @@ function stadt(T,o){
   return stand;
  }
  function speichern(){
-   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,stellen:[...liste.values()].map(({i,seite,stufe,mid,lager,kern,neigung,zeit279})=>({i,seite,stufe,mid,lager,kern,neigung,zeit279}))}))}catch{}
+   try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,laser:[...flecken.values()].filter(f=>f.stufe).map(f=>[f.q.x,f.q.y,f.q.z,f.energie,f.zeit]),stellen:[...liste.keys()].flatMap(zonen).map(({i,seite,stufe,mid,lager,kern,neigung,zeit279})=>({i,seite,stufe,mid,lager,kern,neigung,zeit279}))}))}catch{}
  }
  function laden(){
   let data;try{data=JSON.parse(localStorage.getItem(schluessel))}catch{return}
   if(data?.seed!==o.seed||!Array.isArray(data.stellen))return;
-  for(const a of data.stellen.slice(0,32)){
+  for(const a of data.stellen.slice(0,160)){
    const h=o.haeuser[a?.i];if(!h||!Number.isInteger(a.i)||!['x0','x1','z0','z1'].includes(a.seite)||![1,2,3,4,5].includes(a.stufe)||!Number.isFinite(a.mid))continue;
    // Nur beim Laden umbauen, damit keine Figur in neuer Geometrie steckt.
    if(Number.isFinite(a.zeit279)){
@@ -566,8 +621,22 @@ function stadt(T,o){
    }
    const q=V(h.x,2,h.z);q[a.seite[0]==='x'?'z':'x']=a.mid;treffer(q,0,a);
   }
+  if(Array.isArray(data.laser))for(const hit of data.laser.slice(0,72)){
+    if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite)||Date.now()-hit[4]>86400000)continue;
+    strahl(V(...hit.slice(0,3)),hit[3],hit[4]);
+  }
  }
  function takt(dt){
+  for(let j=folgen.length-1;j>=0;j--){
+    const f=folgen[j];if((f.zeit-=dt)>0)continue;
+    folgen.splice(j,1);
+    treffer(f.q,f.stufe===5?2:1,null,true);
+    for(let n=0;n<3;n++){
+      const p=f.q.clone();p.y=5.1+n*3.55;p[f.t]+=n*.52;
+      if(p.y<f.b.h-.6)strahl(p,3);
+    }
+    o.staub268?.(f.q,1);
+  }
   for(let i=stuerze.length-1;i>=0;i--){
    const f=stuerze[i];f.t+=dt;f.fall(f.t);
    if(f.t>=f.ende){f.phys?.ende();stuerze.splice(i,1);}
@@ -583,7 +652,7 @@ function stadt(T,o){
    f.m.rotation.x+=dt*4;f.m.rotation.z+=dt*f.v.x;
   }
  }
- return {liste,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken};
+ return {liste,zonen,folgen,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken};
 }
 root.CITY_DYNAMIK={teile,flug,schneide,stadt};
 })(typeof window==='undefined'?module.exports:window);

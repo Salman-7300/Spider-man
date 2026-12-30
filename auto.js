@@ -80,7 +80,7 @@
       }
       F.auto = c; const w = c.held; w.t = 0; w.von = P.pos.clone(); w.vonGier = P.facing;
       if (WG) { const m = c.mesh, sx = (P.pos.x - m.position.x) * Math.cos(m.rotation.y) - (P.pos.z - m.position.z) * Math.sin(m.rotation.y), sd = c.typ.art === 'bus' ? -1 : Math.sign(sx) || 1, t = WG.tuer(T, m, c.typ.art, sd); if (t.weg) wie = 'offen'; else if (t.ohneGlas && wie === 'normal') wie = 'fenster'; w.ein = { art: wie || 'normal', t: 0, dauer: { normal: 1.72, reissen: 1.98, netz: 1.30, strahl: 1.42, blitz: 1.42, fenster: .66, offen: .78 }[wie || 'normal'], drueber: t.s !== sd }; } else w.ein = null;
-      if (!w.ein) fahrerWeg(c); w.licht = false; w.steht = 0;
+      if(c.ausPark)c.park300=false; if (!w.ein) fahrerWeg(c); w.licht = false; w.steht = 0;
       P.platform = null; P.attackBuffer = null; P.ziel = null; P.vel.set(0, 0, 0); P.onGround = true; P.state = 'ground'; P.duckt = false; P.hockeT = 0;
       F.kamDist = werte(c).kam; if (!w.ein) o.SFX.autotuer(.10); anzeige(true);
       if (F.tipps++ < 2) o.popupScreen(o.touch ? 'Stick: Gas, Bremse, Lenken · Handeln: aussteigen' : 'W Gas · S Bremse · A/D lenken · Leertaste Handbremse · C aussteigen');
@@ -187,15 +187,22 @@
       if (wucht > 7) { o.unfall190?.(V(x,y,z),wucht); schaden(c, wucht); o.staub(V(x, y - .4, z), .7 + k); }
     }
     const verkehr224=new Map();
+    const dienst=window.CITY_BERGUNG300?.(T,{...o,masse:c=>werte(c).masse,imAuto:c=>F.auto===c});
+    F.dienst300=dienst;
     function uebernehmen224(c){
       const vorher=verkehr224.get(c);
-      if(vorher){Object.assign(c.held,vorher);verkehr224.delete(c)}
+      if(vorher){Object.assign(c.held,vorher);c.schaden300=c.held;c.park300=false;verkehr224.delete(c)}
     }
-    F.treffer224=(c,ort,kraft)=>{
-      if(!c.mesh||c.kaputt||c.notfall||c.eventId||c.wrack||!(kraft>0))return;
+    F.treffer224=(c,ort,kraft,art)=>{
+      if(!c.mesh||c.aufgeladen300||c.notfall||c.eventId||c.wrack||!(kraft>0))return;
       const w=c.held||verkehr224.get(c)||{schaden:0,rauch:0,heiss:0};
       if(!c.held)verkehr224.set(c,w);
-      w.schaden=Math.min(100,w.schaden+kraft*39/Math.sqrt(werte(c).masse));
+      if(dienst)dienst.profil(c,w,ort,kraft,art);
+      else w.schaden=Math.min(100,w.schaden+kraft*39/Math.sqrt(werte(c).masse));
+      if(c.kaputt&&!c.held&&!c.leer){
+        c.leer=true;
+        if(!c.park300)o.fahrerRaus(c,tuer(c,1,1.35));
+      }
       verbeulen(c,ort.x,ort.z,6+kraft*13);
       if(w.schaden>=100)c.kaputt=true;
     };
@@ -209,7 +216,7 @@
       w.brand.weg = true; w.brand.brand = 0; w.brand = null;
     }
     // Der Motor bleibt auch nach dem Aussteigen am selben Wagen.
-    function motor(c, w, dt) {
+    function motorOhneLeitstelle(c, w, dt) {
       if (w.schaden < 28) { loescheMotor(w); w.heiss = 0; return; }
       if (w.schaden >= 100 && !c.kaputt) {
         c.kaputt = true;
@@ -230,6 +237,32 @@
         return;
       }
       const k = t >= 16 ? .32 : klemm((w.schaden - 28) / 60, 0, 1);
+      const h = .78 - .67 * k, u = Math.sin(o.zeit() * 11);
+      w.rauch = .22 - .153 * k;
+      pos.x += .09 * u;
+      U.wolke(pos, V(.17 + .15 * u, 1.32 + .75 * k, .13), 1.45 + .82 * k, .43 + .49 * k,
+              [h, h, h + .018], (.36 + .42 * k) * klemm((24 - t) / 5, 0, 1));
+      if (k > .85 && u > .81) o.funken(pos, .55, 0xffaa55);
+    }
+    function motor(c, w, dt) {
+      if(!dienst)return motorOhneLeitstelle(c,w,dt);
+      if (w.schaden < 28) { loescheMotor(w); w.heiss = 0; return; }
+      const U=o.unfall?.();if(!U)return;
+      if(w.brand300){
+        if(!w.brand300.aus)w.brand300.kern.copy(c.mesh.position).add(V(0,.92,halb(c)[1]*.72).applyQuaternion(c.mesh.quaternion));
+        return;
+      }
+      if(w.schaden>=70)c.kaputt=true;
+      const m=c.mesh,pos=V(.09,c.typ.art==='lkw'?1.08:.91,halb(c)[1]*.72).applyQuaternion(m.quaternion).add(m.position);
+      if(w.schaden>=85){
+        w.heiss=(w.heiss||0)+dt;
+        if(w.heiss>1.5&&dienst){
+          if(F.auto===c)o.popupScreen('Motorbrand! Steig aus und geh auf Abstand.');
+          dienst.brand(c,w,pos);return;
+        }
+      }
+      if((w.rauch-=dt)>0||pos.distanceToSquared(P.pos)>15625)return;
+      const t=0,k=klemm((w.schaden-28)/60,0,1);
       const h = .78 - .67 * k, u = Math.sin(o.zeit() * 11);
       w.rauch = .22 - .153 * k;
       pos.x += .09 * u;
@@ -259,7 +292,7 @@
     function physik(c, dt, E) {
       const w = c.held, m = c.mesh, W = werte(c), [hb, hl] = halb(c); let yaw = w.gier; const p = m.position;
       let fx = Math.sin(yaw), fz = Math.cos(yaw), vl = c.vx * fx + c.vz * fz, vq = c.vx * fz - c.vz * fx; const vAlt = vl;
-      const gas = c.kaputt ? 0 : E.gas, tief = 1 - .30 * klemm((w.schaden - 52) / 40, 0, 1);
+      const gas = c.kaputt ? 0 : E.gas*(w.strom>0?.2:1), tief = 1 - .30 * klemm((w.schaden - 52) / 40, 0, 1);
       if (gas > .02) vl += (vl < -.4 ? W.brems : W.kraft * tief * Math.max(0, 1 - Math.pow(Math.max(0, vl) / (W.vmax * tief), 2))) * gas * dt;
       if (E.brems > .02) {
         if (vl > .05) {
@@ -277,7 +310,8 @@
          tempo dreht der Wagen eng, bei Tempo weit und ruhig. Die Raeder
          schlagen erst zuegig, dann langsamer ein und laufen schneller zurueck,
          als sie einschlagen. */
-      const haftung=1-.21*klemm(o.nass224?.()||0,0,1)-.13*klemm((w.schaden-40)/60,0,1);
+      if(w.strom>0)w.strom-=dt;
+      const haftung=1-Math.min(.28,(w.teile300?.reifen||0)/200)-.21*klemm(o.nass224?.()||0,0,1)-.13*klemm((w.schaden-40)/60,0,1);
       const av = Math.abs(vl), max = Math.min(W.lenk, Math.atan(W.quer * haftung * (E.hand ? 1.5 : 1) * W.stand / Math.max(9, av * av))), eingabe = klemm(E.lenk,-1,1);
       // Kleine Korrekturen um die Mitte, voller Einschlag bleibt verfügbar.
       // Normiert filtern, damit beim Beschleunigen nie ein alter, zu großer
@@ -428,6 +462,7 @@
     const WG_zu = [];
     const LEER = { gas: 0, brems: 0, lenk: 0, hand: false };
     function schritt(dt) {
+      dienst?.takt(dt);
       for(const [c,w] of verkehr224){
         if(c.held){uebernehmen224(c);continue}
         if(!c.mesh||c.aus||!o.cars.includes(c)){loescheMotor(w);verkehr224.delete(c);continue}
@@ -438,13 +473,14 @@
       for (let i = WG_zu.length - 1; i >= 0; i--) if ((WG_zu[i][1] -= dt) <= 0) { WG.oeffnen(WG_zu[i][0], false, 11); WG_zu.splice(i, 1); }
       for (let i = F.wagen.length - 1; i >= 0; i--) {
         const c = F.wagen[i], w = c.held;
+        if(c.aufgeladen300){if(!o.cars.includes(c))F.wagen.splice(i,1);continue}
         if (!c.ki && (w.schaden >= 28 || w.brand || w.heiss)) motor(c, w, dt);
         if (c === F.auto) { const E = o.eingabe(); if (w.ein || w.t < .45) { E.gas = E.lenk = 0; E.brems = 0; E.hand = true; } else w.rollt = false; bewegen224(c,dt,E,false); fahrt(c, dt, E); continue; }
         /* Wagen mit eigenem Fahrer (auftrag.js): gleiche Physik, andere Haende. */
         if (c.ki) { w.rollt = false; bewegen224(c,dt,c.kaputt?LEER:c.ki(c,dt),true); continue; }
         if (Math.abs(w.v) > .05 || Math.hypot(c.vx, c.vz) > .1 || Math.abs(w.dGier) > .02) { w.rollt = true; bewegen224(c,dt,LEER,null); if (Math.hypot(c.vx, c.vz) < .25) { c.vx = c.vz = w.v = w.dGier = 0; } }
         const m = c.mesh.position, d = Math.hypot(m.x - P.pos.x, m.z - P.pos.z);
-        if (d > 130 && o.zurueck(c)) { loescheMotor(w); F.wagen.splice(i, 1); }
+        if (d > 130 && !w.brand300 && o.zurueck(c)) { loescheMotor(w); F.wagen.splice(i, 1); }
       }
     }
     function fahrt(c, dt, E) {
@@ -491,7 +527,7 @@
       c.held = { alt: { axis: c.axis, lane: c.lane, dir: c.dir, s: c.s }, v: 0, vq: 0, lenk: 0, gier, dGier: 0, y: c.mesh.position.y, vy: 0, nick: 0, roll: 0, schaden: 0, rauch: 0, hit: 0, t: 9, fahrerDrin: false };
       uebernehmen224(c); c.vx = c.vz = 0; c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(0, gier, 0); if (!o.cars.includes(c)) o.cars.push(c); F.wagen.push(c); return c;
     };
-    F.lass = (c) => { loescheMotor(c.held); const i = F.wagen.indexOf(c); if (i >= 0) F.wagen.splice(i, 1); const j = o.cars.indexOf(c); if (j >= 0) o.cars.splice(j, 1); };
+    F.lass = (c) => { dienst?.entfernen(c); loescheMotor(c.held); const i = F.wagen.indexOf(c); if (i >= 0) F.wagen.splice(i, 1); const j = o.cars.indexOf(c); if (j >= 0) o.cars.splice(j, 1); };
     F.hinweis = hinweis; F.naechstes = naechstes; F.ein = ein; F.aus = aus; F.schritt = schritt; F.taste = taste; F.TYP = TYP; F.tuer = tuer;
     return F;
   };
