@@ -186,7 +186,8 @@
     for (const k of m.children.slice()) {
       if (!k.isMesh || k.isInstancedMesh || k.isSkinnedMesh || NICHT.test(k.name) || !k.geometry.attributes.position || k.visible === false) continue;
       k.updateMatrix(); const roh = k.geometry.clone(); roh.applyMatrix4(k.matrix); const t = teile2(T, roh, eb); roh.dispose(); if (!t) continue;
-      k.position.set(0, 0, 0); k.quaternion.set(0, 0, 0, 1); k.scale.set(1, 1, 1); k.geometry = t[1]; k.userData.eigen = true;
+      k.position.set(0, 0, 0); k.quaternion.set(0, 0, 0, 1); k.scale.set(1, 1, 1); k.geometry = t[1]; k.userData.eigen = true; if (k.userData.beult) k.userData.beult = t[1].attributes.position.array.slice();   // sonst passt die Ruheform nicht mehr zu den Ecken: Beulen ergaben "keine Zahl"
+     
       t[0].translate(-g.position.x, 0, -g.position.z); const w = new T.Mesh(t[0], k.material); w.name = 'Tuer-' + (k.name || 'Teil'); w.castShadow = k.castShadow; w.receiveShadow = true; w.userData.glas = k.material.transparent === true || /Window|Glas/i.test(k.name); g.add(w);
     }
     /* Innenseite, damit die offene Tuer kein leeres Blech ist. */
@@ -267,8 +268,8 @@
     for (let i = flug.length - 1; i >= 0; i--) {
       const f = flug[i]; f.t += dt; const g = f.g, h = boden(g.position.x, g.position.z, g.position.y + .5);
       if (!f.liegt) { f.v.y -= 20 * dt; g.position.addScaledVector(f.v, dt); g.rotation.x += f.r.x * dt; g.rotation.y += f.r.y * dt; g.rotation.z += f.r.z * dt;
-        if (g.position.y < h + .12 && f.v.y < 0) { f.schlag = (f.schlag || 0) + 1; if (f.klang) f.klang(f.schlag); f.v.y *= -.32; f.v.x *= .55; f.v.z *= .55; f.r.multiplyScalar(.5); g.position.y = h + .12; if (f.schlag > 2 || Math.abs(f.v.y) < .8) { f.liegt = f.t; f.ziel = [Math.round(g.rotation.x / Math.PI) * Math.PI, (Math.round((g.rotation.z - Math.PI / 2) / Math.PI) + .5) * Math.PI]; } } }
-      else { const k = Math.min(1, dt * 9); g.rotation.x += (f.ziel[0] - g.rotation.x) * k; g.rotation.z += (f.ziel[1] - g.rotation.z) * k; g.position.y += (h + .06 - g.position.y) * k; if (f.t - f.liegt > 25) { g.parent && g.parent.remove(g); flug.splice(i, 1); } }
+        if (g.position.y < h + .12 && f.v.y < 0) { f.schlag = (f.schlag || 0) + 1; if (f.klang) f.klang(f.schlag); f.v.y *= -.32; f.v.x *= .55; f.v.z *= .55; f.r.multiplyScalar(.5); g.position.y = h + .12; if (f.schlag > 2 || Math.abs(f.v.y) < .8) { f.liegt = f.t; f.ziel = f.lage ? f.lage(g) : [Math.round(g.rotation.x / Math.PI) * Math.PI, (Math.round((g.rotation.z - Math.PI / 2) / Math.PI) + .5) * Math.PI]; } } }
+      else { const k = Math.min(1, dt * 9); g.rotation.x += (f.ziel[0] - g.rotation.x) * k; g.rotation.z += (f.ziel[1] - g.rotation.z) * k; g.position.y += (h + .06 - g.position.y) * k; if (f.t - f.liegt > (f.ruhe || 25)) { g.parent && g.parent.remove(g); flug.splice(i, 1); } }
     }
     if (splitter && splitter.visible) { let da = false; const M = splitter.userData.M || (splitter.userData.M = [new T.Object3D(), new T.Matrix4().makeScale(0, 0, 0)]);
       SP.forEach((q, i) => { if (q.t <= 0) return; q.t -= dt; if (q.t <= 0) { splitter.setMatrixAt(i, M[1]); return; } da = true; const h = boden(q.p.x, q.p.z, q.p.y + .4) + .015; if (q.p.y > h) { q.v.y -= 15 * dt; q.p.addScaledVector(q.v, dt); M[0].rotation.set(q.r.x * q.t, q.r.y * q.t, q.r.z * q.t); } else q.p.y = h; M[0].position.copy(q.p); M[0].scale.setScalar(q.g * Math.min(1, q.t * 4)); M[0].updateMatrix(); splitter.setMatrixAt(i, M[0].matrix); });

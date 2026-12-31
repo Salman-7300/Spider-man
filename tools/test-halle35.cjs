@@ -27,8 +27,8 @@ for(const a of [-1,1])test('Fallrichtung '+a,()=>{
  for(const z of [3.46,1.22,-1.32])d.treffer(V(a*4,.4,z),3);
  const stand=d.liste.get(0);
  assert.equal(stand?.stufe,5,JSON.stringify(d.bilanz(h)));assert.ok(stand.richtung.x*a>.7);
- for(let i=0;i<60;i++)d.takt(1/60);
- const oben=stand.gruppe.children.filter(m=>m.isGroup).at(-1);
+ const oben=stand.gruppe.children.filter(m=>m.isGroup&&m.name==='Etage').at(-1);
+ for(let i=0;i<150;i++)d.takt(1/60);
  assert.ok(oben.position.x*a>1);assert.ok(oben.rotation.z*a<0);
 });
 test('Laden bewahrt echte Bruchstellen und ignoriert alte Raumkästen',()=>{
@@ -42,10 +42,14 @@ test('Ein zerstörtes Möbelset kann nicht mehr getroffen werden',()=>{
  const {d,h}=welt();delete h.koll.boden;
  const r=d.treffer(V(0,1,4),2);
  assert.ok(r.moebel.length>0);
- const m=r.moebel[0],p=m.position.clone();
+ const m=r.moebel[0],p=m.position.clone(),nr=m.userData.satz;
  assert.equal(d.moebelStrahl(p,p,1,()=>.2),.2);
- d.strahl(p,1);assert.ok(!m.visible);
- assert.equal(d.moebelStrahl(p,p,1,()=>.2),1);
+ const geprueft=()=>{const l=new Set();d.moebelStrahl(p,p,1,(a,b,k)=>(l.add(k),1));return r.moebel.filter(x=>l.has(x.userData.kasten35))};
+ assert.ok(geprueft().includes(m));
+ for(let k=0;k<6&&m.visible;k++)d.strahl(p,1);
+ assert.ok(!m.visible);
+ // Das ganze Möbel ist weg, die anderen im Raum stehen noch
+ assert.ok(geprueft().every(x=>x.userData.satz!==nr));assert.ok(geprueft().length>0);
 });
 test('Gegenüberliegende Beschädigungen halten die Mitte zunächst stabil',()=>{
  const {d,h}=welt();

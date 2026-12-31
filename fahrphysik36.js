@@ -150,10 +150,10 @@
       for (const r of k.raeder) {
         const ay = r.r + HART, hx = p.x + L[0] * r.x + U[0] * ay + F[0] * r.z, hy = p.y + L[1] * r.x + U[1] * ay + F[1] * r.z, hz = p.z + L[2] * r.x + U[2] * ay + F[2] * r.z;
         const b = o.boden(hx, hz, p.y + .7); r.h = r.h === null || b < r.h ? b : Math.min(b, r.h + (1.5 + av * .30) * dt);      // Bordstein: das Rad klettert, es springt nicht
-        const laenge = auf ? (hy - r.h) / U[1] - r.r : 9, druck = HART + r.feder - laenge - r.schaden * .05; r.kontakt = auf && druck > 0;
+        const rr = r.ab ? r.r * .40 : r.r, laenge = auf ? (hy - r.h) / U[1] - rr : 9,      /* Rad ab: die Ecke steht auf der Bremsscheibe */ druck = HART + r.feder - laenge - r.schaden * .05; r.kontakt = auf && druck > 0;
         if (!r.kontakt) { r.weg = r.feder; r.fz = 0; r.rutsch = 0; r.block = false; continue; } unten++;
         r.weg = klemm(laenge - HART, -.13, r.feder);                       // so weit haengt die Nabe unter der Ruhelage
-        const cx = hx - U[0] * (laenge + r.r), cz = hz - U[2] * (laenge + r.r), vc = last(cx, r.h, cz), tief = Math.max(0, -.09 - (laenge - HART));
+        const cx = hx - U[0] * (laenge + rr), cz = hz - U[2] * (laenge + rr), vc = last(cx, r.h, cz), tief = Math.max(0, -.09 - (laenge - HART));
         /* Zugstufe hart, Druckstufe weich: ein Bordstein schluckt sich weg und wirft die Nase nicht hoch. */
         let fz = r.steif * druck - r.daempf * vc[1] * (vc[1] > 0 ? 2.4 : .6) + tief * r.steif * 3.5; fz = klemm(fz, 0, r.last * 6); r.fz = fz; r.px = cx; r.py = r.h; r.pz = cz;
         /* ---- Reifen ---- */
@@ -165,7 +165,7 @@
           const g = Math.hypot(vr, vs), gl = hoch * .74, soll = g * me / dt * .5, f = Math.min(gl, soll); if (g > .02) { laengs = -vr / g * f; quer = -vs / g * f * .80; } r.block = g > 1; r.rutsch = g;
         } else {
           r.block = false; quer = -vs * me / dt * .30; const qm = hoch * spitze; let sch = Math.abs(quer) > qm; quer = klemm(quer, -qm, qm);
-          laengs = zug * m * anteil; const br = halt * mu * N * .97 + rollen * me * (halt || gas > .02 && zug > 0 ? 0 : 1); if (br > 0) laengs -= klemm(vr * me / dt * .5, -br, br);
+          laengs = zug * m * anteil; const br = halt * mu * N * .97 + rollen * me * (halt || gas > .02 && zug > 0 ? 0 : 1) + (r.ab ? .55 * mu * N : 0); if (br > 0) laengs -= klemm(vr * me / dt * .5, -br, br);
           /* Mit Hilfe geht Seitenfuehrung vor (ABS, Antriebsregelung), ohne kann man das Heck mit Gas ausbrechen lassen */
           const vor = .55 + .40 * hilfe, lm = Math.sqrt(Math.max(0, hoch * hoch - quer * quer * vor)); if (Math.abs(laengs) > lm) { if (Math.abs(laengs) > lm * 1.25) sch = true; laengs = klemm(laengs, -Math.max(lm, hoch * .25), Math.max(lm, hoch * .25)); }
           const ges = Math.hypot(laengs, quer); if (ges > hoch) { laengs *= hoch / ges; quer *= hoch / ges; } r.rutsch = sch ? Math.hypot(vs, halt > .6 ? vr * .12 : 0) : 0;
@@ -266,6 +266,8 @@
     S.lage = (k, x, y, z, q) => { k.body.setTranslation({ x, y, z }, true); k.body.setRotation(q, true); k.body.setLinvel({ x: 0, y: 0, z: 0 }, true); k.body.setAngvel({ x: 0, y: 0, z: 0 }, true); lies(k); };
     S.drehe = (k, y) => { const a = k.body.angvel(); k.body.setAngvel({ x: a.x, y, z: a.z }, true); };
     S.stosse = (k, x, y, z, ort) => { const m = k.K.masse; if (ort) k.body.applyImpulseAtPoint({ x: x * m, y: y * m, z: z * m }, ort, true); else k.body.applyImpulse({ x: x * m, y: y * m, z: z * m }, true); };
+    /* Schwung direkt setzen: Ein frischer Körper kennt seine Masse erst nach dem ersten Schritt, ein Kraftstoß ginge ins Leere. */
+    S.wurf = (k, x, y, z, wx, wy, wz) => { const v = k.body.linvel(), a = k.body.angvel(); k.body.setLinvel({ x: v.x + x, y: Math.max(v.y, 0) + y, z: v.z + z }, true); k.body.setAngvel({ x: a.x + wx, y: a.y + wy, z: a.z + wz }, true); };
     S.tempo = (k, x, z) => { const v = k.body.linvel(); k.body.setLinvel({ x, y: v.y, z }, true); };
     S.ende = () => { for (const k of [...alle]) S.ab(k); w3.free(); };
     S.welt = w3; return S;

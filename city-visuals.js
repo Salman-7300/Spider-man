@@ -238,7 +238,9 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   float yB = q.x, yD = q.y, stil = floor( q.z + 0.5 );
   float rz = max( r.z, 1e-4 );
   float quote = stil < 0.5 ? 0.64 : ( stil < 1.5 ? 1.0 : ( stil < 2.5 ? 0.93 : ( stil < 3.5 ? 0.6 : 0.88 ) ) );
-  float an = step( irH( s * 3.7 + 1.3 ), quote );
+  /* Negatives Licht heißt: In diesem Haus ist der Strom weg. */
+  float ohneStrom = step( licht.r, -0.001 ); licht = abs( licht );
+  float an = step( irH( s * 3.7 + 1.3 ), quote ) * ( 1.0 - ohneStrom );
   // Läden zuerst, dann Büros und Wohnungen. Die Zeit hängt am Raum und
   // bleibt beim Drehen der Kamera gleich.
   float start = stil > 1.5 && stil < 2.5 ? 0.02 : (stil < 1.5 ? 0.11 : 0.23);
@@ -246,7 +248,7 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   float schalter = smoothstep( start, start + 0.21, uIrNacht );
   float warm = irH( s * 1.39 + 0.23 );
   licht = mix( licht, mix( vec3(1.0,0.87,0.69),vec3(1.0,0.56,0.235),warm ),
-               schalter * (stil < 0.5 ? 0.62 : 0.81) );
+               schalter * (stil < 0.5 ? 0.62 : 0.81) ) * ( 1.0 - 0.94 * ohneStrom );
   float tag = 1.0 - uIrNacht;
   /* Kasten */
   float tx = r.x > 1e-4 ? ( W - p.x ) / r.x : ( r.x < -1e-4 ? -p.x / r.x : 1e6 );

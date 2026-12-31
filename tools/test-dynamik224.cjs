@@ -84,7 +84,8 @@ test('Stadthaus verliert Dach und Kollision, Schaden übersteht einen Neustart',
   for(let i=0;i<250;i++)a.d.takt(1/60);
   for(const {d,world,m} of [a,haus()]){
    assert.equal(d.liste.get(0).stufe,5);assert.equal(d.stuerze.length,0);
-   assert.ok([...world].every(c=>c.h<=2));
+   // Schuttberg nach Hausgröße, höchstens Mauerecken ragen höher heraus
+   assert.ok([...world].every(c=>c.h<=4.2));assert.ok([...world].some(c=>c.h>1&&c.x0<0&&c.x1>0));
    assert.equal(m.geometry.index.count,0);
   }
   assert.equal(alarme,2);
@@ -104,7 +105,7 @@ test('Turmkern trägt länger als die Außenstützen, Basis bleibt stehen',()=>{
   assert.equal(d.liste.get(0).stufe,basis268?4:5);
   for(let i=0;i<410;i++)d.takt(1/60);
   assert.equal(d.stuerze.length,0);
-  assert.equal([...world].some(c=>c.h>4),basis268);
+  assert.equal([...world].some(c=>c.h>9),basis268);
  }
 });
 for(const [material,limit] of [['Glas',1],['Ziegel',3],['Beton',5],['Stahl',9],['Holz',2]]){

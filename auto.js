@@ -204,7 +204,7 @@
         c.leer=true;
         if(!c.park300)o.fahrerRaus(c,tuer(c,1,1.35));
       }
-      verbeulen(c,ort.x,ort.z,6+kraft*13);
+      verbeulen(c,ort.x,ort.z,6+kraft*13,art);
       if(w.schaden>=100)c.kaputt=true;
     };
     function schaden(c, v) {
@@ -275,11 +275,13 @@
     const _bp = V(), _br = V(), beulen = [];
     function blechTakt() { const B = beulen[0]; if (!B) return; if (WG.vorbereiten(T, B.m)) return; beulen.shift(); WG.beule(T, B.m, B.p, B.r, B.tief); }
     F.verbeulen = (c, x, z, w) => verbeulen(c, x, z, w);
-    function verbeulen(c, x, z, wucht) {
+    /* Teile brechen ab, Vorder- und Hinterwagen knautschen: schrott39.js */
+    const S39 = F.schrott39 = WG && window.CITY_SCHROTT39 ? window.CITY_SCHROTT39(T, { WG, szene: o.szene, boden: (x, z, y) => o.groundY(x, z, y), funken: o.funken, vergiss: (m) => o.vergiss224?.(m), zeit: o.zeit, held: () => F.auto, rauch: o.rauch39, wand: o.wand39, klang: o.klangSchrott39, meldung: (c, t) => { if (F.auto === c) o.popupScreen(t); } }) : null;
+    function verbeulen(c, x, z, wucht, art) {
       if (!WG || (c.beultCd || 0) > o.zeit()) return; c.beultCd = o.zeit() + .12; const m = c.mesh, [hb, hl] = halb(c), dx = x - m.position.x, dz = z - m.position.z, s = Math.sin(m.rotation.y), k = Math.cos(m.rotation.y);
       let l = dx * s + dz * k, q = dx * k - dz * s; if(Math.hypot(l,q)<.05)l=hl; const f = Math.max(Math.abs(l) / hl, Math.abs(q) / hb, .01); l /= f; q /= f; l *= .98; q *= .94;
       _bp.set(q, .72, l); _br.set(Math.abs(q) / hb > .9 && Math.abs(l) / hl < .86 ? -Math.sign(q) : -q / hb * .25, 0, Math.abs(l) / hl > .85 ? -Math.sign(l) : -l / hl * .2).normalize();
-      c.dellen=true;o.vergiss224?.(m);
+      c.dellen=true;o.vergiss224?.(m); if (S39 && art !== 'laser' && art !== 'pfeil') S39.schlag(c, { x: q, y: .72, z: l }, wucht, art);
       /* Zwei Wagen verbeulen sich im selben Augenblick: das Blech wird darum
          auf die naechsten Bilder verteilt statt alles in einem zu rechnen. */
       const B = { m, p: _bp.clone(), r: _br.clone(), tief: klemm(wucht * .0135, .06, .27) }; if (WG.vorbereiten && beulen.length < 24) beulen.push(B); else WG.beule(T, m, B.p, B.r, B.tief);
@@ -471,7 +473,7 @@
     const WG_zu = [];
     /* 3.6: echte Koerper fuer den eigenen Wagen und fuer Angefahrene (fahrwerk36.js).
        Ohne Rapier oder mit der Einstellung "bisher" rechnet weiter physik() oben. */
-    const FW = window.CITY_FAHRWERK36 ? window.CITY_FAHRWERK36(T, o, { F, werte, halb, knall, leute, vergiss: (c) => { const w = verkehr224.get(c); if (w) { loescheMotor(w); verkehr224.delete(c); } } }) : null; F.fw36 = FW;
+    const FW = window.CITY_FAHRWERK36 ? window.CITY_FAHRWERK36(T, o, { F, werte, halb, knall, leute, schrott: S39, vergiss: (c) => { const w = verkehr224.get(c); if (w) { loescheMotor(w); verkehr224.delete(c); } } }) : null; F.fw36 = FW;
     const LEER = { gas: 0, brems: 0, lenk: 0, hand: false };
     function schritt(dt) {
       dienst?.takt(dt);
@@ -480,7 +482,7 @@
         if(!c.mesh||c.aus||!o.cars.includes(c)){loescheMotor(w);verkehr224.delete(c);continue}
         if(w.schaden>=28&&w.heiss<24)motor(c,w,dt);
       }
-      F.rausCd = Math.max(0, F.rausCd - dt); if (WG) { WG.takt(T, dt); blechTakt(); } if (o.kippen && (F.wagen.length || o.kippen().liste.length)) o.kippen().takt(dt);
+      F.rausCd = Math.max(0, F.rausCd - dt); if (WG) { WG.takt(T, dt); if (beulen.length) blechTakt(); else if (S39) S39.takt(dt); if (S39 && beulen.length && S39.rollt.length) S39.takt(dt, true); } if (o.kippen && (F.wagen.length || o.kippen().liste.length)) o.kippen().takt(dt);
       if (F.druck) { const D = F.druck; D.t += dt; if (!o.haelt() || !darf()) { F.druck = null; if (darf()) ein(D.k, 'normal'); } else if (D.t > .26) { F.druck = null; ein(D.k, art(D.k) === 'bus' ? 'normal' : 'reissen'); } }
       for (let i = WG_zu.length - 1; i >= 0; i--) if ((WG_zu[i][1] -= dt) <= 0) { WG.oeffnen(WG_zu[i][0], false, 11); WG_zu.splice(i, 1); }
       let ich = null; if (F.auto) { const w = F.auto.held; ich = o.eingabe(); if (w.ein || w.t < .45) { ich.gas = ich.lenk = 0; ich.brems = 0; ich.hand = true; } else w.rollt = false; }

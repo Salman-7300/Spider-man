@@ -40,7 +40,7 @@
         vx: w ? c.vx || 0 : Math.sin(g) * fahrt, vz: w ? c.vz || 0 : Math.cos(g) * fahrt, wy: w ? w.dGier || 0 : 0, raeder,
         /* Wagen mit eigenem Fahrer kennen nur die Strecke, nicht die Physik: sie bekommen Reifen, mit denen ihr Plan aufgeht. */
         K: c.ki ? { mu: 1.75, zug: W0.kraft, vmax: W0.vmax, wank: .25, sp: .45 } : null });
-      k.art = art; k.c = c; c.k36 = k; k.kiWagen = !!c.ki; raeder.forEach((r, i) => { k.raeder[i].q = r.q; k.raeder[i].schaden = c.reifen36 ? c.reifen36[i] || 0 : 0; }); merke(c, k); return k;
+      k.art = art; k.c = c; c.k36 = k; k.kiWagen = !!c.ki; raeder.forEach((r, i) => { k.raeder[i].q = r.q; k.raeder[i].ab = !!(r.q && r.q.ab39); k.raeder[i].schaden = c.reifen36 ? c.reifen36[i] || 0 : 0; }); merke(c, k); return k;
     }
     function ab(c) {
       const k = c.k36; if (!k) return; c.k36 = null; W.S.ab(k); for (const r of k.raeder) if (r.q) r.q.steer.position.y = r.q.y36 - (k.U[1] > .8 ? klemm(r.weg || 0, -.06, .05) : 0);
@@ -69,6 +69,8 @@
       if (w) A.knall(c, w, wu, s.x, s.y, s.z); else if (wu > 7) F.treffer224(c, s, Math.min(2.6, (wu - 6) * .064)); else if (wu > 4.2) F.verbeulen(c, s.x, s.z, wu * .9);
       /* Ein harter Schlag am Rad kostet genau diesen Reifen. */
       if (wu > 8.5) { const m = c.mesh.position, dx = s.x - m.x, dz = s.z - m.z, l = dx * k.fx + dz * k.fz, q = dx * k.fz - dz * k.fx; for (const r of k.raeder) if (Math.hypot(r.x - q, r.z - l) < 1.15) { r.schaden = klemm(r.schaden + (wu - 7.5) * .05, 0, 1); (c.reifen36 ||= [])[k.raeder.indexOf(r)] = r.schaden; if (r.schaden > .7 && !r.platt) { r.platt = true; if (F.auto === c) o.popupScreen('Reifen geplatzt'); o.funken(V(r.px, r.py + .3, r.pz), .8, 0xffd9a0); } } }
+      /* Gegen ein Haus: Die Wand leidet nach Gewicht und Tempo */
+      if (s.art === 'wand' && wu > 5.5 && o.hausStoss && o.hausStoss(V(s.x, s.y, s.z), k.K.masse * wu * wu / 840000)) W.S.waendeNeu();
       if (!a || a === c) return;
       if (!a.k36 && a.mesh) {                                              // Einsatzwagen und Fluchtwagen bleiben auf ihrer Bahn, werden aber verrueckt
         const q = a.mesh.position; q.x -= s.nx * wu * .10; q.z -= s.nz * wu * .10; a.tempoJetzt = 0; a.kurve = 1.5; if (wu > 7) F.treffer224(a, s, Math.min(2.6, (wu - 6) * .064)); else if (wu > 5) F.verbeulen(a, s.x, s.z, wu * .9);
@@ -89,12 +91,23 @@
       for (const r of k.raeder) {
         const q = r.q; if (!q) continue; const y = q.y36 - (r.weg === undefined ? 0 : r.weg) - (r.platt ? .05 : 0); q.steer.position.y += (y - q.steer.position.y) * Math.min(1, dt * 26); if (q.front) q.steer.rotation.y = k.lenk; if (r.block || !flach) q.roll.rotation.x -= k.vl * Math.min(dt, .1) / rad;
       }
+      if (A.schrott) { const zeig = k.U[1] < .86 || k.luft > .35; if (zeig !== !!k.unter39) { k.unter39 = zeig; A.schrott.unterboden(m, zeig); } for (const r of k.raeder) if (r.ab && r.kontakt && Math.abs(k.vl) > 2 && (r.fk = (r.fk || 0) - dt) <= 0) { r.fk = .06; o.funken(V(r.px, r.py + .04, r.pz), .45, 0xffb45a); } }
       if (R && R.brake && (k.E.brems > .1 && k.vl > .3 || k.E.hand)) R.brake.color.setHex(0xff4038);
       if (k.schabt > 0) { k.schabt -= dt; if (Math.hypot(k.v.x, k.v.z) > 2.5 && (k.fk = (k.fk || 0) - dt) <= 0 && k.stoss) { k.fk = .07; o.funken(V(k.stoss.x, k.stoss.y + .05, k.stoss.z), .5, 0xffc27a); } }
     }
 
     /* ================= Umgekippt ================= */
     const _q = new T.Quaternion(), _e = new T.Euler();
+    /* ================= Druckwelle, Fels, Blitz: Kräfte werfen Wagen =================
+       [waagerecht, hoch] in m/s für einen Wagen von 1,4 t. Schwere Wagen fliegen entsprechend weniger. */
+    const SCHUB = { explosion: [6.2, 5.4], rakete: [4.8, 3.4], kern: [9.5, 6.2], wucht: [4.2, 5.6], fels: [5.6, 2.4], stoss: [4, 1.7], blitz: [2.2, 1.9], donner: [4.2, 4.6], sturm: [2.6, 3.0], spreng: [3.8, 2.8], birne: [6, 2.2], speer: [1.7, .7] }; W.SCHUB = SCHUB;
+    W.schleudern = function (c, ort, kraft, art) {
+      const s = SCHUB[art]; if (!s || !(kraft > .05) || !c || !c.mesh || c.aufgeladen300 || !W.an() || (c.schub39 || 0) > o.zeit()) return false; const m = c.mesh.position; if (Math.hypot(m.x - P.pos.x, m.z - P.pos.z) > 140) return false;
+      const k = c.k36 || (c.held ? auf(c) : befreie(c)); if (!k) return false; c.schub39 = o.zeit() + (art === 'sturm' ? .12 : .22); const f = klemm(kraft, 0, 1.6) / Math.pow(k.K.masse / 1400, .8) * (c === F.auto ? .55 : 1), dx = m.x - ort.x, dz = m.z - ort.z, l = Math.hypot(dx, dz) || 1;
+      const ux = dx / l, uz = dz / l, wy = s[1] * f, arm = Math.abs(ux * k.fx + uz * k.fz) * k.hl * .5 + Math.abs(ux * k.fz - uz * k.fx) * k.hb * .85, traeg = .30 + arm * arm * .55, dreh = klemm(wy * .34 * arm / traeg, 0, 5.2);
+      /* Die nahe Seite hebt zuerst ab: Reicht der Schwung, überschlägt er sich. */
+      W.S.wurf(k, ux * s[0] * f, wy, uz * s[0] * f, uz * dreh, klemm((dx * k.fx + dz * k.fz) * (dx * k.fz - dz * k.fx) * .12, -1, 1) * f, -ux * dreh); k.still = 0; k.t36 = 0; W.zahl.geworfen = (W.zahl.geworfen || 0) + 1; return true;
+    };
     function kippen(c, k, dt) {
       if (k.dreh36) {
         const D = k.dreh36; D.t += dt; const u = klemm(D.t / D.d, 0, 1), s = u * u * (3 - 2 * u); _q.copy(D.q0).slerp(D.q1, s); W.S.lage(k, D.x, D.y0 + (D.y1 - D.y0) * s + Math.sin(Math.PI * u) * .55, D.z, { x: _q.x, y: _q.y, z: _q.z, w: _q.w });
@@ -160,7 +173,7 @@
         const L = W.liegt[i], c = L.c, m = c.mesh; L.t += dt; if (!m || c.held || c.k36 || c.aufgeladen300 || !c.schub && !c.kaputt) { W.liegt.splice(i, 1); continue; } const w = c.schaden300; if (w && w.brand300) continue;
         const d = Math.hypot(m.position.x - P.pos.x, m.position.z - P.pos.z), da = !!(o.imBild && o.imBild(m.position));
         if (!(d > 95 && !(d < 150 && da)) && !(L.t > 35 && d > 32 && !da)) { if (!c.kaputt && !c.leer && L.t > 2.2 && L.n < 3 && _o.set(0, 1, 0).applyQuaternion(m.quaternion).y > .85) { W.liegt.splice(i, 1); heim(c, L); } continue; }
-        W.liegt.splice(i, 1); A.vergiss(c); c.schub = null; c.kaputt = false; c.leer = false; c.blinkt = 0; c.schaden300 = null; c.reifen36 = null; c.kurve = 0; c.kreuzung = null; m.visible = false; m.rotation.set(0, c.axis === 'x' ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : c.dir > 0 ? 0 : Math.PI, 0); if (c.axis === 'x') m.position.set(c.s, 0, c.lane); else m.position.set(c.lane, 0, c.s);
+        W.liegt.splice(i, 1); A.vergiss(c); if (m.userData.schrott39 && o.neuerWagen) { A.schrott && A.schrott.vergiss(c); o.neuerWagen(c); } c.schub = null; c.kaputt = false; c.leer = false; c.blinkt = 0; c.schaden300 = null; c.reifen36 = null; c.kurve = 0; c.kreuzung = null; c.mesh.visible = false; c.mesh.rotation.set(0, c.axis === 'x' ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : c.dir > 0 ? 0 : Math.PI, 0); if (c.axis === 'x') c.mesh.position.set(c.s, 0, c.lane); else c.mesh.position.set(c.lane, 0, c.s);
       }
     }
 
