@@ -31,7 +31,8 @@ function schneide(T,m,b,innen=false){
  const inv=m.matrixWorld.clone().invert();
  const min=new T.Vector3(b.x0,b.y0,b.z0),max=new T.Vector3(b.x1,b.y1,b.z1);
  if(!g.boundingBox)g.computeBoundingBox();
- if(!g.boundingBox.intersectsBox(new T.Box3(min,max).applyMatrix4(inv)))return false;
+ const nah=new T.Box3(min,max).applyMatrix4(inv);
+ if(!g.boundingBox.intersectsBox(nah))return false;
  // Originalindizes bleiben für alle vollständig intakten Dreiecke erhalten.
  const neu=[],zusatz=[],gruppen=[],v=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
  let anders=false;
@@ -55,10 +56,16 @@ function schneide(T,m,b,innen=false){
    }
  }
  const lerp=(a,c,u)=>a.map((n,i)=>n+(c[i]-n)*u);
+ // Fast alle Dreiecke liegen weit weg vom Schnitt. Sie scheiden vorab an der lokalen Kiste
+ // aus, ohne Vektoren und Matrizen. Der genaue Test unten bleibt unverändert.
+ const A=nah.expandByScalar(.002).min,B=nah.max;
+ const roh=!P.isInterleavedBufferAttribute&&!P.normalized&&P.itemSize===3?P.array:null;
+ const fern=(i,k,l,o,a,b)=>{const p=roh[i*3+o],q=roh[k*3+o],r=roh[l*3+o];return p<a&&q<a&&r<a||p>b&&q>b&&r>b};
  for(const gr of g.groups.length?g.groups:[{start:0,count:idx?.length??P.count,materialIndex:0}]){
   const start=neu.length;
   for(let j=gr.start;j<gr.start+gr.count;j+=3){
    const ia=idx?idx[j]:j,ib=idx?idx[j+1]:j+1,ic=idx?idx[j+2]:j+2;
+   if(roh&&(fern(ia,ib,ic,0,A.x,B.x)||fern(ia,ib,ic,2,A.z,B.z)||fern(ia,ib,ic,1,A.y,B.y))){if(!innen)neu.push(ia,ib,ic);continue}
    v[0].fromBufferAttribute(P,ia).applyMatrix4(m.matrixWorld);
    v[1].fromBufferAttribute(P,ib).applyMatrix4(m.matrixWorld);
    v[2].fromBufferAttribute(P,ic).applyMatrix4(m.matrixWorld);
@@ -84,19 +91,20 @@ function schneide(T,m,b,innen=false){
   if(g.groups.length)gruppen.push({start,count:neu.length-start,materialIndex:gr.materialIndex});
  }
  if(!anders)return false;
- const h=new T.BufferGeometry(),ids=[],map=new Map();
+ const h=new T.BufferGeometry(),ids=[],map=new Int32Array(P.count+zusatz.length);
  // Kacheln teilen oft große Attribute. Nur die benutzten Punkte übernehmen.
  for(let j=0;j<neu.length;j++){
-  const id=neu[j];if(!map.has(id)){map.set(id,ids.length);ids.push(id)}
-  neu[j]=map.get(id);
+  const id=neu[j];if(!map[id])map[id]=ids.push(id);
+  neu[j]=map[id]-1;
  }
  for(const [name,A] of Object.entries(attr)){
   const s=A.itemSize,src=A.array,buf=new src.constructor(ids.length*s);
-  const read=(i,j)=>A.isInterleavedBufferAttribute?src[i*A.data.stride+A.offset+j]:src[i*s+j];
+  const weite=A.isInterleavedBufferAttribute?A.data.stride:s,ab=A.isInterleavedBufferAttribute?A.offset:0;
   let o=0;
   for(const id of ids){
-   const w=zusatz[id-P.count];
-   for(let j=0;j<s;j++)buf[o++]=w?read(w[3],j)*w[6]+read(w[4],j)*w[7]+read(w[5],j)*w[8]:read(id,j);
+   if(id<P.count){for(let j=0,q=id*weite+ab;j<s;j++)buf[o++]=src[q++];continue}
+   const w=zusatz[id-P.count],x=w[3]*weite+ab,y=w[4]*weite+ab,z=w[5]*weite+ab;
+   for(let j=0;j<s;j++)buf[o++]=src[x+j]*w[6]+src[y+j]*w[7]+src[z+j]*w[8];
   }
   h.setAttribute(name,new T.BufferAttribute(buf,s,A.normalized));
  }
@@ -678,7 +686,8 @@ function stadt(T,o){
    const menge=o.spar()?12:24, batch=new T.InstancedMesh(kasten,beton,menge);
    gruppe.add(batch);batch.frustumCulled=false;
    const tmp=new T.Object3D();
-   const phys=stuerze.length<2&&globalThis.CITY_PHYSIK237?.welt?.platten257?.(menge,u-l,b.y1);
+   // Höchstens zwei Einstürze rechnen mit Rapier. Jeder weitere fällt über den festen Ablauf.
+   const phys=stuerze.length<2?globalThis.CITY_PHYSIK237?.welt?.platten257?.(menge,u-l,b.y1):null;
    const hoch=turm&&stufe===5;
    const ende=fallziel?Math.max(3.5,Math.sqrt(b.y1/7)+1.4):hoch?6.6:stufe===5?3.6:2.9;
    let wolken=0;

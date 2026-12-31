@@ -284,14 +284,14 @@
       if (K.bogenT > 0) K.bogenT -= dt; if (K.zielE) { if (A.lebt(K.zielE)) (K.zielOrt || (K.zielOrt = V())).copy(A.mitte(K.zielE)); else K.zielE = null; }
       if ((gefahrT -= dt) <= 0) { gefahrT = .3; K.gefahr = G.some((e) => A.lebt(e) && (e.state === 'chase' || e.target === 'player') && e.pos.distanceTo(p.pos) < 17); } if (K.gefahr && K.bogenT < 1.2) K.bogenT = 1.2;
       const film = o.film && o.film(); if (film && film.an) { const C = film.bogen && film.bogen('held', dt, v); if (C) S1.bild(dt * (film.an.tempo || 1), v, C); else S1.aus(); return; }
-      if (!v || !v.knochen || !v.root || !v.root.visible || o.zu()) { S1.aus(); return; } const nah = nahBild(dt, v), schwebt = K.flug && !S1.auftrag && S1.halt <= .05, kletter = p.state === 'climb' || !!p.wandlauf, zielt = K.zieht || !!K.meister;
+      if (!v || !v.knochen || !v.root || !v.root.visible || o.zu()) { S1.aus(); return; } const nah = nahBild(dt, v); o.flussNach?.(v, dt); const schwebt = K.flug && !S1.auftrag && S1.halt <= .05, kletter = p.state === 'climb' || !!p.wandlauf, zielt = K.zieht || !!K.meister;
       for (const k in C1) delete C1[k]; Object.assign(C1, { yaw: p.facing, pos: p.pos, boden: p.onGround && !K.flug, bodenY: (x, z, y) => o.boden(x, z, y + .5), tempo: Math.hypot(p.vel.x, p.vel.z), ziel: K.zielOrt, zielt, spann: K.meister ? 1 : K.spann, kampf: K.bogenT > 0 && !kletter && !K.flug, inHand: K.bogenT > 0 && !kletter || K.flug, frei: schwebt, quer: !!K.rutsch, kant: K.meister ? .10 : undefined }); if (K.dachHalt > 0) { K.dachHalt -= dt; Object.assign(C1, { inHand: true, kampf: false, frei: true }); } if (nah) Object.assign(C1, nah, { inHand: true, kampf: false });
       if (K.flug && !schwebt) { C1.beine = false; }
       /* Laeuft sie quer zum Ziel, dreht sie sich weit genug mit */
       if ((zielt || S1.auftrag || S1.halt > .1) && K.zielOrt && !nah && (!K.flug || K.salto)) { const w = Math.atan2(K.zielOrt.x - p.pos.x, K.zielOrt.z - p.pos.z), d = Math.atan2(Math.sin(w - p.facing), Math.cos(w - p.facing)), g_ = 1.15; if (Math.abs(d) > g_) p.facing += (d - Math.sign(d) * g_) * (1 - Math.exp(-dt * 22)); }
       S1.bild(dt, v, C1); if (K.meister && S1.bogen.visible) { const h = S1.griff; if (Math.random() < .7) A.funke(tmp.copy(h).add(tmp2.set(zu() * .5, zu() * .6, zu() * .5)), tmp3.set(0, .5, 0), .05, .4, null, false, 0); }
     }
-    K.vorher = () => { S1.vorher(); S2.vorher(); };
+    K.vorher = () => { S1.vorher(); S2.vorher(); o.flussVor?.(); };
     /* Zielzeichen des Seilpfeils: nur wenn man ihn gerade brauchen koennte */
     let markeT = 0, markeZ = null; function markeTakt(dt) {
       if ((markeT -= dt) <= 0) { markeT = .12; markeZ = null; if (!K.seil && !K.rutsch && !K.salto && K.seilCd <= 0 && !K.gefahr && !o.gesperrt() && !p.dead && (!p.onGround || o.kam().neig < .02 || p.pos.y > 6)) { const z = seilOrt(true); if (z && z.ziel.distanceTo(p.pos) > 9 && z.ziel.y > .6) markeZ = z.ziel; } } marke.visible = !!markeZ; if (markeZ) { marke.position.copy(markeZ); marke.quaternion.copy(o.kamera.quaternion); marke.scale.setScalar(.011 * marke.position.distanceTo(o.kamera.position) + .03); }

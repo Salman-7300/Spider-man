@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 3.5.0</title>
+<title>City Swing 3.5.1</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -284,8 +284,8 @@
   kbd { font:600 11px/1.5 'Segoe UI',sans-serif; letter-spacing:.025em; color:#e9eff4; background:#ffffff0c; border:1px solid #ffffff2c; border-bottom-width:2px; border-radius:4px; padding:4px 7px; display:inline-block; }
   .panel-note { color:#b5c5d6; font-size:13px; line-height:1.55; }
   .menu-modal { position:fixed; inset:0; z-index:24; background:#040c16dd; backdrop-filter:blur(9px); align-items:center; justify-content:center; padding:20px; }
-  #controls .box, #settings .box, #fortschritt .box { background:#0f1c2a; border:1px solid #304152; border-radius:10px; padding:30px; width:min(730px,94vw); max-height:88vh; max-height:88dvh; overflow:auto; box-shadow:0 25px 90px #0008; }
-  #controls h2, #settings h2, #fortschritt h2 { font-size:30px; letter-spacing:-.03em; color:#f1f0e8; margin-bottom:20px; }
+  #controls .box, #mitwirkende .box, #settings .box, #fortschritt .box { background:#0f1c2a; border:1px solid #304152; border-radius:10px; padding:30px; width:min(730px,94vw); max-height:88vh; max-height:88dvh; overflow:auto; box-shadow:0 25px 90px #0008; }
+  #controls h2, #mitwirkende h2, #settings h2, #fortschritt h2 { font-size:30px; letter-spacing:-.03em; color:#f1f0e8; margin-bottom:20px; }
   .control-tabs { display:flex; gap:5px; flex-wrap:wrap; border-bottom:1px solid #304152; padding-bottom:12px; }
   .control-tabs button { padding:9px 12px; border:0; border-radius:4px; color:#a1b2c0; background:transparent; font-size:12px; }
   .control-tabs button[aria-selected=true] { color:#0a222a; background:#77d2c8; }
@@ -303,15 +303,15 @@
   #settings .hinweis { color:#a4b5c4; opacity:1; }
   #settings, #fortschritt { backdrop-filter:blur(9px); }
   @media(max-width:700px) {
-    #controls .box, #settings .box, #fortschritt .box { padding:20px; }
+    #controls .box, #mitwirkende .box, #settings .box, #fortschritt .box { padding:20px; }
     .key-list>div { grid-template-columns:1fr; gap:7px; }
     #settings .zeile { flex-wrap:wrap; gap:9px; }
     #settings .zeile label { flex-basis:100%; }
     .control-tabs button { flex:1 1 40%; }
   }
 </style>
-<link rel="stylesheet" href="city-ui.css?v=1141">
-<link rel="stylesheet" href="puls.css?v=161">
+<link rel="stylesheet" href="city-ui.css?v=30510">
+<link rel="stylesheet" href="puls.css?v=30510">
 <style>
 #transit{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:rgba(6,19,32,.96);color:white;padding:10px 17px;border-radius:6px;border-left:4px solid #78e7c2;box-shadow:0 6px 24px #0005;font:650 clamp(12px,1vw,16px)/1.4 system-ui;text-align:center;max-width:85vw;width:max-content;white-space:pre-wrap}
 #transit button{display:none;background:#d8fff2;border:0;border-radius:4px;color:#0b1c21;font-weight:700;padding:10px;margin:6px 3px;pointer-events:auto}
@@ -393,7 +393,23 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>3.5.0</b></span><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>3.5.1</b></span><button type="button" class="menu-dank" data-menu="mitwirkende">Mitwirkende &amp; Lizenzen</button><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+</div>
+
+<!-- Einige Vorlagen verlangen, dass ihr Urheber genannt wird. Belege: docs/MODELL-QUELLEN.md, docs/MOCAP231.md, assets/ton/QUELLEN.md -->
+<div id="mitwirkende" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="mitwirkende-title" style="display:none">
+  <div class="box">
+    <h2 id="mitwirkende-title">Mitwirkende und Lizenzen</h2>
+    <dl class="key-list">
+      <div><dt>Gebäude</dt><dd>„Brownstone Building Set – Low poly model“ und „Downtown Buildings Set – Low Poly model“ von <strong>Daniel Zhabotinsky</strong> (@DanielZhabotinsky), <a href="https://sketchfab.com/3d-models/brownstone-building-set-low-poly-model-b15e6344acd844eabc823e1cc8332574" target="_blank" rel="noopener">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC Attribution</a>. Für das Spiel angepasst.</dd></div>
+      <div><dt>Straßenobjekte</dt><dd>Quaternius, Downtown City MegaKit (CC0)</dd></div>
+      <div><dt>Bewegungen</dt><dd>Mesh2Motion (CC0). Dazu Aufnahmen von mocap.cs.cmu.edu: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</dd></div>
+      <div><dt>Musik (CC0)</dt><dd>HoliznaCC0, Zane Little Music, Emma_MA, cynicmusic, Juhani Junkala, vitalezzz, CodeManu, Eldritch Grim, Kistol</dd></div>
+      <div><dt>Geräusche (CC0)</dt><dd>freesound.org und opengameart.org, darunter Independent.nu, qubodup, rubberduck, looneybits und Till Behrend</dd></div>
+      <div><dt>Technik</dt><dd>Three.js, meshoptimizer und inkjs (MIT), Rapier und Basis Universal (Apache 2.0)</dd></div>
+    </dl>
+    <button data-close="mitwirkende" class="modal-close">Zurück zum Menü</button>
+  </div>
 </div>
 
 <div id="controls" class="menu-modal" role="dialog" aria-modal="true" aria-labelledby="controls-title" style="display:none">
@@ -717,8 +733,8 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="film.js?v=9"></script>
 <script src="ruestung.js?v=1"></script>
 <script src="orkan.js?v=30500"></script>
-<script src="bogen.js?v=1930"></script>
-<script src="sehne.js?v=8"></script>
+<script src="bogen.js?v=30510"></script>
+<script src="sehne.js?v=30510"></script>
 <script src="fels.js?v=1"></script>
 <script src="dachpose.js?v=1"></script>
 <script src="steig.js?v=1"></script>
@@ -740,7 +756,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="reflex.js?v=1"></script>
 <script src="nachrichten.js?v=1"></script>
 <script src="funk.js?v=1"></script>
-<script src="rennen.js?v=3"></script>
+<script src="rennen.js?v=30510"></script>
 <script src="lift.js?v=1"></script>
 <script src="base.js?v=7"></script>
 <script src="formen.js?v=3"></script>
@@ -755,7 +771,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="midtown.js?v=29000"></script>
 <script src="quartiere.js?v=1201"></script>
 <script src="mission-interiors.js"></script>
-<script src="menu.js?v=2000"></script>
+<script src="menu.js?v=30510"></script>
 <script src="schutz.js?v=2"></script>
 <script src="newyork.js?v=29000"></script>
 <script src="westufer.js?v=3"></script>
@@ -784,7 +800,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="leute.js?v=12"></script>
 <script src="auftrag.js?v=4"></script>
 <script src="gegner.js?v=3"></script>
-<script src="fluss.js?v=2"></script>
+<script src="fluss.js?v=30510"></script>
 <script src="mocap231.js?v=23100"></script>
 <script src="bewegung231.js?v=23300"></script>
 <script src="reborn.js?v=23000"></script>
@@ -812,9 +828,9 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="viertel190.js?v=1900"></script>
 <script src="funken190.js?v=1900"></script>
 <script src="physik237.js?v=29000"></script>
-<script src="dynamik224.js?v=30500"></script>
+<script src="dynamik224.js?v=30510"></script>
 <output hidden id="fps230" style="position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:5px 10px;background:#071527db;color:#a6f1e4;font:600 12px monospace;border-radius:6px;pointer-events:none;z-index:60;white-space:nowrap"></output>
-<script src="game.js?v=30500"></script>
+<script src="game.js?v=30510"></script>
 
 </body>
 </html>

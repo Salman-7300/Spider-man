@@ -59,7 +59,7 @@
   .menu-nav { margin-top:.8vh; }
   .menu-nav button { height:clamp(34px,5.35vh,46px); }
 }
-#schwerWert { margin-left:-.35em; color:var(--amber); }
+#schwerWert { margin-left:.1em; color:var(--amber); }
 @media (max-height:570px) and (orientation:landscape) {
   #overlay { --edge:6vw; }
   .menu-shell { width:min(45vw,320px); padding:5vh 0; }

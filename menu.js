@@ -4,7 +4,7 @@
   else root.WEB_HERO_MENU = factory(document);
 })(typeof window === 'object' ? window : this, function (doc) {
   'use strict';
-  const ids = ['controls', 'settings', 'fortschritt'];
+  const ids = ['controls', 'settings', 'fortschritt', 'mitwirkende'].filter(id => doc.getElementById(id));
   const overlay = doc.getElementById('overlay');
   let hooks = {}, previousFocus = null;
   const active = () => ids.find(id => doc.getElementById(id).style.display === 'flex');
@@ -22,7 +22,8 @@
     if (id === 'fortschritt' && hooks.progress) hooks.progress();
     const panel = doc.getElementById(id);
     const first = panel.querySelector('[aria-selected=true]') || panel.querySelector('button, input, select');
-    if (first) first.focus();
+    if (first) first.focus({ preventScroll: true });
+    const box = panel.querySelector('.box'); if (box) box.scrollTop = 0;      // lange Tafeln beginnen oben
   }
   for (const button of doc.querySelectorAll('[data-menu]')) {
     button.addEventListener('click', () => open(button.dataset.menu));
@@ -55,7 +56,7 @@
       e.preventDefault(); e.stopImmediatePropagation(); closeAll(); return;
     }
     if (e.key !== 'Tab') return;
-    const elements = Array.from(doc.getElementById(id).querySelectorAll('button, input, select, [tabindex="0"]'))
+    const elements = Array.from(doc.getElementById(id).querySelectorAll('button, input, select, a[href], [tabindex="0"]'))
       .filter(el => !el.disabled && el.tabIndex >= 0 && !el.closest('[hidden]'));
     const first = elements[0], last = elements[elements.length - 1];
     if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }

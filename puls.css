@@ -70,3 +70,22 @@
 #hud:not(.amPier) #wechsel{transform:scale(.82);transform-origin:left bottom;bottom:60px}
 #hud #combo{transform:scale(.85);transform-origin:right top}
 #hud #hint:focus-visible{outline:2px solid #ffc874}
+/* Mitwirkende: die Namen muessen im Spiel zu finden sein, auch auf dem Handy */
+.menu-dank{background:none;border:0;padding:6px 2px;color:#cfd8e6;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.menu-dank:hover,.menu-dank:focus-visible{color:#ffbd53}
+#mitwirkende a{color:#89e1ee}
+#mitwirkende .key-list>div{grid-template-columns:140px 1fr;align-items:start}
+#mitwirkende .key-list dt{font-size:14px;color:#a6e9fa}
+#mitwirkende .key-list dd{font-size:14px;margin:0}
+@media(max-width:560px){#mitwirkende .key-list>div{grid-template-columns:1fr;gap:4px}}
+/* Handy quer: das ganze Menue passt ohne Rollen auf 360 Pixel Hoehe */
+@media(max-height:490px) and (orientation:landscape){
+ #overlay .menu-shell{padding-block:8px;margin:auto 0}
+ #overlay #title{width:min(40%,136px);margin:0 0 8px}
+ #overlay #stadtStand{display:none}
+ #overlay .start-action,#overlay #clickmsg{height:44px;min-height:0}
+ #overlay .menu-nav{margin-top:6px;gap:4px}
+ #overlay .menu-nav button{height:clamp(36px,10.2vh,42px);min-height:0;font-size:12.5px;white-space:nowrap}
+ #overlay .menu-footer{display:block;position:absolute;right:max(14px,env(safe-area-inset-right));bottom:8px;padding:0;width:auto}
+ #overlay .menu-footer span{display:none}
+}

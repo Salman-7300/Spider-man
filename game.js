@@ -19843,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.5.0 · Tragende Säulen';
+const BAU_STAND = '3.5.1 · Feinschliff';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -30597,8 +30597,32 @@ function flugHaltung(v,dt) {
   v.root.updateMatrixWorld(true);
 }
 
+/* Am Boden und in der Luft laufen Haltungswechsel des Helden aus, statt zu
+   springen (fluss.js). An Seil und Wand liegt die Hand auf den Punkt genau,
+   in Filmen wird geschnitten: dort nur mitlesen. */
+function heldFluss(dt) {
+  if (!FLUSS || !heroVisual.knochen) return;
+  if (!heroVisual.root.visible || player.dead || FILM?.an || INTRO?.an) { FLUSS.vergiss(heroVisual); return; }
+  const frei = (player.state === 'ground' || player.state === 'air') && !player.fadenZiel && !player.zug && !heroVisual.schrittAus
+    && !(FINISHER && FINISHER.an) && !(GANGKAMPF && GANGKAMPF.fest);
+  if (!frei) { FLUSS.merke(heroVisual, dt); return; }
+  // Bis zum Kontakt schnell aufholen, sonst käme die Faust hinter dem Treffer an.
+  FLUSS.nachher(heroVisual, dt, player.attack ? (player.attack.hitDone ? .11 : .055) : player.hitT > 0 ? .08 : .14, true);
+}
+/* Legt ein Held danach eine eigene Schlaghaltung darueber (SEHNEs Bogenhiebe),
+   braucht sie ihr eigenes Gedaechtnis. Laeuft, bevor die Waffe an die Hand kommt. */
+let heldFluss2 = null, heldFluss2T = -1;
+function heldFlussVor() { if (FLUSS && heldFluss2) FLUSS.vorher(heldFluss2); }
+function heldFlussNach(v, dt) {
+  if (!FLUSS || !v || v !== heroVisual) return;
+  if (!heldFluss2 || heldFluss2.knochen !== v.knochen) heldFluss2 = { knochen: v.knochen, root: v.root };
+  if (elapsed - heldFluss2T > dt * 1.5 + .001) FLUSS.vergiss(heldFluss2);
+  heldFluss2T = elapsed;
+  if (player.state === 'ground' || player.state === 'air') FLUSS.nachher(heldFluss2, dt, .09, true); else FLUSS.merke(heldFluss2, dt);
+}
 function updateHeroVisual(dt) {
   if (!heroVisual) return;
+  if (FLUSS) FLUSS.vorher(heroVisual);
   flugWechsel(heroVisual);
   const wechsel=heroVisual.wandWechsel;
   if (wechsel?.boden && wechsel.bild && player.state==='kante') {
@@ -31345,6 +31369,7 @@ function updateHeroVisual(dt) {
   /* Ganz zum Schluss: nachmessen, ob etwas in der Fassade steckt. */
   wandFreiraum(dt);
   wandSchrittLoesen(heroVisual,dt);
+  heldFluss(dt);
   // Erst nach der letzten Körperkorrektur kann der Faden deckungsgleich
   // mit der Faust liegen, auch bei einem neuen Griff mitten im Salto.
   gripStrand.visible = false;
@@ -53836,6 +53861,8 @@ function dynamikStart224(){
         const u=m.userData, k=u.kiste;
         if(k&&(k[3]<b.x0||k[0]>b.x1||k[5]<b.z0||k[2]>b.z1))continue;
         if(u.voll)m.geometry=u.voll;
+        // Kacheln teilen die Punkte der ganzen Stadt. Ihre eigene Kiste ist bekannt.
+        if(k&&!m.geometry.boundingBox)m.geometry.boundingBox=new THREE.Box3(new THREE.Vector3(k[0],k[1],k[2]),new THREE.Vector3(k[3],k[4],k[5]));
         if(window.CITY_DYNAMIK.schneide(THREE,m,b)){
           u.marken=null;u.voll=u.L=null;u.bruch224=true;STAPEL?.entnehme224?.(m);
         }
@@ -54001,7 +54028,7 @@ function eigenAngebotTakt(dt) {
     for (let n = 0; n < 40 && !ort; n++) { const w = MEGA_ZUFALL.zahl() * 6.28, d = 55 + MEGA_ZUFALL.zahl() * 110, q = AUFTRAG.o.gehweg(player.pos.x + Math.sin(w) * d, player.pos.z + Math.cos(w) * d); if (q && !evImBlick(q.x, q.z)) ort = q; } if (!ort) return;
     E.id = id; E.held = HELDEN.jetzt; E.ort = V3(ort.x, groundY(ort.x, ort.z, 2), ort.z); E.g = stadtOptik(() => eigenZeichen(HELDEN.held(E.held))); E.g.position.copy(E.ort); scene.add(E.g);
   }
-  E.g.visible = true; const k = E.g.userData; k.stern.rotation.y += dt * 1.6; k.stern.position.y = 1.75 + .10 * Math.sin(elapsed * 2.2); k.ring.scale.setScalar(1 + .06 * Math.sin(elapsed * 3)); const d = Math.hypot(E.ort.x - player.pos.x, E.ort.z - player.pos.z), g = clamp(d / 9, 1, 7); k.schild.scale.set(2.3 * g, .72 * g, 1); k.schild.position.y = 2.35 + .55 * g; k.saeule.material.opacity = clamp((d - 14) / 50, 0, 1) * .20;
+  E.g.visible = true; const k = E.g.userData; k.stern.rotation.y += dt * 1.6; k.stern.position.y = 1.75 + .10 * Math.sin(elapsed * 2.2); k.ring.scale.setScalar(1 + .06 * Math.sin(elapsed * 3)); const d = Math.hypot(E.ort.x - player.pos.x, E.ort.z - player.pos.z), g = clamp(d / 9, 1, 7); k.schild.scale.set(2.3 * g, .72 * g, 1); k.schild.position.y = 2.35 + .55 * g; k.saeule.material.opacity = clamp((d - 14) / 50, 0, 1) * .20; k.schild.material.depthTest = d < 40;
   if (d < 90 && !E.gesagt) { E.gesagt = true; popupScreen('⭐ Nur für ' + HELDEN.held(E.held).name + ': ' + EIGEN.titel(E.id) + ' – geh zum Stern'); }
 }
 function eigenZeichen(h) {
@@ -59352,6 +59379,7 @@ function kraefteEinrichten() {
   const heldTasten = Object.create(keys, {KeyQ:{get:waffe}});
   const mit = (id) => ({
     player, enemies, szene: scene, kamera: camera, SFX, tasten: heldTasten, eingabe: inputDir, ist: () => HELDEN.jetzt === id && !(INTRO && INTRO.an), film: () => FILM,
+    flussVor: heldFlussVor, flussNach: heldFlussNach,
     kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: waffe,
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => lerne(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },
@@ -60560,6 +60588,7 @@ function simuliere(dt) {
   if (MANOEVER) MANOEVER.vor();
   if (KRAFT.kobalt && KRAFT.kobalt.vorher) KRAFT.kobalt.vorher();
   if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
+  heldFlussVor();
   if (FAHREN && welt) FAHREN.schritt(dt);
   if(welt && (DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length||DYNAMIK224?.folgen.length))DYNAMIK224.takt(dt);
   updatePlayer(dt);
@@ -60583,6 +60612,8 @@ function simuliere(dt) {
   if (ERSTE) { ersteBremse = 1; ERSTE.takt(dt); }
   if (BASE && welt) BASE.takt(dt);
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
+  // BASALT legt seine Haltungen (Felswurf, Sprung, Fluggriff) ebenfalls erst hier darueber.
+  if (HELDEN && HELDEN.jetzt === 'basalt') heldFlussNach(heroVisual, dt);
   if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); WECHSEL?.haende?.(); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if(wechselBilder.length||wechselAuftraege251.length)wechselVorbereitung251(); }
   if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   eigenAngebotTakt(dt);

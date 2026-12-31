@@ -151,6 +151,7 @@ if (R.ort) return R.ort; const x = linie('x', 4) - 9.4, z = linie('z', 5.72), q 
       const s = stand3; s.q.visible = !R.an && d < 700 && !o.versteckt(); if (!s.q.visible) return; s.t += dt; const h = o.held();
       if (s.held !== h.id) { s.held = h.id; const f = '#' + h.farbe.toString(16).padStart(6, '0'), x = s.c.getContext('2d'); x.clearRect(0, 0, 512, 160); x.fillStyle = 'rgba(8,14,26,.80)'; x.beginPath(); x.roundRect ? x.roundRect(6, 6, 500, 148, 30) : x.rect(6, 6, 500, 148); x.fill(); x.lineWidth = 6; x.strokeStyle = f; x.stroke(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '800 54px Arial'; x.fillText('Zeitrennen', 256, 68); x.font = '600 38px Arial'; x.fillStyle = '#cfe0f2'; x.fillText(h.name + ' · ' + ARTEN[h.id].name, 256, 122); s.schild.material.map.needsUpdate = true; s.ringM.color.setHex(h.farbe); s.saeuleM.color.setHex(h.farbe); }
       const w = klemm(d / 9, 1, 8); s.schild.scale.set(2.5 * w, .78 * w, 1); s.schild.position.y = 3.9 + .55 * w; s.saeuleM.opacity = klemm((d - 14) / 50, 0, 1) * (R.ruft > 0 ? .42 : .16); s.ring.scale.setScalar(1 + .05 * Math.sin(s.t * 3));
+      s.schild.material.depthTest = !(R.ruft > 0 && d > 40);      // gerufen von weitem: durch Haeuser sichtbar, sonst wie jedes Schild davor oder dahinter
       if (d < 60) { const a = s.flagge.geometry.attributes.position, b = s.grund; for (let i = 0; i < a.count; i++) { const x = b[i * 3]; a.array[i * 3 + 2] = Math.sin(x * 4.6 - s.t * 7) * .09 * x + Math.sin(x * 9 - s.t * 11) * .02 * x; } a.needsUpdate = true; }
     }
 

@@ -75,6 +75,19 @@
       S.vorher = function () { for (const b of dran) { const r = alt.get(b); if (b.quaternion.equals(r.nach)) b.quaternion.copy(r.vor); r.an = false; } dran.length = 0; if (hp.b) { if (hp.b.position.equals(hp.nach)) hp.b.position.copy(hp.vor); hp.b = null; } };
       function fass(b) { let r = alt.get(b); if (!r) alt.set(b, r = { vor: Qn(), nach: Qn(), an: false }); if (!r.an) { r.an = true; r.vor.copy(b.quaternion); dran.push(b); } }
       const fertig = () => { for (const b of dran) alt.get(b).nach.copy(b.quaternion); if (hp.b) hp.nach.copy(hp.b.position); };
+      /* Loslassen, Griff zum Koecher, Auflegen: die Arme folgen zuegig, aber ohne von Bild zu Bild umzuklappen.
+         Laeuft, bevor Bogen und Pfeil an die Haende kommen, sonst loesten sie sich voneinander. */
+      const folgt = new Map();
+      function folge(kn, seite, dt) {
+        for (const n of ['arm', 'forearm', 'hand']) {
+          const b = kn[seite + n], r = b && alt.get(b); if (!b) continue; let M = folgt.get(b); if (!M) folgt.set(b, M = { q: Qn(), bild: -9 });
+          const war = S.bildNr - M.bild === 1, an = r && r.an;
+          if (!an) { if (!war || M.q.angleTo(b.quaternion) < .02) continue; fass(b); }   // losgelassen: zurueck in die Grundbewegung gleiten
+          else if (!war) M.q.copy(r.vor);
+          M.bild = S.bildNr;
+          const w = M.q.angleTo(b.quaternion), u = Math.min(1 - Math.exp(-dt * 40), w > 1e-4 ? .46 * dt * 60 / w : 1); M.q.slerp(b.quaternion, u); b.quaternion.copy(M.q); b.updateMatrixWorld(true);
+        }
+      }
       const ort = (b, z) => { b.updateWorldMatrix(true, false); return z.setFromMatrixPosition(b.matrixWorld); };
       function dreh(b, q, w) { if (!b) return; fass(b); b.getWorldQuaternion(q1); q1.premultiply(q); b.parent.getWorldQuaternion(q2); q2.invert().multiply(q1); if (w === undefined || w >= 1) b.quaternion.copy(q2); else b.quaternion.slerp(q2, w); b.updateMatrixWorld(true); }
       function setz(b, qw, w) { fass(b); b.parent.getWorldQuaternion(q2); q2.invert().multiply(qw); if (w >= 1) b.quaternion.copy(q2); else b.quaternion.slerp(q2, w); b.updateMatrixWorld(true); }
@@ -111,7 +124,7 @@
       const zuf = { r: V(), z: V(), g: V(), n: V(), f2: V(), l2: V(), o2: V() };
       S.bild = function (dt, v, C) {
         const kn = v && v.knochen; if (!kn || !kn.lefthand || !kn.righthand || !kn.spine2 || !kn.head || !kn.hips || C.aus) { bogen.visible = auf.visible = false; return; } const H = basis(v); if (!H) { bogen.visible = auf.visible = false; return; }
-        S.vorher(); v.root.updateMatrixWorld(true); const A = S.auftrag; S.nach += dt; if (S.halt > 0) S.halt -= dt;
+        S.vorher(); S.bildNr = (S.bildNr || 0) + 1; v.root.updateMatrixWorld(true); const A = S.auftrag; S.nach += dt; if (S.halt > 0) S.halt -= dt;
         F.set(Math.sin(C.yaw), 0, Math.cos(C.yaw)); L.set(Math.cos(C.yaw), 0, -Math.sin(C.yaw));
         const zielt = !C.frei && !!C.ziel && (C.zielt || !!A || S.halt > 0), hat = C.kampf || C.inHand || zielt || C.frei && C.inHand !== false || !!A;
         S.zh = klemm(S.zh + (hat ? dt / (A && A.eile > 2 ? .13 : A || C.zielt ? .20 : .30) : -dt / .42), 0, 1); if (C.sofort) S.zh = 1; S.wz = klemm(S.wz + (zielt && S.zh > .5 ? dt / .11 : -dt / .24), 0, 1); S.wb = klemm(S.wb + (C.kampf && !C.frei && C.boden && (C.tempo || 0) < 2.6 && S.zh > .7 ? dt / .22 : -dt / .14), 0, 1);
@@ -157,6 +170,7 @@
           const wl = .72 * glatt((S.zh - .5) / .4), sw = a3.sub(D).dot(F); a4.copy(D).addScaledVector(F, .10 + .45 * sw).addScaledVector(HOCH, -reich * .86).addScaledVector(L, .13); glied(kn.leftarm, kn.leftforearm, kn.lefthand, a4.clone(), a2.copy(F).multiplyScalar(-1).addScaledVector(L, .5).clone(), wl); a3.copy(F).multiplyScalar(.42).addScaledVector(HOCH, -.88).addScaledVector(L, .10).normalize(); hand(kn, H, 'left', a3.clone(), a4.copy(L).multiplyScalar(-1).addScaledVector(F, .18).clone(), wl);
         }
         if (greifB > .01 && S.zh > 0 && S.zh < 1 && !C.frei) { ort(u1, a1); ort(kn.hips, a2); a2.sub(a1).normalize().multiplyScalar(-1); a4.copy(a1).addScaledVector(L, .15).addScaledVector(a2, .13).addScaledVector(F, -.12); glied(kn.leftarm, kn.leftforearm, kn.lefthand, a4.clone(), a3.copy(L).addScaledVector(HOCH, .9).addScaledVector(F, .3).clone(), greifB); }
+        folge(kn, 'left', dt);
         if (S.zh > .4) v.handForm?.('L','bogen',null,null,.98);
 
         /* ---- Bogen: in der Hand starr mit ihr verbunden, sonst flach auf dem Ruecken ---- */
@@ -211,11 +225,12 @@
               v.handForm('R','locker',null,null,frei);
             }
             else if(v.faust)v.faust('R',faust); }
+          folge(kn, 'right', dt);
           if (S.ph === 'bereit' || S.ph === 'auf') {
             auf.visible = true; if (S.ph === 'bereit' && wr > .9) { auf.quaternion.setFromUnitVectors(HOCH, zuf.f2); auf.position.copy(N).addScaledVector(zuf.f2, NOCKE); }
             else { lies(kn, H, 'right', a1, a2, a3); const h = V().copy(ort(kn.righthand, a4)).addScaledVector(a1, nLang).addScaledVector(a2, .010), u = S.ph === 'auf' ? glatt((S.t / ZEIT.auf - .15) / .85) : 1, r0 = V().copy(cu).multiplyScalar(-.92).addScaledVector(ch, .28).addScaledVector(cl, .28).normalize(); q3.setFromUnitVectors(HOCH, r0); auf.quaternion.copy(q3).slerp(q2.setFromUnitVectors(HOCH, zuf.f2), u); r0.copy(HOCH).applyQuaternion(auf.quaternion); auf.position.copy(h).addScaledVector(r0, NOCKE); }
           }
-        }
+        } else folge(kn, 'right', dt);
         if (C.dolch && kn.righthand) { lies(kn, H, 'right', a1, a2, a3); auf.visible = true; a4.copy(a3).multiplyScalar(-1).addScaledVector(a1, .25).normalize(); auf.quaternion.setFromUnitVectors(HOCH, a4); auf.position.copy(ort(kn.righthand, b1)).addScaledVector(a1, .08).addScaledVector(a2, .025).addScaledVector(a4, .42); if (v.faust) v.faust('R', .92); }
         S.zugMax = zugMax; fertig();
         /* ---- Der Pfeil geht ---- */

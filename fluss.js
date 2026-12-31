@@ -8,7 +8,7 @@
                Bewegung laeuft derweil schon mit, nichts wird langsamer.
    - Masse     Niemand steht aus vollem Lauf still. Anlauf und Bremsweg je Typ.
    - Blick     Der Koerper dreht mit Schwung statt mit einem Ruck.
-   window.CITY_FLUSS(THREE) -> { vorher, nachher, masse, blick, feder, platz, MASSE } */
+   window.CITY_FLUSS(THREE) -> { vorher, nachher, merke, masse, blick, feder, platz, MASSE } */
 (function () {
   'use strict';
   window.CITY_FLUSS = function (T) {
@@ -30,22 +30,30 @@
       const h = F.huefte; if (!h || F.wo.distanceToSquared(v.root.position) < .09 && Math.abs(Math.sin((F.wy - v.root.rotation.y) / 2)) < .17) return; v.root.updateMatrixWorld(true); D.copy(h.parent.matrixWorld).invert().multiply(F.pm); D.decompose(w, dq, gleich);
       F.hr.applyMatrix4(D); F.hz.applyMatrix4(D); const g = F.L.find((x) => x.b === h); if (g) { g.roh.premultiply(dq); g.zeig.premultiply(dq); } for (const x of F.L) if (x.b === h) x.schritt = 0;
     }
-    /* Am Ende: Spruenge finden und auslaufen lassen. dauer = wie lange er dafuer braucht */
-    S.nachher = function (v, dt, dauer) {
-      if (!v || !v.knochen) return 0; const F = gedaechtnis(v); let n = 0;
+    /* Nur mitlesen (Klettern, Schwingen, feste Szenen): so ist der erste Schritt danach kein blinder Fleck. */
+    S.merke = function (v, dt) {
+      if (!v || !v.knochen || !(dt > 1e-5)) return; const F = gedaechtnis(v), je = dt * 60; F.lag = false; F.ht = 0; F.da = true;
+      for (const g of F.L) { const Q = g.b.quaternion; g.schritt = Q.angleTo(g.roh) / je; g.roh.copy(Q); g.zeig.copy(Q); g.t = 0; }
+      if (F.huefte) { F.hr.copy(F.huefte.position); F.hz.copy(F.hr); F.hs = 0; }
+    };
+    /* Am Ende: Spruenge finden und auslaufen lassen. dauer = wie lange er dafuer braucht.
+       held: Seine Schlaege sind schneller. Eingegriffen wird erst bei Spruengen, die kein Arm schafft,
+       und seine Figur wird nie versetzt, denn er legt im Schwung selbst einen halben Meter je Bild zurueck. */
+    S.nachher = function (v, dt, dauer, held) {
+      if (!v || !v.knochen || !(dt > 1e-5)) return 0; const F = gedaechtnis(v), ab = held ? .34 : .13, mal = held ? 1.7 : 2.1, plus = held ? .12 : .07, grenze = held ? .55 : .60; let n = 0;
       if (!F.da || dt > .12) { for (const g of F.L) { g.roh.copy(g.b.quaternion); g.zeig.copy(g.roh); g.t = 0; g.schritt = 0; } if (F.huefte) { F.hr.copy(F.huefte.position); F.hz.copy(F.hr); } F.ht = 0; F.da = true; F.lag = false; merk(F, v); return 0; }
-      const je = dt * 60; F.lag = false; umgesetzt(F, v); merk(F, v);
+      const je = dt * 60; F.lag = false; if (!held) { umgesetzt(F, v); merk(F, v); }
       for (const g of F.L) {
         const Q = g.b.quaternion, s = Q.angleTo(g.roh) / je;
-        if (s > .13 && (s > g.schritt * 2.1 + .07 || s > .85)) { fang(g, Q, dauer); n++; }
+        if (s > ab && (s > g.schritt * mal + plus || s > .85)) { fang(g, Q, dauer); n++; }
         g.schritt = s; g.roh.copy(Q); if (g.t > 0) g.t -= dt; if (g.t > 0) Q.multiply(q.copy(I).slerp(g.ab, weich(g.t / g.d)));
         /* Kein Gelenk dreht schneller als 36 rad/s, auch nicht im Auslaufen */
-        if (Q.angleTo(g.zeig) > .60 * je) { fang(g, g.roh, dauer * .8); g.t -= dt; Q.copy(g.roh).multiply(q.copy(I).slerp(g.ab, weich(klemm(g.t / g.d, 0, 1)))); n++; }
+        if (Q.angleTo(g.zeig) > grenze * je) { fang(g, g.roh, dauer * .8); g.t -= dt; Q.copy(g.roh).multiply(q.copy(I).slerp(g.ab, weich(klemm(g.t / g.d, 0, 1)))); n++; }
         if (g.t > 0) F.lag = true; g.zeig.copy(Q);
       }
       if (F.huefte) {
         const P = F.huefte.position, s = w.subVectors(P, F.hr).length() * (F.mass || (F.mass = F.huefte.parent.getWorldScale(new T.Vector3()).x)) / je;
-        if (s > .035 && s > F.hs * 2.1 + .02) { F.ha.subVectors(F.hz, P); F.ht = F.hd = dauer; n++; } F.hs = s; F.hr.copy(P); if (F.ht > 0) { F.ht -= dt; if (F.ht > 0) { P.addScaledVector(F.ha, weich(F.ht / F.hd)); F.lag = true; } } F.hz.copy(P);
+        if (s > (held ? .055 : .035) && s > F.hs * 2.1 + .02) { F.ha.subVectors(F.hz, P); F.ht = F.hd = dauer; n++; } F.hs = s; F.hr.copy(P); if (F.ht > 0) { F.ht -= dt; if (F.ht > 0) { P.addScaledVector(F.ha, weich(F.ht / F.hd)); F.lag = true; } } F.hz.copy(P);
       }
       if (n) S.zaehler.spruenge++; if (F.lag && v.root) v.root.updateMatrixWorld(true); return n;
     };
