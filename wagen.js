@@ -221,16 +221,21 @@
     for (let i = 0; i < P.length / 3; i += 3) tri(e(i), e(i + 1), e(i + 2), 0);
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); return g;
   }
+  const verformbar = (k) => k.isMesh && !k.isInstancedMesh && !k.isSkinnedMesh && k.visible !== false && !/Passengers|FleetSign/.test(k.name) && k.geometry.attributes.position && !(k.position.lengthSq() + Math.abs(k.rotation.x) + Math.abs(k.rotation.y) + Math.abs(k.rotation.z) > 1e-6 && k.name !== 'BrakeLights');
+  function aufbereiten(T, k) {
+    /* feiner() liefert neue Dreiecke ohne Normalen. Ohne Normalen rechnet die Grafikkarte
+       das Licht zu "keine Zahl": Bus, Lkw und Rettungswagen standen danach schwarz da. */
+    const fein = k.name === 'Body' || !/Trim|LED|Windows|BrakeLights/.test(k.name), g = fein ? feiner(T, k.geometry, .30) : k.geometry.index ? k.geometry.toNonIndexed() : k.geometry.clone(); if (fein || !g.attributes.normal) g.computeVertexNormals(); k.geometry = g; k.userData.beult = g.attributes.position.array.slice(); k.userData.glatt = !fein;
+  }
+  /* Vor der ersten Beule wird das Blech fein unterteilt. Das kostet, darum je Bild
+     nur ein Teil: true, solange noch etwas zu tun war. */
+  function vorbereiten(T, m) { for (const k of m.children) if (verformbar(k) && !k.userData.beult) { aufbereiten(T, k); return true; } return false; }
   /* p, r in Koordinaten des Wagens; tief in Metern. */
   function beule(T, m, p, r, tief) {
     const R = .55 + tief * 1.7;
     const falte238=Math.min(.095,Math.max(0,tief-.065)*.46);
     for (const k of m.children) {
-      if (!k.isMesh || k.isInstancedMesh || k.isSkinnedMesh || k.visible === false || /Passengers|FleetSign/.test(k.name) || !k.geometry.attributes.position) continue;
-      if (k.position.lengthSq() + Math.abs(k.rotation.x) + Math.abs(k.rotation.y) + Math.abs(k.rotation.z) > 1e-6 && k.name !== 'BrakeLights') continue;
-      /* feiner() liefert neue Dreiecke ohne Normalen. Ohne Normalen rechnet die Grafikkarte
-         das Licht zu "keine Zahl": Bus, Lkw und Rettungswagen standen danach schwarz da. */
-      if (!k.userData.beult) { const fein = k.name === 'Body' || !/Trim|LED|Windows|BrakeLights/.test(k.name), g = fein ? feiner(T, k.geometry, .30) : k.geometry.index ? k.geometry.toNonIndexed() : k.geometry.clone(); if (fein || !g.attributes.normal) g.computeVertexNormals(); k.geometry = g; k.userData.beult = g.attributes.position.array.slice(); k.userData.glatt = !fein; }
+      if (!verformbar(k)) continue; if (!k.userData.beult) aufbereiten(T, k);
       const A = k.geometry.attributes.position, P = A.array, O = k.userData.beult; let n = 0;
       for (let i = 0; i < P.length; i += 3) {
         const dx = P[i] - p.x, dy = (P[i + 1] - p.y) * .8, dz = P[i + 2] - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz); if (d >= R) continue;
@@ -269,5 +274,5 @@
       SP.forEach((q, i) => { if (q.t <= 0) return; q.t -= dt; if (q.t <= 0) { splitter.setMatrixAt(i, M[1]); return; } da = true; const h = boden(q.p.x, q.p.z, q.p.y + .4) + .015; if (q.p.y > h) { q.v.y -= 15 * dt; q.p.addScaledVector(q.v, dt); M[0].rotation.set(q.r.x * q.t, q.r.y * q.t, q.r.z * q.t); } else q.p.y = h; M[0].position.copy(q.p); M[0].scale.setScalar(q.g * Math.min(1, q.t * 4)); M[0].updateMatrix(); splitter.setMatrixAt(i, M[0].matrix); });
       splitter.instanceMatrix.needsUpdate = true; splitter.visible = da; }
   }
-  window.CITY_WAGEN = { baue, V, spec, tuer, oeffnen, reissen, loesen, wirf, scheibe, glas, beule, takt, richte, flug };
+  window.CITY_WAGEN = { baue, V, spec, tuer, oeffnen, reissen, loesen, wirf, scheibe, glas, beule, vorbereiten, takt, richte, flug };
 })();

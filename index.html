@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 3.5.1</title>
+<title>City Swing 3.6</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -393,7 +393,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>3.5.1</b></span><button type="button" class="menu-dank" data-menu="mitwirkende">Mitwirkende &amp; Lizenzen</button><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>3.6</b></span><button type="button" class="menu-dank" data-menu="mitwirkende">Mitwirkende &amp; Lizenzen</button><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <!-- Einige Vorlagen verlangen, dass ihr Urheber genannt wird. Belege: docs/MODELL-QUELLEN.md, docs/MOCAP231.md, assets/ton/QUELLEN.md -->
@@ -488,7 +488,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       <dl class="key-list">
         <div><dt><kbd>C</kbd></dt><dd>Person ansprechen, helfen, Türen öffnen oder ein Fahrzeug benutzen. Der Hinweis in der Mitte zeigt dir die Aktion.</dd></div>
         <div><dt>Rad und E-Scooter</dt><dd>Mit W anfahren, A und D lenken. S oder Leertaste bremst. Shift erhöht das Tempo.</dd></div>
-        <div><dt>Am Steuer</dt><dd>W gibt Gas, S bremst und legt den Rückwärtsgang ein. Mit A und D lenken. Leertaste zieht die Handbremse, E hupt. R stellt den Wagen zurück. Im Streifenwagen schaltet Q das Blaulicht ein.</dd></div>
+        <div><dt>Am Steuer</dt><dd>W gibt Gas, S bremst und legt den Rückwärtsgang ein. Mit A und D lenken. Leertaste zieht die Handbremse, E hupt. R stellt den Wagen auf die Straße zurück oder richtet ihn auf, wenn er liegt. Im Streifenwagen schaltet Q das Blaulicht ein. Wie stark die Fahrhilfe eingreift, steht in den Einstellungen.</dd></div>
         <div><dt><kbd>O</kbd></dt><dd><strong>Fotomodus</strong> · Stadt anhalten, Kamera frei bewegen, Posen, Filter, Unschärfe, Tageszeit. Enter oder Klick speichert das Bild</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>Nächster Musiktitel · gedrückt halten: Musik ganz aus und wieder an</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Pause und Hauptmenü · dort findest du Kamera, Grafik und Ton</dd></div>
@@ -632,6 +632,17 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
         <option value="schwung">Schwingen, Gleiten und Katapult</option>
         <option value="gleiten">Nur beim Gleiten</option>
         <option value="aus">Aus – Kamera nur von Hand</option>
+      </select></div>
+    <div class="zeile"><label for="setFahrhilfe">Fahrhilfe im Auto</label>
+      <select id="setFahrhilfe">
+        <option value="voll">Voll – hält die Spur, fängt Rutschen und Kippen ab</option>
+        <option value="etwas">Etwas – fängt Rutschen ab, Lkw können kippen</option>
+        <option value="aus">Aus – nur du, Reifen und Schwerpunkt</option>
+      </select></div>
+    <div class="zeile"><label for="setFahrmodell">Fahrmodell</label>
+      <select id="setFahrmodell">
+        <option value="neu">Neu – echte Masse, Federung und Reifen</option>
+        <option value="alt">Bisher – wie in Version 3.5</option>
       </select></div>
     <div class="zeile"><label for="setKarte">Minikarte</label>
       <select id="setKarte">
@@ -779,10 +790,10 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="innen.js?v=2"></script>
 <script src="netz.js?v=4"></script>
 <script src="wasser.js?v=1"></script>
-<script src="wagen.js?v=24000"></script>
+<script src="wagen.js?v=30600"></script>
 <script src="kippen.js?v=2"></script>
 <script src="abstand.js?v=1"></script>
-<script src="verkehr.js?v=5"></script>
+<script src="verkehr.js?v=30600"></script>
 <script src="strom.js?v=3"></script>
 <script src="helikopter.js?v=21401"></script>
 <script src="gangart.js?v=2"></script>
@@ -792,7 +803,9 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="taxi.js?v=5"></script>
 <script src="einstieg.js?v=1"></script>
 <script src="bergung300.js?v=30500"></script>
-<script src="auto.js?v=30500"></script>
+<script src="fahrphysik36.js?v=30600"></script>
+<script src="fahrwerk36.js?v=30600"></script>
+<script src="auto.js?v=30600"></script>
 <script src="passanten.js?v=22600"></script>
 <script src="sturz.js?v=29000"></script>
 <script src="gewissen.js?v=22400"></script>
@@ -827,10 +840,10 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="folge181.js"></script>
 <script src="viertel190.js?v=1900"></script>
 <script src="funken190.js?v=1900"></script>
-<script src="physik237.js?v=29000"></script>
+<script src="physik237.js?v=30600"></script>
 <script src="dynamik224.js?v=30510"></script>
 <output hidden id="fps230" style="position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:5px 10px;background:#071527db;color:#a6f1e4;font:600 12px monospace;border-radius:6px;pointer-events:none;z-index:60;white-space:nowrap"></output>
-<script src="game.js?v=30510"></script>
+<script src="game.js?v=30600"></script>
 
 </body>
 </html>

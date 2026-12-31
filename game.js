@@ -19843,7 +19843,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.5.1 · Feinschliff';
+const BAU_STAND = '3.6 · Real Driving';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -32463,13 +32463,24 @@ function baueAutoFahrer() {
    faehrt die Figur starr mit - die Haltung aendert sich kaum, das Ausrichten
    von Haenden und Fuessen kostet aber viel. */
 function weitWeg(p, d) { const x = p.x - camera.position.x, y = p.y - camera.position.y, z = p.z - camera.position.z; return x * x + y * y + z * z > d * d; }
+/* Steht der Wagen schief oder liegt er auf der Seite, neigt sich mit, wer
+   drin sitzt: erst aufrecht hinsetzen, dann Wagen und Figur gemeinsam drehen. */
+const _nq = new THREE.Quaternion(), _nz = new THREE.Quaternion(), _ny = new THREE.Vector3(0, 1, 0);
+function schief36(m) { return Math.abs(m.rotation.x) + Math.abs(m.rotation.z) > .06; }
+function neige36(m, r) {
+  if (!schief36(m)) return;
+  _nq.setFromAxisAngle(_ny, m.rotation.y).invert().premultiply(_nz.copy(m.quaternion));
+  r.position.sub(m.position).applyQuaternion(_nq).add(m.position); r.quaternion.premultiply(_nq);
+}
 function sitztFest(g, m, platz, i) {
+  if (schief36(m)) return false;
   if (typeof figurSpar === 'undefined' || !figurSpar || g.sitzAuf !== m || g.sitzPlatz !== platz || (taktBild + i) % (weitWeg(m.position, 11) ? 14 : 4) === 0) return false;
   const r = g.visual.root, L = g.sitzOrt, ry = m.rotation.y, co = Math.cos(ry), si = Math.sin(ry);
-  r.visible = true; r.position.set(m.position.x + L[0] * co + L[2] * si, m.position.y + L[1], m.position.z - L[0] * si + L[2] * co); r.rotation.y = ry + L[3];
+  r.visible = true; r.position.set(m.position.x + L[0] * co + L[2] * si, m.position.y + L[1], m.position.z - L[0] * si + L[2] * co); r.rotation.set(0, ry + L[3], 0);
   return true;
 }
 function sitzMerken(g, m, platz) {
+  if (schief36(m)) { neige36(m, g.visual.root); g.sitzAuf = null; return; }
   const r = g.visual.root, ry = m.rotation.y, co = Math.cos(ry), si = Math.sin(ry), dx = r.position.x - m.position.x, dz = r.position.z - m.position.z;
   g.sitzAuf = m; g.sitzPlatz = platz; g.sitzOrt = [dx * co - dz * si, r.position.y - m.position.y, dx * si + dz * co, r.rotation.y - ry];
 }
@@ -32513,7 +32524,7 @@ function updateAutoFahrer(dt) {
              ziel.mesh.position.z - sitz.x * si + sitz.z * co);
     f.visual.root.visible = true;
     f.visual.root.position.copy(_afP);
-    f.visual.root.rotation.y = ry;
+    f.visual.root.rotation.set(0, ry, 0);
     f.visual.root.scale.setScalar(sitz.scale || 1);
     f.visual.play(f.visual.hatClip && f.visual.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
     const cockpit=ziel.mesh.userData.cockpit;
@@ -32578,7 +32589,7 @@ function updateBusGaeste(dt) {
              bester.mesh.position.z - pl.x * si + pl.z * co);
     g.visual.root.visible = true;
     g.visual.root.position.copy(_bgP);
-    g.visual.root.rotation.y = ry + pl.ry;
+    g.visual.root.rotation.set(0, ry + pl.ry, 0);
     g.visual.root.scale.setScalar(pl.scale || 1);
     g.visual.play(g.visual.hatClip?.('sitzen')?'sitzen':'idle',{t:elapsed+i*.74},dt);
     if(g.visual.sitzKontakt && pl.floor!==undefined){
@@ -37254,6 +37265,12 @@ function updateCars(dtBild) {
         const hq = h.mesh.position, k = VK ? Math.max(1, Math.abs(Math.sin(h.mesh.rotation.y) * hx + Math.cos(h.mesh.rotation.y) * hz) * h.typ.laenge / 2) : 2.6;
         pruefe(hq.x - hx * k, hq.z - hz * k, hq.y, h.typ.laenge / 2 + k);
       }
+      /* Eben angefahrene Wagen stehen quer, wo sie liegen geblieben sind. */
+      if (FAHREN && FAHREN.fw36) for (const h of FAHREN.fw36.hindernisse()) {
+        if (h === car) continue; const hq = h.mesh.position; if (Math.abs(hq.x - px) > 24 || Math.abs(hq.z - pz) > 24) continue;
+        const k = VK ? Math.max(1, Math.abs(Math.sin(h.mesh.rotation.y) * hx + Math.cos(h.mesh.rotation.y) * hz) * h.typ.laenge / 2) : 2.6;
+        pruefe(hq.x - hx * k, hq.z - hz * k, hq.y > 2 ? 1 : hq.y, h.typ.laenge / 2 + k);
+      }
       /* Unfallwagen: anhalten, kurz warten, aussen herum. */
       if (UNFALL) for (const h of UNFALL.wracks()) {
         const hq = h.mesh.position; if (Math.abs(hq.x - px) > 24 || Math.abs(hq.z - pz) > 24) continue;
@@ -37711,7 +37728,7 @@ function fahrenAnlegen() {
     schacht: (x, z) => !onBridge(x, z) && !inWater(x, z) && groundY(x, z, 1.2) < -0.1,
     verkehrLos: (c) => { if (VERKEHR) VERKEHR.loesen(c); },
     raeder: (m, v, dt) => { if (CITY_LOOK) CITY_LOOK.updateCar(m, v, dt); },
-    gefallen: (p) => p.y < -5,
+    gefallen: (p) => p.y < -5, figur: () => heroVisual.root, imBild: (p) => evImBlick(p.x, p.z),
     eingabe: () => {
       const k = keys, t = (v) => (Math.abs(v) < 0.12 ? 0 : v), sz = t(stick.z), sx = t(stick.x);
       return { gas: k.KeyW || k.ArrowUp ? 1 : Math.max(padFahrt.gas, padFahrt.an ? 0 : Math.max(0, sz)),
@@ -42805,7 +42822,7 @@ function mitfahrtBild(c, dt) {
   if (c.massSitz === undefined) c.massSitz = r.scale.x; r.scale.setScalar(c.massSitz * (k.seat.scale || 1));
   if (v.gepaeck) v.gepaeck.visible = false; if (v.handy) v.handy.visible = false;
   v.play(v.hatClip && v.hatClip('sitzen') ? 'sitzen' : 'idle', { t: elapsed }, dt);
-  const h = r.position.clone(); h.y += k.seat.y; v.sitzKontakt(h, m.position.y + .412 + (v.sohlenHoehe ? v.sohlenHoehe() || .115 : .115), elapsed, 1, null); r.updateMatrixWorld(true);
+  const h = r.position.clone(); h.y += k.seat.y; v.sitzKontakt(h, m.position.y + .412 + (v.sohlenHoehe ? v.sohlenHoehe() || .115 : .115), elapsed, 1, null); neige36(m, r); r.updateMatrixWorld(true);
 }
 /* Wer in diesem Bild nicht dran ist, gleitet nur weiter. Eigene kleine
    Funktion: die grosse darunter ist zu lang, als dass der Browser sie
@@ -57996,6 +58013,10 @@ try {
 } catch (e) {}
 
 if (!['dynamisch', 'reduziert', 'aus'].includes(EINST.effekte)) EINST.effekte = 'reduziert';
+/* Fahren 3.6: wie viel die Hilfe eingreift und welches Fahrmodell rechnet */
+if (!['voll', 'etwas', 'aus'].includes(EINST.fahrhilfe)) EINST.fahrhilfe = 'voll';
+if (EINST.fahrmodell !== 'alt') EINST.fahrmodell = 'neu';
+function fahrart36() { const w = typeof FAHREN !== 'undefined' && FAHREN && FAHREN.fw36; if (w) { w.hilfe = { voll: 1, etwas: .5, aus: 0 }[EINST.fahrhilfe]; w.modell = EINST.fahrmodell; } }
 /* Nach einem Aussetzer der Grafikkarte sparsam starten, siehe schutz.js */
 if (window.CITY_SCHUTZ && window.CITY_SCHUTZ.stufe > 0 && EINST.grafik !== 'niedrig') EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel';
 // Preserve the preference separately from the active shader preset.
@@ -58368,6 +58389,9 @@ window.WEB_HERO_MENU.setHooks({
   if (mus) mus.value = EINST.musik;
   const sti = document.getElementById('setStimmen'); if (sti) { sti.value = EINST.stimmen || 'an'; sti.addEventListener('change', () => { EINST.stimmen = sti.value; einstSpeichern(); }); }
   if (kar) kar.value = EINST.karte;
+  { const h = document.getElementById('setFahrhilfe'), m = document.getElementById('setFahrmodell');
+    if (h) { h.value = EINST.fahrhilfe; h.addEventListener('change', () => { EINST.fahrhilfe = h.value; fahrart36(); einstSpeichern(); }); }
+    if (m) { m.value = EINST.fahrmodell; m.addEventListener('change', () => { EINST.fahrmodell = m.value; fahrart36(); einstSpeichern(); }); } }
   const anz = document.getElementById('setAnzeige');
   if (anz) { anz.value = EINST.anzeige || 'auto'; anz.addEventListener('change', () => { EINST.anzeige = anz.value; if (typeof KLAR !== 'undefined' && KLAR) KLAR.anzeige(EINST.anzeige); einstSpeichern(); }); }
   if (typeof KLAR !== 'undefined' && KLAR) KLAR.anzeige(EINST.anzeige || 'auto');
@@ -58965,6 +58989,7 @@ function hitstop(sec) {
 if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANOEVER_ALT &&
     !/[?&]kampf=alt(?:&|$)/.test(window.location ? window.location.search : '')) {
   if (window.CITY_FAHREN && !/[?&]fahren=aus(?:&|$)/.test(window.location ? window.location.search : '')) FAHREN = fahrenAnlegen();
+  fahrart36();
   if (FAHREN) FAHREN.gerammt = (c, a) => { if (c === FAHREN.auto) a.rammT = elapsed; };
   MANOEVER = stadtOptik(() => window.CITY_KAMPF(THREE, {
     player, enemies, SFX, szene: scene, kamera: camera, regie: REGIE, get hpMax() { return CFG.playerHP; }, held: () => heroVisual,

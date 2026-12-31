@@ -60,6 +60,7 @@
       return best;
     }
     function hinweis() {
+      const um = FW && darf() && FW.an() && FW.liegtNah(); if (um) return { text: 'Aufrichten · ' + NAME[um.typ.art], tun: () => { P.facing = Math.atan2(um.mesh.position.x - P.pos.x, um.mesh.position.z - P.pos.z); FW.hilfAuf(um); } };
       const k = naechstes(), schnell = Math.hypot(P.vel.x, P.vel.z) > 6.2;
       if (k) return { text: (schnell && WG && art(k) !== 'bus' ? 'Durchs Fenster · ' : 'Einsteigen · ') + NAME[art(k)] + (WG && !o.touch && !schnell ? ' (halten: Tür abreißen)' : ''), tun: () => {
         if (!WG) return ein(k); if (schnell && art(k) !== 'bus') return ein(k, 'fenster');
@@ -149,15 +150,15 @@
       const c = F.auto; if (!c) return; const w = c.held, m = c.mesh, tempo = Math.hypot(c.vx, c.vz); if (w.ein && !hart) return; w.ein = null;
       F.auto = null; F.rausCd = .5; anzeige(false); o.SFX.fahrMotor(0, 0, 0, 0); o.heldFrei();
       P.state = 'ground'; P.facing = m.rotation.y; w.rollt = true;
-      const dach = m.position.y + ((m.userData.collisionHull && m.userData.collisionHull.roof) || 1.9);
+      const liegt36 = FW && FW.gekippt(c), fuss = liegt36 ? o.groundY(m.position.x, m.position.z, m.position.y + .3) : m.position.y, dach = fuss + ((m.userData.collisionHull && m.userData.collisionHull.roof) || 1.9);
       if (tempo > 7 && !hart) {
         /* In voller Fahrt: durchs Fenster nach oben weg, der Schwung bleibt. */
         P.pos.set(m.position.x, dach + .25, m.position.z); P.vel.set(c.vx * .95, 15.5, c.vz * .95); P.onGround = false; P.state = 'air'; P.jumps = 1; P.katFlug = 1.2;
         o.popupWorld('Absprung!', P.pos, '#bfe8ff'); o.SFX.zip(); o.trick(); return;
       }
       for (const [s, weit] of [[1, .62], [-1, .62], [1, 1.1], [-1, 1.1]]) {
-        const p = tuer(c, s, weit), y = o.groundY(p.x, p.z, m.position.y + .6);
-        if (Math.abs(y - m.position.y) > 1.1 || !o.platzFrei(p.x, p.z, .36) || o.wagenDa(p.x, p.z, c)) continue;
+        const p = tuer(c, s, weit), y = o.groundY(p.x, p.z, fuss + .6);
+        if (Math.abs(y - fuss) > 1.1 || !o.platzFrei(p.x, p.z, .36) || o.wagenDa(p.x, p.z, c)) continue;
         P.pos.set(p.x, y, p.z); P.vel.set(0, 0, 0); P.onGround = true; if (WG && s === 1 && m.userData.tuer && !m.userData.tuer.weg) { m.userData.tuer.w = .9; WG.oeffnen(m, true, 9); WG_zu.push([m, .55]); } o.SFX.autotuer(.10); return;
       }
       P.pos.set(m.position.x, dach + .1, m.position.z); P.vel.set(0, 5, 0); P.onGround = false; P.state = 'air';
@@ -271,14 +272,17 @@
       if (k > .85 && u > .81) o.funken(pos, .55, 0xffaa55);
     }
     /* Aufprallort in Wagenkoordinaten, Richtung nach innen. */
-    const _bp = V(), _br = V();
+    const _bp = V(), _br = V(), beulen = [];
+    function blechTakt() { const B = beulen[0]; if (!B) return; if (WG.vorbereiten(T, B.m)) return; beulen.shift(); WG.beule(T, B.m, B.p, B.r, B.tief); }
     F.verbeulen = (c, x, z, w) => verbeulen(c, x, z, w);
     function verbeulen(c, x, z, wucht) {
       if (!WG || (c.beultCd || 0) > o.zeit()) return; c.beultCd = o.zeit() + .12; const m = c.mesh, [hb, hl] = halb(c), dx = x - m.position.x, dz = z - m.position.z, s = Math.sin(m.rotation.y), k = Math.cos(m.rotation.y);
       let l = dx * s + dz * k, q = dx * k - dz * s; if(Math.hypot(l,q)<.05)l=hl; const f = Math.max(Math.abs(l) / hl, Math.abs(q) / hb, .01); l /= f; q /= f; l *= .98; q *= .94;
       _bp.set(q, .72, l); _br.set(Math.abs(q) / hb > .9 && Math.abs(l) / hl < .86 ? -Math.sign(q) : -q / hb * .25, 0, Math.abs(l) / hl > .85 ? -Math.sign(l) : -l / hl * .2).normalize();
       c.dellen=true;o.vergiss224?.(m);
-      WG.beule(T, m, _bp, _br, klemm(wucht * .0135, .06, .27));
+      /* Zwei Wagen verbeulen sich im selben Augenblick: das Blech wird darum
+         auf die naechsten Bilder verteilt statt alles in einem zu rechnen. */
+      const B = { m, p: _bp.clone(), r: _br.clone(), tief: klemm(wucht * .0135, .06, .27) }; if (WG.vorbereiten && beulen.length < 24) beulen.push(B); else WG.beule(T, m, B.p, B.r, B.tief);
       if (wucht > 12 && !m.userData.scherben) { m.userData.scherben = true; m.localToWorld(_bp.set(q * .7, 1.35, l * .4)); WG.glas(T, _bp, V((c.vx||0) * .5, 2, (c.vz||0) * .5), 22); o.SFX.glas(.10); }
     }
     // Eingabe einmal abfragen, in begrenzten Schritten integrieren.
@@ -441,6 +445,11 @@
         }
       }
       if (tempo < 3 || nurWagen) return;
+      leute(c);
+    }
+    /* Gegner und Passanten vor dem Wagen */
+    function leute(c) {
+      const w = c.held, p = c.mesh.position, [hb, hl] = halb(c), fx = Math.sin(w.gier), fz = Math.cos(w.gier), tempo = Math.hypot(c.vx, c.vz); if (tempo < 3) return;
       const treffer = (u, r) => { const dx = u.x - p.x, dz = u.z - p.z; if (Math.abs(u.y - p.y) > 1.6) return false; const l = dx * fx + dz * fz, q = dx * fz - dz * fx; return Math.abs(l) < hl + r && Math.abs(q) < hb + r; };
       for (const e of o.enemies) {
         if (e.dead || e.gehalten || e.anWand || (e.autoHit || 0) > o.zeit() || !treffer(e.pos, .35)) continue; e.autoHit = o.zeit() + .8;
@@ -460,6 +469,9 @@
 
     /* ---- Ein Bild ---- */
     const WG_zu = [];
+    /* 3.6: echte Koerper fuer den eigenen Wagen und fuer Angefahrene (fahrwerk36.js).
+       Ohne Rapier oder mit der Einstellung "bisher" rechnet weiter physik() oben. */
+    const FW = window.CITY_FAHRWERK36 ? window.CITY_FAHRWERK36(T, o, { F, werte, halb, knall, leute, vergiss: (c) => { const w = verkehr224.get(c); if (w) { loescheMotor(w); verkehr224.delete(c); } } }) : null; F.fw36 = FW;
     const LEER = { gas: 0, brems: 0, lenk: 0, hand: false };
     function schritt(dt) {
       dienst?.takt(dt);
@@ -468,26 +480,28 @@
         if(!c.mesh||c.aus||!o.cars.includes(c)){loescheMotor(w);verkehr224.delete(c);continue}
         if(w.schaden>=28&&w.heiss<24)motor(c,w,dt);
       }
-      F.rausCd = Math.max(0, F.rausCd - dt); if (WG) WG.takt(T, dt); if (o.kippen && (F.wagen.length || o.kippen().liste.length)) o.kippen().takt(dt);
+      F.rausCd = Math.max(0, F.rausCd - dt); if (WG) { WG.takt(T, dt); blechTakt(); } if (o.kippen && (F.wagen.length || o.kippen().liste.length)) o.kippen().takt(dt);
       if (F.druck) { const D = F.druck; D.t += dt; if (!o.haelt() || !darf()) { F.druck = null; if (darf()) ein(D.k, 'normal'); } else if (D.t > .26) { F.druck = null; ein(D.k, art(D.k) === 'bus' ? 'normal' : 'reissen'); } }
       for (let i = WG_zu.length - 1; i >= 0; i--) if ((WG_zu[i][1] -= dt) <= 0) { WG.oeffnen(WG_zu[i][0], false, 11); WG_zu.splice(i, 1); }
+      let ich = null; if (F.auto) { const w = F.auto.held; ich = o.eingabe(); if (w.ein || w.t < .45) { ich.gas = ich.lenk = 0; ich.brems = 0; ich.hand = true; } else w.rollt = false; }
+      const neu36 = !!FW && FW.takt(dt, ich);
       for (let i = F.wagen.length - 1; i >= 0; i--) {
         const c = F.wagen[i], w = c.held;
         if(c.aufgeladen300){if(!o.cars.includes(c))F.wagen.splice(i,1);continue}
         if (!c.ki && (w.schaden >= 28 || w.brand || w.heiss)) motor(c, w, dt);
-        if (c === F.auto) { const E = o.eingabe(); if (w.ein || w.t < .45) { E.gas = E.lenk = 0; E.brems = 0; E.hand = true; } else w.rollt = false; bewegen224(c,dt,E,false); fahrt(c, dt, E); continue; }
+        if (c === F.auto) { if (!neu36) bewegen224(c,dt,ich,false); fahrt(c, dt, ich); continue; }
         /* Wagen mit eigenem Fahrer (auftrag.js): gleiche Physik, andere Haende. */
-        if (c.ki) { w.rollt = false; bewegen224(c,dt,c.kaputt?LEER:c.ki(c,dt),true); continue; }
-        if (Math.abs(w.v) > .05 || Math.hypot(c.vx, c.vz) > .1 || Math.abs(w.dGier) > .02) { w.rollt = true; bewegen224(c,dt,LEER,null); if (Math.hypot(c.vx, c.vz) < .25) { c.vx = c.vz = w.v = w.dGier = 0; } }
+        if (c.ki) { w.rollt = false; if (!neu36) bewegen224(c,dt,c.kaputt?LEER:c.ki(c,dt),true); continue; }
+        if (!neu36 && (Math.abs(w.v) > .05 || Math.hypot(c.vx, c.vz) > .1 || Math.abs(w.dGier) > .02)) { w.rollt = true; bewegen224(c,dt,LEER,null); if (Math.hypot(c.vx, c.vz) < .25) { c.vx = c.vz = w.v = w.dGier = 0; } }
         const m = c.mesh.position, d = Math.hypot(m.x - P.pos.x, m.z - P.pos.z);
-        if (d > 130 && !w.brand300 && o.zurueck(c)) { loescheMotor(w); F.wagen.splice(i, 1); }
+        if (d > 130 && !w.brand300 && o.zurueck(c)) { if (c.k36) FW.ab(c); c.reifen36 = null; loescheMotor(w); F.wagen.splice(i, 1); }
       }
     }
     function fahrt(c, dt, E) {
       const w = c.held, m = c.mesh, tempo = Math.hypot(c.vx, c.vz); if (w.ein) einstieg(c, dt); else w.t += dt;
       P.pos.copy(m.position); P.pos.y += .02; P.vel.set(c.vx, 0, c.vz); P.onGround = true; P.state = 'ground'; P.facing = w.gier; P.platform = null; P.jumps = 0;
       if (o.gefallen(P.pos)) { aus(true); return; }
-      o.heldSitzt(c, w, dt);
+      if (FW && o.figur) FW.sitz(c, w, dt, o.heldSitzt, o.figur); else o.heldSitzt(c, w, dt);
       o.kamera(w.gier, w.v, dt); F.kamDist += (werte(c).kam + tempo * .055 + Math.min(.7,(w.rutsch||0)*.09) - F.kamDist) * (-Math.expm1(-dt*3));
       const gang = klemm(Math.abs(w.v) / werte(c).vmax, 0, 1) * 4.2, dreh = c.kaputt ? 0 : .22 + .78 * (gang >= 4 ? .9 : (gang % 1) * .72 + .12 * Math.floor(gang));
       o.SFX.fahrMotor(c.kaputt ? 0 : 1, dreh, Math.max(E.gas, E.brems > 0 && w.v < .5 ? E.brems : 0), klemm((w.rutsch - 2.2) / 6, 0, 1));
@@ -500,7 +514,7 @@
       if (code === 'KeyC' || code === 'KeyF' || code === 'Enter') { aus(); return true; }
       if (code === 'KeyE') { o.hupe(P.pos.x, P.pos.z); return true; }
       if (code === 'KeyQ') { if (c.typ.art === 'polizei') c.held.licht = !c.held.licht; return true; }
-      if (code === 'KeyR') { if (Math.abs(c.held.v) < 2) { const l = o.strasse(c.mesh.position); if (l) { c.mesh.position.set(l.x, l.y, l.z); c.held.gier = l.ry; c.vx = c.vz = c.held.v = c.held.dGier = 0; o.popupScreen('Zurück auf die Straße'); } } return true; }
+      if (code === 'KeyR') { if (FW && FW.gekippt(c)) { FW.richteAuf(c); return true; } if (Math.abs(c.held.v) < 2) { const l = o.strasse(c.mesh.position); if (l) { c.mesh.position.set(l.x, l.y, l.z); c.held.gier = l.ry; c.vx = c.vz = c.held.v = c.held.dGier = 0; o.popupScreen('Zurück auf die Straße'); } } return true; }
       return /^(Space|KeyG|KeyV|KeyT|KeyX|KeyY|Digit[123]|Control|Shift|Alt)/.test(code);
     }
 
@@ -527,7 +541,7 @@
       c.held = { alt: { axis: c.axis, lane: c.lane, dir: c.dir, s: c.s }, v: 0, vq: 0, lenk: 0, gier, dGier: 0, y: c.mesh.position.y, vy: 0, nick: 0, roll: 0, schaden: 0, rauch: 0, hit: 0, t: 9, fahrerDrin: false };
       uebernehmen224(c); c.vx = c.vz = 0; c.mesh.rotation.order = 'YXZ'; c.mesh.rotation.set(0, gier, 0); if (!o.cars.includes(c)) o.cars.push(c); F.wagen.push(c); return c;
     };
-    F.lass = (c) => { dienst?.entfernen(c); loescheMotor(c.held); const i = F.wagen.indexOf(c); if (i >= 0) F.wagen.splice(i, 1); const j = o.cars.indexOf(c); if (j >= 0) o.cars.splice(j, 1); };
+    F.lass = (c) => { if (c.k36) FW.ab(c); dienst?.entfernen(c); loescheMotor(c.held); const i = F.wagen.indexOf(c); if (i >= 0) F.wagen.splice(i, 1); const j = o.cars.indexOf(c); if (j >= 0) o.cars.splice(j, 1); };
     F.hinweis = hinweis; F.naechstes = naechstes; F.ein = ein; F.aus = aus; F.schritt = schritt; F.taste = taste; F.TYP = TYP; F.tuer = tuer;
     return F;
   };

@@ -164,6 +164,7 @@
       const p = M.position;
       /* Vom Helden angeschoben: rollt mit, bremst sich fest und kehrt spaeter sanft auf seine Spur zurueck. */
       if (car.schub) {
+        if (car.schub.k36) { car.s = car.axis === 'x' ? p.x : p.z; car.tempoJetzt = 0; F.v = 0; F.ry = M.rotation.y; return; }      // echter Koerper nach einem Unfall, siehe fahrwerk36.js
         const S = car.schub, X = car.axis === 'x', d1 = Math.exp(-dt * 2.1), d2 = Math.exp(-dt * 3.4); S.t -= dt; p.x += S.x * dt; p.z += S.z * dt; S.x *= X ? d1 : d2; S.z *= X ? d2 : d1; S.d *= Math.exp(-dt * 3.5);
         const ab = (X ? p.z : p.x) - car.lane; if (Math.abs(ab) > 3.3) { if (X) { p.z = car.lane + Math.sign(ab) * 3.3; S.z = 0; } else { p.x = car.lane + Math.sign(ab) * 3.3; S.x = 0; } }
         const v2 = Math.hypot(S.x, S.z); if (v2 > .6) for (const q of o.cars) { if (q === car || q.held || q.aus || q.flucht || q.eventId || q.schub) continue; const u = q.mesh.position, ux = u.x - p.x, uz = u.z - p.z; if (ux * ux + uz * uz > 20 || ux * S.x + uz * S.z < 0) continue; loesen(q); q.schub = { x: S.x * .7, z: S.z * .7, d: 0, t: .8 }; S.x *= .5; S.z *= .5; }

@@ -308,7 +308,7 @@
   root.CITY_PHYSIK237={simulation};
   if(typeof document!=='undefined'){
     root.CITY_PHYSIK237.bereit=import('./vendor/rapier-0.17.3.js').then(async R=>{
-      await R.init();return root.CITY_PHYSIK237.welt=simulation(R);
+      await R.init();root.CITY_PHYSIK237.R=R;return root.CITY_PHYSIK237.welt=simulation(R);
     }).catch(e=>{console.warn('Rapier nicht geladen, Standardphysik aktiv',e);return null});
   }
 })(globalThis);
