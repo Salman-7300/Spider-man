@@ -51,9 +51,9 @@
     }
 
     /* ---- Treffen ---- */
-    A.stosse = function (e, x, z, kraft, steig) { const f = 1 - ((e.typ && e.typ.standfest) || 0) * .35; if (e.boss) { e.vel.x += x * kraft * .18; e.vel.z += z * kraft * .18; return; } e.vel.set(x * kraft * f, steig, z * kraft * f); if (!e.dead) { e.geworfen = Math.max(e.geworfen || 0, .9); e.staggerT = Math.max(e.staggerT || 0, 1.25); } };
+    A.stosse = function (e, x, z, kraft, steig) { if (o.wucht && o.wucht(e, x, z, kraft, steig)) return; const f = 1 - ((e.typ && e.typ.standfest) || 0) * .35; if (e.boss) { e.vel.x += x * kraft * .18; e.vel.z += z * kraft * .18; return; } e.vel.set(x * kraft * f, steig, z * kraft * f); if (!e.dead) { e.geworfen = Math.max(e.geworfen || 0, .9); e.staggerT = Math.max(e.staggerT || 0, 1.25); } };
     A.flaeche = function (ort, weit, dmg, kraft, steig, jeder) {
-      let n = 0; for (const e of G.slice()) { if (!A.lebt(e)) continue; const dx = e.pos.x - ort.x, dz = e.pos.z - ort.z, dy = e.pos.y + .9 - ort.y, d = Math.hypot(dx, dz), D = Math.hypot(dx, dy * .8, dz); if (D > weit) continue; const s = 1 - .55 * D / weit, l = d || 1; o.brichAb(e); A.schaden(e, dmg * s, 'kick'); if (kraft) A.stosse(e, dx / l, dz / l, kraft * s, steig * (.6 + .4 * s)); if (jeder) jeder(e); n++; } return n; };
+      let n = 0; for (const e of G.slice()) { if (!A.lebt(e)) continue; const dx = e.pos.x - ort.x, dz = e.pos.z - ort.z, dy = e.pos.y + .9 - ort.y, d = Math.hypot(dx, dz), D = Math.hypot(dx, dy * .8, dz); if (D > weit) continue; const s = 1 - .55 * D / weit, l = d || 1; if (e.nieder) e.iFrames = 0; o.brichAb(e); A.schaden(e, dmg * s, 'kick'); if (kraft && !(o.schlag310 && o.schlag310.welle(e, dx / l, dz / l, kraft * (.4 + .6 * s), steig * (.6 + .4 * s), D))) A.stosse(e, dx / l, dz / l, kraft * s, steig * (.6 + .4 * s)); if (jeder) jeder(e); n++; } return n; };
     A.eigen = 0; A.schaden = function (e, d, art) { A.eigen++; try { o.schaden(e, d, art); } finally { A.eigen--; } };
     const blick = V(), von = V(); A.blick = blick;
     A.blickHolen = function () { o.kamera.getWorldDirection(blick); von.copy(o.kamera.position); return blick; };
@@ -68,7 +68,7 @@
     const alt = V();
     A.bewege = function (dt, steigt) {
       const weg = p.vel.length() * dt, n = Math.max(1, Math.ceil(weg / .35)), h = dt / n; let auf = false;
-      for (let i = 0; i < n && !auf; i++) { alt.copy(p.pos); p.pos.addScaledVector(p.vel, h); p.onGround = false; o.koerper(p, alt.y); const y = o.boden(p.pos.x, p.pos.z, alt.y + .4); if (p.pos.y <= y + .02) { p.pos.y = y; p.onGround = true; } if (p.onGround && !(steigt && p.vel.y >= 0)) auf = true; }
+      for (let i = 0; i < n && !auf; i++) { alt.copy(p.pos); p.pos.addScaledVector(p.vel, h); p.onGround = false; const vy = p.vel.y; o.koerper(p, alt.y); const y = o.boden(p.pos.x, p.pos.z, alt.y + .4); if (p.pos.y <= y + .02) { p.pos.y = y; p.onGround = true; } if (p.onGround && !(steigt && vy >= 0)) auf = true; /* vy von vor dem Aufsetzen: koerper() nullt es, sonst hing der Held bis zu 1,9 s fest */ }
       o.grenzen(); if (p.wall) p.wall = null; return auf ? 'boden' : null;
     };
     A.uhren = function (dt) { for (const t of ['attackCd', 'iFrames', 'hurtCd', 'regenCd', 'hitT', 'landT', 'comboTimer']) if (p[t] > 0) p[t] -= dt; };

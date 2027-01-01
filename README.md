@@ -80,6 +80,8 @@ beim Offline-Start per Doppelklick erscheinen die eingebauten Figuren.
 | **F** | Tritt (mehr Schaden, mehr Rückstoß) |
 | **Richtung + Linksklick / F** | Sprungangriff bis 8 m |
 | **1 / 2 / 3** | Fokus: heilen / Finale (je nach Lage ein anderes) / Netzwelle |
+| **3** bei drei vollen Feldern | **Entfesseln**: der große Moment deines Helden |
+| **L** | **Großkampf** in der Nähe starten (auch im Pausenmenü) |
 | **N / B** im Training | nächste / vorige Übung · **C** beendet |
 | **Q** | **Netzschuss** – wickelt einen Gegner ein (doppelter Schaden auf eingewickelte Gegner!) |
 | **E** | **Netz-Zip** – zieht dich nach vorn/oben; zielt ein Gegner im Fadenkreuz: fliegender **Netz-Angriff** |
@@ -246,6 +248,27 @@ Neonkreuzung, mit einem Bild vom Einsatz. Passanten sprechen dich danach darauf 
 **REFLEX, die Prüferin**, taucht nach einem Kampf in der freien Stadt auf. Sie merkt sich, womit du am liebsten zuschlägst,
 wehrt es ab und kontert. Wechselst du zwischen Schlägen, Tritten, Fernangriffen und dem Rest ab, ist sie kurz offen. Sie kommt
 wieder und wird jedes Mal besser. Nach fünf Siegen gibt sie auf, dann füllt sich dein Duo-Balken schneller.
+
+## ⚔️ Großkampf, Bosse, Entfesseln
+
+**L** oder der Knopf im Pausenmenü macht eine Kreuzung in der Nähe zum Schlachtfeld. Es gibt fünf Stufen mit 24 bis 95 Gegnern,
+danach geht es endlos weiter. Die Trupps kommen zu Fuß, hinter einer Schildwand, am Seil vom Dach oder durchs Fenster. Ab Stufe 2
+ist ein Koloss dabei. Er wirft mit seinen eigenen Leuten und fällt erst, wenn genug Wucht zusammenkommt. Schleuder andere Gegner in
+ihn hinein.
+
+Sind alle drei Fokus-Felder voll, entfesselt **3** den großen Moment:
+
+| Held | Großer Moment |
+|---|---|
+| SALTO | Netzkarussell: bis zu zehn Gegner kreisen an Fäden und fliegen weg, auch ein Boss |
+| KOBALT | Rundumfeuer: zwei Strahlen, die sich um ihn drehen |
+| ORKAN | Auge des Sturms: eine Windhose hebt alle hoch, Blitze schlagen ein |
+| BASALT | Lawine: er rollt als Felskugel, du lenkst |
+| SEHNE | Hundert Pfeile: die Zeit steht fast still, dann treffen alle zugleich |
+
+ENFORCER und ABRISS werfen Autos und nehmen Anlauf. Triff sie beim Heben, dann fällt ihnen das Auto auf den Kopf. Locke sie gegen
+eine Hauswand, dann sind sie offen. SCHATTEN ruft Schattengestalten. Jeder Boss bringt Leute mit, und bei jedem Phasenwechsel kommt
+es zur Machtprobe: schnell auf Schlag drücken.
 
 ## 🏁 Zeitrennen und ruhigere Stadt
 

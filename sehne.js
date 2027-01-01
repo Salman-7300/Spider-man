@@ -17,7 +17,7 @@
    Wie der Koerper den Bogen haelt und spannt, steht in bogen.js.             */
 (function () {
   'use strict';
-  const W = { schuss: { min: 17, max: 48, tempo: 74, weit: 78, cd: .26, spann: .72 }, kopf: 1.35, leise: 2.2, seil: { weit: 66, tief: 135, tempo: 40, cd: .45, gegner: 26 }, bola: { cd: 5.5, dauer: 2.8 }, hagel: { zahl: 16, dmg: 17, weit: 5.6, cd: 17, dauer: 1.5 }, rauch: { cd: 6.5, weit: 5.2, dauer: 4.2, dmg: 18 }, meister: { dmg: 125, weit: 90 }, spreng: { zahl: 3, dmg: 34, weit: 4.6 }, schock: { weit: 5.5, dauer: 3.2, dmg: 12 }, horch: { weit: 58 } };
+  const W = { schuss: { min: 20, max: 52, tempo: 74, weit: 78, cd: .26, spann: .72 }, kopf: 1.35, leise: 2.2, seil: { weit: 66, tief: 135, tempo: 40, cd: .45, gegner: 26 }, bola: { cd: 5.5, dauer: 2.8 }, hagel: { zahl: 40, dmg: 16, weit: 7.4, cd: 14, dauer: 2.1 }, rauch: { cd: 6.5, weit: 5.2, dauer: 4.2, dmg: 24 }, meister: { dmg: 125, weit: 90 }, spreng: { zahl: 4, dmg: 40, weit: 5.4 }, schock: { weit: 5.5, dauer: 3.2, dmg: 12 }, horch: { weit: 58 } };
 
   window.CITY_SEHNE = function (T, o) {
     const p = o.player, G = o.enemies, A = window.CITY_KRAFT(T, o, { name: 'Sehne', hell: 0xb6ff5a, tief: 0x3f8f1e, teilchen: 240 }), V = A.V, klemm = A.klemm, zu = A.zu, g = A.g, S = o.SFX;
@@ -31,7 +31,7 @@
 
     /* ======================= Pfeile ======================= */
     const SPUR = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, uniforms: { f: { value: new T.Color(0xb6ff5a) } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 f;varying vec2 u;void main(){float r=1.-abs(u.x*2.-1.);gl_FragColor=vec4(mix(f,vec3(1.),r*r*.6)*pow(max(0.,r),1.5)*pow(max(0.,u.y),1.6)*.85,1.);}' });
-    const pfeile = []; for (let i = 0; i < 30; i++) { const q = pfeilBauen(); q.visible = false; const s = new T.Group(); for (const w of [0, Math.PI / 2]) { const m = new T.Mesh(new T.PlaneGeometry(.085, 3.2), SPUR); m.position.y = -1.8; m.rotation.y = w; m.renderOrder = 6; s.add(m); } q.add(s); g.add(q); pfeile.push({ q, s, z: 'frei', t: 0, pos: V(), v: V() }); }
+    const pfeile = []; for (let i = 0; i < 46; i++) { const q = pfeilBauen(); q.visible = false; const s = new T.Group(); for (const w of [0, Math.PI / 2]) { const m = new T.Mesh(new T.PlaneGeometry(.085, 3.2), SPUR); m.position.y = -1.8; m.rotation.y = w; m.renderOrder = 6; s.add(m); } q.add(s); g.add(q); pfeile.push({ q, s, z: 'frei', t: 0, pos: V(), v: V() }); }
     let nr = 0; const frei = () => pfeile.find((x) => x.z === 'frei') || pfeile.filter((x) => x.z === 'steckt').sort((a, b) => b.t - a.t)[0] || pfeile[nr++ % pfeile.length];
     /* art: 'normal' | 'spreng' | 'rauch' | 'schock' | 'horch' | 'hagel' | 'meister' | 'seil'; von: eigener Helfer statt Spieler */
     function pfeil(a, ziel, w) { const P = frei(); Object.assign(P, { z: 'flug', t: 0, art: 'normal', dmg: 20, durch: 0, fall: 5, tempo: W.schuss.tempo, treffer: null, an: null, wer: null }, w); P.schon = new Set(); P.pos.copy(a); P.v.copy(ziel).sub(a); const l = P.v.length() || 1; P.v.multiplyScalar(P.tempo / l); if (P.fall) P.v.y += P.fall * l / P.tempo * .5; P.q.visible = true; P.s.visible = true; P.q.scale.setScalar(P.art === 'meister' ? 1.5 : 1); return P; }
@@ -39,12 +39,13 @@
     const ahnungslos = (e) => !e.boss && e.target !== 'player' && e.state !== 'chase';
     function trifft(P, e, ort) {
       P.schon.add(e); if (P.treffer) { P.treffer(e, ort); return; } let d = P.dmg; const still = ahnungslos(e), kopf = ort.y > e.pos.y + 1.5 * ((e.typ && e.typ.groesse) || 1); if (still) { d *= W.leise; K.zaehler.leise++; } if (kopf) d *= W.kopf;
-      o.brichAb(e); A.schaden(e, d, 'kick'); const l = Math.hypot(P.v.x, P.v.z) || 1; if (P.dmg > 34 || e.dead) A.stosse(e, P.v.x / l, P.v.z / l, P.art === 'meister' ? 13 : 6, 3); else e.staggerT = Math.max(e.staggerT || 0, .45); A.kugel(ort, .55 + P.dmg * .012, .6); A.spritzer(ort, 6, 5, .035); klang.treffer(P.dmg); K.zaehler.treffer++; if (o.ist() && o.kombo) o.kombo(); if (P.dmg > 34) { o.halt(.04); o.ruck(.07); }
+      o.brichAb(e); A.schaden(e, d, 'kick'); const l = Math.hypot(P.v.x, P.v.z) || 1; if (P.dmg > 34 || e.dead) A.stosse(e, P.v.x / l, P.v.z / l, P.art === 'meister' ? 15 : 10, P.art === 'meister' ? 5.5 : 4.2); else e.staggerT = Math.max(e.staggerT || 0, .45); A.kugel(ort, .55 + P.dmg * .012, .6); A.spritzer(ort, 6, 5, .035); klang.treffer(P.dmg); K.zaehler.treffer++; if (o.ist() && o.kombo) o.kombo(); if (P.dmg > 34) { o.halt(.04); o.ruck(.07); }
       if (still && e.dead) o.popup('Lautlos ausgeschaltet');
     }
     function wirkung(P, ort) {
       const y = o.boden(ort.x, ort.z, ort.y + .6), am = V(ort.x, y, ort.z);
       if (P.art === 'spreng') { A.kugel(ort, 3.4, 1); A.welle(am, 6, .5); A.spritzer(ort, 22, 9, .06); A.flaeche(ort, W.spreng.weit, W.spreng.dmg, 11, 6); o.staub(am, 1.6); o.bruch(am, .7); o.ruck(.24); klang.knall(); if (o.wagenTreffer) o.wagenTreffer(ort, 2.4, 1, 'spreng'); }
+      else if (P.art === 'funke') { A.kugel(ort, 1.9, .9); A.welle(am, 3.2, .4); A.spritzer(ort, 9, 7, .05); A.flaeche(ort, 2.7, 15, 10, 6); if (Math.random() < .5) o.staub(am, .9); klang.knall && klang.treffer(40); o.ruck(.07); }      // jeder vierte Pfeil des Hagels
       else if (P.art === 'rauch') wolkeSetzen(am, W.rauch.weit, W.rauch.dauer + 1.5);
       else if (P.art === 'schock') { A.kugel(ort, 2.6, .9); A.welle(am, W.schock.weit * 1.4, .6, 0xd8ffb0); klang.schock(); for (const e of G.slice()) if (A.lebt(e) && e.pos.distanceTo(am) < W.schock.weit) { o.brichAb(e); A.schaden(e, W.schock.dmg, 'punch'); e.betaeubtT = Math.max(e.betaeubtT || 0, e.boss ? .9 : W.schock.dauer); e.staggerT = Math.max(e.staggerT || 0, e.boss ? .5 : 1); A.spritzer(A.mitte(e), 5, 4, .03); } }
       else if (P.art === 'horch') { let n = 0; for (const e of G) if (A.lebt(e) && e.pos.distanceTo(am) < W.horch.weit && o.markiere && o.markiere(e, 30)) n++; A.welle(am, 34, 1.1); A.welle(am, 18, .8); klang.horch(); o.popup(n ? n + ' Gegner gehört' : 'Hier ist es still'); }
@@ -177,12 +178,12 @@
     }
     function hagelTakt(dt) {
       const H = K.hagel; if (!H) return; H.t += dt; if (H.t < .95) { if (Math.random() < .3) A.welle(H.ort, W.hagel.weit * 1.9, .5); return; } const soll = Math.min(W.hagel.zahl, Math.floor((H.t - .95) / W.hagel.dauer * W.hagel.zahl) + 1);
-      while (H.n < soll) { H.n++; const l = G.filter((e) => A.lebt(e) && Math.hypot(e.pos.x - H.ort.x, e.pos.z - H.ort.z) < W.hagel.weit), e = l.length && Math.random() < .62 ? l[Math.floor(Math.random() * l.length)] : null, w = Math.random() * 6.28, r = Math.sqrt(Math.random()) * W.hagel.weit, x = e ? e.pos.x : H.ort.x + Math.cos(w) * r, z = e ? e.pos.z : H.ort.z + Math.sin(w) * r; pfeil(V(x - 3 + zu(), H.ort.y + 24, z + 2 + zu()), V(x, H.ort.y + .8, z), { art: 'hagel', dmg: W.hagel.dmg, tempo: 58, fall: 0 }); if (H.n % 3 === 0) klang.sirr(); } if (H.t > W.hagel.dauer + 1.2) K.hagel = null;
+      while (H.n < soll) { H.n++; const l = G.filter((e) => A.lebt(e) && Math.hypot(e.pos.x - H.ort.x, e.pos.z - H.ort.z) < W.hagel.weit), e = l.length && Math.random() < .62 ? l[Math.floor(Math.random() * l.length)] : null, w = Math.random() * 6.28, r = Math.sqrt(Math.random()) * W.hagel.weit, x = e ? e.pos.x : H.ort.x + Math.cos(w) * r, z = e ? e.pos.z : H.ort.z + Math.sin(w) * r; pfeil(V(x - 3 + zu(), H.ort.y + 24, z + 2 + zu()), V(x, H.ort.y + .8, z), { art: H.n % 4 ? 'hagel' : 'funke', dmg: W.hagel.dmg, tempo: 58, fall: 0 }); if (H.n % 3 === 0) klang.sirr(); } if (H.t > W.hagel.dauer + 1.2) K.hagel = null;
     }
 
     /* ======================= Rauchsprung ======================= */
     function rauchSprung() {
-      if (o.zu()) return true; if (K.rauchCd > 0 || K.flug) { klang.leer(); return true; } K.rauchCd = W.rauch.cd; const b = V(p.pos.x, p.pos.y, p.pos.z), n = A.flaeche(V(b.x, b.y + .8, b.z), 3.1, W.rauch.dmg, 8, 3.5); if (n) { klang.tritt(); o.ruck(.12); o.halt(.04); K.zaehler.treffer += n; }
+      if (o.zu()) return true; if (K.rauchCd > 0 || K.flug) { klang.leer(); return true; } K.rauchCd = W.rauch.cd; const b = V(p.pos.x, p.pos.y, p.pos.z), n = A.flaeche(V(b.x, b.y + .8, b.z), 4.6, W.rauch.dmg, 12, 5.5); if (n) { klang.tritt(); o.ruck(.12); o.halt(.04); K.zaehler.treffer += n; }
       wolkeSetzen(b, W.rauch.weit, W.rauch.dauer); const d = o.eingabe(), x = d ? d.x : -Math.sin(p.facing), z = d ? d.z : -Math.cos(p.facing); if (d) p.facing = Math.atan2(-d.x, -d.z); p.iFrames = Math.max(p.iFrames || 0, .8); if (o.gesperrt()) { /* drinnen: ein weiter Satz zurueck statt des Saltos */ p.vel.set(x * 9, 5.5, z * 9); p.state = 'air'; p.onGround = false; return true; } flugAb(); K.salto = { t: 0 }; p.vel.set(x * 10.5, 7.2, z * 10.5); p.iFrames = Math.max(p.iFrames || 0, .8); return true;
     }
 

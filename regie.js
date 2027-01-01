@@ -502,13 +502,15 @@ window.CITY_REGIE = function (T, o) {
     const f = 1 - Math.exp(-dt * 4.7);
     const gruppe = klemm((n-1)/3,0,1);
     R.gruppe = (R.gruppe||0)+(gruppe-(R.gruppe||0))*f;
+    /* Grosskampf: ab sechs Gegnern geht die Kamera weiter zurueck und hoeher, damit man die Menge sieht. */
+    R.masse310 = (R.masse310||0)+(klemm((n-5)/8,0,1)-(R.masse310||0))*(1-Math.exp(-dt*1.6));
     // Bei manueller Steuerung sofort loslassen, sonst Ausweichbewegungen dämpfen.
     R.schwenk = a.ruhe<.24||!n ? 0 : (R.schwenk||0)+(R.gier/Math.max(.001,dt)-(R.schwenk||0))*(1-Math.exp(-dt*7));
     R.gier=R.schwenk*dt;
     R.x += (zx - R.x) * f; R.z += (zz - R.z) * f; R.weit += (weit - R.weit) * f;
     const w = R.w * a.bewegt;
-    return { w, dx: R.x * a.bewegt, dz: R.z * a.bewegt, dy: (-K.tiefer+.29*R.gruppe) * w, gier: R.gier * a.bewegt, neig: R.neig * a.bewegt,
-      dist: (-K.naeher + .89*R.gruppe + .23 * Math.max(0, R.weit - 2.6)) * w, fov: (-K.fov+4.6*R.gruppe) * w };
+    return { w, dx: R.x * a.bewegt, dz: R.z * a.bewegt, dy: (-K.tiefer+.29*R.gruppe+.55*R.masse310) * w, gier: R.gier * a.bewegt, neig: R.neig * a.bewegt,
+      dist: (-K.naeher + .89*R.gruppe + 1.9*R.masse310 + .23 * Math.max(0, R.weit - 2.6)) * w, fov: (-K.fov+4.6*R.gruppe+3*R.masse310) * w };
   }
   /* Ersatz fuer den alten Leuchtring: Parade, Landung, Netzeinschlag */
   function funkeln(p, staerke, farbe) { aufschlag(p, 0, 0, klemm(staerke * .42, .22, .95), farbe); }

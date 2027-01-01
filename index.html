@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 3.9</title>
+<title>City Swing 3.10</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -375,6 +375,10 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9v6m3-8v10m3-5h8m3-5v10m3-8v6"/></svg>
         Training
       </button>
+      <button id="schlachtKnopf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l11.5 11.5M21 3L9.5 14.5M6 13l5 5m7-5l-5 5M5.5 21l3-3m10 3l-3-3"/></svg>
+        Großkampf: <b id="schlachtWert">Stufe 1</b>
+      </button>
       <button data-menu="controls">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.4m3.9 0h.4m4 0h.4m4 0h.4M5 12h.4m3.9 0h.4m4 0h.4m4 0h.4M8 15h8"/></svg>
         Alle Befehle
@@ -393,7 +397,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>3.9</b></span><button type="button" class="menu-dank" data-menu="mitwirkende">Mitwirkende &amp; Lizenzen</button><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>3.10</b></span><button type="button" class="menu-dank" data-menu="mitwirkende">Mitwirkende &amp; Lizenzen</button><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <!-- Einige Vorlagen verlangen, dass ihr Urheber genannt wird. Belege: docs/MODELL-QUELLEN.md, docs/MOCAP231.md, assets/ton/QUELLEN.md -->
@@ -456,6 +460,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       <dl class="key-list">
         <div><dt><kbd>Linke Maus</kbd> / <kbd>F</kbd></dt><dd>Schlagen / treten. Nach drei Fausttreffern mit F abschließen oder bis zum sechsten Treffer weiterschlagen.</dd></div>
         <div><dt><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></dt><dd><strong>Fokus</strong> · Treffer füllen drei Felder. 1 heilt um 40 (ein Feld), 2 startet das Finale am nächsten Gegner (ein Feld), 3 wirft eine Netzwelle auf alle ringsum (zwei Felder).</dd></div>
+        <div><dt><kbd>3</kbd> bei drei vollen Feldern</dt><dd><strong>Entfesseln</strong> · der große Moment deines Helden. SALTO: Netzkarussell. KOBALT: Rundumfeuer. ORKAN: Auge des Sturms. BASALT: Lawine, mit der Laufrichtung lenken. SEHNE: Hundert Pfeile.</dd></div>
         <div><dt><kbd>Richtung</kbd> + <kbd>Klick</kbd> / <kbd>F</kbd></dt><dd><strong>Sprungangriff</strong> · Spring bis zu 8 Meter weit zum Gegner und schlag direkt zu.</dd></div>
         <div><dt><kbd>Strg</kbd> → <kbd>Klick</kbd> → <kbd>3 × Klick</kbd></dt><dd><strong>Konterkette</strong> · Nach einem Konter springst du bei jedem Schlag zum nächsten Gegner. Der dritte schleudert ihn weg.</dd></div>
         <div><dt><kbd>2 × Klick</kbd> → kurz warten → <kbd>Klick</kbd></dt><dd><strong>Rundumschlag</strong> · Sobald „Jetzt: Rundumschlag“ erscheint, triffst du alle Gegner um dich herum.</dd></div>
@@ -490,6 +495,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
         <div><dt>Rad und E-Scooter</dt><dd>Mit W anfahren, A und D lenken. S oder Leertaste bremst. Shift erhöht das Tempo.</dd></div>
         <div><dt>Am Steuer</dt><dd>W gibt Gas, S bremst und legt den Rückwärtsgang ein. Mit A und D lenken. Leertaste zieht die Handbremse, E hupt. R stellt den Wagen auf die Straße zurück oder richtet ihn auf, wenn er liegt. Im Streifenwagen schaltet Q das Blaulicht ein. Wie stark die Fahrhilfe eingreift, steht in den Einstellungen.</dd></div>
         <div><dt><kbd>O</kbd></dt><dd><strong>Fotomodus</strong> · Stadt anhalten, Kamera frei bewegen, Posen, Filter, Unschärfe, Tageszeit. Enter oder Klick speichert das Bild</dd></div>
+        <div><dt><kbd>L</kbd></dt><dd><strong>Großkampf</strong> · ein Platz in der Nähe wird zum Schlachtfeld. Fünf Stufen mit 24 bis 95 Gegnern, danach endlos. Vor dem ersten Trupp sagst du ihn mit L wieder ab.</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>Nächster Musiktitel · gedrückt halten: Musik ganz aus und wieder an</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Pause und Hauptmenü · dort findest du Kamera, Grafik und Ton</dd></div>
         <div><dt><kbd>H</kbd> / <kbd>M</kbd></dt><dd>Steuerung öffnen / Ton umschalten</dd></div>
@@ -735,22 +741,22 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="helden.js?v=23400"></script>
 <script src="boss.js?v=24000"></script>
 <script src="schatten.js?v=3"></script>
-<script src="kraft.js?v=6"></script>
+<script src="kraft.js?v=31000"></script>
 <script src="bollwerk.js?v=1"></script>
-<script src="kobalt.js?v=30900"></script>
+<script src="kobalt.js?v=31000"></script>
 <script src="filmtrick.js?v=2"></script>
 <script src="bossfilm.js?v=22400"></script>
 <script src="kapitel3.js?v=1"></script>
 <script src="film.js?v=9"></script>
 <script src="ruestung.js?v=1"></script>
-<script src="orkan.js?v=30900"></script>
+<script src="orkan.js?v=31000"></script>
 <script src="bogen.js?v=30510"></script>
-<script src="sehne.js?v=30900"></script>
+<script src="sehne.js?v=31000"></script>
 <script src="fels.js?v=1"></script>
 <script src="dachpose.js?v=1"></script>
 <script src="steig.js?v=1"></script>
 <script src="berg.js?v=2"></script>
-<script src="basalt.js?v=30900"></script>
+<script src="basalt.js?v=31000"></script>
 <script src="abriss.js?v=29000"></script>
 <script src="ladung.js?v=2"></script>
 <script src="lager.js?v=1"></script>
@@ -782,7 +788,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="midtown.js?v=29000"></script>
 <script src="quartiere.js?v=1201"></script>
 <script src="mission-interiors.js"></script>
-<script src="menu.js?v=30510"></script>
+<script src="menu.js?v=31000"></script>
 <script src="schutz.js?v=2"></script>
 <script src="newyork.js?v=29000"></script>
 <script src="westufer.js?v=3"></script>
@@ -805,7 +811,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="bergung300.js?v=30500"></script>
 <script src="fahrphysik36.js?v=30900"></script>
 <script src="fahrwerk36.js?v=30900"></script>
-<script src="auto.js?v=30900"></script>
+<script src="auto.js?v=31000"></script>
 <script src="passanten.js?v=22600"></script>
 <script src="sturz.js?v=29000"></script>
 <script src="gewissen.js?v=22400"></script>
@@ -817,8 +823,12 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="mocap231.js?v=23100"></script>
 <script src="bewegung231.js?v=23300"></script>
 <script src="reborn.js?v=23000"></script>
-<script src="gangkampf.js?v=2000"></script>
-<script src="nieder.js?v=29000"></script>
+<script src="gangkampf.js?v=31000"></script>
+<script src="nieder.js?v=31000"></script>
+<script src="wucht310.js?v=31000"></script>
+<script src="schlacht310.js?v=31000"></script>
+<script src="entfesselt310.js?v=31000"></script>
+<script src="bossarena310.js?v=31000"></script>
 <script src="heldenkampf.js?v=1"></script>
 <script src="intro.js?v=21100"></script>
 <script src="kinolicht.js?v=21100"></script>
@@ -826,8 +836,8 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="introbuch.js?v=21100"></script>
 <script src="erste.js?v=1"></script>
 <script src="symbiont.js?v=4"></script>
-<script src="regie.js?v=7"></script>
-<script src="kampf.js?v=8"></script>
+<script src="regie.js?v=31000"></script>
+<script src="kampf.js?v=31000"></script>
 <script src="finisher.js?v=3"></script>
 <script src="klang.js?v=1"></script>
 <script src="musik.js?v=3"></script>
@@ -847,7 +857,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="gewalt39.js?v=30900"></script>
 <script src="dynamik224.js?v=30900"></script>
 <output hidden id="fps230" style="position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:5px 10px;background:#071527db;color:#a6f1e4;font:600 12px monospace;border-radius:6px;pointer-events:none;z-index:60;white-space:nowrap"></output>
-<script src="game.js?v=30900"></script>
+<script src="game.js?v=31000"></script>
 
 </body>
 </html>

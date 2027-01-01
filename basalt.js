@@ -15,7 +15,7 @@
      An Waenden haelt er sich mit den Haenden fest und klettert.             */
 (function () {
   'use strict';
-  const W = { sprung: { lade: .75, hochMin: 12, hoch: 37, vorMin: 8, vor: 30, fall: 27 }, landung: { dmg: 16, weit: 4.2 }, sturz: { dmg: 58, weit: 7.6, tempo: 58 }, stein: { cd: .42, lade: .85, dmg: 20, voll: 72, tempo: 44, weit: 60 }, packen: { weit: 3.5, dmg: 30 }, wagen: { dmg: 105, weit: 6.2, tempo: 31 }, block: { dmg: 74, weit: 4.4, cd: 2.6 }, reihe: { dmg: 34, zahl: 7, cd: 3.4 }, beben: { dmg: 40, cd: 22, weit: 13 }, saeule: { dmg: 98, weit: 3.6 }, berg: { dmg: 92, weit: 11 }, ramme: { cd: 1.3, weit: 14, tempo: 21, dmg: 26 } };
+  const W = { sprung: { lade: .75, hochMin: 12, hoch: 37, vorMin: 8, vor: 30, fall: 27 }, landung: { dmg: 16, weit: 4.2 }, sturz: { dmg: 58, weit: 7.6, tempo: 58 }, stein: { cd: .42, lade: .85, dmg: 20, voll: 72, tempo: 44, weit: 60 }, packen: { weit: 3.5, dmg: 30 }, wagen: { dmg: 105, weit: 6.2, tempo: 31 }, block: { dmg: 74, weit: 4.4, cd: 2.6 }, reihe: { dmg: 40, zahl: 8, cd: 3.0 }, beben: { dmg: 40, cd: 22, weit: 13 }, saeule: { dmg: 98, weit: 3.6 }, berg: { dmg: 92, weit: 11 }, ramme: { cd: 1.3, weit: 14, tempo: 21, dmg: 34 } };
   const GLUT = 0xff8a3a;
 
   window.CITY_BASALT = function (T, o) {
@@ -168,7 +168,7 @@
     function reihe() {
       if (K.reiheCd > 0) { klang.leer(); return true; } K.reiheCd = W.reihe.cd; K.zaehler.reihe++; const e = A.ziele(1, 18, .55)[0]; if (e) p.facing = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z); const fx = Math.sin(p.facing), fz = Math.cos(p.facing), m = p.pos.clone(), schon = new Set(); geste('reihe');
       for (let i = 0; i < W.reihe.zahl; i++) { const d = 1.8 + i * 1.75, warte = .28 + i * .055; for (const s of i < 2 ? [0] : [-.55, .55]) { const x = m.x + fx * d + fz * s * (1 + i * .12), z = m.z + fz * d - fx * s * (1 + i * .12), y = o.boden(x, z, m.y + .9); if (Math.abs(y - m.y) > 1.3 || o.trifft(V(m.x, m.y + .7, m.z), V(x, y + .7, z)) < .98) continue;
-        saeule(x, y, z, 1.1 + i * .22 + Math.random() * .4, { r: .7 + Math.random() * .25, warte, dauer: 1.25 + i * .05, kx: fx * .35, kz: fz * .35, fn: () => { const c = V(x, y, z); A.welle(c, 2.4, .35); klang.stoss(i); if (o.wagenTreffer) o.wagenTreffer(c, 1.4, .5, 'wucht'); for (const q of G.slice()) if (A.lebt(q) && !schon.has(q) && Math.hypot(q.pos.x - x, q.pos.z - z) < 1.9 && Math.abs(q.pos.y - y) < 2.4) { schon.add(q); o.brichAb(q); A.schaden(q, W.reihe.dmg, 'kick'); A.stosse(q, fx, fz, 7, 8.5); K.zaehler.treffer++; } } }); } }
+        saeule(x, y, z, 1.1 + i * .22 + Math.random() * .4, { r: .7 + Math.random() * .25, warte, dauer: 1.25 + i * .05, kx: fx * .35, kz: fz * .35, fn: () => { const c = V(x, y, z); A.welle(c, 2.4, .35); klang.stoss(i); if (o.wagenTreffer) o.wagenTreffer(c, 1.4, .5, 'wucht'); for (const q of G.slice()) if (A.lebt(q) && !schon.has(q) && Math.hypot(q.pos.x - x, q.pos.z - z) < 2.5 && Math.abs(q.pos.y - y) < 2.4) { schon.add(q); o.brichAb(q); A.schaden(q, W.reihe.dmg, 'kick'); A.stosse(q, fx + ((q.pos.x - x) * .25), fz + ((q.pos.z - z) * .25), 8, 8.5); K.zaehler.treffer++; } } }); } }
       K.spaeter = { t: .27, f: () => { wucht(V(m.x + fx * .9, m.y, m.z + fz * .9), 3.2, 18, 8); klang.stampf(.8); } }; return true;
     }
     function beben() {
@@ -241,7 +241,7 @@
       } };
     K.trifft = function (e, art) {
       if (!o.ist() || A.eigen || imStil || p.flug || art !== 'punch' && art !== 'kick') return; const a = p.attack, s = a && a.stil, m = A.mitte(e), k = s && s.wuchtig || .5, x = e.pos.x - p.pos.x, z = e.pos.z - p.pos.z, l = Math.hypot(x, z) || 1; imStil = true;
-      try { splitter(m, 4 + Math.round(6 * k), 4 + 3 * k); A.kugel(m, .5 + .35 * k, .34); klang.schlag(.45 + .4 * k); if (RIESE) { RIESE.heiz(.022 + .02 * k); RIESE.trifft(e, m, k); } o.ruck(.06 + .10 * k); o.halt(.02 + .025 * k); if (A.lebt(e)) A.schaden(e, 5 + 5 * k, art); for (const q of G.slice()) if (q !== e && A.lebt(q)) { const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 2.5 && (dx * x + dz * z) / d / l > .35) { A.schaden(q, 7 * k, art); q.staggerT = Math.max(q.staggerT || 0, .7); } }
+      try { splitter(m, 4 + Math.round(6 * k), 4 + 3 * k); A.kugel(m, .5 + .35 * k, .34); klang.schlag(.45 + .4 * k); if (RIESE) { RIESE.heiz(.022 + .02 * k); RIESE.trifft(e, m, k); } o.ruck(.06 + .10 * k); o.halt(.02 + .025 * k); if (A.lebt(e)) A.schaden(e, 8 + 8 * k, art); for (const q of G.slice()) if (q !== e && A.lebt(q)) { const dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 3.1 && (dx * x + dz * z) / d / l > .15) { A.schaden(q, 12 * k, art); if (k >= .95) A.stosse(q, dx / d, dz / d, 8, 4); else q.staggerT = Math.max(q.staggerT || 0, .7); } }
         if (s && s.saeule) { const y = o.boden(e.pos.x, e.pos.z, e.pos.y + 1), b = V(e.pos.x, y, e.pos.z); saeule(b.x + x / l * .3, y, b.z + z / l * .3, 2.1, { r: 1, dauer: 1.3 }); ring(b, 1.15, 5, .9, .03, 1.1); A.flaeche(V(b.x, y + .7, b.z), 3.2, 16, 9, 7); A.welle(b, 5, .5); o.staub(b, 1.5); o.bruch(b, .6); klang.stampf(.7); o.halt(.07); } if (s && s.tritt && !e.boss) A.stosse(e, x / l, z / l, 13, 4.5);
       } finally { imStil = false; }
     };
@@ -298,6 +298,7 @@
       ladeTakt(dt, v); hockePose(dt, v); gestenTakt(dt, v); griffTakt(dt); kugelTakt(dt); trageTakt(dt, v); K.ausbauTakt(dt, v); if (RIESE) RIESE.takt(dt, v);
       /* Die Naehte glimmen, wenn Kraft in ihm steckt */ const soll = klemm(.85 + 1.6 * klemm(K.laden / W.sprung.lade, 0, 1) + (K.haut > 0 ? 1.4 : 0) + (K.berg || K.sturz ? 1.8 : 0), 0, 3.2); K.glut = (K.glut || 1) + (soll - (K.glut || 1)) * (1 - Math.exp(-dt * 6)); if (o.leuchte) o.leuchte(K.glut);
     };
+    K.werk310 = { saeule };
     K.aktion = function (n, a) {
       if (!o.ist() || p.dead) return false; if (o.haelt && o.haelt()) return n !== 'gleiten'; if (K.berg || K.ramme) return n !== 'gleiten'; if (STEIG && STEIG.an && n !== 'sprung' && n !== 'schwung') return true;
       switch (n) {

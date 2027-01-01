@@ -133,6 +133,7 @@
     /* Ausholen und Zuschlagen aus der Bewegungsdatei. Wahr, wenn sie gerade fuehrt. */
     S.schlagHaltung = function (e, dt) {
       const P = e.schlagPlan, A = e.attack;
+      if (e.haltung310 && e.visual.marionette) { e.visual.marionette(e.haltung310, e.pos, e.facing, (e.typ && e.typ.groesse) || 1); return true; }      // Koloss hebt jemanden hoch und wirft (schlacht310.js)
       if (P && P.m && P.m.clip && e.warnT > 0) { const u = 1 - e.warnT / (e.warnMax || .5), z = P.m.z, x = weich(u / .72), w = weich(u / (P.folge ? .30 : .22)); e.visual.clipHaltung(P.m.clip, z[0] + (z[1] - z[0]) * x + (u > .72 ? .006 * Math.sin(e.warnT * 70) : 0), w); return true; }
       if (!A && !(e.warnT > 0) && e.vor && vorHaltung(e)) return true;
       if (A && A.eigen) { const z = A.eigen.z, t = A.t, k = A.treff, x = t < k ? z[1] + (z[2] - z[1]) * Math.pow(klemm(t / k, 0, 1), 1.35) : z[2] + (z[3] - z[2]) * klemm((t - k) / (1 - k), 0, 1), w = 1 - weich((t - (e.komboRest > 0 ? .86 : .74)) / (e.komboRest > 0 ? .14 : .26)); e.visual.clipHaltung(A.eigen.clip, x, w); return true; }

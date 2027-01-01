@@ -117,9 +117,9 @@
     }
 
     /* ======================= Treffen ======================= */
-    function stosse(e, x, z, kraft, steig) { const f = 1 - ((e.typ && e.typ.standfest) || 0) * .35; if (e.boss) { e.vel.x += x * kraft * .18; e.vel.z += z * kraft * .18; return; } e.vel.set(x * kraft * f, steig, z * kraft * f); if (!e.dead) { e.geworfen = Math.max(e.geworfen || 0, K.schwer && steig > 2 ? 1.2 : .9); e.staggerT = Math.max(e.staggerT || 0, 1.25); } }
+    function stosse(e, x, z, kraft, steig) { if (o.wucht && o.wucht(e, x, z, kraft, steig)) return; const f = 1 - ((e.typ && e.typ.standfest) || 0) * .35; if (e.boss) { e.vel.x += x * kraft * .18; e.vel.z += z * kraft * .18; return; } e.vel.set(x * kraft * f, steig, z * kraft * f); if (!e.dead) { e.geworfen = Math.max(e.geworfen || 0, K.schwer && steig > 2 ? 1.2 : .9); e.staggerT = Math.max(e.staggerT || 0, 1.25); } }
     function flaeche(ort, weit, dmg, kraft, steig) {
-      let n = 0; for (const e of G.slice()) { if (!lebt(e)) continue; const dx = e.pos.x - ort.x, dz = e.pos.z - ort.z, dy = e.pos.y + .9 - ort.y, d = Math.hypot(dx, dz), D = Math.hypot(dx, dy * .8, dz); if (D > weit) continue; const s = 1 - .55 * D / weit, l = d || 1; o.brichAb(e); o.schaden(e, dmg * s, 'kick'); stosse(e, dx / l, dz / l, kraft * s, steig * (.6 + .4 * s)); n++; }
+      let n = 0; for (const e of G.slice()) { if (!lebt(e)) continue; const dx = e.pos.x - ort.x, dz = e.pos.z - ort.z, dy = e.pos.y + .9 - ort.y, d = Math.hypot(dx, dz), D = Math.hypot(dx, dy * .8, dz); if (D > weit) continue; const s = 1 - .55 * D / weit, l = d || 1; if (e.nieder) e.iFrames = 0; o.brichAb(e); o.schaden(e, dmg * s, 'kick'); if (!(o.schlag310 && o.schlag310.welle(e, dx / l, dz / l, kraft * (.4 + .6 * s), steig * (.6 + .4 * s), D))) stosse(e, dx / l, dz / l, kraft * s, steig * (.6 + .4 * s)); n++; }
       K.zaehler.treffer += n; return n;
     }
     /* Blick der Kamera als Strahl; das beste Ziel nahe an der Mitte */
@@ -642,6 +642,7 @@
 
     /* ======================= Tasten =======================
        true = erledigt, das Spiel macht nichts weiter. */
+    K.werk310 = { brand };
     K.aktion = function (n, a) {
       if (!o.ist()) return false; if (p.dead) return false; if ((K.brenn || K.kern) && n !== 'hand') return true;
       switch (n) {

@@ -456,7 +456,7 @@
       for (const e of o.enemies) {
         if (e.dead || e.gehalten || e.anWand || (e.autoHit || 0) > o.zeit() || !treffer(e.pos, .35)) continue; e.autoHit = o.zeit() + .8;
         o.brichAb(e); o.schadeGegner(e, Math.min(70, tempo * (e.boss ? .9 : 2.4)), 'kick'); const q = (e.pos.x - p.x) * fz - (e.pos.z - p.z) * fx;
-        if (!e.boss) { e.vel.x = c.vx * .75 + fz * Math.sign(q) * 3; e.vel.z = c.vz * .75 - fx * Math.sign(q) * 3; e.vel.y = 4 + tempo * .18; e.geworfen = .8; e.staggerT = Math.max(e.staggerT, 1.3); }
+        if (!e.boss && !(o.wucht && o.wucht(e, c.vx * .95 + fz * Math.sign(q) * 3, 3.4 + tempo * .24, c.vz * .95 - fx * Math.sign(q) * 3))) { e.vel.x = c.vx * .75 + fz * Math.sign(q) * 3; e.vel.z = c.vz * .75 - fx * Math.sign(q) * 3; e.vel.y = 4 + tempo * .18; e.geworfen = .8; e.staggerT = Math.max(e.staggerT, 1.3); }
         c.vx *= .9; c.vz *= .9; o.SFX.kick(); o.funken(V(e.pos.x, e.pos.y + 1, e.pos.z), 1.2, 0xffe0a0); o.wackel(.16); o.halt(.03);
       }
       for (const z of o.civilians) {

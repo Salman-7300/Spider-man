@@ -17,13 +17,16 @@
     const DAUER = { flink: 1.0, duellant: 1.15, brecher: 1.75, waechter: 1.5 }, LIEGT = { flink: .12, duellant: .2, brecher: .55 };
     const a = V(), b = V(), q = Q(), q2 = Q();
     S.liegt = (e) => !!e.nieder && !(e.nieder.ph === 2 && e.nieder.t > .62 * e.nieder.dauer);
-    S.start = function (e, vx, vy, vz, profil) {
+    S.start = function (e, vx, vy, vz, profil, flug) {
       const v = e.visual, k = v && v.knochen; if (!k || !k.hips || e.nieder || !v.probe || !v.hatClip('g_auf')) return false;
       v.root.position.copy(e.pos); v.root.updateMatrixWorld(true); const l = Math.hypot(vx, vz) || 1, ruhe = k.hips.userData.ruheOrt || k.hips.position, hoch = a.copy(ruhe).applyMatrix4(k.hips.parent.matrixWorld).y - v.root.position.y;
-      const P = o.sturz().start(k, v.root, { ko244:true, aktiv246:true, blick: e.facing, vx: vx * .85, vy: Math.max(vy, -5) * .4, vz: vz * .85, x: vx / l, z: vz / l, art: profil?.[0]||'brust', stoss: .9*(profil?.[1]||1), hoch: .5*(profil?.[2]||1), dreh: (Math.random() - .5) * 2.4*(profil?.[3]||1), hochMax: 2.2 }); if (!P) return false;
-      const art = e.typ && e.typ.art; e.nieder = { S: P, ph: 0, t: 0, hoch: hoch > .3 ? hoch : .98, liegt: (LIEGT[art] === undefined ? .3 : LIEGT[art]) + Math.random() * .3, dauer: DAUER[art] || 1.3, bild: null }; e.geworfen = 0; e.ein = null; e.wegflug = null; e.kippT = 0; o.brichAb(e); S.zahl++; return true;
+      const P = flug ? o.sturz().start(k, v.root, { ko244: !!(o.platz && o.platz()), aktiv246: true, blick: e.facing, vx, vy, vz, x: vx / l, z: vz / l, art: 'alle', stoss: .5, hoch: .2, dreh: flug.dreh, hochMax: 30 })
+        : o.sturz().start(k, v.root, { ko244:true, aktiv246:true, blick: e.facing, vx: vx * .85, vy: Math.max(vy, -5) * .4, vz: vz * .85, x: vx / l, z: vz / l, art: profil?.[0]||'brust', stoss: .9*(profil?.[1]||1), hoch: .5*(profil?.[2]||1), dreh: (Math.random() - .5) * 2.4*(profil?.[3]||1), hochMax: 2.2 }); if (!P) return false;
+      const art = e.typ && e.typ.art; e.nieder = { S: P, ph: 0, t: 0, hoch: hoch > .3 ? hoch : .98, liegt: (LIEGT[art] === undefined ? .3 : LIEGT[art]) + Math.random() * .3, dauer: DAUER[art] || 1.3, bild: null, frei: !!flug };
+      if (flug) e.nieder.liegt = flug.lang || e.nieder.liegt + .15 + Math.random() * .7; e.geworfen = 0; e.ein = null; e.wegflug = null; e.kippT = 0; o.brichAb(e); S.zahl++; return true;
     };
     function ende(e) { e.nieder?.S.rig244?.ende(); const h = e.visual.knochen.hips; if (h.userData.ruheOrt) h.position.copy(h.userData.ruheOrt); e.nieder = null; }
+    S.ende = function (e) { if (e.nieder) ende(e); };
     S.schritt = function (e, dt) {
       const N = e.nieder; if (!N) return false; const v = e.visual, k = v.knochen;
       if (e.dead || e.webT > 0 && e.webStufe >= 3 || e.gehalten || e.gepackt || e.anWand || e.finish || e.film) { N.S.rig244?.ende(); S.abgebrochen++; if (e.dead) e.nieder = null; else ende(e); return false; }
@@ -38,7 +41,7 @@
           const flach=h.y-y<.43 && N.S.p[1].y-y<.58;
           N.ruhe246=flach && N.S.v[0].length()<.83 ? (N.ruhe246||0)+dt : 0;
         }
-        if (N.ruhe246>.12 || N.S.still || N.auf !== undefined && N.t > N.auf + .30 && Math.hypot(N.S.v[0].x, N.S.v[0].z) < .5 || N.t > 1.9) { N.S.rig244?.ende(); N.S.rig244=null; N.ph = 1; N.t = 0; } if (h.y < -20) { ende(e); return false; } return true;
+        if (N.ruhe246>.12 || N.S.still || N.auf !== undefined && N.t > N.auf + .30 && Math.hypot(N.S.v[0].x, N.S.v[0].z) < .5 || N.t > (N.frei ? N.auf === undefined ? 5 : N.auf + 1.5 : 1.9)) { N.S.rig244?.ende(); N.S.rig244=null; N.ph = 1; N.t = 0; } if (h.y < -20) { ende(e); return false; } return true;
       }
       if (N.ph === 1) {
         if (N.t < N.liegt) return true;

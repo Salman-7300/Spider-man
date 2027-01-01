@@ -39,6 +39,7 @@ window.CITY_KAMPF = function (T, o) {
     #fokus .fbalken i.voll::after{background:linear-gradient(90deg,#52c9ff,#d8fbff)}#fokus .fbalken i.voll{box-shadow:0 0 9px #6fdcffb0,inset 0 0 0 1px #d8fbff90}
     #fokus .fhilfe{margin-top:4px;opacity:.42;transition:opacity .2s}#fokus.geht .fhilfe{opacity:1}
     #fokus .fhilfe b{display:inline-block;min-width:13px;text-align:center;margin:0 4px 0 7px;padding:0 3px;border-radius:3px;background:#ffffff24;font-size:11px}#fokus .fhilfe b:first-child{margin-left:0}
+    #fokus u{text-decoration:none}#fokus .gross,#fokus.ent .norm{display:none}#fokus.ent .gross{display:inline;color:#ffd23c;font-weight:800;letter-spacing:.6px;animation:ent310 1s ease-in-out infinite alternate}#fokus.ent .fbalken i.voll::after{background:linear-gradient(90deg,#ffb02a,#fff0b0)}#fokus.ent .fbalken i.voll{box-shadow:0 0 11px #ffc94ac0,inset 0 0 0 1px #fff3c890}@keyframes ent310{from{text-shadow:0 0 2px #ffb02a40}to{text-shadow:0 0 11px #ffb02ae0}}
     body.touch #fokus .fhilfe{display:none}
     #tknoepfe .treihe.r4{order:-1}
     @media (max-width:400px){body.touch #kampfHinweis:not([hidden]){bottom:calc(252px + env(safe-area-inset-bottom,0px))}}
@@ -53,12 +54,14 @@ window.CITY_KAMPF = function (T, o) {
   function zeige() {
     const s = Z.fokus.toFixed(2) + '|' + stufe(); if (s === alt) return; alt = s;
     teile.forEach((t, i) => { const v = klemm(Z.fokus - i, 0, 1); t.style.setProperty('--v', (v * 100).toFixed(0) + '%'); t.className = v >= .999 ? 'voll' : ''; });
-    feld.className = Z.fokus >= .999 ? 'geht' : ''; stilEl.textContent = stufe();
+    feld.className = (Z.fokus >= .999 ? 'geht' : '') + (Z.fokus >= 2.999 && o.entfesselt && o.entfesselt() ? ' ent' : ''); stilEl.textContent = stufe();
   }
   /* Beschriftung der Tasten 1, 2, 3 - jeder Held nennt seine anders */
-  function namen(l) { l = l || ['Heilen', 'Finale', 'Welle']; feld.querySelector('.fhilfe').innerHTML = l.map((n, i) => '<span><b>' + (i + 1) + '</b>' + n + '</span>').join(' '); }
+  function namen(l) { l = l || ['Heilen', 'Finale', 'Welle']; feld.querySelector('.fhilfe').innerHTML = l.map((n, i) => '<span><b>' + (i + 1) + '</b>' + (i === 2 ? '<u class="norm">' + n + '</u><u class="gross">' + (o.entfesselt && o.entfesselt() || n) + '</u>' : n) + '</span>').join(' '); }
   namen();
   function stufe() { let s = ''; if (p.combo > 0) for (const [n, t] of W.stil) if (p.combo >= n) s = t; return s; }
+  /* In einer Menge faellt dauernd jemand um: dort fuellt sich der Fokus langsamer, sonst kaeme der grosse Moment alle zehn Sekunden */
+  const dichte = () => o.menge && o.menge() > 6 ? .5 : 1;
   function gib(v) { const vor = Math.floor(Z.fokus + 1e-6); Z.fokus = klemm(Z.fokus + v, 0, W.fokus.max); if (Math.floor(Z.fokus + 1e-6) > vor && o.SFX.fokus) o.SFX.fokus(); }
   function nimm(n) { if (Z.fokus < n - .001) { o.popupScreen(n > 1 ? 'Dafür braucht es ' + n + ' volle Fokus-Felder' : 'Fokus noch nicht voll: triff, weiche aus, wechsle die Angriffe'); return false; } Z.fokus -= n; return true; }
 
@@ -115,6 +118,9 @@ window.CITY_KAMPF = function (T, o) {
   const festSchaden = (a, e) => a.fokus ? (e.boss ? W.fokus.boss : e.hp + 6) : 0;
   function treffer(a, e, konter) {
     merke(a.rund ? 'rund' : a.kette ? 'kette' : a.art);
+    /* In der Menge geht ein Schlag durch: wer direkt daneben steht, bekommt etwas ab. Gegen zwei oder drei bleibt alles wie gewohnt. */
+    if (!a.rund && !a.bodenSchlag && !a.hebt && e && !e.boss) { const l = G.filter((q) => da(q) && !q.boss && !(q.iFrames > 0) && !q.nieder && abst(q) < 3.1 && Math.abs(q.pos.y - p.pos.y) < 1.1); if (l.length >= 4) { const zx = e.pos.x - p.pos.x, zz = e.pos.z - p.pos.z, zl = Math.hypot(zx, zz) || 1; let n = 0;
+      for (const q of l) { if (q === e || n >= 3) continue; const x = q.pos.x - p.pos.x, z = q.pos.z - p.pos.z, d = Math.hypot(x, z) || 1; if ((x * zx + z * zz) / d / zl < -.1) continue; n++; Z.zaehler.schwung = (Z.zaehler.schwung || 0) + 1; o.brichAb(q); o.schadeGegner(q, a.finisher ? 13 : 7, 'kick'); if (q.dead) { q.vel.set(x / d * 7, 4, z / d * 7); continue; } if (a.finisher && o.wucht && o.wucht(q, x / d * 9, 4.6, z / d * 9)) continue; q.staggerT = Math.max(q.staggerT || 0, .55); q.vel.x += x / d * 3; q.vel.z += z / d * 3; o.reaktion(q, o.richtung(q, p.pos.x, p.pos.z), .7); } } }
     if (konter) { Z.kette = { t: W.kette.fenster, n: 0, letzter: e }; gib(W.fokus.konter * .5); o.popupScreen('Kette offen: weiter schlagen!'); }
     if (a.kette) {
       Z.zaehler.kette++; o.popupWorld('KETTE ×' + a.kette, e.pos, '#7fe0ff'); gib(.05 * a.kette); if (kraft() > .9) o.zeitlupe(W.kette.zeitlupe);
@@ -135,12 +141,12 @@ window.CITY_KAMPF = function (T, o) {
   /* Abschluesse schleudern. Der Flug laeuft ueber die vorhandene Wurfphysik und kann andere umreissen. */
   function schleudern(a, e, nx, nz) {
     if (e.boss || a.bodenSchlag || a.hebt) return; const v = a.fokus ? W.schleuder.fokus : a.kette >= 3 ? W.schleuder.kette : a.finisher ? W.schleuder.abschluss : 0; if (!v) return;
-    const f = 1 - ((e.typ && e.typ.standfest) || 0) * .35; e.vel.set(nx * v * f, 5.4, nz * v * f); if (!e.dead) { e.geworfen = 1.1; e.staggerT = Math.max(e.staggerT, 1.5); } e.schleuder = true;
+    if (o.wucht && o.wucht(e, nx * v, 5.6, nz * v)) return; const f = 1 - ((e.typ && e.typ.standfest) || 0) * .35; e.vel.set(nx * v * f, 5.4, nz * v * f); if (!e.dead) { e.geworfen = 1.1; e.staggerT = Math.max(e.staggerT, 1.5); } e.schleuder = true;
   }
   function merke(art) { Z.zuletzt.push(art); if (Z.zuletzt.length > 5) Z.zuletzt.shift(); }
   function schadenGemacht(e, dmg) {
     const l = Z.zuletzt, gleich = l.length ? l.filter((x) => x === l[l.length - 1]).length : 1;        // Abwechslung lohnt sich
-    gib(Math.min(dmg, 40) * W.fokus.jeSchaden * (gleich >= 4 ? .5 : gleich <= 2 ? 1.3 : 1) + (e.hp <= 0 ? W.fokus.ko : 0));
+    gib(dichte() * (Math.min(dmg, 40) * W.fokus.jeSchaden * (gleich >= 4 ? .5 : gleich <= 2 ? 1.3 : 1) + (e.hp <= 0 ? W.fokus.ko : 0)));
   }
   function perfekt(e) { Z.zaehler.perfekt++; gib(W.fokus.konter); if (kraft() > .2) Z.perfekt = 1; if (o.SFX.perfekt) o.SFX.perfekt(); ring(p.pos, 2.2, 0x7fe0ff); }
   function getroffen() { Z.kette = null; Z.wunsch = null; }

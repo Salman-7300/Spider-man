@@ -1724,7 +1724,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null, FILM = null;       // Filmszenen im Bosskampf (film.js)
-let HELDEN = null, WECHSEL = null, FOTO = null, REFLEX = null, NACHRICHT = null, FUNK = null, RENNEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let SCHLACHT310 = null, ENTFESSELT310 = null, BOSSARENA310 = null, bremse310 = 1, bildZeit310 = .016; let HELDEN = null, WECHSEL = null, FOTO = null, REFLEX = null, NACHRICHT = null, FUNK = null, RENNEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 let MUND = null;                                  // Lippen und Kopf beim Sprechen (mund.js)
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
@@ -17590,6 +17590,25 @@ function makeGlbVisual(m) {
         if (!desired && state.weight < 0.04) state.anchor = null;
       }
     },
+    /* Im Schlag: Der Koerper schiebt sich nach vorn, der aufgesetzte Fuss
+       bleibt stehen. Wird der Abstand zu gross oder hebt die Bewegung den
+       Fuss, setzt er mit einem kleinen Schritt nach, statt zu rutschen. */
+    schlagKontakt(dt, hoeheFn, an) {
+      const Z = this.schlagFuss310 ||= { left: {}, right: {} }; if (!current || !knochen.hips) return;
+      if (!an && !(Z.left.w > .01) && !(Z.right.w > .01)) { Z.left.a = Z.right.a = null; Z.left.w = Z.right.w = 0; Z.left.v = Z.right.v = null; return; }
+      root.updateMatrixWorld(true);
+      for (const side of ['left', 'right']) {
+        const upper = knochen[side + 'upleg'], knee = knochen[side + 'leg'], foot = knochen[side + 'foot'], S = Z[side]; if (!upper || !knee || !foot) continue;
+        const ankle = foot.getWorldPosition(S.k ||= new THREE.Vector3()), hip = upper.getWorldPosition(S.h ||= new THREE.Vector3()), pole = knee.getWorldPosition(S.p ||= new THREE.Vector3()), ground = hoeheFn(ankle.x, ankle.z), hoch = ankle.y - ground;
+        const andere = Z[side === 'left' ? 'right' : 'left'], steht = an && hoch < (S.a ? .17 : .145) && hoch > -.1, lang = hip.distanceTo(pole) + pole.distanceTo(ankle);
+        if (S.a) { const weg = Math.hypot(S.a.x - ankle.x, S.a.z - ankle.z); if (!steht || weg > (andere.a ? .34 : .46) || hip.distanceTo(S.a) > lang * .975) { S.los = Math.min(1, S.w || 0); S.von = (S.von || new THREE.Vector3()).copy(S.a); S.a = null; } }
+        else if (steht && !(S.w > .25)) { S.a = (S.s ||= new THREE.Vector3()).copy(ankle); S.a.y = ground + clamp(hoch, .07, .11); S.von = null; S.w = Math.max(S.w || 0, .0); }
+        S.w = S.a ? Math.min(1, (S.w || 0) + dt / .035) : Math.max(0, (S.w || 0) - dt / .13);
+        const q = S.a || S.von; if (!q || S.w <= .01) continue; const u = S.w * S.w * (3 - 2 * S.w), ziel = (S.z ||= new THREE.Vector3()).copy(ankle).lerp(q, u); if (!S.a) ziel.y += .085 * 4 * u * (1 - u);
+        const b = hoeheFn(ziel.x, ziel.z); if (Math.abs(b - ground) > .24) { S.a = S.von = null; S.w = 0; continue; } ziel.y = Math.max(b + .065, ziel.y);
+        const dreh = foot.getWorldQuaternion(S.q ||= new THREE.Quaternion()); gliedZiel(upper, knee, foot, ziel, pole, 1); foot.quaternion.copy(foot.parent.getWorldQuaternion(S.e ||= new THREE.Quaternion()).invert().multiply(dreh)); foot.updateMatrixWorld(true);
+      }
+    },
     fussIK(hoeheFn, k, blickX, blickZ) {
       if (k <= 0.001) return;
       root.updateMatrixWorld(true);
@@ -19844,7 +19863,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.9 · Demolition City';
+const BAU_STAND = '3.10 · Großkampf';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -19899,6 +19918,14 @@ if (uebungsKnopf) uebungsKnopf.addEventListener('click', () => {
   if (grund && !UEBUNG.an) { const alt = text.textContent; text.textContent = grund; setTimeout(() => { text.textContent = alt; }, 2200); return; }
   if (!UEBUNG.an) { innenSpielerSetzen({ x: -357, y: SLAB_H, z: -48 }, -Math.PI / 2); camera.position.copy(camPos); UEBUNG.start(); }
   document.getElementById('clickmsg').click();
+});
+/* Grosskampf aus dem Menue: fuer Handy und Controller der Weg ohne Taste L */
+const schlachtKnopf = document.getElementById('schlachtKnopf');
+function schlachtMenue() { const w = document.getElementById('schlachtWert'), A = SCHLACHT310; if (!w || !A) return; const n = A.stufe(); w.textContent = A.an ? 'läuft' : n > 5 ? 'endlos' : 'Stufe ' + n; }
+if (schlachtKnopf) schlachtKnopf.addEventListener('click', () => {
+  if (!SCHLACHT310 || !actorsReady) return; const w = document.getElementById('schlachtWert'), grund = SCHLACHT310.an ? 'läuft schon' : SCHLACHT310.nein();
+  if (grund) { w.textContent = grund; setTimeout(schlachtMenue, 2200); return; }
+  SCHLACHT310.ruf(); schlachtMenue(); document.getElementById('clickmsg').click();
 });
 /* Waehrend des Trainings gehoert der Pier dem Helden: Banden in der Naehe
    verschwinden, Passanten kehren am Eingang um. */
@@ -20038,6 +20065,7 @@ document.addEventListener('keydown', (e) => {
     case 'KeyH': window.WEB_HERO_MENU.open('controls'); break;
     case 'KeyX': if (WECHSEL) WECHSEL.taste(true); break;      // Partner springt ein, halten = anderer Partner
     case 'KeyZ': case 'KeyY': if (WECHSEL) WECHSEL.duo(); break;      // auf deutscher Tastatur liegt Y dort, wo sonst Z ist
+    case 'KeyL': if (SCHLACHT310) SCHLACHT310.taste(); break;      // Grosskampf suchen (schlacht310.js)
     case 'KeyO': if (FOTO) FOTO.start(); break;      // Fotomodus
     case 'KeyU': if (RUFRAD) RUFRAD.taste(); break;      // anderen Helden zu Hilfe rufen
     case 'KeyN': radioTaste(true); break;      // Radio: antippen = naechster Titel, halten = Musik aus und wieder an
@@ -20360,7 +20388,9 @@ function baueTouch() {
     { id: 'tFokusEnde', sym: '✦', bez: 'Abschluss', reihe: 4, art: 'tipp', hilfe: 'Ein Fokus-Feld: Spezialabschluss auf den nächsten Gegner',
       zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= .999, tun: () => fokusTaste(1) },
     { id: 'tFokusWelle', sym: '🕸✦', bez: 'Netzwelle', reihe: 4, art: 'tipp', hilfe: 'Zwei Fokus-Felder: alle Gegner ringsum einspinnen',
-      zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= 1.999, tun: () => fokusTaste(2) },
+      zeig: () => !!MANOEVER && MANOEVER.Z.fokus >= 1.999 && !(ENTFESSELT310 && MANOEVER.Z.fokus >= 2.999), tun: () => fokusTaste(2) },
+    { id: 'tEntfesselt', sym: '✸', bez: 'Entfesseln', reihe: 4, art: 'tipp', hilfe: 'Alle drei Fokus-Felder voll: der große Moment deines Helden',
+      zeig: () => !!MANOEVER && !!ENTFESSELT310 && MANOEVER.Z.fokus >= 2.999, tun: () => fokusTaste(2) },
 
     { id: 'tTritt', sym: '🦶', bez: 'Tritt', reihe: 3, gross: true, art: 'tipp',
       hilfe: 'Bricht Deckung. In der Luft mit einem Tritt oder als Meteor abschließen.', tun: () => tryAttack('kick') },
@@ -27548,6 +27578,8 @@ function updatePlayer(dt) {
   if (FILM && FILM.an && FILM.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); FILM.poseHeld(heroVisual); return; }
   if (GANGKAMPF && GANGKAMPF.fest && GANGKAMPF.festSchritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); GANGKAMPF.poseHeld(heroVisual); return; }
   if (FINISHER && FINISHER.an && FINISHER.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); FINISHER.poseHeld(heroVisual); return; }
+  if (BOSSARENA310 && BOSSARENA310.probe && BOSSARENA310.heldSchritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); BOSSARENA310.pose(heroVisual); return; }
+  if (ENTFESSELT310 && ENTFESSELT310.an && ENTFESSELT310.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); ENTFESSELT310.pose(heroVisual); return; }
   // Zip, Klettern und Kante haben eigene Pfade mit früher Rückkehr.
   // Auch dort darf die abgebrochene Drehung später nicht wieder starten.
   if (player.luftDreh && (player.state!=='air' || player.attack || player.gleiten || player.dead)) {
@@ -30053,6 +30085,7 @@ const WAND_GRIFF_KLETTER = 0.12;
    Die Werte kommen aus der Messreihe scratchpad/beineng.js. */
 let WANDHALT_KNIE_QUER = 0.16;
 let WANDHALT_FUSS_QUER = 0.12;
+const FUSS_ADRESSE = typeof window !== 'undefined' && window.location ? window.location.search : '';
 /* Dauer des kontrollierten Wandabgangs. Sie ist bewusst etwas laenger als
    die Ausblende des Wandclips (0,22 s) - sonst waere die Haltung schon
    weg, waehrend der Clip noch sichtbar ist. */
@@ -30610,6 +30643,8 @@ function heldFluss(dt) {
   if (!frei) { FLUSS.merke(heroVisual, dt); return; }
   // Bis zum Kontakt schnell aufholen, sonst käme die Faust hinter dem Treffer an.
   FLUSS.nachher(heroVisual, dt, player.attack ? (player.attack.hitDone ? .11 : .055) : player.hitT > 0 ? .08 : .14, true);
+  /* Ganz zum Schluss die Standfuesse: im Schlag rutscht niemand ueber den Asphalt */
+  if (heroVisual.schlagKontakt && !/[?&]fuss=aus/.test(FUSS_ADRESSE)) heroVisual.schlagKontakt(dt, bodenHoeheFuerFuss, player.onGround && !!player.attack && !player.attack.tritt?.flug && !(player.rollT > 0) && !player.platform && !(player.dreiPunktT > 0));
 }
 /* Legt ein Held danach eine eigene Schlaghaltung darueber (SEHNEs Bogenhiebe),
    braucht sie ihr eigenes Gedaechtnis. Laeuft, bevor die Waffe an die Hand kommt. */
@@ -37694,6 +37729,7 @@ function neueWagentypen() {
 function fahrenAnlegen() {
   const P = player; let sitzSkala = null;
   return window.CITY_FAHREN(THREE, {
+    wucht: (e,x,y,z)=>!!(WUCHT310&&WUCHT310.flieg(e,x,y,z)),
     schreck:leuteSchreck,
     spur:(ort,achse)=>{
       const q=querAchse(achse),x=ort[q],l=rasterLinieNah(x,q);
@@ -44281,6 +44317,33 @@ const GANOVEN = [
     poise: 6,  guard: 25,  reaktion: 0.45, aggression: 0.70, kombo: 1,
     telegraph: 1.10, ringNah: 9.0, fern: [8, 16] },
 ];
+/* ---- Grosskampf: Spielarten der sieben Rollen ----
+   'mit:flink' ist ein Mitlaeufer mit Koerper und Schlaegen des Flinken, aber
+   wenig Leben und wenig Wucht. 'chef:schlaeger' treibt sie an, 'koloss' ist
+   ein Brecher, doppelt so schwer. art bleibt die Rolle, damit Haltung,
+   Schlaege und Ton ohne Sonderfaelle weiterlaufen. */
+const SPIELART310 = new Map();
+function ganovTyp310(name) {
+  let t = SPIELART310.get(name); if (t) return t;
+  const [a, b] = String(name).split(':'), g = GANOVEN.find((q) => q.art === (b || (a === 'koloss' ? 'brecher' : a)));
+  if (!g) return null;
+  if (a === 'mit') t = Object.assign({}, g, { klein: true, spielart: 'mit', gewicht: 0, groesse: g.art === 'flink' ? .90 : .95, hp: g.art === 'flink' ? 23 : 30, schaden: Math.round(g.schaden * .62), tempo: Math.max(6.2, g.tempo * 1.15), poise: 3, guard: 12, standfest: 0, blockChance: .04, ausweichen: .05, kombo: 1, reaktion: .5 });
+  else if (a === 'chef') t = Object.assign({}, g, { spielart: 'chef', gewicht: 0, groesse: 1.09, hp: Math.round(g.hp * 1.55), poise: 22, guard: 70, kombo: 3 });
+  else if (a === 'geist') t = Object.assign({}, g, { klein: true, geist: true, spielart: 'geist', gewicht: 0, groesse: .98, hp: 5, schaden: 6, poise: 1, guard: 0, standfest: 0, blockChance: 0, ausweichen: 0, kombo: 1, tempo: g.tempo * 1.1 });
+  else if (a === 'koloss') t = Object.assign({}, g, { koloss: true, spielart: 'koloss', gewicht: 0, groesse: 1.62, hp: 290, schaden: 19, tempo: 3.1, standfest: 1, poise: 150, guard: 0, blockChance: 0, ausweichen: 0, kombo: 1, ringNah: 3.3, telegraph: 1.6 });
+  else t = g;
+  SPIELART310.set(name, t); return t;
+}
+/* Mitlaeufer tragen gedeckte Farben, der Koloss ist dunkel: so liest man die Menge auf einen Blick. */
+const FARBE310 = { mit: [0x8f8a80, 0x7d8894, 0x94806c, 0x79847a], koloss: [0x6a5a58], geist: [0x1c1626] }, FARBSTOFF310 = new Map();
+function faerbe310(e) {
+  const l = e && e.typ && FARBE310[e.typ.spielart]; if (!l || !e.visual || !e.visual.root) return; const f = l[Math.floor(Math.random() * l.length)];
+  e.visual.root.traverse((n) => {
+    if (!n.isMesh && !n.isSkinnedMesh || n.userData.keinTon310) return; const neu = [].concat(n.material).map((m) => {
+      if (!m || !m.color || m.transparent || m.isMeshBasicMaterial || m.isShaderMaterial) return m; const k = m.uuid + f; let c = FARBSTOFF310.get(k);
+      if (!c) { c = m.clone(); if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) { c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; } if (m.defines) c.defines = Object.assign({}, m.defines); c.color.multiply(new THREE.Color(f)); if (e.typ.geist && c.emissive) { c.emissive.setHex(0x3a1690); c.emissiveIntensity = .26; c.emissiveMap = null; } FARBSTOFF310.set(k, c); } return c; });
+    n.material = Array.isArray(n.material) ? neu : neu[0]; });
+}
 function waehleGanov() {
   const summe = GANOVEN.reduce((a, g) => a + g.gewicht, 0);
   let r = Math.random() * summe;
@@ -44478,7 +44541,7 @@ function truppFuer(cx,cz){
 /* Schwere Ruestung und fliegende Helden lassen sich nicht festhalten */
 function heldSchwer() { const k = typeof heldKraft === 'function' && heldKraft(); return !!(k && (k.flug || k.schwer || HELDEN.jetzt === 'basalt')); }
 /* Wer festgehalten wird, kann nur noch zappeln: jeder Druck auf Schlag, Tritt, Sprung oder Ausweichen zaehlt. */
-function festZapp() { return !!(GANGKAMPF && GANGKAMPF.fest && GANGKAMPF.zapp()); }
+function festZapp() { if (BOSSARENA310 && BOSSARENA310.zapp()) return true; return !!(GANGKAMPF && GANGKAMPF.fest && GANGKAMPF.zapp()); }
 /* Schritte, Kampfstil und Zusammenhalt der Gegner: gangkampf.js */
 const GANGKAMPF = typeof window !== 'undefined' && window.CITY_GANGKAMPF ? window.CITY_GANGKAMPF(THREE, { player, enemies, tritt(e, f) {
   if (e.typ.art === 'brecher' && Math.hypot(e.gkVx, e.gkVz) > .5) { SFX.schritt(.9, false, false); staubWolke(f, .35, e.pos.y); }
@@ -44520,7 +44583,7 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
                  quelle: quelle || 'ambient' };
   for (let i = 0; i < n; i++) {
     const wurf = waehleGanov();
-    const typ = rollen?.length ? GANOVEN.find(g=>g.art===rollen[i%rollen.length])||wurf : wurf;
+    const typ = rollen?.length ? ganovTyp310(rollen[i%rollen.length])||wurf : wurf;
     // Ein schwerer Frontkämpfer hält im Trupp eine weitere Kombo aus.
     // Aufträge mit festem Skript behalten ihre eigenen Lebenswerte.
     const leben=typ.hp+(trupp ? typ.art==='brecher'?36:typ.art==='waechter'?13:typ.art==='werfer'?3:7 : 0);
@@ -44585,7 +44648,9 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
      allem aber haelt er die Gruppe zusammen - solange er steht, sind
      die anderen mutiger, und faellt er, faellt die Gruppe zusammen. */
   if (gang.enemies.length >= 3 && Math.random() < 0.7) {
-    const chef = gang.enemies[randi(0, gang.enemies.length - 1)];
+    /* Mitlaeufer fuehren niemanden an und zaehlen nicht, wenn es um den ENFORCER geht */
+    const stamm = gang.enemies.filter((e) => !(e.typ && e.typ.klein)), kern = stamm.length ? stamm : gang.enemies;
+    const chef = kern[randi(0, kern.length - 1)];
     chef.anfuehrer = true;
     chef.hpMax = Math.round(chef.hpMax * 1.35); chef.hp = chef.hpMax;
     chef.mut = Math.min(1, (chef.mut || 0.8) + 0.15);
@@ -44598,7 +44663,7 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
        zur Zeit auf der ganzen Karte, und erst ab einer Gang mit vier
        Mann. Damit bleibt die normale Spielschleife, wie sie ist - man
        laeuft dem Boss aber irgendwann wirklich ueber den Weg. */
-    if (gang.quelle==='ambient' && !bossAktiv && gang.enemies.length >= 4 && Math.random() < 0.16) {
+    if (gang.quelle==='ambient' && !bossAktiv && kern.length >= 4 && Math.random() < 0.16) {
       machBoss(chef, 'ENFORCER');
     }
   }
@@ -44607,11 +44672,12 @@ function spawnGang(cx, cz, n, quelle, rollen=null) {
      die den Unterschied zwischen Anfuehrer und Elite ausmacht. */
   for (const e of gang.enemies) {
     if (e.elite || e === gang.chef) continue;
-    if (Math.random() < 0.15 && quelle !== 'training') machElite(e);
+    if (!e.typ.spielart && Math.random() < 0.15 && quelle !== 'training') machElite(e);
   }
   /* Koerperbau und Zeug der Rolle zuletzt: was davor je Netz gewuerfelt
      wird, bleibt so unberuehrt. */
   if (typeof gegnerZeug === 'function') for (const e of gang.enemies) if (!e.boss) gegnerZeug(e.visual, e.typ.art);
+  for (const e of gang.enemies) if (e.typ.spielart) stadtOptik(() => faerbe310(e));
   if (typeof KLAR !== 'undefined' && KLAR) for (const e of gang.enemies) KLAR.figur(e.visual.root);
   gangs.push(gang);
   return gang;
@@ -44700,7 +44766,7 @@ function machBoss(e, name, profil) {
   /* Eigene Werte statt "Ganove mal fuenf". */
   e.typ = P.typ;
   /* Mit Sprungangriff und Fokus trifft der Held oefter. Der Boss haelt dafuer mehr aus. */
-  e.hpMax = Math.round(P.typ.hp * (typeof MANOEVER !== 'undefined' && MANOEVER ? MANOEVER.WERTE.boss : 1)); e.hp = e.hpMax;
+  e.hpMax = Math.round(P.typ.hp * (typeof MANOEVER !== 'undefined' && MANOEVER ? MANOEVER.WERTE.boss : 1) * (typeof BOSSARENA310 !== 'undefined' && BOSSARENA310 && e.bossName !== 'REFLEX' ? 1.25 : 1)); e.hp = e.hpMax;
   e.guard = P.typ.guard;
   e.poiseRest = P.typ.poise;
   e.bossPhase = -1;
@@ -44888,10 +44954,15 @@ function spawnGangAwayFromPlayer() {
   for (let tries = 0; tries < 20; tries++) {
     const [x, z] = pick(SPOTS);
     const d = Math.hypot(x - player.pos.x, z - player.pos.z);
-    if (d > 55 && d < 220) return spawnGang(x, z, randi(3, 5), 'ambient');
+    if (d > 55 && d < 220) return stadtGang310(x, z);
   }
   const [x, z] = pick(SPOTS);
-  return spawnGang(x, z, randi(3, 4), 'ambient');
+  return stadtGang310(x, z);
+}
+/* Zur Stammbesetzung kommen Mitlaeufer. Auf schwachen Geraeten bleibt es bei der alten Groesse. */
+function stadtGang310(x, z) {
+  const n = randi(3, 5), dazu = EINST.grafik === 'hoch' ? 3 : EINST.grafik === 'mittel' ? 2 : 0; if (!dazu) return spawnGang(x, z, n, 'ambient');
+  const kern = truppFuer(x, z).slice(0, Math.max(3, n - 1)); for (let i = 0; i < dazu; i++) kern.push(['mit:schlaeger', 'mit:flink', 'mit:stuermer'][(i + n) % 3]); return spawnGang(x, z, kern.length, 'ambient', kern);
 }
 
 
@@ -45189,9 +45260,11 @@ function damageEnemy(e, dmg, kind, nahkampf = null) {
   if (e.iFrames > 0 || e.unsichtbar) return;
   if (typeof REFLEX !== 'undefined' && REFLEX && !(UEBUNG && UEBUNG.an)) { dmg *= REFLEX.faktor(e, dmg, kind); if (dmg <= 0) return; }      // sie kennt deine Lieblingsangriffe
   if (e.klon) { if (SCHATTENREICH) SCHATTENREICH.klonWeg(e); return; }
-  if (e.reich && SCHATTENREICH && !e.schutzlos) { dmg *= SCHATTENREICH.faktor(e, dmg, kind); SCHATTENREICH.getroffen(e); }
-  if (e.strom && LADUNG && !e.schutzlos) { dmg *= LADUNG.faktor(e); LADUNG.getroffen(e); }
-  if (e.kran && ABRISSBIRNE && !e.schutzlos) { dmg *= ABRISSBIRNE.faktor(e, dmg, kind); ABRISSBIRNE.getroffen(e); }
+  if (e.reich && SCHATTENREICH && !e.schutzlos && !(e.arena310 && e.arena310.offen > 0)) { dmg *= SCHATTENREICH.faktor(e, dmg, kind); SCHATTENREICH.getroffen(e); }
+  const weitOffen = e.arena310 && e.arena310.offen > 0;      // nach einem Fehlversuch schuetzt ihn nichts (bossarena310.js)
+  if (e.strom && LADUNG && !e.schutzlos && !weitOffen) { dmg *= LADUNG.faktor(e); LADUNG.getroffen(e); }
+  if (e.kran && ABRISSBIRNE && !e.schutzlos && !weitOffen) { dmg *= ABRISSBIRNE.faktor(e, dmg, kind); ABRISSBIRNE.getroffen(e); }
+  if (e.arena310 && BOSSARENA310) { dmg *= BOSSARENA310.faktor(e); BOSSARENA310.getroffen(e, dmg); }
   if (e.wache && LAGER) dmg = LAGER.getroffen(e, dmg, kind);
   e.abfangZeit=undefined;
   e.antwort=e.abwehr=null;
@@ -46009,9 +46082,11 @@ function kampfAndereNah(e) {
 function kampfErfolg(wieviel) {
   KAMPF.erfolge += wieviel;
   KAMPF.erfolgeT = 6;
-  if (KAMPF.erfolge >= 2) {
+  /* In der Menge faellt alle paar Sekunden einer. Mit der gewohnten Atempause griffe dann nie jemand an. */
+  const menge = (KAMPF.menge || 0) > 6;
+  if (KAMPF.erfolge >= (menge ? 5 : 2)) {
     KAMPF.erfolge = 0;
-    KAMPF.ruheT = Math.max(KAMPF.ruheT, 1.5);
+    KAMPF.ruheT = Math.max(KAMPF.ruheT, menge ? .2 : 1.5);
     KAMPF.druck = Math.max(0.15, KAMPF.druck - 0.35);
   }
 }
@@ -46023,7 +46098,7 @@ function darfAusholen(e) {
   /* Der Wurf aus der Distanz stoert den Rhythmus im Nahkampf kaum -
      er wird deshalb nur halb so streng gestaffelt, sonst kommt der
      Werfer neben zwei Schlaegern nie an die Reihe. */
-  const abstand = KAMPF_STAFFEL * (1.6 - KAMPF.druck) * (e.typ.art === 'werfer' ? 0.5 : 1);
+  const abstand = KAMPF_STAFFEL * (1.6 - KAMPF.druck) * (e.typ.art === 'werfer' ? 0.5 : 1) * ((KAMPF.menge || 0) > 6 ? .34 : 1);
   if (elapsed - KAMPF.letzterStart < abstand) return false;
   /* Ein schwerer Angriff laeuft: solange kein zweiter schwerer. */
   if (e.typ.art === 'brecher' && elapsed < KAMPF.schwerBis) return false;
@@ -46175,19 +46250,26 @@ function verteileAngriffsrechte(dt) {
      verteilt: nach dem jetzigen Winkel sortieren und in derselben
      Reihenfolge auf gleiche Abstaende legen. Weil die Reihenfolge bleibt,
      laeuft niemand quer durch die Mitte, um seinen Platz zu erreichen. */
+  KAMPF.menge = ring.length;
   if (ring.length) {
     ring.sort((a, b) => a.w - b.w);
     const schritt = TAU / ring.length;
-    for (let i = 0; i < ring.length; i++) ring[i].e.ringZiel = ring[0].w + i * schritt;
+    if (ring.length > 8) {
+      /* Viele Gegner stehen in Reihen: vorn die naechsten sieben, dahinter die naechsten zehn, dann der Rest.
+         Wer vorn steht, bleibt es ein Weilchen, sonst wechseln die Reihen in jedem Bild. */
+      const nah = ring.slice().sort((a, b) => (a.d310 = Math.hypot(a.e.pos.x - player.pos.x, a.e.pos.z - player.pos.z) + (a.e.reihe310 || 0) * .7 - (a.e.typ.koloss ? 2 : 0)) - (b.d310 = Math.hypot(b.e.pos.x - player.pos.x, b.e.pos.z - player.pos.z) + (b.e.reihe310 || 0) * .7 - (b.e.typ.koloss ? 2 : 0)));
+      nah.forEach((r, i) => { r.e.reihe310 = i < 7 ? 0 : i < 17 ? 1 : 2; });
+      for (let k = 0; k < 3; k++) { const l = ring.filter((r) => r.e.reihe310 === k); for (let i = 0; i < l.length; i++) l[i].e.ringZiel = l[0].w + (i + k * .5) * TAU / l.length; }
+    } else for (let i = 0; i < ring.length; i++) { ring[i].e.ringZiel = ring[0].w + i * schritt; ring[i].e.reihe310 = 0; }
     /* M2: Rollentaktik - jede Rolle bekommt ihren Platz zur Blickrichtung. */
-    megaRollenRing(ring);
+    megaRollenRing(ring.length > 8 ? ring.filter((r) => !r.e.reihe310) : ring);
   }
   /* ---- Wer darf angreifen ----
      Der Naechste immer. Fuer den zweiten Platz wird bevorzugt, wer von
      einer ANDEREN Seite kommt: so kommt der zweite Schlag aus einer
      anderen Richtung, statt dass zwei nebeneinander dasselbe tun. */
   anwaerter.sort((a, b) => a.rang - b.rang);
-  const plaetze = Math.max(0, schwer().gleich - belegt);
+  const plaetze = Math.max(0, schwer().gleich + (SCHLACHT310 && ring.length > 5 ? SCHLACHT310.plaetze(ring.length) : 0) - belegt);
   for (const a of anwaerter) {
     if (KAMPF_RECHT.size >= plaetze) break;
     if (a.fern) continue;
@@ -46214,7 +46296,7 @@ function verteileAngriffsrechte(dt) {
     else if(!KAMPF_RECHT.has(e))e.pulsWart=Math.min(5,(e.pulsWart||0)+dt);
   }
   for(const e of KAMPF_RECHT)e.postenBis=elapsed+.34;
-  verteilePosten(ring,dt);
+  verteilePosten(ring.length > 8 ? ring.filter((r) => !r.e.reihe310) : ring,dt);
   /* ---- Druck nachfuehren ----
      Mehr Gegner und ein angeschlagener Spieler heben ihn, ein Ruhefenster
      senkt ihn. Er steigt langsam, damit die Gruppe nicht schlagartig
@@ -46434,7 +46516,22 @@ function sturzWelt() {
 }
 /* ---- Niedergeschlagen, aber nicht besiegt (nieder.js) ---- */
 const NIEDER=STURZ_AN && typeof window !== 'undefined' && window.CITY_NIEDER ? window.CITY_NIEDER(THREE,{sturz:sturzWelt,boden:(x,z,y)=>groundY(x,z,y),
-  staub:(p,g)=>staubWolke(p,g),ton:(k)=>{ if(SFX.koerper)SFX.koerper(k); },brichAb:(e)=>brichAngriffAb(e),koll:(e)=>collideBody(e)}) : null;
+  staub:(p,g)=>staubWolke(p,g),ton:(k)=>{ if(SFX.koerper)SFX.koerper(k); },brichAb:(e)=>brichAngriffAb(e),koll:(e)=>collideBody(e),platz:()=>(globalThis.CITY_PHYSIK237?.welt?.anzahl254?.()??9)<2}) : null;
+/* ---- Wer getroffen wird, fliegt (wucht310.js) ---- */
+const WUCHT_RUF310={text:0,wand:0,ton:0};
+const WUCHT310=NIEDER && window.CITY_WUCHT310 && !/[?&]wucht=alt/.test(window.location ? window.location.search : '') ? window.CITY_WUCHT310(THREE,{player,enemies,nieder:NIEDER,zeit:()=>elapsed,brichAb:(e)=>brichAngriffAb(e),
+  schaden:(e,d,a)=>damageEnemy(e,d,a),staub:(q,k)=>staubWolke(q,k,q.y>1?q.y-1:undefined),
+  auto(c,q,v,k){ wagenTreffer(q,1.1,clamp(.12+.3*k,.1,.6),'stoss',true); if(c.parkAuto && typeof MANOEVER!=='undefined' && MANOEVER)MANOEVER.alarmAn(c); },
+  wand(q,k){ if(!GEWALT39 || elapsed<WUCHT_RUF310.wand)return; WUCHT_RUF310.wand=elapsed+.10; GEWALT39.schlag(q,'faust',1.1+1.7*k); },
+  knall(q,k,art,e){
+    const d=q.distanceTo(player.pos),nah=clamp(1-d/26,0,1); if(art!=='koerper')treffEffekt(q,.7+k*.8,art==='auto'?0xbfe9ff:0xffd9a0);
+    camShake=Math.max(camShake,(.05+.12*k)*nah);
+    if(elapsed>=WUCHT_RUF310.ton){WUCHT_RUF310.ton=elapsed+.07;if(art==='auto')SFX.crash(clamp(.2+.35*k,.1,.6)*nah,0);else if(SFX.koerper)SFX.koerper(clamp(.35+.6*k,0,1)*(.3+.7*nah));}
+    if(art==='koerper' || d>24)return; lerne(25,'',e.pos); if(typeof MANOEVER!=='undefined' && MANOEVER)MANOEVER.gib(.03);
+    if(elapsed>=WUCHT_RUF310.text){WUCHT_RUF310.text=elapsed+.55;popupWorld(art==='auto'?'BLECHSCHADEN!':art==='wand'?'GEGEN DIE WAND!':'VOLL DAGEGEN!',e.pos,'#ffd23c');}
+  },
+  gefaellt(e){ popupWorld('KOLOSS FÄLLT!',e.pos,'#ffd23c'); camShake=Math.max(camShake,.3); hitstop(.09); SFX.kick(); if(typeof MANOEVER!=='undefined' && MANOEVER)MANOEVER.gib(.3); },
+  serie(n){ popupScreen('ABGERÄUMT ×'+(n+1)); lerne(20*n,'',player.pos); if(typeof MANOEVER!=='undefined' && MANOEVER)MANOEVER.gib(.06*n); }}) : null;
 /* Landung nach einem echten Flug: jetzt schlaegt er auf statt in die Hocke zu gehen. */
 function niederLandung(e, vx, vy, vz) {
   if(!NIEDER || e.boss || e.dead || e.training || e.luftFinish || e.wandFinish || e.gehalten || e.gepackt || e.finish || e.webT>0 || player.duell?.e===e || e.inDerLuft>0)return false;
@@ -46517,6 +46614,19 @@ function flussGegner(dt) {
     FLUSS.nachher(v, dt, e.kippT > 0 || e.ein && e.ein.t < .3 || e.staggerT > 0 ? .085 : e.attack ? .11 : e.warnT > 0 ? .15 : .20);
     if (!e.boss && !e.nieder && !e.greift && !e.gepackt && !e.gehalten && !e.anWand) FLUSS.platz(e, v, dt, !!e.attack); }
 }
+/* Steht der Held auf der Strasse, ist ein U-Bahn-Schacht fuer alle Gegner eine
+   Kante: niemand laeuft, rutscht oder faehrt dort hinunter. Wer hineinfaellt,
+   klettert wieder heraus. Wer unten angefangen hat, bleibt unten. */
+function kanten310(dt) {
+  if (player.pos.y < -1.2) { for (const e of enemies) if (e && e.pos.y < -.45) e.oben310 = null; return; }
+  for (const e of enemies) {
+    if (!e || e.dead) continue; const p = e.pos;
+    if (p.y > -.3) { if (e.onGround !== false || !e.oben310) { const q = e.oben310 || (e.oben310 = { x: 0, y: 0, z: 0 }); q.x = p.x; q.y = p.y; q.z = p.z; } continue; }
+    const q = e.oben310; if (!q || e.nieder || e.geworfen > 0 || e.ein310 || p.y > -.45) continue;
+    const dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, l = Math.hypot(dx, dy, dz), s = l < .8 ? 1 : Math.min(1, 7 * dt / l);
+    p.x += dx * s; p.y += dy * s; p.z += dz * s; if (e.vel) e.vel.set(0, 0, 0);
+  }
+}
 function updateEnemies(dtBild) {
   globalThis.CITY_PHYSIK237?.welt?.bild254?.();
   if (FLUSS) { FLUSS.bild++; for (const e of enemies) if (e && e.visual) FLUSS.vorher(e.visual); }
@@ -46533,9 +46643,12 @@ function updateEnemies(dtBild) {
       else { e.visual.root.scale.setScalar(e.visual.root.scale.x); e.visual.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dtBild); FILM.stelleFeind(e); e.hpBar.g.visible = false; if (e.warn) e.warn.visible = false; if (e.eliteZeichen) e.eliteZeichen.visible = false; continue; }
     }
     /* SCHATTEN und seine Trugbilder fuehrt schatten.js, solange er durch den Boden geht. */
+    if (e.boss && e.ein310 && e.ein310.mod && ENTFESSELT310 && ENTFESSELT310.fuehrt(e, dtBild)) { updateBoss(e, dtBild); continue; }
+    if (BOSSARENA310 && e.boss && BOSSARENA310.fuehrt(e, dtBild)) { if (e.eliteZeichen) e.eliteZeichen.visible = true; updateBoss(e, dtBild); continue; }
     if (SCHATTENREICH && (e.reich || e.klon) && SCHATTENREICH.fuehrt(e, dtBild)) continue;
     if (ABRISSBIRNE && e.kran && ABRISSBIRNE.fuehrt(e, dtBild)) continue;
     if (LADUNG && e.strom && LADUNG.fuehrt(e, dtBild)) continue;
+    if (e.ein310 && (e.ein310.mod ? ENTFESSELT310 && ENTFESSELT310.fuehrt(e, dtBild) : SCHLACHT310 && SCHLACHT310.fuehrt(e, dtBild))) continue;
     /* Teil eines Finishers: finisher.js fuehrt beide Figuren. */
     if (e.greift && !e.dead && GANGKAMPF && GANGKAMPF.fuehrtGriff(e, dtBild)) continue;
     if (e.finish && !e.dead && FINISHER && FINISHER.an && FINISHER.an.e === e) {
@@ -47096,7 +47209,7 @@ function updateEnemies(dtBild) {
           e.target==='player' && !e.attack && !(e.warnT>0) && winkelAbstand(winkelUmHelden(e),e.posten)>.48;
         const ringR = darfAngreifen ? (einschwenken ? 1.86 : 1.15)
                     : (e.typ.ringNah || 3.0) + rollenNah + (e.pulsPause>elapsed && !e.boss ? .48 : 0)
-                      + (1 - clamp(e.mut === undefined ? 1 : e.mut, 0, 1)) * 2.5;
+                      + (1 - clamp(e.mut === undefined ? 1 : e.mut, 0, 1)) * 2.5 + (e.target === 'player' ? (e.reihe310 || 0) * 1.7 : 0);
         if(e.abwehr || e.antwort || e.blockT>0 || e.paradeT>0 || e.paradePlan) {
           speed=0; anim='idle';
         } else if(e.absetzenBis>elapsed && !e.attack && !(e.warnT>0) && e.target==='player'){
@@ -47954,6 +48067,8 @@ function updateEnemies(dtBild) {
     if (e.visual.schild) GEGNER_LOOK.schild(e.visual, (e.schildW = lerp(e.schildW || 0, e.blockT > 0 || e.paradeT > 0 ? 1 : 0, 1 - Math.exp(-dt * 16))));
     // HP-Balken zur Kamera & ausblenden wenn voll
     e.hpBar.g.visible = e.hp < (e.hpMax || CFG.enemyHP);
+    /* In der Menge stoeren Balken: Mitlaeufer bekommen keinen, und dicht vor der Kamera fuellt keiner das halbe Bild */
+    if (e.hpBar.g.visible && ((KAMPF.menge || 0) > 6 && e.typ.klein || e.pos.distanceToSquared(camera.position) < 20)) e.hpBar.g.visible = false;
   }
 
   /* ---- Am Ende jeden Ganoven einmal aufloesen ----
@@ -53732,6 +53847,7 @@ function missionZiel() {
     case 'geisel': return d.civ ? d.civ.pos : null;
     case 'dieb': return d.dieb && !d.dieb.dead ? d.dieb.pos : null;
     case 'rennen': return RENNEN ? RENNEN.ziel() : null;
+    case 'schlacht': return SCHLACHT310 && SCHLACHT310.an && SCHLACHT310.an.ph === 'anmarsch' ? SCHLACHT310.an.ort : null;
     case 'auftrag': return AUFTRAG.ziel();
     case 'eigen': return EIGEN.ziel();
     case 'story': {
@@ -53751,6 +53867,7 @@ function missionZiel() {
 
 function missionEnde(erfolg, text, punkte) {
   if (MISSION.art === 'rennen' && RENNEN && RENNEN.an) { RENNEN.ende('aus'); return; }
+  if (MISSION.art === 'schlacht' && SCHLACHT310 && SCHLACHT310.an) { SCHLACHT310.ende('aus', 'Großkampf abgebrochen'); return; }
   const dabei = MISSION.dabei; if (!dabei && !erfolg && FUNK) FUNK.kurz = true; MISSION.dabei = false; MISSION.fernT = 0;
   if (MISSION.art === 'auftrag' && AUFTRAG) {
     if(typeof window!=='undefined' && window.signalSerie?.finish(MISSION.daten,erfolg))
@@ -54154,7 +54271,7 @@ function starteMission() {
   /* Jeder zweite Auftrag gehoert Auto, U-Bahn oder der Rennstrecke. Die
      kommen nur als Funkspruch: J nimmt an, sonst passiert nichts. */
   if ((!window.__WEBHERO_TEST__ || window.__FUNK) && auftragHolen() && MEGA_ZUFALL.zahl() < 0.5) {
-    const arten = AUFTRAG.arten.concat(RENNEN ? ['rennen'] : []).filter((a) => a !== starteMission.letzte), art = MEGA_ZUFALL.wahl(arten);
+    const arten = AUFTRAG.arten.concat(RENNEN ? ['rennen'] : [], SCHLACHT310 ? ['schlacht', 'schlacht'] : []).filter((a) => a !== starteMission.letzte), art = MEGA_ZUFALL.wahl(arten);
     if (FUNK ? funkBiete(art) : starteAuftrag(art)) { starteMission.letzte = art; missionCd = 5; return; }
   }
   const moeglich = [];
@@ -54301,6 +54418,7 @@ function updateMission(dt) {
       if (!d.dieb || d.dieb.dead) missionEnde(true, '✅ Dieb geschnappt!', 220);
       break;
 
+    case 'schlacht': setzeBeacon(missionZiel(), 0xff5638); if (beacon) beacon.visible = false; return;
     case 'rennen': RENNEN.schritt(dt); if (MISSION.art === 'rennen') { const z = RENNEN.ziel(); if (z) { setzeBeacon(z, HELDEN.held(HELDEN.jetzt).farbe); beacon.visible = false; } } return;
   }
 
@@ -56446,7 +56564,7 @@ const STORY_DEF = [
 /* ---- Kapitel 2: Orte, Pfeile, Dach, Lager ----
    Jede Phase holt sich, was ihr fehlt: nach einem Wiedereinstieg am
    Kontrollpunkt ist MISSION.daten leer. */
-function stGangRollen(x, z, rollen) { const g = spawnGang(x, z, rollen.length, 'story', rollen), m = MISSION.daten; m.gangs.push(g); m.gang = g; for (const e of g.enemies) { e.storyGegner = true; m.wachen.push(e); } return g; }
+function stGangRollen(x, z, rollen) { if (rollen.length > 2 && !MISSION_INTERIOR.active) rollen = rollen.concat(['mit:schlaeger', 'mit:flink', 'mit:stuermer', 'mit:schlaeger'].slice(0, EINST.grafik === 'hoch' ? 4 : EINST.grafik === 'mittel' ? 3 : 2)); const g = spawnGang(x, z, rollen.length, 'story', rollen), m = MISSION.daten; m.gangs.push(g); m.gang = g; for (const e of g.enemies) { e.storyGegner = true; m.wachen.push(e); } return g; }
 const KAP_ORT = { k1: [['GESCHAEFT', 'WOHN', 'ZENTRUM'], 110], k2: [['PARK', 'UFER', 'GESCHAEFT', 'WOHN'], 200], k3: [['ZENTRUM', 'PARK', 'UFER'], 150], k4: [['WOHN', 'GESCHAEFT', 'ZENTRUM'], 130], k5: [['WOHN', 'GESCHAEFT', 'ZENTRUM'], 170], k6: [['WOHN', 'ZENTRUM', 'GESCHAEFT', 'PARK'], 150] };
 function kapOrt(m, id, frei) { if (!m.ort && id === 'k2') { const l = lagerPlaetze(); if (l.length) m.ort = l[Math.min(l.length - 1, 2)]; } if (!m.ort) { const q = KAP_ORT[id] || KAP_ORT.k1; m.ort = nebenOrtFest(id, q[0], frei, q[1]); } return m.ort; }
 /* ---- Kapitel 3: das schiefe Haus und der Sprengwagen (kapitel3.js) ---- */
@@ -59090,6 +59208,9 @@ if (typeof window !== 'undefined' && window.CITY_KAMPF && !window.__WEBHERO_MANO
     popupWorld, popupScreen, schadeGegner: damageEnemy, netz: applyWeb, schwer: netzSchwer, hand: heroHandPos, fang: NETZ ? NETZ.fang : null, faden: flashWebShot, staub: staubWolke, bruch: bruchStart,
     funken: treffEffekt, frei: kampfFreierWeg, zielFrei: nahkampfZielFrei, boden: groundY, brichAb: brichAngriffAb,
     reaktion: setzeTrefferReaktion, richtung: trefferRichtung, punkte: lerne, updateHUD, kamImpuls: megaKamImpuls,
+    menge: () => KAMPF.menge || 0,
+    entfesselt: () => ENTFESSELT310 && ENTFESSELT310.name(HELDEN ? HELDEN.jetzt : 'haupt'),
+    wucht: (e,x,y,z)=>!!(WUCHT310&&WUCHT310.flieg(e,x,y,z)),
     mut: mutSenken, kollider: collidersNear, angriff: tryAttack, eingabe: inputDir, blick: camForward, eigeneWelle: () => heldAktion('welle') }));
   if (window.CITY_FINISHER && !/[?&]finisher=alt(?:&|$)/.test(window.location ? window.location.search : '')) {
     FINISHER = window.CITY_FINISHER(THREE, { ohneNetz: () => !!heldKraft(), player, enemies, SFX, regie: REGIE, held: () => heroVisual, kraft: regieKraft, zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, hitstop, popupWorld, schadeGegner: damageEnemy,
@@ -59438,6 +59559,7 @@ function grundtraining() {
   return typeof UEBUNG !== 'undefined' && UEBUNG && UEBUNG.an;
 }
 function heldAktion(n, a) {
+  if (ENTFESSELT310 && ENTFESSELT310.an) return true;      // waehrend des grossen Moments gehoeren die Tasten ihm
   if(aufRad()) return n!=='hand';
   // Am Pier üben alle denselben Tastensatz. Keine Pfeile oder Raketen
   // anstelle des vierten Treffers, kein Flug vor der Luftkombo.
@@ -59454,6 +59576,9 @@ function heldNameRein(n) { return String(n || '').toUpperCase().replace(/[^A-ZÄ
    Bezahlt wird immer mit denselben Fokus-Feldern (kampf.js). */
 function fokusTaste(i) {
   if (!MANOEVER || player.dead) return; if (REFLEX && i > 0) REFLEX.eingabe('fokus'); const k = !grundtraining() && heldKraft(), f = k && k.fokus && k.fokus[i];
+  if (ENTFESSELT310 && ENTFESSELT310.an) return;
+  /* Alle drei Felder voll: Taste 3 entfesselt den Helden (entfesselt310.js) */
+  if (i === 2 && MANOEVER.Z.fokus >= 2.999 && ENTFESSELT310 && !grundtraining() && !innenEingabeGesperrt() && !ENTFESSELT310.nein()) { if (ENTFESSELT310.start()) { MANOEVER.Z.fokus = 0; MANOEVER.Z.zaehler.welle++; eposKlang(); updateHUD(); } return; }
   if (!f) { [MANOEVER.heilen, MANOEVER.abschluss, MANOEVER.welle][i](); return; }
   if (innenEingabeGesperrt()) return; const nein = f.nein && f.nein(); if (nein) { popupScreen(nein); return; }
   if (MANOEVER.nimm(f.kosten)) { MANOEVER.Z.zaehler[['heilung', 'abschluss', 'welle'][i]]++; f.tun(); if (i > 0) eposKlang(); updateHUD(); }
@@ -59502,6 +59627,7 @@ function kraefteEinrichten() {
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => lerne(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },
     dach: (x, z) => { let h = null; for (const c of collidersNear(x, z)) if (!c.klein && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && (h === null || c.h > h)) h = c.h; return h; },
+    wucht: (e,x,z,k,h)=>!!(WUCHT310&&WUCHT310.stoss(e,x,z,k,h)), schlag310: WUCHT310,
     boden: groundY, koerper: collideBody, trifft: (von,nach)=>{const t=weltTreffer(von,nach);return DYNAMIK224?.moebelStrahl?.(von,nach,t,kameraKastenTreffer)??t}, frei: freieSicht, wagenZiel, wagenTreffer, materialTreffer:(q,k)=>{if(FILM?.an)return;const f=DYNAMIK224?.strahl(q,k);if(GEWALT39&&elapsed>=(HAUS_TAKT39.laser||0)){HAUS_TAKT39.laser=elapsed+.07;GEWALT39.schlag(q,'laser',k>1?1.6:1)}return f},hausSchlag:(q,art,k)=>!FILM?.an&&hausSchlag39(q,2,k,art), innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
     /* SCHATTEN taucht aus dem Rauch auf: was beim Haupthelden das Netz tut, tut hier jede Kraft. */
     schaden: (e, d, a) => { if (e.schatten && e.schatten.fenster > 0) schattenNetz(e); damageEnemy(e, d, a); }, brichAb: brichAngriffAb, funken: treffEffekt, hand: heroHandPos,
@@ -59535,7 +59661,7 @@ function kraefteEinrichten() {
     ist: () => HELDEN.jetzt === 'kobalt', dick: () => !!(KRAFT.kobalt && KRAFT.kobalt.schwer), darf: () => !player.dead && !player.attack, verletzt: () => player.hurtCd > .3, pausiert: () => !isActive(), lege: (v, P, ort, blick, g) => { if (LEUTE) LEUTE.lege(v, P, ort, blick, g); },
     klang: (k) => { if (k === 'start') { SFX.tone(210, .5, 'sawtooth', .05, 2.2); SFX.noise(.4, .05, 1500); } else if (k === 'aus') SFX.tone(420, .35, 'sawtooth', .04, .4); else if (k === 'marke') { SFX.tone(1250, .06, 'square', .05, 1); SFX.tone(1650, .07, 'square', .04, 1, { bei: .07 }); } else if (k === 'puls') { SFX.tone(520, .5, 'sine', .10, 1.7); } else SFX.tone(1500, .06, 'square', .03, .4); } });
   if (window.CITY_DACHPOSE) DACHPOSE = window.CITY_DACHPOSE(THREE, { player, jetzt: () => HELDEN.jetzt, kraft: (id) => KRAFT[id], ruck: (s) => { camShake = Math.max(camShake, s); } });
-  filmEinrichten(); kapitel3Einrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); wechselEinrichten(); fotoEinrichten(); reflexEinrichten(); nachrichtEinrichten(); funkEinrichten(); rennenEinrichten(); rettungEinrichten(); unfallEinrichten();
+  filmEinrichten(); kapitel3Einrichten(); introEinrichten(); ruestungEinrichten(); rufradEinrichten(); wechselEinrichten(); fotoEinrichten(); reflexEinrichten(); nachrichtEinrichten(); funkEinrichten(); rennenEinrichten(); schlachtEinrichten310(); entfesseltEinrichten310(); arenaEinrichten310(); rettungEinrichten(); unfallEinrichten();
   if (window.CITY_HELFER) HELFER = window.CITY_HELFER(THREE, { SFX, szene: scene, optik: stadtOptik, netz: (e) => { if (!e.dead) applyWeb(e); }, faden: (a, b) => flashWebShot(a, b, null), wer: (id) => ({ name: HELDEN.held(id).name, farbe: '#' + new THREE.Color(HELDEN.held(id).farbe).lerp(new THREE.Color(0xffffff), .28).getHexString() }),
     drin: () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt()), freiWeg: (id) => { if (RUFRAD) RUFRAD.gegangen(id); },
     kraftWerkzeug: { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen() {} }, sprich: (n, t) => (STIMMEN ? STIMMEN.helfer(n, t) : 0), film: () => FILM, reich: () => SCHATTENREICH, player, enemies, kraft: (id) => KRAFT[id], boden: groundY, frei: freieSicht, koerper: collideBody, brichAb: brichAngriffAb, schaden: damageEnemy, kraft2: regieKraft, versteckt: MANOEVER ? MANOEVER.Z.versteckt : new Set(),
@@ -59632,8 +59758,9 @@ function nachrichtEinrichten() {
 const FUNK_TEXT = {
   zeuge: ['🧍', 'Zeugin in Gefahr', 'Bring sie sicher durch die Stadt'], rtw: ['🚑', 'Rettungswagen braucht Geleit', 'Räum die Sperren der Gangs weg'],
   kuehl: ['🩸', 'Blutkonserve muss zur Klinik', 'Ruhig transportieren, am besten mit der Bahn'], lager: ['📡', 'Gang-Lager gemeldet', 'Ausspähen, dann räumen'],
-  rennen: ['🏁', 'Zeitrennen an der Neonkreuzung', 'Drei Level, Bronze bis Gold'] };
-function funkBiete(art) { const t = FUNK_TEXT[art]; return !!t && FUNK.biete({ art, zeichen: t[0], titel: t[1], text: t[2], tun: () => { if (art === 'rennen') { RENNEN.ruft = 150; popupScreen('🏁 Der Startplatz ist markiert'); return true; } return !MISSION.art && !STORY.aktiv && starteAuftrag(art); } }); }
+  rennen: ['🏁', 'Zeitrennen an der Neonkreuzung', 'Drei Level, Bronze bis Gold'],
+  schlacht: ['⚔️', 'Großkampf auf offener Straße', 'Eine ganze Bande gegen dich. Auch mit Taste L'] };
+function funkBiete(art) { const t = FUNK_TEXT[art]; return !!t && FUNK.biete({ art, zeichen: t[0], titel: t[1], text: t[2], tun: () => { if (art === 'schlacht') return !!SCHLACHT310 && !SCHLACHT310.an && SCHLACHT310.ruf(); if (art === 'rennen') { RENNEN.ruft = 150; popupScreen('🏁 Der Startplatz ist markiert'); return true; } return !MISSION.art && !STORY.aktiv && starteAuftrag(art); } }); }
 function funkEinrichten() {
   if (!window.CITY_FUNK || /[?&]funk=alt/.test(window.location ? window.location.search : '')) return;
   let prueg = 0; const drinnen = () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt());
@@ -59643,6 +59770,65 @@ function funkEinrichten() {
     betrieb: () => { if (MISSION.art || STORY.aktiv || REFLEX && REFLEX.an || bossNah()) return true; for (const e of EV.liste) if (e.entdeckt && (e.zustand === 'AKTIV' || e.zustand === 'ESKALIERT' || e.zustand === 'WARTEN')) return true; return false; },
     /* Bleibt ein Gegner nur haengen, sperrt er die Stadt hoechstens anderthalb Minuten. */
     kampf: () => { for (const e of enemies) if (!e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceToSquared(player.pos) < 484) { if (!prueg) prueg = elapsed; return elapsed - prueg < 90; } prueg = 0; return false; } });
+}
+/* ---- Bosse in der Arena (bossarena310.js) ---- */
+function arenaEinrichten310() {
+  if (!window.CITY_BOSSARENA310 || !SCHLACHT310 || !ENTFESSELT310 || BOSSARENA310 || /[?&]arena=aus/.test(window.location ? window.location.search : '')) return;
+  const H0 = wagenHeber(), E = ENTFESSELT310.o, laut = (p, w) => p ? clamp(1 - Math.hypot(p.x - player.pos.x, p.z - player.pos.z) / w, 0, 1) : 1;
+  const TON = { brumm: (v) => { SFX.tone(62, .5, 'sawtooth', .14 * v, 1.3); SFX.noise(.4, .10 * v, 300); }, bruell: (v) => { SFX.tone(88, .55, 'sawtooth', .20 * v, .55); SFX.noise(.5, .20 * v, 420); }, blech: (v) => SFX.crash(.35 * v, 0), wurf: (v) => { SFX.swoosh(); SFX.tone(56, .35, 'sine', .22 * v, .6); }, krach: (v) => { SFX.crash(.6 * v, 0); SFX.noise(.9, .36 * v, 200); SFX.tone(44, .6, 'sine', .34 * v, .5); }, geist: (v) => { SFX.tone(180, 1.1, 'sine', .12 * v, .4); SFX.noise(1.1, .14 * v, 240); }, knirsch: (v) => { SFX.noise(.18, .16 * v, 900); SFX.tone(120 + Math.random() * 60, .16, 'sawtooth', .06 * v, .8); } };
+  BOSSARENA310 = window.CITY_BOSSARENA310(THREE, Object.assign({}, E, { zeit: () => elapsed, film: () => !!(FILM && FILM.an), leiste: (e) => { zeigeBossLeiste(e); if (e.iFrames > 0) e.iFrames = Math.max(0, e.iFrames - .016); }, hud: () => hud, optik: stadtOptik, imBild: evImBlick, koerper: (e) => collideBody(e), verstaerkung: (q, l, ein) => SCHLACHT310.verstaerkung(q, l, ein), fliehen: () => SCHLACHT310.hordenWeg(), auge: () => camera.position, wolke: (q) => RAUCH39?.staub(q, { n: 1, groesse: .4, tempo: .6, dauer: 1.1, dichte: .4, hoch: 1.4, russ: .8 }),
+    heber: { nahe: (q, w) => { let b = null, bd = w; for (const p of PARK_AUTOS) { if (p.weg || p.belegt || p.art !== 'pkw' && p.art !== 'taxi') continue; const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < bd) { bd = d; b = p; } } return b; }, nimm: H0.nimm, weg: H0.weg, delle: H0.delle, takt: H0.takt },
+    ton: (n, p) => { const f = TON[n], v = laut(p, 60); if (f && v > .03) f(v); }, welt: (t, p) => popupWorld(t, p, '#ffd23c'), sagt: (e, t) => popupWorld(t, e.pos, '#ffb48a'), sterne: (e) => { popupWorld('OFFEN!', e.pos, '#ffd23c'); treffEffekt(_v1.set(e.pos.x, e.pos.y + 1.6, e.pos.z), 2.4, 0xffe2a0); }, funken: (q, k) => treffEffekt(q, .5 + k, 0xffe2b0), epos: () => eposKlang(), leicht: () => EINST.schwer === 'leicht' ? 1.35 : 1,
+    wand: (q, k) => { if (GEWALT39) GEWALT39.schlag(q, 'wucht', clamp(k, .3, 1.4)); }, knall(q, klein) { RAUCH39?.staub(q, { n: 9, groesse: 1.5, tempo: 4, dauer: 2.4, dichte: .7, hoch: 2.4, russ: .75, feuer: klein ? .4 : 1.6 }); camShake = Math.max(camShake, .4 * laut(q, 50)); TON.krach(laut(q, 70)); staubWolke(q, 2.2, q.y - .5); if (!klein) wagenTreffer(q, 2.6, .8, 'spreng', true); if (!klein) RAUCH39?.saeule({ x: q.x, y: q.y, z: q.z }, { breit: .7, kraft: .6, russ: .9, feuer: .4, dauer: 9 }); },
+    druck: (q, w, v, h, d, ohne) => WUCHT310.druck(q, w, v, h, d, ohne ? { ohne: new Set([ohne]) } : undefined), stoss: (q, r) => { MANOEVER?.ring?.(q, r, 0xffd9a0); staubWolke(q, 2.6, q.y); bruchStart(q, 1.3); }, geschafft: () => { popupScreen('Ausgewichen!'); lerne(40, '', player.pos); if (MANOEVER) MANOEVER.gib(.35); }, lohn: () => { lerne(150, '', player.pos); if (MANOEVER) MANOEVER.gib(1); if (RADIO) RADIO.sieg?.(); },
+    trifftHeld(n, von, stoss, w) { if (player.iFrames > 0 && !BOSSARENA310.immer) return; player.iFrames = 0; damagePlayer(n, von); if (player.dead || !stoss) return; const dx = player.pos.x - von.x, dz = player.pos.z - von.z, a = w === undefined ? Math.atan2(dx, dz) : w; player.attack = null; player.vel.set(Math.sin(a) * stoss, 5.5, Math.cos(a) * stoss); player.onGround = false; player.state = 'air'; player.iFrames = Math.max(player.iFrames, .6); camShake = Math.max(camShake, .4); },
+    bereit: () => player.state === 'ground' && !player.dead && !player.haeltGegner && !player.haeltObjekt && !player.duell && !player.platform && !player.symAn && !(FINISHER && FINISHER.an) && !ENTFESSELT310.an && !(GANGKAMPF && GANGKAMPF.fest) && !(RUESTUNG && RUESTUNG.an()) && !(typeof imAuto === 'function' && imAuto()) && !MISSION_INTERIOR.active && !(WECHSEL && (WECHSEL.D || WECHSEL.E)) && !(HELFER && HELFER.beschaeftigt()) && !(UEBUNG && UEBUNG.an) }));
+  if (window.__WEBHERO_TEST__) window.__BOSSARENA310 = BOSSARENA310;
+}
+/* ---- Entfesselt (entfesselt310.js): der grosse Moment jedes Helden ---- */
+function entfesseltEinrichten310() {
+  if (!window.CITY_ENTFESSELT310 || !window.CITY_KRAFT || !WUCHT310 || !HELDEN || ENTFESSELT310) return;
+  const leer = { grenzen() {} }, wz = { player, enemies, szene: scene, kamera: camera, schaden: damageEnemy, brichAb: brichAngriffAb, frei: freieSicht, trifft: weltTreffer, koerper: collideBody, boden: groundY, grenzen: leer.grenzen };
+  const nah = (q, w) => q ? clamp(1 - q.distanceTo(player.pos) / w, 0, 1) : 1; let dunkel = null;
+  const TON = { netz: () => { SFX.web(); SFX.swoosh(); }, schwung: (k) => { SFX.swoosh(); SFX.tone(90 + 80 * k, .16, 'sine', .08, 1.4); }, knall: () => { SFX.kick(); SFX.noise(.5, .30, 240); SFX.tone(64, .5, 'sine', .34, .5); }, laden: () => { SFX.tone(110, .6, 'sawtooth', .09, 5); SFX.noise(.6, .10, 1500); }, strahl: () => { SFX.tone(210, 2.6, 'sawtooth', .07, .8); SFX.tone(107, 2.6, 'square', .05, .9); SFX.noise(2.6, .16, 900); SFX.kick(); }, brutzel: () => SFX.noise(.22, .18, 700),
+    grollen: () => { SFX.noise(1.6, .26, 130); SFX.tone(46, 1.4, 'sine', .26, .7); }, blitz: () => { SFX.noise(.10, .24, 3800); SFX.noise(.5, .16, 260); }, donner: () => { SFX.noise(1.5, .42, 190); SFX.tone(42, 1.1, 'sine', .40, .5); SFX.noise(.12, .3, 4200); }, rollen: () => SFX.noise(.6, .20, 150), blech: () => SFX.crash(.45, 0), zeit: () => { SFX.tone(660, .9, 'sine', .10, .25); SFX.noise(.7, .10, 500); }, pfeil: () => { SFX.noise(.07, .10, 2600); SFX.tone(320, .06, 'triangle', .05, .6); }, hagel: () => { SFX.noise(.35, .30, 2400); SFX.noise(.9, .34, 220); SFX.tone(58, .7, 'sine', .34, .5); } };
+  ENTFESSELT310 = window.CITY_ENTFESSELT310(THREE, { player, enemies, szene: scene, optik: stadtOptik, nieder: NIEDER, kraft: (F) => window.CITY_KRAFT(THREE, wz, F), held: () => HELDEN.jetzt, gier: () => camYaw, eingabe: inputDir, boden: groundY, trifft: weltTreffer, brichAb: brichAngriffAb, schaden: damageEnemy, melde: popupScreen,
+    bossPackbar: (e) => !!(BOSSARENA310 && BOSSARENA310.packbar(e)), bossWurf: (e, x, y, z) => BOSSARENA310.wirf(e, x, y, z), flieg: (e, x, y, z) => WUCHT310.flieg(e, x, y, z), druck: (q, w, v, h, d) => WUCHT310.druck(q, w, v, h, d), hand: heroHandPos, halt: hitstop, ruck: (k) => { camShake = Math.max(camShake, k); }, wackeln: () => camShake, zeit: (s) => { zeitlupe = Math.max(zeitlupe, s); }, bremse: (f) => { bremse310 = f; }, echt: () => bildZeit310, staub: (q, k) => staubWolke(q, k, q.y), bruch: (q, k) => bruchStart(q, k),
+    knall: (q, k) => { treffEffekt(q, 1 + k, 0xffe2b0); SFX.kick(); }, ton: (n, k) => { const f = TON[n]; if (f) f(k === undefined ? 1 : k); }, orkan: () => KRAFT.orkan && KRAFT.orkan.werk310, basalt: () => KRAFT.basalt && KRAFT.basalt.werk310, brand: (q, g) => { if (KRAFT.kobalt && KRAFT.kobalt.werk310) KRAFT.kobalt.werk310.brand(q, g); }, wagen: (q, r, k, art) => wagenTreffer(q, r, k, art, true),
+    feuer: (q) => RAUCH39?.staub(q, { n: 2, groesse: .75, tempo: 1.6, dauer: 1.5, dichte: .5, hoch: 2.2, russ: .8, feuer: 1.5 }),
+    wand: (q) => { DYNAMIK224?.strahl?.(q, 2); if (GEWALT39 && elapsed >= (HAUS_TAKT39.laser || 0)) { HAUS_TAKT39.laser = elapsed + .07; GEWALT39.schlag(q, 'laser', 1.6); } }, wandHieb: (q, k) => { if (GEWALT39) GEWALT39.schlag(q, 'fels', k); },
+    fenster(p, weit) { if (!GEWALT39) return; let n = 0; const da = new Set(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of collidersNear(p.x + i * weit * .8, p.z + j * weit * .8)) { if (c.klein || c.parkAuto || c.h < 8 || (c.y0 || 0) > 2 || da.has(c) || n > 7) continue; da.add(c); const x = clamp(p.x, c.x0, c.x1), z = clamp(p.z, c.z0, c.z1), d = Math.hypot(p.x - x, p.z - z); if (d > weit || d < 1) continue; n++; for (const h of [2.2, 5.6]) megaSpaeter.push({ t: .04 + n * .07 + h * .02, f: () => GEWALT39.schlag(V3(x, h, z), 'sturm', .8) }); } },
+    wandBei(x, y, z, r) { let b = null, bd = r; for (const c of collidersNear(x, z)) { if (c.klein || c.parkAuto || c.h < y || (c.y0 || 0) > y + .8 || c.h - (c.y0 || 0) < .7) continue; const kx = clamp(x, c.x0, c.x1), kz = clamp(z, c.z0, c.z1), dx = x - kx, dz = z - kz, d = Math.hypot(dx, dz); if (d >= bd) continue; bd = d; b = Math.abs(dx) >= Math.abs(dz) ? { x: kx, z: kz, nx: Math.sign(dx) || 1, nz: 0 } : { x: kx, z: kz, nx: 0, nz: Math.sign(dz) || 1 }; } return b; },
+    faden() { const m = makeWebStrand(); m.visible = false; return { lege(a, b, hang, an) { m.visible = an > .02; if (m.visible) { placeStrand(m, a, b, hang, 1.15); m.material.opacity = 1; } }, weg() { m.visible = false; } }; },
+    grenzen() { player.pos.x = clamp(player.pos.x, WESTUFER ? WESTUFER.minX : SPIEL_X0, SHORE_X1 - 5); player.pos.z = clamp(player.pos.z, NY && player.pos.x < NY.ost ? NY.norden : SPIEL_Z0, SPIEL_Z1); if (inWater(player.pos.x, player.pos.z)) haltenImGebiet(player.pos); },
+    himmel(k, s) { if (typeof document === 'undefined') return; if (!dunkel) { dunkel = document.createElement('div'); dunkel.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(ellipse at 50% 55%,rgba(20,18,46,.18) 0%,rgba(8,8,26,.72) 85%)'; hud.insertBefore(dunkel, hud.firstChild); } dunkel.style.opacity = k; megaSpaeter.push({ t: s, f: () => { dunkel.style.opacity = 0; } }); },
+    gross(name) { const h = HELDEN.held(HELDEN.jetzt); if (SCHLACHT310) { SCHLACHT310.banner(name.toUpperCase(), schoenName(h.name) + ' entfesselt', '#' + new THREE.Color(h.farbe).lerp(new THREE.Color(0xffffff), .35).getHexString()); SCHLACHT310.bannerT = 1.5; } else popupScreen('★ ' + name); }, zeige: (an) => { if (heroVisual) heroVisual.root.visible = an; },
+    nein: () => player.dead || !player.onGround && player.state !== 'air' || player.state === 'climb' || player.haeltGegner || player.haeltObjekt || player.duell || player.platform || player.symAn || KAT.aktiv || HELDEN.laedt || FILM && FILM.an || FINISHER && FINISHER.an || GANGKAMPF && GANGKAMPF.fest || RUESTUNG && RUESTUNG.an() || WECHSEL && (WECHSEL.D || WECHSEL.E) || unterTage() || player.pos.y - groundY(player.pos.x, player.pos.z, player.pos.y + .5) > 2.5 ? 'Gerade nicht' : null });
+  if (MANOEVER) MANOEVER.namen((heldKraft() || {}).fokus ? heldKraft().fokus.map((f) => f.kurz || f.name) : undefined);
+  if (window.__WEBHERO_TEST__) window.__ENTFESSELT310 = ENTFESSELT310;
+}
+/* ---- Grosskampf (schlacht310.js): eine Kreuzung voller Gegner ---- */
+function schlachtEinrichten310() {
+  if (!window.CITY_SCHLACHT310 || SCHLACHT310 || /[?&]schlacht=aus/.test(window.location ? window.location.search : '')) return;
+  const frei = (x, z, r) => { if (!imGebiet(x, z) || inWater(x, z)) return false; for (const c of collidersNear(x, z)) { if (c.y0 > 2.2) continue; if (x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r && c.h > .5) return false; } return true; };
+  const laut = (p, w) => clamp(1 - Math.hypot(p.x - player.pos.x, p.z - player.pos.z) / w, 0, 1), schluss = () => { MISSION.art = null; MISSION.daten = null; setzeBeacon(null); hideObjective(); };
+  SCHLACHT310 = window.CITY_SCHLACHT310(THREE, { player, enemies, szene: scene, optik: stadtOptik, hud: () => hud, linien: rasterLinien, boden: groundY, platz: frei, grafik: () => EINST.grafik, melde: popupScreen,
+    stand: () => (PROG.schlacht && typeof PROG.schlacht === 'object' ? PROG.schlacht : PROG.schlacht = {}), imBild: (x, z) => evImBlick(x, z), brichAb: brichAngriffAb, warnfarbe: (e) => { const q = e.warn && e.warn.children[0]; if (q && q.material) q.material.color.setHex(0xff912e); },
+    name: (x, z) => { const av = Math.round((175 - x) / PITCH) + 1, st = 42 - Math.round((z - 25) / PITCH); return av + '. Avenue, Ecke ' + st + '. Straße'; },
+    haeuser: (x, z, r) => { const l = new Set(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of collidersNear(x + i * r, z + j * r)) if (!c.klein && !c.parkAuto) l.add(c); return l; },
+    nein: () => player.dead ? 'Gerade nicht' : MISSION.art || STORY.aktiv ? 'Erst den laufenden Auftrag beenden (J)' : MISSION_INTERIOR.active || MISSION_INTERIOR.phase || unterTage() || BASE && BASE.beschaeftigt() ? 'Geh dafür erst nach draußen' : FILM && FILM.an || INTRO && INTRO.an || ERSTE && ERSTE.an || UEBUNG && UEBUNG.an || grundtraining() ? 'Gerade nicht' : bossNah() ? 'Erst der Boss' : null,
+    gegner: (rolle, x, z, gang) => MEGA_ZUFALL.klammer(() => { const g = spawnGang(x, z, 1, 'schlacht', [rolle]), e = g.enemies[0]; gangs.splice(gangs.indexOf(g), 1); if (!e) return null; e.pos.set(x, groundY(x, z, 2), z); if (e.typ.spielart === 'chef') { e.anfuehrer = true; machElite(e); gang.chef = e; e.mut = 1; } if (e.typ.koloss) { e.mut = 1; popupWorld('KOLOSS', e.pos, '#ff9a4a'); } return e; }),
+    begonnen: (A) => { if (FUNK) FUNK.weg(); eigenAngebotWeg(); MISSION.art = 'schlacht'; MISSION.daten = {}; MISSION.zeit = 0; MISSION.text = ''; MISSION.dabei = false; hideObjective(); SFX.score(); },
+    los(A) { eposKlang(); SFX.boss(1); camShake = Math.max(camShake, .12); for (const c of civilians) if (!c.geisel && c.state !== 'hurt' && Math.hypot(c.pos.x - A.ort.x, c.pos.z - A.ort.z) < 34) { c.state = 'flee'; c.fleeT = 7; } },
+    ruf(text, e) { if (e) popupWorld(text, e.pos, '#ffd0a8'); else { popupScreen(text); SFX.boss(1); } }, serie(n) { popupScreen('SERIE ×' + n); lerne(n * 6, '', player.pos); if (MANOEVER) MANOEVER.gib(.25); SFX.perfekt?.(); },
+    scheibe(q, erster) { if (GEWALT39) GEWALT39.schlag(q, erster ? 'wucht' : 'sturm', erster ? .5 : .35); SFX.crash(.45 * laut(q, 60), 0); }, staub: (p, k) => staubWolke(p, k, p.y),
+    ton(art, p) { const v = laut(p, 46); if (v <= .02) return; if (art === 'seil') SFX.noise(.5, .10 * v, 900, { aussen: true }); else if (art === 'wurf') { SFX.swoosh(); SFX.tone(70, .3, 'sawtooth', .10 * v, .6); } else if (SFX.koerper) SFX.koerper(.4 * v); },
+    wurf: (e, x, y, z) => WUCHT310 && WUCHT310.flieg(e, x, y, z, { roh: true, von: 'koloss', lang: 1.1 }), trifftHeld(n, von) { damagePlayer(n, von); camShake = Math.max(camShake, .3); },
+    dunst: (p) => { RAUCH39?.staub({ x: p.x, y: p.y + .5, z: p.z }, { n: 5, groesse: .8, tempo: 1.4, dauer: 1.3, dichte: .7, hoch: 1.2, russ: 1 }); },
+    raeume(l) { for (const e of l) if (!e.dead && enemies.indexOf(e) >= 0) { e.quelle = 'ambient'; e.abbau = true; e.abbauT = 0; e.mut = .1; } },
+    gewonnen(A, neu) { schluss(); zeitlupe = Math.max(zeitlupe, .9); player.hp = CFG.playerHP; lerne(120 + A.stufe * 110, 'Großkampf gewonnen!', player.pos); setzeRuf(4 + A.stufe * 2); if (KOENNEN) KOENNEN.auftrag(); missionCd = 26; if (RADIO) RADIO.sieg(); progSofort(); updateHUD(); setTimeout(schlachtMenue, 0); },
+    verloren(A, art, text) { schluss(); setTimeout(schlachtMenue, 0); if (text) popupScreen(text); missionCd = 20; } });
+  schlachtMenue(); if (window.__WEBHERO_TEST__) window.__SCHLACHT310 = SCHLACHT310;
 }
 /* ---- Zeitrennen (rennen.js): ein Startplatz, je Held eigene Strecken ---- */
 let rennWagen = null;
@@ -60183,7 +60369,7 @@ function updateKlang(dt, bz = dt) {
   MUSIK.update(dt, player.pos.y, clamp((tempo - 12) / 26, 0, 1), REGEN.staerke > 0.3, u); MUSIK.ersetze(!!(RADIO && RADIO.da), !!(TON && TON.puffer('strasse')));
   if (TON) TON.takt(bz);
   if (STIMMEN) STIMMEN.takt(bz, { held: HELDEN ? HELDEN.jetzt : 'haupt', kraft: typeof heldKraft === 'function' && heldKraft() ? heldKraft().zaehler : null, manoever: MANOEVER && MANOEVER.Z.zaehler, kampf: naechster ? kampf : 0, gegner: naechster, ko: koZahl, kombo: player.combo || 0, leben: player.hp / CFG.playerHP, zorn: !!player.symAn, boss: bossAktiv, film: !!(FILM && FILM.an), tot: player.dead, drin: MISSION_INTERIOR.active, tempo: Math.hypot(player.vel.x, player.vel.y, player.vel.z) });
-  if (RADIO) RADIO.takt(bz, { modus: EINST.musik, kampf: INTRO && INTRO.an ? +introMusik('kampf', false) : kampf, boss: introMusik('boss', !!bossAktiv && !bossAktiv.dead && kampf > 0), bossNr: bossAktiv && bossAktiv.schatten ? 1 : 0, film: introMusik('film', !!(FILM && FILM.an)), filmArt: FILM && FILM.an && FILM.an.art, unten: clamp((-1 - player.pos.y) / 4, 0, 1), rede: !!STIMMEN && STIMMEN.spricht(), pause: false });
+  if (RADIO) RADIO.takt(bz, { modus: EINST.musik, kampf: INTRO && INTRO.an ? +introMusik('kampf', false) : kampf, boss: introMusik('boss', !!bossAktiv && !bossAktiv.dead && kampf > 0 || !!(SCHLACHT310 && SCHLACHT310.an && SCHLACHT310.an.ph === 'kampf' && SCHLACHT310.an.stufe > 1)), bossNr: bossAktiv && bossAktiv.schatten ? 1 : 0, film: introMusik('film', !!(FILM && FILM.an)), filmArt: FILM && FILM.an && FILM.an.art, unten: clamp((-1 - player.pos.y) / 4, 0, 1), rede: !!STIMMEN && STIMMEN.spricht(), pause: false });
 }
 
 /* ---- Gehaltener Gegner und Luftkombo ----
@@ -60678,6 +60864,7 @@ function simuliere(dt) {
   /* Zeitlupe nach einem geglückten Konter – der Moment soll sich groß
      anfühlen und man bekommt Zeit für den Gegenschlag. */
   if (zeitlupe > 0) { zeitlupe -= dt; dt *= 0.34; }
+  bildZeit310 = bildZeit; if (bremse310 < 1) dt *= bremse310;       // SEHNEs Hundert Pfeile: die Zeit steht fast still
   if (ersteBremse < 1) dt *= ersteBremse;       // Einstieg: die Zeit wartet auf das erste Ausweichen
   dt=Math.min(dt,bildZeit*zeitFaktor);
   elapsed += dt;
@@ -60722,7 +60909,7 @@ function simuliere(dt) {
      nur die Geisel und nur Storygegner. Ein voelliger Stopp liesse die
      Geisel mitten in ihrer Animation einfrieren. */
   updateCivilians(dt);
-  updateEnemies(dt);
+  updateEnemies(dt); kanten310(dt); if(WUCHT310)WUCHT310.takt(dt); if(SCHLACHT310)SCHLACHT310.takt(dt); if(BOSSARENA310)BOSSARENA310.takt(dt);
   if (BOSS) BOSS.takt(dt, bossAktiv);
   if (SCHATTENREICH) SCHATTENREICH.takt(dt);
   if (ABRISSBIRNE) ABRISSBIRNE.takt(dt);
@@ -60774,7 +60961,7 @@ function simuliere(dt) {
   updateCamera(dt);
   megaKamNach(dt);
   if (REGIE) REGIE.takt(bildZeit, begrenzeKamera);
-  if (FINISHER) FINISHER.kamera(camera, begrenzeKamera, bildZeit);
+  if (FINISHER) FINISHER.kamera(camera, begrenzeKamera, bildZeit); if (ENTFESSELT310) { ENTFESSELT310.kamera(camera, begrenzeKamera, bildZeit); ENTFESSELT310.takt(dt); } if (BOSSARENA310) BOSSARENA310.kamera(camera, begrenzeKamera, bildZeit);
   if (HELFER) HELFER.kamera(camera, begrenzeKamera, bildZeit); if (WECHSEL) WECHSEL.kamera(camera, begrenzeKamera, bildZeit);
   if (FILM) FILM.kamera(camera, begrenzeKamera, bildZeit);
   if (BASE) BASE.kamera(camera, bildZeit);

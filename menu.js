@@ -108,7 +108,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const vier=module.find(m=>m.k==='4');
     liste('flugBefehle',bewegung);
     liste('heldBefehle',kampf);
-    const fokus = [n.tFokusHeil,n.tFokusEnde,n.tFokusWelle];
+    const fokus = [n.tFokusHeil,n.tFokusEnde,n.tFokusWelle], gross = (window.CITY_ENTFESSELT310?.NAME || {})[id] || 'der große Moment deines Helden';
     const befehl = (key, fallback) => hilfe.find(([a])=>a===key || a.startsWith(key+' ') || a.endsWith('/ '+key))?.[1] || fallback;
     const faehigkeiten = [
       ['LB / L1',n.tNetz,befehl('Q','Netzschuss auf das Ziel')],
@@ -126,6 +126,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       ...faehigkeiten.map(([taste,bez,aktion])=>[taste,bez+' · '+aktion]),
       ...(vier?[['L3 halten + LB / L1',vier.n+' · '+vier.text]]:[]),
       ['Steuerkreuz ← ↑ →',fokus.join(' · ')],
+      ['Steuerkreuz → bei drei vollen Feldern','Entfesseln · '+gross],
+      ['Großkampf','Im Pausenmenü starten, am Platz angekommen geht es los'],
       ['View / Share','Handeln und Fahrzeuge benutzen'],
       ['Im Auto','Linker Stick lenkt, RT gibt Gas, LT bremst. A zieht die Handbremse, X hupt und B steigt aus.'],
       ['Menü / Options','Einstellungen öffnen oder den Vorspann überspringen']
@@ -141,6 +143,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       ...faehigkeiten.map(([,bez,aktion])=>[bez,aktion]),
       [n.tSymbiont,befehl('T','Verwandlung bei voller Ladung')],
       ['Fokus',fokus.join(' · ') + '. Die Tasten erscheinen, sobald du genug Fokus hast.'],
+      ['Entfesseln',gross+'. Erscheint, sobald alle drei Felder voll sind.'],
+      ['Großkampf','Im Pausenmenü starten, am Platz angekommen geht es los'],
       ...(vier?[[vier.n,vier.text+(vier.aktiv?'':' Die Taste erscheint nach dem Freischalten.')]]:[]),
       ['Wechsel · Duo','Partner einwechseln oder bei vollem Balken zu zweit angreifen'],
       ['Handeln','In der Nähe ansprechen, einsteigen oder absteigen. Zum Fahren den Stick ziehen.']
