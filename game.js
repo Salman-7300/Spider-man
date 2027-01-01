@@ -19863,7 +19863,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.10 · Großkampf';
+const BAU_STAND = '3.11 · Zupacken';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -35794,7 +35794,7 @@ function baueParkStreifen() {
 function parkMaterialSchluessel(m) {
   if (m.userData && m.userData.parkGeteilt) return m.uuid;
   return m.type + '|' + (m.color ? m.color.getHexString() : '') + '|' + !!m.vertexColors + '|' +
-         !!m.transparent + '|' + (m.opacity || 1).toFixed(2) + '|' + (m.map ? m.map.uuid : '');
+         !!m.transparent + '|' + (m.opacity || 1).toFixed(2) + '|' + (m.map ? m.map.uuid : '') + '|' + Object.keys(m.defines || {}).join();
 }
 function parkAutosVerschmelzen() {
   /* Instanziert je Kachel und Bauteil: jedes Teil (Karosserie je Bauart,
@@ -35829,6 +35829,8 @@ function parkAutosVerschmelzen() {
       if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) {
         c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey;
       }
+      /* clone() laesst die Schalter weg: ohne sie spiegelten Scheiben und Lack geparkter Wagen nichts */
+      if (m.defines) c.defines = Object.assign({}, m.defines);
       kanonM.set(k, c);
     }
     return kanonM.get(k);
@@ -46627,6 +46629,16 @@ function kanten310(dt) {
     p.x += dx * s; p.y += dy * s; p.z += dz * s; if (e.vel) e.vel.set(0, 0, 0);
   }
 }
+/* ---- 3.11: wer einen Gegner festhaelt, fuehrt ihn auch ---- */
+function fuehrt311(e, dt) { const k = e.ein310.mod === 'pack311' ? KRAFT.kobalt && KRAFT.kobalt.packt : ENTFESSELT310; return !!(k && k.fuehrt(e, dt)); }
+/* Naechste Hauswand im Umkreis: Punkt, Richtung nach aussen, Hoehe */
+function wandBei310(x, y, z, r) { let b = null, bd = r; for (const c of collidersNear(x, z)) { if (c.klein || c.parkAuto || c.h < y || (c.y0 || 0) > y + .8 || c.h - (c.y0 || 0) < .7) continue; const kx = clamp(x, c.x0, c.x1), kz = clamp(z, c.z0, c.z1), dx = x - kx, dz = z - kz, d = Math.hypot(dx, dz); if (d >= bd) continue; bd = d; b = Math.abs(dx) >= Math.abs(dz) ? { x: kx, z: kz, nx: Math.sign(dx) || 1, nz: 0, h: c.h, col: c } : { x: kx, z: kz, nx: 0, nz: Math.sign(dz) || 1, h: c.h, col: c }; } return b; }
+/* So weit liegt die sichtbare Fassade hinter der Hauskiste */
+function wandTiefe311(c, nx, nz, y, x, z) { if (!c.fassade) return 0; const t = nx !== 0 ? clamp(z, c.z0 + .05, c.z1 - .05) : clamp(x, c.x0 + .05, c.x1 - .05), d = c.fassade.g.normalen ? hautFlaeche(c, nx, nz, y, t, 0) : hautZiel(c, nx, nz, y, t); return d > 0 && d < 3 ? d : 0; }
+const GRIFF311 = {
+  wand: wandBei310, tiefe: (w, nx, nz, y) => wandTiefe311(w.col, nx, nz, y, w.x, w.z), haus: (q, art, k, w) => GEWALT39 && !FILM?.an && !unterTage() && !MISSION_INTERIOR.active ? GEWALT39.schlag(q, art, k, w) : null,
+  bossPackbar: (e) => !!(BOSSARENA310 && BOSSARENA310.packbar(e)), bossWurf: (e, x, y, z) => !!(BOSSARENA310 && BOSSARENA310.wirf(e, x, y, z)), flieg: (e, x, y, z, w) => !!(WUCHT310 && WUCHT310.flieg(e, x, y, z, w)),
+  druck: (q, w, v, h, d, x) => WUCHT310 ? WUCHT310.druck(q, w, v, h, d, x) : 0, niederEnde: (e) => { if (NIEDER) NIEDER.ende(e); }, ruf: (t, q) => popupWorld(t, q, '#ffd23c') };
 function updateEnemies(dtBild) {
   globalThis.CITY_PHYSIK237?.welt?.bild254?.();
   if (FLUSS) { FLUSS.bild++; for (const e of enemies) if (e && e.visual) FLUSS.vorher(e.visual); }
@@ -46643,12 +46655,12 @@ function updateEnemies(dtBild) {
       else { e.visual.root.scale.setScalar(e.visual.root.scale.x); e.visual.play('idle', { t: elapsed, speed: 0, speed01: 0, phase: e.phase }, dtBild); FILM.stelleFeind(e); e.hpBar.g.visible = false; if (e.warn) e.warn.visible = false; if (e.eliteZeichen) e.eliteZeichen.visible = false; continue; }
     }
     /* SCHATTEN und seine Trugbilder fuehrt schatten.js, solange er durch den Boden geht. */
-    if (e.boss && e.ein310 && e.ein310.mod && ENTFESSELT310 && ENTFESSELT310.fuehrt(e, dtBild)) { updateBoss(e, dtBild); continue; }
+    if (e.boss && e.ein310 && e.ein310.mod && fuehrt311(e, dtBild)) { updateBoss(e, dtBild); continue; }
     if (BOSSARENA310 && e.boss && BOSSARENA310.fuehrt(e, dtBild)) { if (e.eliteZeichen) e.eliteZeichen.visible = true; updateBoss(e, dtBild); continue; }
     if (SCHATTENREICH && (e.reich || e.klon) && SCHATTENREICH.fuehrt(e, dtBild)) continue;
     if (ABRISSBIRNE && e.kran && ABRISSBIRNE.fuehrt(e, dtBild)) continue;
     if (LADUNG && e.strom && LADUNG.fuehrt(e, dtBild)) continue;
-    if (e.ein310 && (e.ein310.mod ? ENTFESSELT310 && ENTFESSELT310.fuehrt(e, dtBild) : SCHLACHT310 && SCHLACHT310.fuehrt(e, dtBild))) continue;
+    if (e.ein310 && (e.ein310.mod ? fuehrt311(e, dtBild) : SCHLACHT310 && SCHLACHT310.fuehrt(e, dtBild))) continue;
     /* Teil eines Finishers: finisher.js fuehrt beide Figuren. */
     if (e.greift && !e.dead && GANGKAMPF && GANGKAMPF.fuehrtGriff(e, dtBild)) continue;
     if (e.finish && !e.dead && FINISHER && FINISHER.an && FINISHER.an.e === e) {
@@ -53957,7 +53969,7 @@ function wagenZiel(weit, min) {
   }
   return best ? { c: best, ort: new THREE.Vector3(best.mesh.position.x, best.mesh.position.y + .85, best.mesh.position.z) } : null;
 }
-let DYNAMIK224=null;
+let DYNAMIK224=null;const DYNAMIK_ANBAU=[];
 function dynamikStart224(){
   if(!window.CITY_DYNAMIK||DYNAMIK224)return;
   DYNAMIK224=window.CITY_DYNAMIK.stadt(THREE,{
@@ -53994,13 +54006,15 @@ function dynamikStart224(){
         a.needsUpdate=true;
       }
     },
-    details:b=>{
+    details:b0=>{
       const schild=scene.getObjectByName('Avenues');
       if(schild)for(const m of schild.layers.mask===0?schild.children:[schild]){
-        if(m.isMesh&&window.CITY_DYNAMIK.schneide(THREE,m,b))STAPEL?.entnehme224?.(m);
+        if(m.isMesh&&window.CITY_DYNAMIK.schneide(THREE,m,b0))STAPEL?.entnehme224?.(m);
       }
-      const root=BI.mesh;if(!root)return;
-      for(const m of root.layers.mask===0?root.children:[root]){
+      /* Auch Markisen, Gerüste und Straßenbauten: Sie hängen in eigenen gekachelten Netzen und blieben sonst vor dem Loch in der Luft */
+      if(!DYNAMIK_ANBAU.length)for(const g of [scene,...scene.children])for(const m of g.children)if(m.isMesh&&m!==BI.mesh&&m.name!=='Avenues'&&m.layers.mask===0&&m.children[0]?.userData.kiste&&!/^(Parkstreifen|Westufer|NY Parkbauten)/.test(m.name))DYNAMIK_ANBAU.push(m);
+      for(const root of [BI.mesh,...DYNAMIK_ANBAU])if(root)for(const m of root.layers.mask===0?root.children:[root]){
+        const b=root===BI.mesh?b0:{...b0,y0:Math.max(b0.y0,.32)};
         const u=m.userData, k=u.kiste;
         if(k&&(k[3]<b.x0||k[0]>b.x1||k[5]<b.z0||k[2]>b.z1))continue;
         if(u.voll)m.geometry=u.voll;
@@ -59626,6 +59640,7 @@ function kraefteEinrichten() {
     kam: () => ({ gier: camYaw, neig: camPitch }), schwungKnopf: () => swingHeld, turbo: () => sprintAn() || gleitTaste(), strahlTaste: waffe,
     gesperrt: () => unterTage() || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()),
     zu: () => !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()), hieb: (c, d) => heldBewegung(c, d), zeitlupe: (s) => { zeitlupe = Math.max(zeitlupe, s); }, punkte: (n, t, w) => lerne(n, t || '', w), kombo: () => { player.combo = (player.combo || 0) + 1; player.comboTimer = 1.6; updateHUD(); },
+    griff311: GRIFF311, wandTiefe: wandTiefe311, wandTraegt: (c, nx, nz, y) => wandTraegt(c, nx, nz, y, player.pos.x, player.pos.z),
     dach: (x, z) => { let h = null; for (const c of collidersNear(x, z)) if (!c.klein && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && (h === null || c.h > h)) h = c.h; return h; },
     wucht: (e,x,z,k,h)=>!!(WUCHT310&&WUCHT310.stoss(e,x,z,k,h)), schlag310: WUCHT310,
     boden: groundY, koerper: collideBody, trifft: (von,nach)=>{const t=weltTreffer(von,nach);return DYNAMIK224?.moebelStrahl?.(von,nach,t,kameraKastenTreffer)??t}, frei: freieSicht, wagenZiel, wagenTreffer, materialTreffer:(q,k)=>{if(FILM?.an)return;const f=DYNAMIK224?.strahl(q,k);if(GEWALT39&&elapsed>=(HAUS_TAKT39.laser||0)){HAUS_TAKT39.laser=elapsed+.07;GEWALT39.schlag(q,'laser',k>1?1.6:1)}return f},hausSchlag:(q,art,k)=>!FILM?.an&&hausSchlag39(q,2,k,art), innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
@@ -59645,7 +59660,7 @@ function kraefteEinrichten() {
   if (window.CITY_BASALT) KRAFT.basalt = stadtOptik(() => window.CITY_BASALT(THREE, Object.assign(mit('basalt'), { heber: wagenHeber(), visual: () => heroVisual, film: () => FILM, linse: () => (REGIE ? REGIE.bild.film : null), wackeln: () => camShake, fertig: () => { heldKnoepfe(); updateHUD(); },
     bergHaut: () => Promise.all([HELDEN.naehe('basaltberg', 'assets/held-basaltberg.glb'), HELDEN.naehe('basalt', HELDEN.held('basalt').datei)]).then((h) => ({ berg: h[0], anzug: h[1] })), gefahr: () => !!bossAktiv || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 24),
     bergNein: () => player.dead || !FILM || FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || WECHSEL && (WECHSEL.D || WECHSEL.E) || HELFER && HELFER.beschaeftigt() || LEUTE && LEUTE.szene || player.haeltGegner || KRAFT.basalt.traegt || KRAFT.basalt.griff ? 'Gerade nicht' : typeof imAuto === 'function' && imAuto() || metroBesetzt() || player.kabine ? 'Erst aussteigen' : MISSION_INTERIOR.active || MISSION_INTERIOR.phase || BASE && (BASE.beschaeftigt() || BASE.innen) ? 'Hier drin ist zu wenig Platz' : KRAFT.basalt.flug || !player.onGround || player.state !== 'ground' || inWater(player.pos.x, player.pos.z) ? 'Dafür braucht er festen Boden' : null,
-    wandTiefe: (c, nx, nz, y, x, z) => { if (!c.fassade) return 0; const t = nx !== 0 ? clamp(z, c.z0 + .05, c.z1 - .05) : clamp(x, c.x0 + .05, c.x1 - .05), d = c.fassade.g.normalen ? hautFlaeche(c, nx, nz, y, t, 0) : hautZiel(c, nx, nz, y, t); return d > 0 && d < 3 ? d : 0; }, wandVorn: () => { const w = player.wall || player.wallInfo; let b = w && w.col || null; if (!b) { let bd = 1.4; for (const c of collidersNear(player.pos.x, player.pos.z)) { if (c.klein || c.metro || c.innen || c.parkAuto || c.h - player.pos.y < 3 || (c.y0 || 0) > player.pos.y + 1) continue; const d = Math.hypot(player.pos.x - clamp(player.pos.x, c.x0, c.x1), player.pos.z - clamp(player.pos.z, c.z0, c.z1)); if (d < bd) { bd = d; b = c; } } } return b && !b.klein && wandTraegt(b, 0, 0, player.pos.y + 1, player.pos.x, player.pos.z) !== false ? b : null; }, haelt: () => !!(EIGEN && EIGEN.haelt), schreck: (b, w) => leuteSchreck(b, w), sag: (a) => { if (STIMMEN) STIMMEN.sag({ beben: 'fokus2', berg: 'fokus1' }[a] || a); },
+    wandVorn: () => { const w = player.wall || player.wallInfo; let b = w && w.col || null; if (!b) { let bd = 1.4; for (const c of collidersNear(player.pos.x, player.pos.z)) { if (c.klein || c.metro || c.innen || c.parkAuto || c.h - player.pos.y < 3 || (c.y0 || 0) > player.pos.y + 1) continue; const d = Math.hypot(player.pos.x - clamp(player.pos.x, c.x0, c.x1), player.pos.z - clamp(player.pos.z, c.z0, c.z1)); if (d < bd) { bd = d; b = c; } } } return b && !b.klein && wandTraegt(b, 0, 0, player.pos.y + 1, player.pos.x, player.pos.z) !== false ? b : null; }, haelt: () => !!(EIGEN && EIGEN.haelt), schreck: (b, w) => leuteSchreck(b, w), sag: (a) => { if (STIMMEN) STIMMEN.sag({ beben: 'fokus2', berg: 'fokus1' }[a] || a); },
     leuchte: (k) => { if (HELDEN.getragen === 'basalt') heroVisual.root.traverse((m) => { if (m.isSkinnedMesh && m.name === 'Heldenhaut' && m.visible && m.material.emissiveIntensity !== undefined) m.material.emissiveIntensity = k; }); } })));
   lagerEinrichten();
   const taub = () => unterTage() && false || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()) || !!(LEUTE && LEUTE.szene);
@@ -59798,7 +59813,7 @@ function entfesseltEinrichten310() {
     feuer: (q) => RAUCH39?.staub(q, { n: 2, groesse: .75, tempo: 1.6, dauer: 1.5, dichte: .5, hoch: 2.2, russ: .8, feuer: 1.5 }),
     wand: (q) => { DYNAMIK224?.strahl?.(q, 2); if (GEWALT39 && elapsed >= (HAUS_TAKT39.laser || 0)) { HAUS_TAKT39.laser = elapsed + .07; GEWALT39.schlag(q, 'laser', 1.6); } }, wandHieb: (q, k) => { if (GEWALT39) GEWALT39.schlag(q, 'fels', k); },
     fenster(p, weit) { if (!GEWALT39) return; let n = 0; const da = new Set(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of collidersNear(p.x + i * weit * .8, p.z + j * weit * .8)) { if (c.klein || c.parkAuto || c.h < 8 || (c.y0 || 0) > 2 || da.has(c) || n > 7) continue; da.add(c); const x = clamp(p.x, c.x0, c.x1), z = clamp(p.z, c.z0, c.z1), d = Math.hypot(p.x - x, p.z - z); if (d > weit || d < 1) continue; n++; for (const h of [2.2, 5.6]) megaSpaeter.push({ t: .04 + n * .07 + h * .02, f: () => GEWALT39.schlag(V3(x, h, z), 'sturm', .8) }); } },
-    wandBei(x, y, z, r) { let b = null, bd = r; for (const c of collidersNear(x, z)) { if (c.klein || c.parkAuto || c.h < y || (c.y0 || 0) > y + .8 || c.h - (c.y0 || 0) < .7) continue; const kx = clamp(x, c.x0, c.x1), kz = clamp(z, c.z0, c.z1), dx = x - kx, dz = z - kz, d = Math.hypot(dx, dz); if (d >= bd) continue; bd = d; b = Math.abs(dx) >= Math.abs(dz) ? { x: kx, z: kz, nx: Math.sign(dx) || 1, nz: 0 } : { x: kx, z: kz, nx: 0, nz: Math.sign(dz) || 1 }; } return b; },
+    wandBei: (x, y, z, r) => wandBei310(x, y, z, r),
     faden() { const m = makeWebStrand(); m.visible = false; return { lege(a, b, hang, an) { m.visible = an > .02; if (m.visible) { placeStrand(m, a, b, hang, 1.15); m.material.opacity = 1; } }, weg() { m.visible = false; } }; },
     grenzen() { player.pos.x = clamp(player.pos.x, WESTUFER ? WESTUFER.minX : SPIEL_X0, SHORE_X1 - 5); player.pos.z = clamp(player.pos.z, NY && player.pos.x < NY.ost ? NY.norden : SPIEL_Z0, SPIEL_Z1); if (inWater(player.pos.x, player.pos.z)) haltenImGebiet(player.pos); },
     himmel(k, s) { if (typeof document === 'undefined') return; if (!dunkel) { dunkel = document.createElement('div'); dunkel.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(ellipse at 50% 55%,rgba(20,18,46,.18) 0%,rgba(8,8,26,.72) 85%)'; hud.insertBefore(dunkel, hud.firstChild); } dunkel.style.opacity = k; megaSpaeter.push({ t: s, f: () => { dunkel.style.opacity = 0; } }); },

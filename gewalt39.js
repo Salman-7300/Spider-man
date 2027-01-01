@@ -106,6 +106,7 @@
       const a = seite[0], t = a === 'x' ? 'z' : 'x', n = seite[1] === '1' ? 1 : -1, ort = V(q.x, klemm(q.y, .4, c.h - .3), q.z); ort[a] = c[seite]; ort[t] = klemm(q[t], c[t + '0'] + .3, c[t + '1'] - .3); const B = o.bauart(h), R = o.rauch && o.rauch(), kraft = klemm(Math.sqrt(staerke), .35, 1.8), weg = { x: a === 'x' ? n : 0, z: a === 'z' ? n : 0 }, vorn = { x: ort.x + weg.x * .25, y: ort.y, z: ort.z + weg.z * .25 };
       /* Konto je Wandfeld */
       const key = i + seite + Math.floor(ort[t] / 3.4) + ',' + Math.floor(ort.y / 3.55); let k = konten.get(key); if (!k) { k = { e: 0, z: zeit }; konten.set(key, k); if (konten.size > 400) konten.delete(konten.keys().next().value); } k.e += p.e * staerke / (B.zaeh || 1); k.z = zeit;
+      if (w.ohneLoch) k.e = Math.min(k.e, .94);      // reisst und splittert, bricht aber noch nicht durch
       let loch = 0; const stufen = Math.floor(k.e + 1e-6);
       if (stufen >= 1 && p.loch) { k.e -= stufen; if (ort.y < 7 && !c.boden) { const r = S.treffer(V(ort.x, Math.min(ort.y, 6), ort.z), Math.min(3, stufen)); loch = r ? 2 : 0; } else if (ort.y >= 5) { const r = S.strahl(ort, 1, 0, p.loch * Math.min(1.5, Math.sqrt(stufen) * (.86 + .14 * kraft))); loch = r ? 1 : 0; } if (loch) zaehler.loecher++; }
       /* Spuren rund um den Einschlag. Nach einem Loch größer, damit sie über den Rand hinausgehen. */

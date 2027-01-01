@@ -146,6 +146,14 @@
     };
 
     function kleide(v, nr, sitzt) {
+    /* Proportionen (3.11): Die Koerper kamen mit kleinen Koepfen und aufgeblasenen
+       Aermeln aus dem Werkzeug. Kopf etwas groesser, Arme schmaler, Laenge und
+       Haende bleiben. Einmal je Figur, kostet danach nichts. */
+    const MASSE = { civilian: [1.08, .84], civilian2: [1.03, .90], civilian3: [1.08, .82], civilian4: [1.02, .92], civilian5: [1.10, .78], civilian6: [1.06, .84], civilian7: [1.09, .80], civilian8: [1.04, .92] };
+    function masse311(v) {
+      const k = v.knochen, M = MASSE[v.modell]; if (!k || !M || !k.head || v.masse311) return; v.masse311 = true; const [kopf, arm] = M, ell = (1 + arm) / 2;
+      k.head.scale.multiplyScalar(kopf); for (const s of ['left', 'right']) { const a = k[s + 'arm'], f = k[s + 'forearm'], h = k[s + 'hand']; if (!a || !f || !h) continue; a.scale.x *= arm; a.scale.z *= arm; f.scale.x *= ell / arm; f.scale.z *= ell / arm; h.scale.x *= 1 / ell; h.scale.z *= 1 / ell; }
+    }
       if (!v || !v.root || v.procedural || v.root.userData.passant) return; v.root.userData.passant = nr + 1;
       const A = ART[v.modell] || ART.civilian, u = (k) => hash(nr, k), frau = !!A.frau, alt = u(30) < (A.alt ? .3 : .1); v.root.userData.alt = alt && A.haar === JUNG || A.haar === GRAU;      // graue Haare: die Stimme passt dazu
       const los=u(35);
@@ -166,6 +174,7 @@
       const F = v.passant = { stil, oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid || v.modell === 'civilian6' ? oben : -1, hut: -1, alt };
       /* Statur: der Koerper bringt Groesse und Bau mit, hier nur noch kleine Unterschiede. */
       const h = .965 + .07 * u(10), b = .955 + .11 * Math.pow(u(11), 1.6); if (!sitzt) v.root.scale.set(b, h, b);
+      masse311(v);
       const hut = v.root.getObjectByName ? ['cap', 'knit', 'audio'].some((k) => v.root.getObjectByName('Street_' + k)) : false;
       /* Kopf */
       const f = wahl(OBEN, u(12)), z = stil==='stadtwerk'?.19:stil==='lauf'?1:u(13);

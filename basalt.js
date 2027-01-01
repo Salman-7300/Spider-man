@@ -191,22 +191,26 @@
       { name: 'Bergsturz', kosten: 2, nein: () => K.berg ? 'Läuft schon' : o.innen && o.innen() ? 'Dafür braucht es freien Himmel' : null, tun: bergsturz }];
 
     const STEIG = K.steigen = window.CITY_STEIG ? window.CITY_STEIG(T, K, o, A) : null;
+    /* Gegen ein Haus gesprungen: abfedern, Fassade beschaedigen, abstossen (aufprall311.js) */
+    const AP = K.aufprall = window.CITY_AUFPRALL311 && o.griff311 ? window.CITY_AUFPRALL311(T, K, o, A, { splitter: (q, n, k) => splitter(q, n, k), klang: { schlag: (k) => klang.schlag(k), stampf: (k) => klang.stampf(k), sprung: (k) => klang.sprung(k) } }) : null;
     /* ======================= Springen ======================= */
     function flugAb() { K.flug = true; p.flug = true; p.state = 'air'; p.onGround = false; p.gleiten = false; p.attack = null; p.zip = null; p.luftDreh = null; p.luftSalto = 0; p.sturz = null; p.rollT = 0; p.jumps = 1; K.ein = 0; K.stau = 0; K.flugT = 0; }
     function ende(land) { K.berg = null; if (!K.flug) return; K.flug = false; p.flug = false; K.sturz = false; if (!land) p.state = 'air'; }
-    K.ende = (l) => { if (STEIG) STEIG.ab(); ablegen(); K.griff = null; K.ramme = null; K.laden = -1; K.steinT = -1; ende(l); };
+    K.ende = (l) => { if (STEIG) STEIG.ab(); if (AP) AP.ab(); ablegen(); K.griff = null; K.ramme = null; K.laden = -1; K.steinT = -1; ende(l); };
     function abheben(u) {
       const kam = o.kam(), d = o.eingabe(), fx = -Math.sin(kam.gier), fz = -Math.cos(kam.gier), dir = d ? V(d.x, 0, d.z).normalize() : V(fx, 0, fz), steil = klemm((-(kam.neig - .17)) * .9 + .1, 0, 1); K.laden = -1; K.zaehler.sprung++;
       const h = W.sprung.hochMin + (W.sprung.hoch - W.sprung.hochMin) * u * (.80 + .20 * steil), v = (W.sprung.vorMin + (W.sprung.vor - W.sprung.vorMin) * u) * (1 - .62 * steil) * (d || u > .3 ? 1 : .35); flugAb(); p.vel.set(dir.x * v, h, dir.z * v); p.facing = Math.atan2(dir.x, dir.z); klang.sprung(u); o.staub(p.pos, 1 + u * 1.8); A.welle(p.pos, 2 + 4 * u, .5); if (u > .55) { if (o.bruch) o.bruch(p.pos.clone(), .4 + .5 * u); ring(p.pos, 1.1, 5, .5 + .5 * u, 0, .9); o.ruck(.12 + .16 * u); } if (u > .8 && o.sag && Math.random() < .35) o.sag('sprung');
     }
     function sturzAb() { if (K.sturz) return true; if (p.onGround) return false; const y = o.boden(p.pos.x, p.pos.z, p.pos.y); if (!K.flug) { if (o.gesperrt() || p.pos.y - y < 2.2) return false; const v = p.vel.clone(); flugAb(); p.vel.copy(v); } K.sturz = true; K.sturzVon = p.pos.y; p.vel.y = Math.max(p.vel.y, 4); klang.wurf(1); return true; }
     K.schritt = function (dt) {
-      if (!K.flug) return false; if (!an() || o.gesperrt()) { if (STEIG) STEIG.ab(); ende(false); return false; }
+      if (!K.flug) return false; if (!an() || o.gesperrt()) { if (STEIG) STEIG.ab(); if (AP) AP.ab(); ende(false); return false; }
+      if (AP && AP.an) { const r = AP.schritt(dt); A.uhren(dt); if (r === 'boden') { ende(true); aufsetzen(); return false; } if (r && r.klettern) { if (!(STEIG && STEIG.start(r.klettern))) { p.vel.set(0, 2, 0); } K.ein = 0; K.stau = 0; } return true; }
       if (STEIG && STEIG.an) { p.state = 'air'; p.anim = 'idle'; p.attack = null; const r = STEIG.schritt(dt); if (r === true) return true; if (r === 'boden') { ende(true); aufsetzen(); return false; } K.ein = 0; K.stau = 0; return true; }
       K.ein = Math.min(1, K.ein + dt / .14); K.flugT += dt; p.state = 'air'; p.anim = 'idle';
       if (K.ramme) return rammSchritt(dt);
       if (K.berg) { const B = K.berg; B.t += dt; if (B.t < .55) { const u = B.t / .55; p.vel.set((B.nach.x - B.von.x) * .9, 62 * (1 - u) + 4, (B.nach.z - B.von.z) * .9); A.bewege(dt, true); p.facing = Math.atan2(B.nach.x - B.von.x, B.nach.z - B.von.z) || p.facing; A.uhren(dt); return true; }
         if (B.e && A.lebt(B.e)) B.nach.set(B.e.pos.x, o.boden(B.e.pos.x, B.e.pos.z, B.e.pos.y + 1), B.e.pos.z); if (!B.los) { B.los = true; o.zeitlupe && o.zeitlupe(.25); } K.sturz = true; const d = tmp.set(B.nach.x - p.pos.x, B.nach.y - p.pos.y, B.nach.z - p.pos.z), l = d.length() || 1, s = Math.min(l / Math.max(dt, .001), 66); p.vel.copy(d).multiplyScalar(s / l); const r = A.bewege(dt, false); if (r === 'boden' || l < 1.4 || B.t > 2.6) { const m = V(p.pos.x, o.boden(p.pos.x, p.pos.z, p.pos.y + 1), p.pos.z); ende(true); aufsetzen(); wucht(m, W.berg.weit, W.berg.dmg, 15); for (let i = 0; i < 3; i++) ring(m, 2 + i * 2.9, 7 + i * 5, 2.4 - i * .4, i * .07, 2); A.kugel(V(m.x, m.y + 1, m.z), 4, .5); splitter(V(m.x, m.y + .6, m.z), 36, 12); o.halt(.12); o.ruck(.6); klang.beben(); return false; } A.uhren(dt); return true; }
+      if (AP && AP.pruef(dt)) { A.uhren(dt); return true; }
       const d = o.eingabe(), vor = p.pos.clone(); if (K.sturz) { p.vel.x *= Math.max(0, 1 - 3 * dt); p.vel.z *= Math.max(0, 1 - 3 * dt); p.vel.y = Math.max(-W.sturz.tempo, p.vel.y - 175 * dt); p.iFrames = Math.max(p.iFrames || 0, .2); } else { p.vel.y -= W.sprung.fall * dt; if (d) { p.vel.x += d.x * 13 * dt; p.vel.z += d.z * 13 * dt; const h = Math.hypot(p.vel.x, p.vel.z), m = Math.max(12, W.sprung.vor); if (h > m) { p.vel.x *= m / h; p.vel.z *= m / h; } } }
       const soll = Math.hypot(p.vel.x, p.vel.z) * dt, fallT = -p.vel.y, r = A.bewege(dt, false); if (r === 'boden') { landen(fallT); return false; }
       /* An einer Wand: loslassen, damit er sich festhalten und klettern kann */
@@ -249,6 +253,7 @@
     /* ======================= Haltung ======================= */
     const P = { b: 0 };
     K.pose = function (v) {
+      if (AP && AP.an && AP.pose(v)) return;
       if (STEIG && STEIG.an && STEIG.pose(v)) return;
       if (!v || !v.marionette || !v.knochen) return; const s = Math.sin(A.zeit * 2.4), hv = Math.hypot(p.vel.x, p.vel.z), u = klemm(hv / 24, 0, 1), auf = klemm(p.vel.y / 14, -1, 1); P.b = 0;
       if (K.ramme) Object.assign(P, { h: [.08, 0, .84, .62, .45, 0], s: [.22, .25, 0], kopf: [-.35, -.35], hl: [.34, .16, 1.10], hr: [-.18, -.30, 1.02], fl: [.46, .14, .12, .3], fr: [-.52, -.13, .18, 1.2], b: .9 });
@@ -282,7 +287,7 @@
       const da = o.ist(); for (const n of ['steinCd', 'blockCd', 'reiheCd', 'bebenCd', 'rammeCd', 'haltT']) if (K[n] > 0) K[n] = Math.max(0, K[n] - dt);
       if (!da && RIESE && RIESE.an) RIESE.weg(true); if (!da && (K.flug || K.traegt || K.griff || K.laden >= 0)) K.ende(false); if (p.dead) { if (K.flug) ende(false); if (K.traegt) ablegen(); K.laden = -1; }
       if (K.spaeter && (K.spaeter.t -= dt) <= 0) { const f = K.spaeter.f; K.spaeter = null; f(); } if (K.folge) { for (const q of K.folge) if (!q.weg && (q.t -= dt) <= 0) { q.weg = true; q.f(); } if (K.folge && K.folge.every((q) => q.weg)) K.folge = null; }
-      if (o.heber && o.heber.takt) o.heber.takt();
+      if (o.heber && o.heber.takt) o.heber.takt(); if (AP) AP.takt(dt);
       FE.takt(dt); for (let i=K.wall.length-1;i>=0;i--) if(K.wall[i].t>=K.wall[i].d-.1) K.wall.splice(i,1); wuerfeTakt(dt); fliegerTakt(dt); A.takt(dt, da); if (!da) return;
       if (K.haltT > 0 && p.onGround && !K.flug) { p.vel.x *= Math.max(0, 1 - 12 * dt); p.vel.z *= Math.max(0, 1 - 12 * dt); }
       if (K.steinT >= 0) {
@@ -300,7 +305,7 @@
     };
     K.werk310 = { saeule };
     K.aktion = function (n, a) {
-      if (!o.ist() || p.dead) return false; if (o.haelt && o.haelt()) return n !== 'gleiten'; if (K.berg || K.ramme) return n !== 'gleiten'; if (STEIG && STEIG.an && n !== 'sprung' && n !== 'schwung') return true;
+      if (!o.ist() || p.dead) return false; if (o.haelt && o.haelt()) return n !== 'gleiten'; if (K.berg || K.ramme) return n !== 'gleiten'; if (AP && AP.an && (n === 'sprung' || n === 'schwung' || n === 'katapult')) { if (AP.an.t > .10) AP.sprung(); else AP.an.gleich = true; return true; } if ((STEIG && STEIG.an || AP && AP.an) && n !== 'sprung' && n !== 'schwung') return true;
       switch (n) {
         case 'sprung': if (STEIG && STEIG.an) { STEIG.sprung(); K.ein = 0; K.flugT = 0; return true; } if (K.flug) return true; if (o.zu()) return false; if (p.onGround && p.state === 'ground' && !o.gesperrt() && !p.attack) { if (K.laden < 0) { K.laden = 0; K.ladeVoll = false; } return true; } return p.state !== 'climb' && !p.onGround ? true : false;
         case 'schwung': if (STEIG && STEIG.an) return true; p.keinHaltCd = 0; if (!K.flug && p.onGround && p.state === 'ground' && o.schwungKnopf() && !o.gesperrt() && !o.zu() && K.laden < 0) { K.laden = 0; K.ladeVoll = false; } return true;
@@ -314,7 +319,7 @@
     K.anzeige = () => { const H = K.traegt; return [{ k: 'Q', n: H ? 'Werfen' : 'Stein', v: H ? 1 : K.steinT >= 0 ? klemm(K.steinT / W.stein.lade, 0, 1) : 1 - K.steinCd / W.stein.cd, an: K.steinT >= 0 || !!H }, { k: 'E', n: H ? 'Werfen' : 'Packen', v: H ? 1 : 1 - K.blockCd / W.block.cd, an: !!H }, { k: 'G', n: p.onGround ? 'Reihe' : 'Einschlag', v: 1 - K.reiheCd / W.reihe.cd, zu: K.reiheCd > 0 && p.onGround }, { k: 'T', n: 'Beben', v: 1 - K.bebenCd / W.beben.cd, zu: K.bebenCd > 0 }, { k: '␣', n: 'Sprung', v: K.laden >= 0 ? klemm(K.laden / W.sprung.lade, 0, 1) : 1, an: K.laden >= 0 }, { k: 'B', n: RIESE && RIESE.an ? 'Berg' : 'Bergform', v: RIESE ? (RIESE.an ? RIESE.rest / RIESE.dauer : RIESE.glut) : 0, an: !!(RIESE && RIESE.an), zu: !(RIESE && (RIESE.an || RIESE.glut >= 1)) }]; };
     K.hinweise = { deckung: ['Deckung brechen'], wand: null, netz: null, ramme: null, luftEnde: ['Einschlag', 'F', 'Y', 'Tritt'], salve: ['Schulterstoß', 'Klick', 'X', 'Schlag'], feger: ['Stampftritt'], abschluss: ['Stampftritt'], luft: ['Einschlag'], finale: ['Säulenfaust'] };
     K.knoepfe = { tSchwung: 'Laden', tNetz: 'Stein', tZip: 'Packen', tWurf: 'Reihe', tSymbiont: 'Beben', tKatapult: 'Weitsatz', tGleiten: 'Tempo' };
-    K.hilfe = [['Leertaste halten', 'Kraft sammeln, loslassen: Riesensprung'], ['V', 'Riesensprung mit voller Kraft'], ['In der Luft: Klick oder G', 'von oben einschlagen'], ['E', 'Gegner, Auto oder Felsblock packen; nochmal: werfen'], ['Q', 'Stein werfen. Halten, um einen größeren Felsbrocken zu werfen.'], ['G', 'Bodenschlag, eine Reihe Säulen nach vorn'], ['T', 'Erdbeben'], ['B', 'Bergform (wenn die Glut voll ist)'], ['Klick', 'schwere Fäuste, auf Abstand Schulterstoß'], ['F / R', 'Stampftritt / Haken'], ['An der Wand', 'Steintritte: hoch, runter, seitwärts'], ['1', 'Erdkraft: heilen (ein Fokus-Feld)'], ['2', 'Säulenfaust'], ['3', 'Bergsturz (zwei Felder)']];
+    K.hilfe = [['Leertaste halten', 'Kraft sammeln, loslassen: Riesensprung'], ['V', 'Riesensprung mit voller Kraft'], ['In der Luft: Klick oder G', 'von oben einschlagen'], ['E', 'Gegner, Auto oder Felsblock packen; nochmal: werfen'], ['Q', 'Stein werfen. Halten, um einen größeren Felsbrocken zu werfen.'], ['G', 'Bodenschlag, eine Reihe Säulen nach vorn'], ['T', 'Erdbeben'], ['B', 'Bergform (wenn die Glut voll ist)'], ['Klick', 'schwere Fäuste, auf Abstand Schulterstoß'], ['F / R', 'Stampftritt / Haken'], ['Gegen ein Haus springen', 'er federt in der Fassade ab: Leertaste stößt ab, sonst klettert er weiter'], ['An der Wand', 'Steintritte: hoch, runter, seitwärts'], ['1', 'Erdkraft: heilen (ein Fokus-Feld)'], ['2', 'Säulenfaust'], ['3', 'Bergsturz (zwei Felder)']];
     K.worte = [[/Stoppe es mit drei Treffern – Rammen zählt/, 'Drei Treffer mit Steinen (Q) oder einem Auto (E)'], [/ein Netz \(Q\) hält ihn fest/, 'ein Stein (Q) stoppt ihn'], [/Netz oder Schlag/, 'Stein oder Schlag'], [/Netz \(Q\)/g, 'Stein (Q)'], [/^🕸️ /, '✋ '], [/an die Wand netzen/, 'mit dem Bodenschlag (G) umwerfen'], [/Flieg durch alle Ringe/, 'Spring durch alle Ringe']];
 
     /* ======================= Ausbau (koennen.js) ======================= */

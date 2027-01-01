@@ -173,9 +173,19 @@ Kapiteln dazu.
 | T | Schild |
 | G | Stoßwelle, hoch in der Luft Einschlag |
 | Linksklick im Flug | Impuls |
+| **R im Flug** | **Gegner packen und mitnehmen** |
 | 1 | Reparatur (ein Fokus-Feld) |
 | 2 | Brennpunkt: beide Strahlen auf ein Ziel (ein Feld) |
 | 3 | Raketenhagel (zwei Felder) |
+
+Hat Kobalt jemanden in der Hand, entscheidest du: **gegen eine Wand fliegen** drückt ihn in die Fassade, mit W A S D, Leertaste und C
+ziehst du ihn daran entlang. Mit Turbo ins Erdgeschoss geht es durch die Wand. **R** lässt ihn los, je höher, desto härter der Aufschlag.
+**Klick** wirft ihn auf andere Gegner oder drückt an der Wand mit einem Impulsstoß ab. **G** schlägt mit ihm in den Boden ein. Bosse
+lassen sich nur kurz festhalten und nur, wenn sie gerade nicht angreifen.
+
+**BASALT gegen Hauswände.** Springt Basalt gegen ein Haus, federt er sich in der Fassade ab. Je schneller er ankommt, desto größer der
+Schaden. Leertaste stößt ihn wieder ab, dabei bricht die Wand heraus. Ohne Taste klettert er weiter, mit S lässt er los. Herabfallende
+Brocken treffen Gegner auf der Straße.
 
 **ORKAN – der Sturmheld** (frei nach Kapitel 1)
 

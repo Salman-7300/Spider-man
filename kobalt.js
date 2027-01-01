@@ -101,6 +101,7 @@
     const S = o.SFX, klang = {
       start() { S.noise(.5, .22, 0, { tp: 900 }); S.tone(70, .5, 'sawtooth', .10, 3.2); S.noise(.25, .10, 2400); },
       aus() { S.tone(220, .35, 'sawtooth', .06, .3); S.noise(.2, .08, 0, { tp: 700 }); },
+      kratz() { S.noise(.20, .16, 1500); S.tone(150 + Math.random() * 60, .14, 'sawtooth', .035, .6); },
       landung(h) { if (S.ton && S.ton('koerper', { v: .35 + .4 * h, rate: .8 })) { S.ton('blech', { v: .10 + .2 * h, rate: .7 }); if (h > .6) S.ton('wucht', { v: .6 * h }); return; } S.tone(72, .32, 'sine', .26 + .2 * h, .45); S.noise(.22, .16 + .1 * h, 0, { tp: 520 }); S.noise(.1, .10, 2600); },
       impuls() { S.tone(880, .13, 'square', .05, .35); S.tone(320, .16, 'sawtooth', .07, .4); S.noise(.07, .07, 3000); },
       strahlAn() { S.tone(180, .3, 'sawtooth', .08, 3.5); S.noise(.18, .08, 1800); },
@@ -358,6 +359,8 @@
     }
     function ende(landen) { if (!K.flug) return; K.flug = false; p.flug = false; K.sturz = null; K.dash = null; K.auslauf = K.haltung ? .22 : 0; if (!landen) { klang.aus(); p.state = 'air'; } }
     K.start = start; K.ende = ende;
+    /* Gegner im Flug packen, an die Wand druecken, fallen lassen (packen311.js) */
+    const PK = window.CITY_PACKEN311 && o.griff311 ? window.CITY_PACKEN311(T, K, o, { lebt, ziele: besteZiele, ziel: zielPunkt, funke, blitz, welle, klang }) : null; K.packt = PK;
     const ZIEL = V(), alt = V();
     K.schritt = function (dt) {
       if (!K.flug) return false; if (!an() || o.gesperrt()) { ende(false); return false; }
@@ -372,7 +375,7 @@
       const stopp=klemm((speed195-Math.hypot(ZIEL.x,ZIEL.z))/19,0,1);
       K.bremsflug+= (stopp-K.bremsflug)*(1-Math.exp(-dt*11));
       K.bogen195+=(K.roll-K.bogen195)*(1-Math.exp(-dt*5.5));
-      const traege = d ? (turbo ? 2.3 : 3.1) : 2.7; p.vel.lerp(ZIEL, 1 - Math.exp(-dt * traege));
+      const traege = d ? (turbo ? 2.3 : 3.1) : 2.7, last = PK && PK.an && PK.an.ph !== 'hin' ? PK.an.e : null; if (last) ZIEL.multiplyScalar(last.boss || last.typ && last.typ.koloss ? .58 : .9); const fuehrt = PK ? PK.lenke(dt, hebt, senkt, d, turbo) : null, anWand = !!(PK && PK.an && PK.an.ph === 'wand'); if (!fuehrt) p.vel.lerp(ZIEL, 1 - Math.exp(-dt * traege));
       if (K.dash) { K.dash.t -= dt; p.vel.x += K.dash.x * 95 * dt; p.vel.z += K.dash.z * 95 * dt; if (K.dash.t <= 0) K.dash = null; }
       if (K.sturz) { K.sturz.t += dt; p.vel.set(p.vel.x * .9, Math.max(-52, p.vel.y - 170 * dt), p.vel.z * .9); p.iFrames = Math.max(p.iFrames || 0, .2); if (K.sturz.t > 5) K.sturz = null; }
       /* bewegen, in Schritten von hoechstens 35 cm */
@@ -386,17 +389,17 @@
       if (gelandet) return landung(wucht, schnell, dt);
       /* Gegner rammen */
       if (weg / dt > 18 && o.wagenTreffer && o.wagenTreffer(tmp.set(p.pos.x, p.pos.y + .6, p.pos.z), .9, 1) && !((K.wagenT || 0) > K.zeit)) { K.wagenT = K.zeit + 1; treffLicht(tmp.clone(), 1.4); blitz(tmp, 1.4, .7); klang.landung(.7); o.halt(.07); o.ruck(.26); p.vel.multiplyScalar(.45); }
-      if (weg / dt > 21) for (const e of G.slice()) { if (!lebt(e) || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 1.5 || Math.abs(e.pos.y + .3 - p.pos.y) > 1.7 || (e.rammT || 0) > K.zeit) continue; e.rammT = K.zeit + 1.2; o.brichAb(e); o.schaden(e, W.ramme, 'kick'); const l = Math.hypot(p.vel.x, p.vel.z) || 1; stosse(e, p.vel.x / l, p.vel.z / l, 15, 6); treffLicht(tmp.set(e.pos.x, e.pos.y + 1, e.pos.z).clone(), 1.3); klang.landung(.5); o.halt(.06); o.ruck(.2); K.zaehler.ramme++; }
+      if (weg / dt > 21) for (const e of G.slice()) { if (!lebt(e) || e.ein310 || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 1.5 || Math.abs(e.pos.y + .3 - p.pos.y) > 1.7 || (e.rammT || 0) > K.zeit) continue; e.rammT = K.zeit + 1.2; o.brichAb(e); o.schaden(e, W.ramme, 'kick'); const l = Math.hypot(p.vel.x, p.vel.z) || 1; stosse(e, p.vel.x / l, p.vel.z / l, 15, 6); treffLicht(tmp.set(e.pos.x, e.pos.y + 1, e.pos.z).clone(), 1.3); klang.landung(.5); o.halt(.06); o.ruck(.2); K.zaehler.ramme++; }
       /* Haltung: schweben oder liegend fliegen */
-      const hv = Math.hypot(p.vel.x, p.vel.z), ganz = Math.hypot(hv, p.vel.y > 0 || p.vel.y < -24 ? p.vel.y : 0), liegt = klemm((ganz - 8) / 13, 0, 1) * (o.traegt && o.traegt() ? .30 : K.strahl.an || K.arm && !turbo ? .25 : 1); K.u += (liegt - K.u) * (1 - Math.exp(-dt * 5));
-      const zielB = K.strahl.an || K.arm && hv < 14 ? Math.atan2((K.arm ? K.arm.ort.x : treffEnde.x) - p.pos.x, (K.arm ? K.arm.ort.z : treffEnde.z) - p.pos.z) : hv > 3 ? Math.atan2(p.vel.x, p.vel.z) : Math.atan2(fx, fz), dreh = Math.atan2(Math.sin(zielB - p.facing), Math.cos(zielB - p.facing));
+      const hv = Math.hypot(p.vel.x, p.vel.z), ganz = Math.hypot(hv, p.vel.y > 0 || p.vel.y < -24 ? p.vel.y : 0), liegt = klemm((ganz - 8) / 13, 0, 1) * (o.traegt && o.traegt() ? .30 : anWand ? 0 : K.strahl.an || K.arm && !turbo ? .25 : 1); K.u += (liegt - K.u) * (1 - Math.exp(-dt * 5));
+      const zielB = K.strahl.an || K.arm && hv < 14 ? Math.atan2((K.arm ? K.arm.ort.x : treffEnde.x) - p.pos.x, (K.arm ? K.arm.ort.z : treffEnde.z) - p.pos.z) : hv > 3 ? Math.atan2(p.vel.x, p.vel.z) : Math.atan2(fx, fz), dreh = anWand || fuehrt ? 0 : Math.atan2(Math.sin(zielB - p.facing), Math.cos(zielB - p.facing));
       p.facing += dreh * (1 - Math.exp(-dt * (hv > 3 ? 7 : 4.5))); K.roll += (klemm(-dreh * 1.5, -.9, .9) * K.u + (K.dash ? 0 : 0) - K.roll) * (1 - Math.exp(-dt * 6));
       K.steig = Math.atan2(p.vel.y > -24 && hv < 6 ? Math.max(p.vel.y, 0) : p.vel.y, Math.max(2, hv)); K.schub += ((d || hebt ? (turbo ? 1 : .72) : .42) - K.schub) * (1 - Math.exp(-dt * 7)); K.ein = Math.min(1, (K.ein || 0) + dt / .20);
       p.state = 'air'; p.anim = 'idle'; p.wallInfo = null; for (const t of ['attackCd', 'iFrames', 'hurtCd', 'regenCd', 'hitT', 'landT', 'comboTimer']) if (p[t] > 0) p[t] -= dt;
       return true;
     };
     function landung(wucht, schnell, dt) {
-      const y = V(p.pos.x, p.pos.y, p.pos.z), hart = klemm((wucht - 7) / 30, 0, 1), sturz = !!K.sturz; ende(true); p.state = 'ground'; p.onGround = true; p.jumps = 0; p.vel.y = 0; K.zaehler.landung++;
+      const y = V(p.pos.x, p.pos.y, p.pos.z), hart = klemm((wucht - 7) / 30, 0, 1), sturz = !!K.sturz; if (PK && PK.an) PK.boden(sturz); ende(true); p.state = 'ground'; p.onGround = true; p.jumps = 0; p.vel.y = 0; K.zaehler.landung++;
       if (sturz) { K.zaehler.einschlag++; welle(y, W.einschlag.weit * 1.2, .7); blitz(tmp.set(y.x, y.y + .4, y.z), 3); o.staub(y, 2.4); o.bruch(y, 1.1); const z = y.clone(); z.y += .6; flaeche(z, W.einschlag.weit, W.einschlag.dmg, 13, 6.6); if (o.wagenTreffer) o.wagenTreffer(z, W.einschlag.weit * .75, 1, 'wucht', true); klang.knall(); klang.landung(1); o.ruck(.42); o.halt(.08); p.iFrames = Math.max(p.iFrames || 0, .5); p.vel.set(0, 0, 0); }
       else { klang.landung(hart); if (hart > .15) { o.staub(y, .8 + hart); o.ruck(.06 + .2 * hart); welle(y, 1.1 + 1.3 * hart, .32, 0x9a6a3a); } p.vel.multiplyScalar(schnell > 12 ? .45 : .8); }
       if (sturz || hart > .3) o.landeBild(); return false;
@@ -431,6 +434,7 @@
       if (K.brenn || K.brennAus > 0) beideHaende(P, K.brenn ? K.brenn.ort : treffEnde, (K.brenn ? K.brenn.ein : K.brennAus / .16) * (1 - u * .4));
       if (K.kern) { const w = klemm(K.kern.t / .22, 0, 1) * klemm((KERN.ende + .25 - K.kern.t) / .22, 0, 1); P.hl = mische(P.hl, [-.20, .55, 1.02], w); P.hr = mische(P.hr, [-.20, -.55, 1.02], w); P.h = mische(P.h, [0, 0, .95, -.05, 0, 0], w * (1 - u)); }
       if (K.streck > 0) { const w = Math.sin(Math.min(1, K.streck / .3) * Math.PI); P.hl = mische(P.hl, [.05, .75, 1.35], w * (1 - u)); P.hr = mische(P.hr, [.05, -.75, 1.35], w * (1 - u)); }
+      if (PK && PK.an) PK.haltung(P, mische);
       v.marionette(P, p.pos, p.facing, 1);
     }
     function beideHaende(P, ort, w) { const y = p.facing, dx = ort.x - p.pos.x, dy = ort.y - p.pos.y - 1.40, dz = ort.z - p.pos.z, l = Math.hypot(dx, dy, dz) || 1, vx = (dx * Math.sin(y) + dz * Math.cos(y)) / l, lx = (dx * Math.cos(y) - dz * Math.sin(y)) / l; for (const i of [1, -1]) P[i > 0 ? 'hl' : 'hr'] = mische(P[i > 0 ? 'hl' : 'hr'], [vx * .56, i * .15 + lx * .56, 1.38 + dy / l * .56], w); }
@@ -471,8 +475,8 @@
     K.takt = function (dt, v) {
       K.zeit += dt; uZ.value = K.zeit % 50; const da = o.ist();
       for (const n of ['impulsCd', 'raketenCd', 'schildCd', 'stossCd']) if (K[n] > 0) K[n] = Math.max(0, K[n] - dt); if (K.streck > 0) K.streck -= dt;
-      if (K.strahl.tipp > 0) K.strahl.tipp -= dt; K.strahl.will = da && !(K.schwer && BW) && (o.strahlTaste() || K.strahl.tipp > 0); if (da) strahlTaktung(dt); else { K.strahl.an = false; if (K.flug) ende(false); K.schild = 0; }
-      if (K.flug && p.dead) ende(false);
+      if (K.strahl.tipp > 0) K.strahl.tipp -= dt; K.strahl.will = da && !(K.schwer && BW) && !(PK && PK.an) && (o.strahlTaste() || K.strahl.tipp > 0); if (da) strahlTaktung(dt); else { K.strahl.an = false; if (K.flug) ende(false); K.schild = 0; }
+      if (K.flug && p.dead) ende(false); if (PK) PK.takt(dt);
       K.nachT = K.flug ? .3 : Math.max(0, (K.nachT || 0) - dt);
       schacht(dt,v); raketenTakt(dt); brennTakt(dt); if (K.brennAus > 0) K.brennAus -= dt; if (K.rep > 0) { K.rep -= dt / .9; if (da && Math.random() < .8) { const w = K.zeit * 9 + Math.random() * 6.28; funke(tmp.set(p.pos.x + Math.cos(w) * .5, p.pos.y + .1 + (1 - K.rep) * 1.8, p.pos.z + Math.sin(w) * .5), tmp2.set(0, 1.2, 0), .05, .4, [.45, 1, .62]); } }
       if (K.arm) { K.arm.t -= dt; if (!K.flug) { p.schussZiel.copy(K.arm.ort); p.schussHand = K.arm.hand; p.schussT = K.arm.t > 0 ? klemm(K.arm.t + .02, .02, .225) : 0; } if (K.arm.t <= 0) K.arm = null; }
@@ -644,7 +648,7 @@
        true = erledigt, das Spiel macht nichts weiter. */
     K.werk310 = { brand };
     K.aktion = function (n, a) {
-      if (!o.ist()) return false; if (p.dead) return false; if ((K.brenn || K.kern) && n !== 'hand') return true;
+      if (!o.ist()) return false; if (p.dead) return false; if ((K.brenn || K.kern) && n !== 'hand') return true; if (PK) { const g = PK.aktion(n, a); if (g !== null) return g; }
       switch (n) {
         case 'sprung': if (K.flug) return true; if (!p.onGround && p.state === 'air' && !o.gesperrt()) return start(); return false;
         case 'schwung': if (!K.flug && !o.gesperrt() && (p.state === 'air' ? (o.schwungKnopf() || (p.vel.y < 3 && o.tasten.Space)) : p.onGround && o.schwungKnopf())) start(p.onGround ? 10 : 6); p.keinHaltCd = Math.max(p.keinHaltCd || 0, .3); return true;
@@ -665,14 +669,15 @@
     /* Autotuer: ein duenner Strahl schneidet die Scharniere durch (auto.js). */
     K.tuerArt = 'strahl'; K.tuer = function (ort, t) { if (t < .14) return; if (!(K.fremdT > 0)) klang.strahlAn(); K.fremdT = .06; K.fremdOrt = (K.fremdOrt || V()).copy(ort); K.fremdOrt.y += .55 - .9 * klemm((t - .14) / .44, 0, 1); };
     K.gesperrtB = () => !!(K.brenn || K.kern);
-    K.anzeige = () => [K.schwer && BW ? { k: 'Q', n: 'Streukanone', v: 1 - Math.max(0, BW.streuCd) / 1.35, zu: BW.streuCd > 0 } : { k: 'Q', n: 'Strahl', v: 1 - K.strahl.hitze, zu: K.strahl.zu }, ...(K.schwer && BW ? [{ k: 'F', n: 'Rammstoß', v: 1 - Math.max(0, BW.rammeCd) / 2.8, zu: BW.rammeCd > 0 }] : []), { k: 'E', n: K.schwer ? 'Kanonen' : 'Raketen', v: 1 - K.raketenCd / W.raketen.cd, zu: K.raketenCd > 0 }, { k: 'G', n: K.flug ? 'Einschlag' : 'Stoß', v: 1 - K.stossCd / W.stoss.cd, zu: K.stossCd > 0 }, { k: 'T', n: K.schild > 0 ? 'Schild ' + Math.ceil(K.schild) : 'Schild', v: K.schild > 0 ? K.schild / W.schild.dauer : 1 - K.schildCd / W.schild.cd, zu: K.schildCd > 0 && K.schild <= 0, an: K.schild > 0 }, { k: 'B', n: K.schwer ? 'Ausziehen' : 'Bollwerk', v: 1, an: K.schwer }];
+    K.anzeige = () => { const g = PK && PK.anzeige(); return PK && PK.an && g ? g : werte().concat(g || []); };
+    const werte = () => [K.schwer && BW ? { k: 'Q', n: 'Streukanone', v: 1 - Math.max(0, BW.streuCd) / 1.35, zu: BW.streuCd > 0 } : { k: 'Q', n: 'Strahl', v: 1 - K.strahl.hitze, zu: K.strahl.zu }, ...(K.schwer && BW ? [{ k: 'F', n: 'Rammstoß', v: 1 - Math.max(0, BW.rammeCd) / 2.8, zu: BW.rammeCd > 0 }] : []), { k: 'E', n: K.schwer ? 'Kanonen' : 'Raketen', v: 1 - K.raketenCd / W.raketen.cd, zu: K.raketenCd > 0 }, { k: 'G', n: K.flug ? 'Einschlag' : 'Stoß', v: 1 - K.stossCd / W.stoss.cd, zu: K.stossCd > 0 }, { k: 'T', n: K.schild > 0 ? 'Schild ' + Math.ceil(K.schild) : 'Schild', v: K.schild > 0 ? K.schild / W.schild.dauer : 1 - K.schildCd / W.schild.cd, zu: K.schildCd > 0 && K.schild <= 0, an: K.schild > 0 }, { k: 'B', n: K.schwer ? 'Ausziehen' : 'Bollwerk', v: 1, an: K.schwer }];
     /* Was der Kampfhinweis bei diesem Helden nennt */
     const HL = { deckung: ['Deckung brechen'], wand: null, netz: null, ramme: null, luftEnde: ['Luftabschluss', 'F', 'Y', 'Tritt'], salve: ['Düsenhaken', 'Klick', 'X', 'Schlag'], feger: ['Düsentritt'], abschluss: ['Düsentritt'], luft: ['Düsentritt'], finale: ['Brennpunkt'] }, HS = Object.assign({}, HL, { salve: ['Doppelfaust', 'Klick', 'X', 'Schlag'], feger: ['Rammstoß'], abschluss: ['Rammstoß'], luft: ['Rammstoß'], deckung: ['Deckung zertrümmern'] });
     Object.defineProperty(K, 'hinweise', { get: () => K.schwer ? HS : HL });
     /* Knoepfe und Hilfe je Ruestung */
-    const KNOEPFE = { tSchwung: 'Fliegen', tNetz: 'Strahl', tZip: 'Raketen', tWurf: 'Stoß', tSymbiont: 'Schild', tKatapult: 'Start', tGleiten: 'Turbo' }, KNOEPFE_S = Object.assign({}, KNOEPFE, { tNetz: 'Streuen', tZip: 'Kanonen' });
+    const KNOEPFE = { tSchwung: 'Fliegen', tNetz: 'Strahl', tZip: 'Raketen', tWurf: 'Stoß', tSymbiont: 'Schild', tKatapult: 'Start', tGleiten: 'Turbo', tHaken: 'Packen' }, KNOEPFE_S = Object.assign({}, KNOEPFE, { tNetz: 'Streuen', tZip: 'Kanonen' });
     Object.defineProperty(K, 'knoepfe', { get: () => K.schwer ? KNOEPFE_S : KNOEPFE });
-    const HILFE = [['Leertaste in der Luft', 'Triebwerke an'], ['W A S D + Maus', 'fliegen, wohin du schaust'], ['Leertaste / C', 'steigen / sinken'], ['Shift', 'Turbo'], ['V', 'Raketenstart, im Flug Triebwerke aus'], ['Q halten', 'Energiestrahl'], ['E', 'Zielraketen, Markierte zuerst'], ['4 5 6', 'Drohne, Störimpuls, Kernstrahl (freischalten: K)'], ['T', 'Schild'], ['G', 'Stoßwelle, im Flug Einschlag'], ['Linksklick', 'Schläge mit Mini-Laser, auf Abstand Schnellfeuer'], ['F', 'Düsentritt'], ['1', 'Reparatur (ein Fokus-Feld)'], ['2', 'Brennpunkt: beide Strahlen auf ein Ziel'], ['3', 'Raketenhagel (zwei Felder)']], HILFE_S = [['B', 'BOLLWERK ausziehen, die Teile fliegen zur Base'], ['Linksklick', 'Hammer, Schwinger, Doppelfaust in den Boden; auf Abstand Schulterkanone'], ['F', 'Rammstoß mit Schub, wirft alle um'], ['Q', 'Streukanone: räumt alles vor dir weg'], ['E', 'drei schwere Kanonenschüsse'], ['G', 'Bodenschlag, im Flug Einschlag'], ['T', 'Schild'], ['Panzerung', 'halber Schaden, kein Umfallen'], ['Leertaste in der Luft', 'Triebwerke, aber träger als FALKE'], ['1', 'Reparatur (ein Fokus-Feld)'], ['2', 'Brennpunkt: beide Strahlen auf ein Ziel'], ['3', 'Raketenhagel (zwei Felder)']];
+    const HILFE = [['Leertaste in der Luft', 'Triebwerke an'], ['W A S D + Maus', 'fliegen, wohin du schaust'], ['Leertaste / C', 'steigen / sinken'], ['Shift', 'Turbo'], ['V', 'Raketenstart, im Flug Triebwerke aus'], ['Q halten', 'Energiestrahl'], ['E', 'Zielraketen, Markierte zuerst'], ['4 5 6', 'Drohne, Störimpuls, Kernstrahl (freischalten: K)'], ['T', 'Schild'], ['R im Flug', 'Gegner packen: gegen eine Wand fliegen, hoch und R loslassen, Klick werfen, G Einschlag'], ['G', 'Stoßwelle, im Flug Einschlag'], ['Linksklick', 'Schläge mit Mini-Laser, auf Abstand Schnellfeuer'], ['F', 'Düsentritt'], ['1', 'Reparatur (ein Fokus-Feld)'], ['2', 'Brennpunkt: beide Strahlen auf ein Ziel'], ['3', 'Raketenhagel (zwei Felder)']], HILFE_S = [['B', 'BOLLWERK ausziehen, die Teile fliegen zur Base'], ['Linksklick', 'Hammer, Schwinger, Doppelfaust in den Boden; auf Abstand Schulterkanone'], ['F', 'Rammstoß mit Schub, wirft alle um'], ['Q', 'Streukanone: räumt alles vor dir weg'], ['E', 'drei schwere Kanonenschüsse'], ['R im Flug', 'Gegner packen: gegen eine Wand fliegen, hoch und R loslassen, Klick werfen, G Einschlag'], ['G', 'Bodenschlag, im Flug Einschlag'], ['T', 'Schild'], ['Panzerung', 'halber Schaden, kein Umfallen'], ['Leertaste in der Luft', 'Triebwerke, aber träger als FALKE'], ['1', 'Reparatur (ein Fokus-Feld)'], ['2', 'Brennpunkt: beide Strahlen auf ein Ziel'], ['3', 'Raketenhagel (zwei Felder)']];
     HILFE.unshift(['B', 'schwere Rüstung BOLLWERK rufen']); Object.defineProperty(K, 'hilfe', { get: () => K.schwer ? HILFE_S : HILFE });
     K.W = W; return K;
   };

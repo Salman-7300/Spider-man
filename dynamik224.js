@@ -3,6 +3,7 @@
 'use strict';
 const axes=['x','y','z'];
 const B39=(typeof window!=='undefined'&&window.CITY_BRUCH39)||(typeof require==='function'?require('./bruch39.js'):null);
+const N311=(typeof window!=='undefined'&&window.CITY_NAHT311)||(typeof require==='function'?require('./naht311.js').CITY_NAHT311:null);
 function teile(c,b){
  const rest={...c}, out=[];
  for(const a of axes){
@@ -118,7 +119,12 @@ function stadt(T,o){
  const stein=new T.DodecahedronGeometry(1),beton=new T.MeshStandardMaterial({color:0x80766b,roughness:.97});
  const kasten=new T.BoxGeometry(),innen=new T.MeshStandardMaterial({color:0x504943,roughness:.96});
  const stahl=new T.MeshStandardMaterial({color:0x49382f,metalness:.6,roughness:.56});
- const schluessel='city_swing_bauschaeden_v1';
+ const schluessel='city_swing_bauschaeden_v1',NAHT=N311?.(T,{teile,kasten,stein,get raum(){return matRaum},spar:()=>o.spar?.()});
+ /* Alle offenen Räume eines Hauses zu einem vereinigen (naht311.js) */
+ function verbinde(i){
+   if(!NAHT)return;const h=o.haeuser[i];if(!h)return;const S=stoffe(h);
+   NAHT.verbinde([...zonen(i).filter(z=>z.stufe<5&&z.vol),...[...flecken.values()].filter(f=>f.i===i&&f.raum311).map(f=>f.raum311)],S.beton,S.stahl);
+ }
  /* Bruchkanten und Schutt in den Farben des Hauses, je Bauart ein Materialsatz */
  const baustoffe=new Map();
  function stoffe(h){
@@ -146,6 +152,7 @@ function stadt(T,o){
          get visible(){return da},set visible(v){da=v;m.setMatrixAt(j,v?M:NULL);m.instanceMatrix.needsUpdate=true}};
        moebel.push(obj);
      });
+     m.userData.saetze311=l.map(k=>k.satz||0);
      m.computeBoundingSphere?.();m.frustumCulled=false;gruppe.add(m);
    }
  }
@@ -417,19 +424,21 @@ function stadt(T,o){
  const balken=new T.MeshStandardMaterial({color:0x705038,roughness:.85});
  function raum(f,r,gl){
    if(f.grund){trupp.remove(f.grund);f.grund.traverse(m=>m.dispose?.())}
-   const group=f.grund=new T.Group();trupp.add(group);group.name='Schnitt · '+f.stoff;
+   f.raum311=null;const group=f.grund=new T.Group();trupp.add(group);group.name='Schnitt · '+f.stoff;
    const S=stoffe(f.h),a=f.s[0],n=f.s[1]==='1'?1:-1,t=a==='x'?'z':'x',rand=f.h.koll[f.s]-n*(f.rueck||0);
    if(gl||f.gross){
      const breit=Math.min((f.h.koll[t+'1']-f.h.koll[t+'0'])-.8,Math.max(2.5,r*2+1.1)),mitte=Math.max(f.h.koll[t+'0']+breit/2+.35,Math.min(f.h.koll[t+'1']-breit/2-.35,f.q[t])),tiefe=Math.min(f.gross?4.2:2.3,(a==='x'?f.h.w:f.h.d)-1);
      const ort=(x,y,d)=>a==='x'?V(rand+n*(d-.16),y,x):V(x,y,rand+n*(d-.16)),m=[];
-     einrichten(group,raeume39(f.h,f.i,{ort,tausch:a==='x',mitte,breit,tiefe,y0:f.q.y-r*1.15,y1:Math.min(f.h.koll.h-.4,f.q.y+r*1.15)+1,a,wild:f.gross?.45:.12,boeden:f.boeden}),[],m,a);
+     const L311=raeume39(f.h,f.i,{ort,tausch:a==='x',mitte,breit,tiefe,y0:f.q.y-r*1.15,y1:Math.min(f.h.koll.h-.4,f.q.y+r*1.15)+1,a,wild:f.gross?.45:.12,boeden:f.boeden});
+     einrichten(group,L311,[],m,a);
+     if(L311.length){const v={[t+'0']:mitte-breit/2,[t+'1']:mitte+breit/2,[a+'0']:Math.min(rand,rand-n*(tiefe+.16)),[a+'1']:Math.max(rand,rand-n*(tiefe+.16)),y0:Infinity,y1:-Infinity};for(const k of L311)if(!k.q){v.y0=Math.min(v.y0,k.p.y-k.s.y/2);v.y1=Math.max(v.y1,k.p.y+k.s.y/2)}f.raum311={gruppe:group,vol:v,seite:f.s,key:'~'+f.s+mitte.toFixed(2)+'/'+f.q.y.toFixed(2),moebel:m}}
      if(f.gross){
        const teil=(x,y,d,b,hh,tt,mat,roll)=>{const q=new T.Mesh(kasten,mat);q.position.copy(ort(x,y,d));q.scale.set(a==='x'?tt:b,hh,a==='x'?b:tt);q.rotation[a]=roll||0;q.receiveShadow=true;group.add(q)};
        /* gezackte Bruchkante, hängende Träger */
        const N=Math.round(9+r*7);for(let j=0;j<N;j++){const w=j/N*6.283+.2,k=.93+.12*Math.sin(j*9),g=(.18+.20*Math.abs(Math.sin(j*5)))*Math.min(1.5,.6+r*.4);teil(f.q[t]+Math.cos(w)*r*k,f.q.y+Math.sin(w)*r*1.16*k,-.10-.2*Math.abs(Math.sin(j*3)),g*1.5,g,.55,j%3?S.beton:S.innen,j)}
        for(let j=0;j<3+r;j++)teil(f.q[t]+(j%2?1:-1)*r*(.5+.4*Math.sin(j*4)),f.q.y+r*(.8-.5*j/3),.12,.07,.7+r*.5,.07,S.stahl,.7*Math.sin(j*6));
      }
-     return;
+     verbinde(f.i);return;
    }
    group.position.copy(f.pos);group.rotation.y=a==='x'?n*Math.PI/2:n===1?0:Math.PI;
    const obj=new T.Object3D(),listen=new Map();
@@ -496,7 +505,7 @@ function stadt(T,o){
      const pos=hit?.point.clone()||q.clone();pos[a]+=n*.05;
      const rand=new T.Mesh(ring,glut);rand.position.copy(pos);rand.rotation.y=a==='x'?n*Math.PI/2:n===1?0:Math.PI;
      trupp.add(rand);
-     f={h,s,q:q.clone(),pos,stoff,scheibe,boeden:geschosse39(h,i,s,q),rand,energie:0,stufe:0,zeit:zeit||Date.now(),i};flecken.set(rand,f);
+     f={h,s,q:q.clone(),pos,stoff,scheibe,boeden:zonen(i).find(z=>z.boeden)?.boeden||geschosse39(h,i,s,q),rand,energie:0,stufe:0,zeit:zeit||Date.now(),i};flecken.set(rand,f);
    }
    if(gross){
      /* Rakete, Fels oder Spreng­pfeil weiter oben: ein echtes Loch mit Räumen dahinter */
@@ -691,7 +700,8 @@ function stadt(T,o){
     for(const m of meshe){m.updateWorldMatrix(true,false);const copy=new T.Mesh(m.geometry,m.material);copy.applyMatrix4(m.matrixWorld);if(!schneide(T,copy,{...k,form:{t,mitte:(k[t+'0']+k[t+'1'])/2,y:k.y1*.18,w:(k[t+'1']-k[t+'0'])*.62,h:k.y1*.92}},true))continue;copy.castShadow=true;g.add(copy);da++}
     if(da)ecken39.push({g,k});
   }
-  const boeden=zuvor?zuvor.boeden:stufe<5?geschosse39(h,i,s,q):null;
+  /* Ein Haus hat auf allen Seiten dieselben Geschosse, sonst passen die Böden übereck nicht zusammen */
+  const boeden=zuvor?zuvor.boeden:alle.find(z=>z.boeden)?.boeden||(stufe<5?geschosse39(h,i,s,q):null);
   const rueck=zuvor?.rueck??(stufe<5?rueck39(h,i,s,Object.assign(V(0,b.y1*.45,0),{[t]:(l+u)/2,[a]:rand}),(u-l)/2,b.y1*.42):0);
   let anzahl=0;
   for(const m of meshe)if(schneide(T,m,b)){o.frei(m);anzahl++}
@@ -833,7 +843,7 @@ function stadt(T,o){
     neu.push(teil);o.add(teil);
    }
    const menge=o.spar()?12:24, batch=new T.InstancedMesh(kasten,beton,menge);
-   gruppe.add(batch);batch.frustumCulled=false;
+   gruppe.add(batch);batch.frustumCulled=false;batch.userData.faellt311=true;
    const tmp=new T.Object3D();
    // Höchstens zwei Einstürze rechnen mit Rapier. Jeder weitere fällt über den festen Ablauf.
    const phys=stuerze.length<2?globalThis.CITY_PHYSIK237?.welt?.platten257?.(menge,u-l,b.y1):null;
@@ -882,10 +892,12 @@ function stadt(T,o){
     for(let j=0;j<=4;j++)block(l+(u-l)*j/4,4,.72,.095,8,.095,stahl);
     for(let j=0;j<4;j++)block(mid,1.8+j*2,.72,u-l+.36,.12,.92,beton);
   }
-  const stand={rueck,boeden,moebel,defekt,richtung,zeit279:alt?.zeit279??Date.now(),druck,rest,kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0)};
+  const stand={rueck,boeden,moebel,defekt,richtung,zeit279:alt?.zeit279??Date.now(),druck,rest,kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0),
+   key:s+mid.toFixed(2),vol:stufe<5?{y0:0,y1:b.y1,[t+'0']:l,[t+'1']:u,[a+'0']:Math.min(rand,rand-tiefe*n),[a+'1']:Math.max(rand,rand-tiefe*n)}:null};
   const neuZonen=stufe===5?[stand]:[...alle.filter(x=>x!==zuvor),stand].sort((a,b)=>b.stufe-a.stufe);
   for(const z of neuZonen)z.teile=neu;
   liste.set(i,neuZonen[0]);weitere.set(i,neuZonen.slice(1));
+  if(stufe<5)verbinde(i);
   if(!alt&&!sekundaer&&stufe>=4)folgeschaden(h,s,mid,stufe,richtung);
   if(!alt){
    const grob=o.spar();

@@ -35,8 +35,8 @@
        0,42 gilt fuer das klare Glas; die Raumscheiben decken im Shader. */
     innenGlas: new THREE.MeshPhongMaterial({ color: 0x0a0c0e, shininess: 260, specular: 0x8a949c,
       transparent: true, opacity: 0.42, depthWrite: false, side: THREE.FrontSide }),
-    windows: Object.assign(new THREE.MeshPhongMaterial({ color: 0x1b2730, transparent: true,
-      opacity: 0.34, depthWrite: false, shininess: 160, specular: 0x9aa6b0 }), { defines: { GLANZ_GLAS: '' } }),
+    windows: Object.assign(new THREE.MeshPhongMaterial({ color: 0x131c23, transparent: true,
+      opacity: 0.50, depthWrite: false, shininess: 160, specular: 0x9aa6b0 }), { defines: { GLANZ_GLAS: '' } }),
     light: new THREE.MeshBasicMaterial({ vertexColors: true }),
     /* Ausruestung an Figuren - Rucksaecke, Westen, Gurte. Bewusst ein
        eigenes Material: sobald stone eine Fassadentextur bekommt,

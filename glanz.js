@@ -153,7 +153,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 			float gf = ( g0 + .75 * pow( 1. - nv, 5. ) * ( 1. - gr * .7 ) ) * ( 1. - gr ) * ( 1. - gr ) * 1.55;
 			#ifdef GLANZ_GLAS
 			/* Autoscheiben: spiegeln schraeg stark, gerade wenig; die Deckkraft geht mit */
-			{ float ga = clamp( .09 + .80 * pow( 1. - nv, 3.2 ), 0., .88 ), al = diffuseColor.a; diffuseColor.a = al + ( 1. - al ) * ga; totalEmissiveRadiance += glanzUmgebung( reflect( -wv, wn ), .06, gh ) * mix( .35, 1., gh ) * ga / diffuseColor.a; gf = 0.; }
+			{ float ga = clamp( .15 + .80 * pow( 1. - nv, 2.6 ), 0., .90 ), al = diffuseColor.a; diffuseColor.a = al + ( 1. - al ) * ga; totalEmissiveRadiance += glanzUmgebung( reflect( -wv, wn ), .06, gh ) * mix( .35, 1., gh ) * ga / diffuseColor.a; gf = 0.; }
 			#endif
 			if ( gf > .004 ) totalEmissiveRadiance += glanzUmgebung( reflect( -wv, wn ), gr, gh ) * gt * gf * mix( .35, 1., gh );
 			#endif
