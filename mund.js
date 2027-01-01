@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   /* Hoehe der Lippenlinie in der Ruhehaltung */
-  const LINIE = { civilian: 1.650, civilian2: 1.498, civilian3: 1.5425, civilian4: 1.4205, civilian5: 1.621, civilian6: 1.412, civilian7: 1.669, civilian8: 1.547 };
+  const LINIE = { civilian: 1.650, civilian2: 1.498, civilian3: 1.5425, civilian4: 1.4205, civilian5: 1.621, civilian6: 1.412, civilian7: 1.669, civilian8: 1.547, civilian9: 1.566, civilian10: 1.578, civilian11: 1.447, civilian12: 1.4775 };
   const BREIT = .027, WINKEL = .15, MEHR = 6, st = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   window.CITY_MUND = function (T) {
     const M = { offen: 0, gebaut: 0 }, plan = new Map(), frei = new Map(), redet = new Map(); let bild = 0;

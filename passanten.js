@@ -1,5 +1,5 @@
 /* ======================= Passanten: jeder anders =======================
-   Acht Koerper mit eigenem Gesicht und eigener Kleidung (assets/civilian*.glb);
+   Zwoelf Koerper mit eigenem Gesicht und eigener Kleidung (assets/civilian*.glb);
    jeder bekommt dazu eigene Farben, Muster, Haarfarbe, Statur und Zubehoer. Umgefaerbt wird im Shader anhand der
    Helligkeit der vorhandenen Textur, Falten und Naehte bleiben also.
    window.CITY_PASSANTEN(THREE) -> { kleide(visual, nr) } */
@@ -11,7 +11,7 @@
     const OBEN = [0xa8362f, 0x2c568f, 0x2d6b4c, 0xc08d2e, 0xd6d2c8, 0x23262d, 0x67478a, 0xb8607f, 0x468a99, 0x7a4f30, 0x5d6a35, 0x868e97, 0xc56336, 0x1f3354, 0x9db4c6, 0x6d2030, 0xb8a988, 0x39776f];
     const HOSE = [0x2c3e5e, 0x3f5f8c, 0x1e2024, 0x6d7278, 0xb79f77, 0x4d5535, 0x5b3a2c, 0x7f97b5, 0xd8d2c4, 0x6a2a33];
     const SCHUH = [0xf2f2ee, 0x1d1d20, 0x7a4a2a, 0xc43b35, 0x2f6fb5, 0x8f9398, 0xe2b437, 0x3e6b4a];
-    const HAAR = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x7a4a24, 0xa67c42, 0xbd9c62, 0x86868a, 0xb4b4b8, 0x8a2f1b, 0xb04a76], JUNG = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x6b3f22, 0x7a4a24, 0xa67c42, 0xbd9c62, 0x8a2f1b];
+    const HAAR = [0x15120f, 0x2b1c13, 0x4d2f1c, 0x7a4a24, 0xa67c42, 0xbd9c62, 0x86868a, 0xb4b4b8, 0x8a2f1b, 0xb04a76], JUNG = [0x1a1512, 0x2b1c13, 0x3c2618, 0x4d2f1c, 0x6b3f22, 0x7a4a24, 0x95683c, 0xb08850, 0x7a3018], BRAUN = [0x3c2618, 0x4d2f1c, 0x5e3a20, 0x2b1c13, 0x6b3a20];
     const HAUT = [0xffffff, 0xf3dccb, 0xe2bfa4, 0xc4967a, 0x9f7257, 0x7c5642, 0xffe9dc];
 
     /* ---- Umfaerben ---- */
@@ -42,10 +42,7 @@
       float nahe=1.-smoothstep(3.,8.,length(vViewPosition));
       float fad=1.-smoothstep(.004,.012,max(fwidth(uv.x),fwidth(uv.y)));
       float web=sin(dot(uv,vec2(188.,221.)))*sin(dot(uv,vec2(182.,-239.)));
-      float rand=min(abs(vMus.y-.087),abs(vMus.y-.103));
-      float saum=(1.-smoothstep(.002,.006+fwidth(rand),rand))*smoothstep(.04,.18,abs(vMus.z-.5));
-      float falte=sin(110.*uv.y+sin(28.*uv.x)*2.1)*max(0.,1.-abs(uv.y-.18)*6.);
-      ziel*=1.+nahe*(fad*.13*web-.24*saum+.07*falte);
+      ziel*=1.+nahe*fad*.025*web;
     }
     diffuseColor.rgb = mix(ziel, t * uHautF, haut); }
 #endif`;
@@ -134,22 +131,32 @@
     const SAKKO = [0xc9b491, 0x3a4660, 0x5b5148, 0x7d2f35, 0x4c5a49, 0x8d8f94, 0x2a2d35, 0xa5714a], ANZUG = [0x3a4256, 0x2b2e35, 0x5a5f69, 0x54483d, 0x34463f, 0x6a5f52], STRICK = [0x54685f, 0x6d2f34, 0x2f425f, 0xa8803f, 0x7a6f63, 0x8a4f35, 0x41474f], MANTEL = [0x92463f, 0xb89a72, 0x30384a, 0x4f5a47, 0x2b2c30, 0x8b8078, 0x5e3b4d], KARO = [0xa8402f, 0x2f5a78, 0x3f6b47, 0xb0803a, 0x6b6f77, 0x6d3a5a], KLEID = [0x42828a, 0xb5503f, 0x2f4a7d, 0xc79a3c, 0x7a3f63, 0x4f7a4c, 0x23262d, 0xc06f86];
     const HELL = [0xf0efea, 0xe2e4e8, 0xd9cfbd, 0xb9c6d6, 0x2a2c31, 0xc9b2a4], HEMD = [0xeff1f5, 0xc4d2e2, 0xe6dccb, 0xd9c3c6, 0xb7c5b8], JEANS = [0x3f5f8c, 0x2c3e5e, 0x5c7ca3, 0x24272e, 0x6d7278, 0x7f97b5], DUNKEL = [0x15120f, 0x1e1713, 0x2b1c13], GRAU = [0xa6a5a2, 0xc4c3c0, 0x86868a, 0x6b625a, 0xd6d3cc], LEDER = [0x7a4a2a, 0x3a2a20, 0x1d1d20, 0x8d5a34];
     const HAUTHELL = [0xffffff, 0xfff4ea, 0xf0dccb, 0xe0c4ac, 0xffeee6], HAUTDUNKEL = [0xffffff, 0xf0e8e2, 0xdccfc6];
+    const HEMDB = [0x54685f, 0x3f5f86, 0xb9c6d6, 0x6d2f34, 0x2f425f, 0xd9cfbd, 0x8a8f78, 0x41474f], CHINO = [0x96846a, 0x5a5346, 0x3a4250, 0x6d7278, 0x4d5535, 0x2c3e5e], BLUSE = [0x92463f, 0x3a5a78, 0xd8cdb8, 0x6b4a6e, 0x2f5d54, 0xb0606a, 0xe2e4e8], ROCK = [0x3c3e46, 0x2c3350, 0x5b4636, 0x6a2a33, 0x4b5548];
+    const FELD = [0x783c2e, 0x5c6854, 0x2f3d55, 0x6b5d45, 0x3a3d42, 0x7a6a4a, 0x495a4a, 0x8a5a3a], SHIRT = [0xe2deD0, 0xd6d2c8, 0xb9c6d6, 0xc9cfc0, 0xe6dccb, 0xa9b4bd], LATZ = [0x46628e, 0x3a4a68, 0x5c7ca3, 0x6b6152, 0x37424c], SPORT = [0x2c303a, 0x1e2024, 0x3a3350, 0x24384a, 0x4a2a38];
+    /* 3.12: zwoelf neu gebaute Koerper. Pullover, Sakko, Hemd, kurze Hose, Anzug, Bluse
+       mit Rock, Feldjacke, Kleid, Latzhose, Sport, Shirt mit Aufdruck, Jacke. */
     const ART = {
-      civilian: { oben: OBEN, muster: [0, 0, 0, 1, 4], hose: HOSE, schuh: SCHUH, haar: DUNKEL, haut: HAUTDUNKEL, ton: 0x764a34, kapuze: 1 },
-      civilian2: { frau: 1, oben: SAKKO, innen: HELL, hose: HOSE, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xe2b49c },
-      civilian3: { oben: STRICK, innen: HEMD, muster: [0, 0, 1], hose: HOSE, schuh: LEDER, haar: GRAU, haut: HAUTHELL, ton: 0xdcac94, krawatte: 1 },
-      civilian4: { frau: 1, oben: OBEN, hose: JEANS, schuh: SCHUH, haar: JUNG, dunkel: .72, haut: HAUTHELL, ton: 0xe4ba9c },
-      civilian5: { oben: ANZUG, innen: HEMD, gleich: 1, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xd0a288, alt: 1 },
-      civilian6: { frau: 1, oben: MANTEL, innen: HELL, hose: HOSE, schuh: LEDER, haar: GRAU, haut: HAUTHELL, ton: 0xbe8c70 },
-      civilian7: { oben: KARO, innen: HELL, hose: JEANS, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xce9c80 },
-      civilian8: { frau: 1, oben: KLEID, kleid: 1, schuh: SCHUH, haar: DUNKEL, haut: HAUTDUNKEL, ton: 0x68402e, ohneHut: 1 },
+      civilian: { oben: OBEN, muster: [0, 0, 0, 1, 2], hose: JEANS, schuh: SCHUH, haar: DUNKEL, haut: HAUTDUNKEL, ton: 0x7e503a },
+      civilian2: { frau: 1, oben: SAKKO, innen: HELL, hose: HOSE, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xe0b49a },
+      civilian3: { oben: HEMDB, hose: CHINO, schuh: LEDER, haar: GRAU, haut: HAUTHELL, ton: 0xdcae96, ohneHals: 1 },
+      civilian4: { frau: 1, oben: OBEN, hose: JEANS, schuh: SCHUH, haar: JUNG, dunkel: .72, haut: HAUTHELL, ton: 0xdcb294, kurz: 1 },
+      civilian5: { oben: ANZUG, innen: HEMD, gleich: 1, schuh: LEDER, haar: BRAUN, haut: HAUTHELL, ton: 0xd2a68c, alt: 1, ohneHals: 1 },
+      civilian6: { frau: 1, oben: BLUSE, hose: ROCK, schuh: LEDER, haar: GRAU, haut: HAUTHELL, ton: 0xc6967a, rock: 1, ohneHals: 1 },
+      civilian7: { oben: FELD, innen: HELL, hose: JEANS, schuh: LEDER, haar: BRAUN, haut: HAUTHELL, ton: 0xd0a086 },
+      civilian8: { frau: 1, oben: KLEID, kleid: 1, schuh: LEDER, haar: DUNKEL, haut: HAUTDUNKEL, ton: 0x704634, ohneHut: 1 },
+      civilian9: { oben: SHIRT, hose: LATZ, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xdaac92, ohneHals: 1 },
+      civilian10: { frau: 1, oben: OBEN, hose: SPORT, schuh: SCHUH, haar: JUNG, haut: HAUTHELL, ton: 0xe0b49a, zopf: 1 },
+      civilian11: { oben: SHIRT, hose: JEANS, schuh: SCHUH, haar: DUNKEL, haut: HAUTHELL, ton: 0xd8ae92 },
+      civilian12: { frau: 1, oben: FELD, innen: HELL, hose: HOSE, schuh: LEDER, haar: JUNG, haut: HAUTHELL, ton: 0xc49478 },
     };
+
 
     function kleide(v, nr, sitzt) {
     /* Proportionen (3.11): Die Koerper kamen mit kleinen Koepfen und aufgeblasenen
        Aermeln aus dem Werkzeug. Kopf etwas groesser, Arme schmaler, Laenge und
        Haende bleiben. Einmal je Figur, kostet danach nichts. */
-    const MASSE = { civilian: [1.08, .84], civilian2: [1.03, .90], civilian3: [1.08, .82], civilian4: [1.02, .92], civilian5: [1.10, .78], civilian6: [1.06, .84], civilian7: [1.09, .80], civilian8: [1.04, .92] };
+    /* 3.12: neue Koerper mit passenden Massen, nur Jacken bekommen schmalere Aermel. */
+    const MASSE = { civilian: [1.04, .95], civilian2: [1.03, .92], civilian3: [1.05, .95], civilian4: [1.02, 1], civilian5: [1.05, .90], civilian6: [1.04, .96], civilian7: [1.05, .90], civilian8: [1.02, 1], civilian9: [1.04, .96], civilian10: [1.03, 1], civilian11: [1.04, .96], civilian12: [1.03, .92] };
     function masse311(v) {
       const k = v.knochen, M = MASSE[v.modell]; if (!k || !M || !k.head || v.masse311) return; v.masse311 = true; const [kopf, arm] = M, ell = (1 + arm) / 2;
       k.head.scale.multiplyScalar(kopf); for (const s of ['left', 'right']) { const a = k[s + 'arm'], f = k[s + 'forearm'], h = k[s + 'hand']; if (!a || !f || !h) continue; a.scale.x *= arm; a.scale.z *= arm; f.scale.x *= ell / arm; f.scale.z *= ell / arm; h.scale.x *= 1 / ell; h.scale.z *= 1 / ell; }
@@ -157,7 +164,7 @@
       if (!v || !v.root || v.procedural || v.root.userData.passant) return; v.root.userData.passant = nr + 1;
       const A = ART[v.modell] || ART.civilian, u = (k) => hash(nr, k), frau = !!A.frau, alt = u(30) < (A.alt ? .3 : .1); v.root.userData.alt = alt && A.haar === JUNG || A.haar === GRAU;      // graue Haare: die Stimme passt dazu
       const los=u(35);
-      const stil=sitzt||A.kleid||A.gleich?null:los<.115?'stadtwerk':los<.256?'lauf':los<.403?'pendler':null;
+      const stil=sitzt||A.kleid||A.gleich||A.rock||A.innen||A.hose===LATZ||/^civilian(3|11)$/.test(v.modell)?null:los<.115?'stadtwerk':los<.256?'lauf':los<.403?'pendler':null;
       const tracht={stadtwerk:[0xec6218,0xe3edcf,6],lauf:[0x163855,0x24d4bc,7],pendler:[0x334557,0xb7d2dd,3]}[stil];
       const oben = tracht?tracht[0]:wahl(A.oben,u(1)), zwei = tracht?tracht[1]:wahl(OBEN, (u(1) + .27 + u(2) * .5) % 1), muster = tracht?tracht[2]:A.muster ? A.muster[Math.floor(u(4) * A.muster.length)] : 0, hose = A.gleich ? oben : wahl(A.hose || HOSE, u(5)), schuh = wahl(A.schuh, u(6)), innen = wahl(A.innen || HELL, u(31));
       const haar = alt && A.haar === JUNG ? wahl([0x86868a, 0xbcbcc0, 0xa29f99], u(7)) : A.dunkel && u(8) < A.dunkel ? wahl(DUNKEL, u(7)) : wahl(A.haar, u(7)), haut = wahl(A.haut, u(9));
@@ -171,7 +178,7 @@
         else if (/hair/i.test(n)) o.material = stoff(o, m, haar, haar, 0);
         else if (/body$/i.test(n)) o.material = getoent(m, haut);
       });
-      const F = v.passant = { stil, oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid || v.modell === 'civilian6' ? oben : -1, hut: -1, alt };
+      const F = v.passant = { stil, oben, hose: A.kleid ? A.ton : hose, haut: new T.Color(A.ton).multiply(new T.Color(haut)).getHex(), haar, rock: A.kleid ? oben : A.rock ? hose : -1, hut: -1, alt };
       /* Statur: der Koerper bringt Groesse und Bau mit, hier nur noch kleine Unterschiede. */
       const h = .965 + .07 * u(10), b = .955 + .11 * Math.pow(u(11), 1.6); if (!sitzt) v.root.scale.set(b, h, b);
       masse311(v);
@@ -185,17 +192,17 @@
         else if (z < .16) an(v, 'head', hol('sonne' + f, () => bau().oval(0, .125, -.015, .124, .12, .14, 0xe2cf9f, Math.PI * .52).rohr(.265, .28, .012, 0, .112, -.01, 0xe2cf9f, 1.05, false).rohr(.127, .128, .03, 0, .132, -.014, f, 1.12).ende()), 'Sonnenhut');
         else if (z < .20) an(v, 'head', hol('helm', () => bau().oval(0, .11, -.012, .135, .145, .155, 0xf2b21d, Math.PI * .5).rohr(.15, .16, .012, 0, .112, .01, 0xf2b21d, 1.18, false).kasten(.03, .03, .26, 0, .235, -.012, 0xf2b21d).ende()), 'Helm');
       }
-      if (!/^civilian[37]$/.test(v.modell) && u(14) < (alt ? .5 : .24)) { const s = u(15) < .5; if (!(Z && !Z.keins && Z.brille(v, s))) an(v, 'head', hol('brille' + s, () => { const B = bau(); for (const q of [-1, 1]) { if (s) B.oval(q * .036, .062, .108, .031, .024, .008, 0x101216); else B.ring(.026, .004, q * .035, .062, .110, 0x2a2420, new T.Matrix4()); B.kasten(.005, .007, .11, q * .073, .066, .055, 0x1a1a1e); } return B.kasten(.018, .005, .006, 0, .066, .113, 0x1a1a1e).ende(); }), 'Brille'); }
+      if (u(14) < (alt ? .5 : .24)) { const s = u(15) < .5; if (!(Z && !Z.keins && Z.brille(v, s))) an(v, 'head', hol('brille' + s, () => { const B = bau(); for (const q of [-1, 1]) { if (s) B.oval(q * .036, .062, .108, .031, .024, .008, 0x101216); else B.ring(.026, .004, q * .035, .062, .110, 0x2a2420, new T.Matrix4()); B.kasten(.005, .007, .11, q * .073, .066, .055, 0x1a1a1e); } return B.kasten(.018, .005, .006, 0, .066, .113, 0x1a1a1e).ende(); }), 'Brille'); }
       /* Hals und Rumpf */
       const w = stil?1:u(17);
-      if(!/^civilian[28]$/.test(v.modell)&&stil==='lauf'&&!hut&&!A.ohneHut)an(v,'head',hol('studio198',()=>{
+      if(!/^civilian(2|4|6|8|12)$/.test(v.modell)&&stil==='lauf'&&!hut&&!A.ohneHut)an(v,'head',hol('studio198',()=>{
         const b=bau();
         for(const a of [-1,1])b.oval(.097*a,.049,-.003,.022,.044,.04,0x152635)
           .oval(.115*a,.049,-.003,.006,.029,.026,0x2fe7cb)
           .kasten(.012,.099,.022,.102*a,.124,-.002,0x152635);
         return b.oval(0,.176,-.002,.11,.015,.022,0x152635).ende()
       }),'Sportkopfhoerer');
-      if(stil==='pendler'&&!A.kapuze)an(v,'neck',hol('ausweis198',()=>{
+      if(stil==='pendler'&&!A.kapuze&&!A.ohneHals)an(v,'neck',hol('ausweis198',()=>{
         const b=bau();
         for(const a of [-1,1])b.geo(new T.BoxGeometry(.012,.209,.009),0x239ca9,
           new T.Matrix4().makeRotationZ(-.33*a).setPosition(a*.034,-.108,.136));
@@ -203,7 +210,7 @@
           .kasten(.077,.023,.011,0,-.207,.137,0x265374)
           .kasten(.031,.041,.013,-.012,-.249,.137,0x5a7892).ende()
       }),'Dienstausweis');
-      const zu2 = Z && !Z.keins; if (zu2 && w < .27) { if (w < .17) { if (!A.kapuze) Z.schal(v, f); } else if (A.krawatte) Z.krawatte(v, zwei); }
+      const zu2 = Z && !Z.keins; if (zu2 && w < .27) { if (w < .17) { if (!A.kapuze && !A.ohneHals) Z.schal(v, f); } else if (A.krawatte) Z.krawatte(v, zwei); }
       else if (w < .17) an(v, 'neck', hol('schal' + f, () => bau().ring(.082, .034, 0, .015, .004, f).ring(.078, .03, 0, .052, .004, f).kasten(.062, .26, .026, .045, -.12, .112, f, .1).ende()), 'Schal');
       else if (A.krawatte && w < .27) an(v, 'neck', hol('krawatte' + zwei, () => bau().kasten(.03, .03, .018, 0, -.045, .112, zwei).kasten(.044, .27, .012, 0, -.20, .135, zwei).ende()), 'Krawatte');
       if (sitzt) return;

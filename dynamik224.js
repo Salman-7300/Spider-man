@@ -759,7 +759,9 @@ function stadt(T,o){
   block((l+u)/2,b.y1/2,-tiefe-.03,u-l,b.y1,.09,innen);
   for(const k of [-1,1]){
    const f=k<0?l:u;
-   block(f+k*.04,b.y1/2,rm,.12,b.y1,rt,innen);
+   /* An der Hausecke steht diese Wand gleich hinter der Nachbarseite. Deren Scheiben sitzen seit 3.12 tiefer (15 cm), die Wand bleibt dahinter. */
+   const wandF=k<0?Math.max(f-.04,c[t+'0']+.27):Math.min(f+.04,c[t+'1']-.27);
+   block(wandF,b.y1/2,rm,.12,b.y1,rt,innen);
    for(let j=0;j<5;j++)block(f-k*.12,.7+j*(b.y1-.9)/5,-.22-rueck,.55,.036,.034,stahl).rotation[a]=k*(j-2)*.14;
   }
   block((l+u)/2,.23,rm,u-l,.05,rt,beton);

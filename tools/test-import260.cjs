@@ -2,8 +2,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 global.THREE=require('three');global.window=global;global.self=global;
 require('../lib/GLTFLoader.js');
 require("../facetten.js");
-test('Alle acht Köpfe mit dem GLTFLoader des Spiels und 52 Mimikformen laden',async()=>{
- for(let i=1;i<=8;i++){
+test('Alle zwölf Köpfe mit dem GLTFLoader des Spiels und 52 Mimikformen laden',async()=>{
+ for(let i=1;i<=12;i++){
   const l=new THREE.GLTFLoader();
   l.register(()=>({name:'ohneBilddecoder',loadTexture(){return Promise.resolve(new THREE.Texture())}}));
   const b=fs.readFileSync(path.join(__dirname,'../assets/civilian'+(i===1?'':i)+'.glb'));
@@ -16,7 +16,8 @@ test('Alle acht Köpfe mit dem GLTFLoader des Spiels und 52 Mimikformen laden',a
     heads.add(root.getObjectByName('Body').geometry);
     styles.add(root.getObjectByName('Hair').geometry);
   }
-  for(const [set,count] of [[heads,2],[styles,3]]){
+  /* Seit 3.12 hat jede Figur eine eigene, gebaute Frisur. Sie wird nicht mehr zu drei Varianten verbogen. */
+  for(const [set,count] of [[heads,2],[styles,1]]){
     assert.equal(set.size,count);
     const arrays=[...set].map(g=>g.attributes.position.array);
     for(let i=0;i<count;i++){

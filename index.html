@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>City Swing 3.11</title>
+<title>City Swing 3.12</title>
 <link rel="preload" as="image" href="assets/city-dusk.webp">
 <!-- Das Sinnbild als Datenadresse, nicht als Datei: sonst fragt jeder
      Browser von sich aus /favicon.ico an, bekommt 404 und schreibt das
@@ -397,7 +397,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
       </button>
     </nav>
   </main>
-  <footer class="menu-footer"><span>CITY SWING <b>3.11</b></span><button type="button" class="menu-dank" data-menu="mitwirkende">Mitwirkende &amp; Lizenzen</button><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
+  <footer class="menu-footer"><span>CITY SWING <b>3.12</b></span><button type="button" class="menu-dank" data-menu="mitwirkende">Mitwirkende &amp; Lizenzen</button><span class="menu-device">Tastatur &amp; Maus <i></i> Gamepad <i></i> Touch</span></footer>
 </div>
 
 <!-- Einige Vorlagen verlangen, dass ihr Urheber genannt wird. Belege: docs/MODELL-QUELLEN.md, docs/MOCAP231.md, assets/ton/QUELLEN.md -->
@@ -407,6 +407,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
     <dl class="key-list">
       <div><dt>Gebäude</dt><dd>„Brownstone Building Set – Low poly model“ und „Downtown Buildings Set – Low Poly model“ von <strong>Daniel Zhabotinsky</strong> (@DanielZhabotinsky), <a href="https://sketchfab.com/3d-models/brownstone-building-set-low-poly-model-b15e6344acd844eabc823e1cc8332574" target="_blank" rel="noopener">Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC Attribution</a>. Für das Spiel angepasst.</dd></div>
       <div><dt>Straßenobjekte</dt><dd>Quaternius, Downtown City MegaKit (CC0)</dd></div>
+      <div><dt>Menschen</dt><dd>Körper, Frisuren und Kleidung auf Grundlage von MakeHuman (CC0), für das Spiel umgebaut und neu bemalt</dd></div>
       <div><dt>Bewegungen</dt><dd>Mesh2Motion (CC0). Dazu Aufnahmen von mocap.cs.cmu.edu: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</dd></div>
       <div><dt>Musik (CC0)</dt><dd>HoliznaCC0, Zane Little Music, Emma_MA, cynicmusic, Juhani Junkala, vitalezzz, CodeManu, Eldritch Grim, Kistol</dd></div>
       <div><dt>Geräusche (CC0)</dt><dd>freesound.org und opengameart.org, darunter Independent.nu, qubodup, rubberduck, looneybits und Till Behrend</dd></div>
@@ -711,7 +712,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
   </div>
 </div>
 
-<script src="vorab.js?v=2510"></script>
+<script src="vorab.js?v=31200"></script>
 <script src="lib/three.min.js?v=3"></script>
 <script>
   // Fallback: falls die lokale Kopie fehlt, aus dem CDN laden
@@ -734,11 +735,13 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="lib/SkeletonUtils.js"></script>
 <script src="tempo.js?v=21400"></script>
 <script src="fern.js?v=1"></script>
-<script src="licht.js?v=2"></script>
-<script src="feinbild.js?v=2"></script>
-<script src="glanz.js?v=31100"></script>
+<script src="licht.js?v=31200"></script>
+<script src="feinbild.js?v=31200"></script>
+<script src="bild312.js?v=31200"></script>
+<script src="glanz.js?v=31200"></script>
 <script src="klar.js?v=2510"></script>
-<script src="helden.js?v=23400"></script>
+<script src="held312.js?v=31200"></script>
+<script src="helden.js?v=31200"></script>
 <script src="boss.js?v=24000"></script>
 <script src="schatten.js?v=3"></script>
 <script src="kraft.js?v=31000"></script>
@@ -766,7 +769,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="koennen.js?v=8"></script>
 <script src="drohne.js?v=4"></script>
 <script src="rettung.js?v=1"></script>
-<script src="unfall.js?v=30500"></script>
+<script src="unfall.js?v=31200"></script>
 <script src="heldenauftrag.js?v=2"></script>
 <script src="gefaehrte.js?v=1"></script>
 <script src="helfer.js?v=2510"></script>
@@ -782,12 +785,15 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="stapel.js?v=22400"></script>
 <script src="stufen.js?v=21400"></script>
 <script src="verdeckt.js?v=22400"></script>
-<script src="figuren.js?v=2000"></script>
+<script src="figuren.js?v=31200"></script>
 <script src="sicht.js?v=23000"></script>
-<script src="zubehoer.js?v=4"></script>
-<script src="karosse.js?v=31100"></script>
-<script src="city-visuals.js?v=31100"></script>
-<script src="midtown.js?v=29000"></script>
+<script src="zubehoer.js?v=31200"></script>
+<script src="karosse.js?v=31200"></script>
+<script src="karosse312.js?v=31200"></script>
+<script src="gross312.js?v=31200"></script>
+<script src="city-visuals.js?v=31200"></script>
+<script src="laden312.js?v=31200"></script>
+<script src="midtown.js?v=31200"></script>
 <script src="quartiere.js?v=1201"></script>
 <script src="mission-interiors.js"></script>
 <script src="menu.js?v=31000"></script>
@@ -798,7 +804,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="innen.js?v=2"></script>
 <script src="netz.js?v=4"></script>
 <script src="wasser.js?v=1"></script>
-<script src="wagen.js?v=30900"></script>
+<script src="wagen.js?v=31200"></script>
 <script src="kippen.js?v=2"></script>
 <script src="abstand.js?v=1"></script>
 <script src="verkehr.js?v=30600"></script>
@@ -814,7 +820,7 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="fahrphysik36.js?v=30900"></script>
 <script src="fahrwerk36.js?v=30900"></script>
 <script src="auto.js?v=31000"></script>
-<script src="passanten.js?v=31100"></script>
+<script src="passanten.js?v=31200"></script>
 <script src="sturz.js?v=29000"></script>
 <script src="gewissen.js?v=22400"></script>
 <script src="haende.js?v=1"></script>
@@ -832,21 +838,21 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="entfesselt310.js?v=31000"></script>
 <script src="bossarena310.js?v=31000"></script>
 <script src="heldenkampf.js?v=1"></script>
-<script src="intro.js?v=21100"></script>
+<script src="intro.js?v=31200"></script>
 <script src="kinolicht.js?v=21100"></script>
 <script src="nachtlinie.js?v=21100"></script>
 <script src="introbuch.js?v=21100"></script>
 <script src="erste.js?v=1"></script>
 <script src="symbiont.js?v=4"></script>
-<script src="regie.js?v=31000"></script>
+<script src="regie.js?v=31200"></script>
 <script src="kampf.js?v=31000"></script>
 <script src="finisher.js?v=3"></script>
 <script src="klang.js?v=1"></script>
 <script src="musik.js?v=3"></script>
 <script src="stimmen.js?v=1850"></script>
-<script src="mund.js?v=1"></script>
-<script src="werkstatt193.js?v=2500"></script>
-<script src="facetten.js?v=29000"></script>
+<script src="mund.js?v=31200"></script>
+<script src="werkstatt193.js?v=31200"></script>
+<script src="facetten.js?v=31200"></script>
 <script src="lib/ink181.js"></script>
 <script src="signal181.js"></script>
 <script src="folge181.js"></script>
@@ -858,9 +864,9 @@ body.touch #film em{top:env(safe-area-inset-top,0px);min-height:44px;background:
 <script src="bruch39.js?v=30900"></script>
 <script src="gewalt39.js?v=31100"></script>
 <script src="naht311.js?v=31100"></script>
-<script src="dynamik224.js?v=31100"></script>
+<script src="dynamik224.js?v=31200"></script>
 <output hidden id="fps230" style="position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:5px 10px;background:#071527db;color:#a6f1e4;font:600 12px monospace;border-radius:6px;pointer-events:none;z-index:60;white-space:nowrap"></output>
-<script src="game.js?v=31100"></script>
+<script src="game.js?v=31200"></script>
 
 </body>
 </html>

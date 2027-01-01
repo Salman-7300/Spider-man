@@ -104,7 +104,7 @@ function bau(T,optik=fn=>fn()){
         grund193*=.92+.19*erde;
         grund193+=vec3(.2,.044,.004)*csEnergie193.w*max(0.,erde-.67);
       }
-      vec3 glimmen193=diffuseColor.rgb*(1.15+.63*druck193+.13*sin(csWetter193.x*4.+p193.y*11.))+.03;
+      vec3 glimmen193=diffuseColor.rgb*mix(1.,.55,csOrt193.x)*(1.15+.63*druck193+.13*sin(csWetter193.x*4.+p193.y*11.))+.03;
       gl_FragColor.rgb=mix(grund193,glimmen193,stufe193);
     }
     #include <tonemapping_fragment>`);
@@ -169,7 +169,7 @@ function bau(T,optik=fn=>fn()){
     v.form193=l.fertig=Promise.all([nah,fern]).then(([a,b])=>!!(a||b));
     befestigt.set(trag,l);
   }
-  function stoff(sh,id,glas,film){
+  function stoff(sh,id,glas,film,nurForm){
     ein(sh);
     const nr=rollen.indexOf(id);
     sh.vertexShader=kopf+sh.vertexShader.replace('#include <begin_vertex>',`
@@ -195,6 +195,7 @@ function bau(T,optik=fn=>fn()){
           transformed.x+=.018*zopf*sin(csWetter193.x*3.+p.y*7.);`:''}
         `:''}
       }`);
+    if(nurForm)return;      // 3.12: Oberflaeche kommt aus held312.js, hier bleibt nur das Gelenkvolumen
     sh.fragmentShader=kopf+sh.fragmentShader.replace('#include <tonemapping_fragment>',`{
       ${lichtband}
       vec3 p=vAnzug;
@@ -256,7 +257,7 @@ function bau(T,optik=fn=>fn()){
     const r=(a)=>a?Math.min(1,Math.max(0,(1-Math.abs(a.quaternion.w))*3.6)):0;
     last.value.set(r(b.leftforearm),r(b.rightforearm),r(b.leftleg),r(b.rightleg));
   }
-  return {lade,anlegen,bild,stoff,abstand};
+  return {lade,anlegen,bild,stoff,abstand,material};
 }
 global.CITY_WERKSTATT={bau,lese};
 })(window);

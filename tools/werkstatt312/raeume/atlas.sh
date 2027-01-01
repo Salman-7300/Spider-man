@@ -1,0 +1,1 @@
+cd /home/claude/work/raum; python3 atlas.py out | tail -3; for k in 1 2; do node ktx.mjs atlas$k.png /home/claude/v35/neu/assets/raeume$k.ktx2 200; done; ls -la /home/claude/v35/neu/assets/raeume* | awk '{print $5,$9}'

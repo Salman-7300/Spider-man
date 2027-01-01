@@ -96,14 +96,14 @@
         return B.ende(); }); return an(v, 'head', geo, art === 'cap' ? 'Street_cap' : art === 'beanie' ? 'Street_knit' : 'Passant · ' + { sonne: 'Sonnenhut', hut: 'Hut', helm: 'Helm' }[art]);
     }
     function kopfhoerer(v, f) {
-      const M = mass(v); if (!M) return null; const geo = hol(['kh', v.modell, f].join(), () => { const B = bau(), x = M.rx + .010, y = M.auge.y - .004, z = M.zm - .006, L = [], oben = M.oben + .012;
+      const M = mass(v); if (!M) return null; const geo = hol(['kh', v.modell, f].join(), () => { const B = bau(), x = M.rx + .003, y = M.auge.y - .004, z = M.zm - .006, L = [], oben = M.oben + .012;
         for (const s of [-1, 1]) { B.kissen(s * (x + .004), y, z, .013, .036, .030, 0x23262e, .8); B.kissen(s * (x + .019), y, z, .009, .029, .024, f, .7); }
         for (let i = 0; i <= 16; i++) { const a = Math.PI * i / 16, q = V(Math.cos(a) * (x + .010), y + .02 + Math.pow(Math.sin(a), .8) * (oben - y - .02), z); q.a = V(Math.cos(a), Math.sin(a), 0); L.push(q); } B.band(L, V(0, 0, 1), .026, .009, 0x2b2e37); return B.ende(); }); return an(v, 'head', geo, 'Street_audio');
     }
     function brille(v, sonne) {
-      const M = mass(v); if (!M) return null; const geo = hol(['br', v.modell, sonne].join(), () => { const B = bau(), A = M.auge, z = A.z + .017, f = sonne ? 0x14161b : 0x2a2420;
+      const M = mass(v); if (!M) return null; const geo = hol(['br', v.modell, sonne].join(), () => { const B = bau(), A = M.auge, z = A.z + .017, bx = Math.min(M.rx, .073), f = sonne ? 0x14161b : 0x2a2420;
         for (const s of [-1, 1]) { if (sonne) B.gitter(14, 3, (u, t) => { const w = u * 6.283; return [s * A.x + Math.cos(w) * .024 * t, A.y - .002 + Math.sin(w) * .019 * t, z - Math.pow(Math.cos(w) * t * s > 0 ? Math.cos(w) * t : 0, 2) * .010, t > .9 ? 0x2b2f38 : f, t > .9 ? 1.2 : 1]; }); else B.gitter(18, 4, (u, t) => { const w = u * 6.283, q = t * 6.283, r = .0215 + .0022 * Math.cos(q); return [s * A.x + Math.cos(w) * r, A.y + Math.sin(w) * r * .84, z + .0022 * Math.sin(q), f, 1]; });
-          B.band([V(s * (A.x + .022), A.y + .006, z - .004), V(s * (M.rx - .002), A.y + .008, z - .034), V(s * (M.rx + .001), A.y + .006, M.zm - .002)], V(0, 1, 0), .006, .003, f); }
+          B.band([V(s * (A.x + .022), A.y + .006, z - .004), V(s * (bx - .003), A.y + .008, z - .030), V(s * (bx + .003), A.y + .006, M.zm - .002)], V(0, 1, 0), .006, .003, f); }
         B.band([V(-A.x + .021, A.y + .004, z), V(0, A.y + .007, z + .003), V(A.x - .021, A.y + .004, z)], V(0, 1, 0), .004, .003, f); return B.ende(); }); return an(v, 'head', geo, 'Passant · Brille');
     }
     /* Dutt oder Pferdeschwanz, am Hinterkopf angesetzt */

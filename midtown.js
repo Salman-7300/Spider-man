@@ -176,11 +176,11 @@ function bauen(T, o) {
         float west=pow(max(0.,dot(normalize(d.xz+vec2(.001)),normalize(sunDir.xz+vec2(.001)))),1.5);
         vec3 zenith=mix(vec3(.023,.042,.125),vec3(.082,.295,.602),light);
         zenith=mix(zenith,vec3(.125,.158,.395),blue*.78);
-        zenith=mix(zenith,vec3(.207,.091,.337),dusk*.95);
+        zenith=mix(zenith,vec3(.115,.155,.365),dusk*.95);
         vec3 gate=mix(haze,horizon,.32+.68*west);
         vec3 color=mix(gate,zenith,smoothstep(-.055,.79,y));
-        vec3 rim=mix(vec3(.661,.162,.339),vec3(1.,.273,.157),west);
-        vec3 sunset=mix(mix(vec3(.964,.354,.238),vec3(1.,.728,.258),west),rim,smoothstep(-.023,.197,y));
+        vec3 rim=mix(vec3(.74,.42,.43),vec3(1.,.50,.24),west);
+        vec3 sunset=mix(mix(vec3(.96,.60,.42),vec3(1.,.80,.42),west),rim,smoothstep(-.023,.197,y));
         sunset=mix(sunset,zenith,smoothstep(.12,.665,y));
         color=mix(color,sunset,dusk*(.46+.54*west));
         color=mix(haze,color,smoothstep(-.015,.042,d.y));
@@ -192,7 +192,7 @@ function bauen(T, o) {
         float wolke=smoothstep(.478,.68,f)*hoch;
         float rand=smoothstep(.45,.505,f)*(1.-smoothstep(.505,.596,f))*hoch;
         vec3 pearl=mix(vec3(.088,.125,.246),vec3(.95,.975,1.),light);
-        vec3 abendWolke=mix(vec3(.222,.098,.27),vec3(.748,.206,.245),.34*west+.49*(1.-y));
+        vec3 abendWolke=mix(vec3(.25,.23,.38),vec3(1.,.50,.33),.34*west+.49*(1.-y));
         pearl=mix(pearl,abendWolke,dusk);
         float saumlicht=(1.-smoothstep(.0,.11,abs(f-.536)))*hoch*wolke*(1.-rain);
         float gegenlicht=pow(halo,4.);
@@ -205,7 +205,7 @@ function bauen(T, o) {
         float arc230=smoothstep(.012,.13,y)*(1.-smoothstep(.15,.54,y));
         color+=arc230*dusk*(1.-rain)*(1.-.84*wolke)*vec3(.14,.041,.013);
         color=mix(color,vec3(.07,.105,.215),blue*.22*smoothstep(.09,.68,y));
-        color+=vec3(.165,.042,.074)*dusk*(1.-rain)*(1.-wolke)*smoothstep(.015,.15,y)*(1.-smoothstep(.16,.39,y));
+        color+=vec3(.10,.055,.028)*dusk*(1.-rain)*(1.-wolke)*smoothstep(.015,.15,y)*(1.-smoothstep(.16,.39,y));
         color+=vec3(1.,.433,.118)*rand*(.12+.54*west)*dusk;
         float off=smoothstep(-.10,.028,sunDir.y)*(1.-rain*.88);
         float radius=mix(.018,.058,dusk);
@@ -392,6 +392,7 @@ function bauen(T, o) {
     if (!streets.has(s)) streets.set(s,label(s,s,'#006043','#f7fff1',false));
     return streets.get(s);
   }
+  const LADEN=window.CITY_LADEN312&&o.look?window.CITY_LADEN312(T,{look:o.look}):null, sorten=LADEN?12:shops.length;
   const shopUv=shops.map(([s,b,f])=>label(s,s,b,f,true));
   // In der zweiten Atlashälfte liegen acht verschiedene Schaufenster.
   // Tönung, Regale, Pendelleuchten und die Markise teilen sich eine Fläche.
@@ -650,7 +651,7 @@ function bauen(T, o) {
     }
   }
   const sides={N:[0,1],S:[0,-1],O:[1,0],W:[-1,0]};
-  const filialen=shops.map(()=>[]);
+  const filialen=Array.from({length:sorten},()=>[]);
   for(let i=0;i<o.houses.length;i++){
     const house=o.houses[i],{x,z,h,w,d}=house;
     // Freistehende Häuser an derselben Avenue mit der Schauseite zur Straße.
@@ -673,17 +674,19 @@ function bauen(T, o) {
       // Jede Nachbarschaft hat ihren eigenen Mix. Pro Straßenseite
       // vier Varianten, mit denselben Koordinaten immer reproduzierbar.
       const ort=viertel(x,z,shore,o.opposite);
-      const mix=ort==='SoHo'||ort==='The Village' ? [6,7,2,1,4,7,6,3] :
+      const mix=LADEN?(ort==='SoHo'||ort==='The Village' ? [6,7,10,1,4,8,9,2] :
+        ort==='Midtown'||ort==='Downtown' ? [4,5,10,1,11,2,0,3,6,9,7,8] :
+        ort==='Riverside'||ort==='East Bank' ? [0,8,4,3,11,1,9,7] : [0,7,4,3,2,1,9,8]):ort==='SoHo'||ort==='The Village' ? [6,7,2,1,4,7,6,3] :
         ort==='Midtown'||ort==='Downtown' ? [4,5,0,1,2,5,6,3] :
         ort==='Riverside'||ort==='East Bank' ? [0,5,4,3,6,1,0,7] : [0,7,4,3,2,1,0,3];
-      function ladenWahl(){
-        const px=x+nx*thick,pz=z+nz*thick;
-        const start=2*Math.floor(hash(i,302)*4)+(nx+nz>0?1:0);
+      function ladenWahl(seit=0){
+        const px=x+nx*thick+nz*seit,pz=z+nz*thick-nx*seit;
+        const start=2*Math.floor(hash(i,302+Math.round(seit))*mix.length*.5)+(nx+nz>0?1:0);
         // Abstand zur nächsten Filiale in Weltkoordinaten, damit auch
         // die zwei Seiten einer Kreuzung verschiedene Schilder bekommen.
         let shop=mix[start], beste=-1;
-        for(let l=0;l<8;l+=2){
-          const id=mix[(start+l)%8];
+        for(let l=0;l<mix.length;l+=2){
+          const id=mix[(start+l)%mix.length];
           let ab=42*42;
           for(const j of filialen[id])ab=Math.min(ab,(j.px-px)**2+(j.pz-pz)**2);
           if(ab>beste){beste=ab;shop=id;}
@@ -691,6 +694,15 @@ function bauen(T, o) {
         }
         filialen[shop].push({px,pz});
         return shop;
+      }
+      /* Gebaute Fronten (laden312.js), an breiten Haeusern mehrere Laeden nebeneinander */
+      function ladenzeile(hoechst){
+        const platz=width-.5, n=Math.max(1,Math.min(hoechst,Math.floor(platz/6.2))), ww=Math.min(8.35,platz/n-.12), hh=Math.min(3.56,ww*.6);
+        for(let j=0;j<n;j++){
+          const l=(j-(n-1)/2)*(ww+.12), shop=ladenWahl(l), px=x+nx*(thick+.03)+nz*l, pz=z+nz*(thick+.03)-nx*l;
+          LADEN.setze({x:px,y:o.slab,z:pz,nx,nz,ww,hh,laden:shop});
+          lichtFelder.push({x:px+nx*.1,z:pz+nz*.1,nx,nz,ww,ton:LADEN.ART[shop].ton});
+        }
       }
       const zentral=house.art==='GESCHAEFT' || house.art==='ZENTRUM' || Math.abs(avenue-25)<1;
       const chance=hash(i,306);
@@ -700,6 +712,7 @@ function bauen(T, o) {
         front(2.04,3.39,4.03,stoops[i%2]);
       } else if(width>6 && h>7 && (house.visual==='merged' || nx!==0) &&
           chance<(zentral ? .82 : house.art==='WOHN' ? .10 : .37)){
+        if(LADEN){ladenzeile(zentral?3:1);continue;}
         const shop=ladenWahl(), ww=Math.min(width*.9,8.35), hh=Math.min(3.64,ww*.54);
         front(.07+hh*.5,ww,hh,fronts[shop]);
         const ton=[0xffbd73,0xff8844,0xf088b7,0xa7efe2,0xffac55,0x68dffc,0xa887ff,0xffcf85][shop];
@@ -718,7 +731,8 @@ function bauen(T, o) {
           x:x+nx*(thick+.041),z:z+nz*(thick+.041),y:o.slab+hh+.1,farbe:0x372f29});
         for(const s of [-1,1])dot(x+nx*(thick+.14)+s*nz*ww*.425,hh+.01,z+nz*(thick+.14)-s*nx*ww*.425,.58);
       } else if(width>5 && h>7 && chance<(zentral ? .93 : .53)){
-        front(3.21,Math.min(width*.81,6.6),.89,shopUv[ladenWahl()]);
+        if(LADEN)ladenzeile(zentral?2:1);
+        else front(3.21,Math.min(width*.81,6.6),.89,shopUv[ladenWahl()]);
       }
     }
     // Kräftige, schlanke Pfeiler betonen die Höhe. Die begehbare Oberkante
@@ -777,6 +791,7 @@ function bauen(T, o) {
     const w=Math.min(best.d*.8,8.75,(best.h-6)/1.52);
     face(best.x+nx*(best.w/2+.088),4.8+w*.75,best.z,nx,0,w,w*1.50,art[segment+3*side]);
   }
+  const laden312=LADEN?LADEN.baue(group):null;
   const signs=new T.BufferGeometry();
   signs.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   signs.setAttribute('uv',new T.Float32BufferAttribute(uv,2)); signs.setIndex(ix);
@@ -901,7 +916,7 @@ function bauen(T, o) {
       p.needsUpdate=true;
       if(o.lichtkarte&&o.mastlampen){const q=glow.attributes.power;q.setX(mastStart+i,an?1.5:0);q.needsUpdate=true;}
     },
-    laeden:lichtFelder,
+    laeden:lichtFelder, laden312,
     leuchte(i,an){const p=glow.attributes.power;p.setX(lampStart+i,an?1.42:0);p.needsUpdate=true;},
     verkehr:fernverkehr(T,group,merge),
     update(dt,light,dusk,rain,dir,far,blue=0,rooms=1-light,lamp=1-light){

@@ -1686,13 +1686,26 @@ function displayLimit181(){
 renderer.setPixelRatio(displayLimit181());
 /* ---- FEINBILD: eigene Kantenglaettung und Schaerfe (feinbild.js) ---- */
 const FEINBILD = typeof window !== 'undefined' && window.CITY_FEINBILD ? window.CITY_FEINBILD(THREE, renderer, (f) => stadtOptik(f)) : null;
+/* ---- Bildkette 3.12: Kontaktschatten, Leuchten, Belichtung, Dunst (bild312.js) ---- */
+const BILD312 = typeof window !== 'undefined' && window.CITY_BILD312 && window.CITY_GLANZ ? window.CITY_BILD312(THREE, renderer, { still: (f) => stadtOptik(f), feinbild: FEINBILD }) : null;
+if (CITY_LOOK && CITY_LOOK.ladeRaeume && renderer && typeof document !== 'undefined') CITY_LOOK.ladeRaeume(renderer, false);
+const LUFT312 = { sonne: new THREE.Color(), luft: new THREE.Color(), zeit: 0 };
+function bild312Werte() {
+  const jetzt = performance.now(), dt = clamp((jetzt - LUFT312.zeit) / 1000, 0, .1), unten = player.pos.y < -1.2 || MISSION_INTERIOR.active; LUFT312.zeit = jetzt;
+  LUFT312.luft.copy(scene.fog.color); LUFT312.sonne.copy(sun.color).multiplyScalar(.55 + .55 * TAG.licht).lerp(LUFT312.luft, .25);
+  const film = REGIE ? REGIE.bild.film : null;
+  return { stufe: EINST.grafik, tag: TAG.licht, sonne: SONNENSCHEIBE, sonneF: LUFT312.sonne, luftF: LUFT312.luft, dt, film, blur: REGIE ? REGIE.blur() : 0, luft: unten ? 0 : undefined };
+}
 renderer.shadowMap.enabled = true;
 /* PCFSoftShadowMap ist der teuerste Filter; auf schwacher Grafik kostet
    er sichtbar Bildrate, ohne dass man den Unterschied im Spiel bemerkt. */
 renderer.shadowMap.type = THREE.PCFShadowMap;
 /* ---- GLANZ: Stadtschatten, Himmelslicht, Naesse (glanz.js) ---- */
 const REBORN=typeof window!=='undefined' ? window.CITY_REBORN : null;
+/* Heldenanzuege 3.12: Lack, Stoff, Gebrauchs- und Kampfspuren, siehe held312.js */
+const HELD312 = typeof window !== 'undefined' && window.CITY_HELD312 ? stadtOptik(() => window.CITY_HELD312(THREE)) : null;
 const WERK193=typeof window!=='undefined' && window.CITY_WERKSTATT ? stadtOptik(()=>window.CITY_WERKSTATT.bau(THREE,stadtOptik)) : null;
+if (HELD312 && WERK193 && WERK193.material) HELD312.teil(WERK193.material);
 const FACETTEN = typeof window !== 'undefined' && window.CITY_FACETTEN ? window.CITY_FACETTEN(THREE) : null;
 const GLANZ = typeof window !== 'undefined' && window.CITY_GLANZ || null;
 if (GLANZ) { renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1; }
@@ -1882,9 +1895,11 @@ function sichtEinrichten() { glanzEinrichten(); verdecktEinrichten(); stadtOptik
 function zeichneBild() {
   /* Filmszenen laufen ab "hoch" immer durch die Bildkette (Tiefenunschaerfe, Filmfarben). */
   const kette = REGIE && REGIE.bild.moeglich() && (EINST.grafik === 'ultra' || EINST.grafik === 'hoch' && !!(FILM && FILM.an || FOTO && FOTO.an)); if (REGIE && !(FILM && FILM.an) && !(FOTO && FOTO.an)) REGIE.bild.film.an = REGIE.bild.film.staerke = 0;
-  if (GLANZ) renderer.toneMappingExposure = kette ? -1 : 1.06;
+  const neu312 = BILD312 && BILD312.moeglich() && (EINST.grafik !== 'niedrig' || !!(FILM && FILM.an));
+  if (GLANZ) renderer.toneMappingExposure = kette || neu312 ? -1 : 1.06;
   if (window.CITY_SCHUTZ && (window.CITY_SCHUTZ.verloren || window.CITY_SCHUTZ.warten)) return;
   if (FACETTEN && actorsReady) FACETTEN.bild(elapsed, EINST.grafik, enemies);
+  if (HELD312 && actorsReady) HELD312.takt(Math.min(Math.max(elapsed - (HELD312.zeit || elapsed), 0), 1), player.hp / CFG.playerHP, SAUM_NACHT.value, imKitHaus(camera.position) ? 0 : REGEN.staerke), HELD312.zeit = elapsed;
   if (WERK193 && actorsReady) WERK193.bild(elapsed,EINST.grafik,TAG,REGEN.staerke,
     player.pos.y < -1.2 || MISSION_INTERIOR.active || imKitHaus(player.pos),SONNE_RICHTUNG,heroVisual,player,KRAFT,!!FILM?.an,camera.position);
   const aus = figurenAusblenden();
@@ -1909,7 +1924,8 @@ function zeichneBild() {
   try {
     setLicht?.vor(aufnahme, camera, sun, himmel, untenLicht, scene.fog, scene, introSpeer, regieKraft());
     RAUCH39?.bild();
-    if (kette) REGIE.bild.zeichne('hoch');
+    if (neu312 && BILD312.zeichne(scene, camera, bild312Werte())) {}
+    else if (kette) REGIE.bild.zeichne('hoch');
     else if (FEINBILD && FEINBILD.moeglich()) FEINBILD.zeichne(scene, camera);
     else renderer.render(scene, camera);
   } catch (e) { if (window.__WEBHERO_TEST__) throw e; schrittFehler(e); }
@@ -2162,8 +2178,8 @@ function updateTagNacht(dt) {
   sun.color.lerp(_tagB.setHex(abend>.5 ? 0xff8845 : 0xffbd91),gold);
   himmel.intensity = lerp(NACHT_HIMMEL+.062,1.014,tagAnteil)+.184*daemmer+.115*blau;
   mischen(himmel.color,0x9cb7f5,0xd1e8ff,tagAnteil);
-  himmel.color.lerp(_tagB.setHex(0xc0adf2),.59*daemmer);
-  mischen(himmel.groundColor,0x665d82,0x836951,tagAnteil);
+  himmel.color.lerp(_tagB.setHex(0xb4bde6),.59*daemmer);
+  mischen(himmel.groundColor,0x6a5c50,0x836951,tagAnteil);
   himmel.groundColor.lerp(_tagB.setHex(0xf79d66),.29*gold*(1-wolken240));
   himmel.color.lerp(_tagB.setHex(0xb4c9e2),.48*wolken240);
   himmel.intensity+=.103*wolken240*tagAnteil+.042*(1-tagAnteil);
@@ -2177,15 +2193,15 @@ function updateTagNacht(dt) {
   const lampe = Math.max(unten, drin * 0.85);
   untenLicht.intensity = lampe * (2.2 - 1.19*unten);
   untenLicht.position.set(player.pos.x, player.pos.y + 3.0, player.pos.z);
-  if (GLANZ && GLANZ.dran && GLANZ.an() && !drin) { const k = 1 - unten; himmel.intensity *= 1 + (.52 + .55 * (1 - tagAnteil)) * k; sun.intensity *= 1 + .14 * k * tagAnteil; window.CITY_LICHT.staerke.x *= 1.45; }   // die Karte nimmt Licht weg, hier kommt es auf den Plaetzen dazu
+  if (GLANZ && GLANZ.dran && GLANZ.an() && !drin) { const k = 1 - unten; himmel.intensity *= 1 + (.52 + .22 * (1 - tagAnteil)) * k; sun.intensity *= 1 + .14 * k * tagAnteil; window.CITY_LICHT.staerke.x *= 1.95; }   // die Karte nimmt Licht weg, hier kommt es auf den Plaetzen dazu
   himmel.intensity = lerp(himmel.intensity,1.05,unten);
   sun.intensity *= 1 - unten * 0.7;
 
   const himmelFarbe = mischen(_mischFarbe,0x15233f,0x9ec9e9,tagAnteil);
-  himmelFarbe.lerp(_tagB.setHex(0x483e83),blau*.92)
+  himmelFarbe.lerp(_tagB.setHex(0x3c4f86),blau*.92)
     .lerp(_tagB.setHex(abend>.5 ? 0xff7455 : 0xffae88),daemmer);
   mischen(dunstFarbe,0x1e3059,0x91b8d5,tagAnteil);
-  dunstFarbe.lerp(_tagB.setHex(0x565893),.78*blau).lerp(_tagB.setHex(0xe08375),daemmer*.85);
+  dunstFarbe.lerp(_tagB.setHex(0x566894),.78*blau).lerp(_tagB.setHex(0xe79a72),daemmer*.85);
   // Abendsonne an den Kanten, kühler Himmel im Schatten. Innenräume
   // und Bahnsteige behalten das eigene Licht. Übergänge folgen dem Sonnenstand.
   if(!drin && unten<1){
@@ -2194,8 +2210,8 @@ function updateTagNacht(dt) {
     // Diffuse sky fill on vertical faces. No extra light or shadow pass.
     const band230=daemmer*frei;
     himmelFarbe.lerp(_tagB.setHex(0xff8653),band230*.53);
-    dunstFarbe.lerp(_tagB.setHex(0xefaa9e),band230*.58);
-    himmel.groundColor.lerp(_tagB.setHex(0x80779e),.44*blauzeit);
+    dunstFarbe.lerp(_tagB.setHex(0xf0b48e),band230*.58);
+    himmel.groundColor.lerp(_tagB.setHex(0x7d6a5a),.44*blauzeit);
     himmel.intensity+=.135*blauzeit+.062*tief;
     himmel.color.lerp(_tagB.setHex(0x91baff),.34*blauzeit);
     sun.intensity+=.14*tief;
@@ -7741,7 +7757,7 @@ function baueKulisse() {
       const LK = window.CITY_LICHT, masten = LK ? AMPEL_STELLEN.map(([x, z, dx, dz]) => ({ x, y: SLAB_H + AMPEL_HOCH, z, dreh: Math.atan2(Math.sin(dx) + Math.sin(dz), Math.cos(dx) + Math.cos(dz)) })) : [];
       metropole = window.CITY_MANHATTAN.bauen(THREE, {
         lichtkarte: !!LK, mastlampen: masten.map((m) => [m.x + Math.cos(m.dreh) * LK.ARM, m.y + LK.HOCH, m.z - Math.sin(m.dreh) * LK.ARM]),
-        scene, group: cityGroup, merge: verschmelzeBoxen, hash: hfHash,
+        scene, group: cityGroup, merge: verschmelzeBoxen, hash: hfHash, look: CITY_LOOK,
         houses: HAUS_KISTEN, poles: AMPEL_STELLEN, laternen:LATERNE_STELLEN, arm:LATERNE_ARM, birne:LATERNE_LICHT, pitch: PITCH, slab: SLAB_H,
         west: WELT_X0, westfluss: WESTUFER ? [WESTUFER.DRUEBEN, WESTUFER.KAI] : null, north: NY ? NY.P.z0 : WELT_Z0, south: WESTUFER ? SUED_KAI + 231 : WELT_Z1,
         shore: RIVER_X0, opposite: SHORE_X0, bank: SHORE_X1, water: WATER_Y, river: waterMesh,
@@ -9300,9 +9316,9 @@ const GLB_SLOTS = {
   hero: 'assets/hero.glb',
   civilian: 'assets/civilian.glb',
   civilian2: 'assets/civilian2.glb',
-  /* Acht eigene Passanten: Koerper und Gesichter aus freien Grunddaten
-     (MakeHuman, CC0), Kleidung als Stoff gerechnet, Haare als Straehnen,
-     Bilder selbst gebacken. Nur civilian hat eigene Bewegungsdateien, die
+  /* Zwoelf eigene Passanten (neu gebaut fuer 3.12): Koerper, Kleiderschnitte
+     und Frisuren aus freien Grunddaten (MakeHuman, CC0), Gesichter, Stoffe
+     und Licht selbst gemalt und gebacken. Nur civilian hat eigene Bewegungsdateien, die
      anderen bekommen sie von dort (verteileZiviBewegungen). */
   civilian3: 'assets/civilian3.glb',
   civilian4: 'assets/civilian4.glb',
@@ -9310,6 +9326,10 @@ const GLB_SLOTS = {
   civilian6: 'assets/civilian6.glb',
   civilian7: 'assets/civilian7.glb',
   civilian8: 'assets/civilian8.glb',
+  civilian9: 'assets/civilian9.glb',
+  civilian10: 'assets/civilian10.glb',
+  civilian11: 'assets/civilian11.glb',
+  civilian12: 'assets/civilian12.glb',
 
   thug: 'assets/thug.glb',
   /* Eigene Koerper je Rolle (gebacken wie die Bosse): ein Netz, eigene
@@ -9325,9 +9345,9 @@ const GLB_SLOTS = {
 if (typeof window !== 'undefined' && /[?&]gegner=(alt|grund)/.test(window.location ? window.location.search : '')) for (const k in GLB_SLOTS) if (/^g_/.test(k)) delete GLB_SLOTS[k];
 /* Alle Zivilistenmodelle - fuer die Auswahl beim Erzeugen und fuer die
    Weitergabe der Bewegungen. */
-const ZIVI_SLOTS = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5', 'civilian6', 'civilian7', 'civilian8'];
+const ZIVI_SLOTS = ['civilian', 'civilian2', 'civilian3', 'civilian4', 'civilian5', 'civilian6', 'civilian7', 'civilian8', 'civilian9', 'civilian10', 'civilian11', 'civilian12'];
 /* Jeder Koerper behaelt seine eigene Groesse; ohne Eintrag gilt 1,76 m. */
-const ZIVI_GROESSE = { civilian: 1.82, civilian2: 1.68, civilian3: 1.73, civilian4: 1.63, civilian5: 1.81, civilian6: 1.61, civilian7: 1.85, civilian8: 1.72 };
+const ZIVI_GROESSE = { civilian: 1.84, civilian2: 1.68, civilian3: 1.74, civilian4: 1.62, civilian5: 1.81, civilian6: 1.60, civilian7: 1.85, civilian8: 1.72, civilian9: 1.77, civilian10: 1.76, civilian11: 1.72, civilian12: 1.67 };
 /* Nur diese Slots haben eigene <slot>@<teil>.glb-Dateien. */
 const GLB_ANIM_SLOTS = ['hero', 'civilian', 'civilian2', 'thug'];
 const glbModels = {}; // Slot -> {scene, clips, scale, yOffset, yaw}
@@ -9671,7 +9691,7 @@ function loadGlbAssets(done) {
         gltf.scene.traverse((o) => {
           if (o.isBone) o.name = knochenName(o.name);
           /* SALTOs Anzug: kein Metall ohne Umgebung, Leuchtlinien etwas heller */
-          if (slot === 'hero' && o.isMesh && o.material) { const q = o.material; q.metalness = Math.min(q.metalness, .10); q.envMapIntensity = 0; if (q.emissive) q.emissive.setRGB(1, 1, 1); q.emissiveIntensity = 1.25; if (q.map) q.map.anisotropy = 4; }
+          if (slot === 'hero' && o.isMesh && o.material) { const q = o.material; q.userData.glanzKarte = true; q.metalness = Math.min(q.metalness, .10); q.envMapIntensity = 0; if (q.emissive) q.emissive.setRGB(1, 1, 1); q.emissiveIntensity = 1.25; if (q.map) q.map.anisotropy = 4; }
           /* Die Knochengewichte der Passanten liegen als Bytes in der Datei. Das
              Vermessen fuer Hut, Riemen und Sitz rechnet mit den rohen Werten. */
           if ((/^civilian/.test(slot)||neu22) && o.isSkinnedMesh && o.geometry.attributes.skinWeight.normalized) { const w = o.geometry.attributes.skinWeight, f = new Float32Array(w.count * 4); for (let i = 0; i < w.count; i++) { f[i * 4] = w.getX(i) / 255; f[i * 4 + 1] = w.getY(i) / 255; f[i * 4 + 2] = w.getZ(i) / 255; f[i * 4 + 3] = w.getW(i) / 255; } o.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(f, 4)); }
@@ -9681,7 +9701,7 @@ function loadGlbAssets(done) {
           /* Haare und Wimpern kamen mit Deckkraft 0 aus der Datei: alle Frauen
              liefen mit unsichtbarem Haar herum, und ein Mann war als Ganzes
              durchscheinend. Haare werden ausgestanzt, Koerper sind deckend. */
-          if (/^g_/.test(slot) && o.isMesh && o.material) { o.material.userData.glanzKarte = true; o.material.envMapIntensity = 0; o.material.emissiveIntensity = 1.35; for (const k of ['map', 'normalMap']) if (o.material[k]) o.material[k].anisotropy = 4; }
+          if (/^g_/.test(slot) && o.isMesh && o.material) { o.material.userData.glanzKarte = true; o.material.envMapIntensity = 0; o.material.emissiveIntensity = 1.35; for (const k of ['map', 'normalMap']) if (o.material[k]) o.material[k].anisotropy = 4; if (HELD312) HELD312.gegner(o.material); }
           if (slot !== 'hero' && o.isMesh) for (const q of Array.isArray(o.material) ? o.material : [o.material]) if (q && (q.transparent || q.opacity < 1)) { const haar = /hair|lash/i.test(q.name); q.opacity = 1; q.transparent = false; q.depthWrite = true; if (haar && slot !== 'civilian') { q.alphaTest = .38; q.side = THREE.DoubleSide; } }
           if (slot !== 'hero' && o.isMesh) for (const q of Array.isArray(o.material) ? o.material : [o.material]) if (q && q.map && q.map.encoding === THREE.sRGBEncoding) { q.map.encoding = THREE.LinearEncoding; q.map.needsUpdate = true; if (q.color) q.color.multiplyScalar(.80); q.needsUpdate = true; }
         });
@@ -9718,7 +9738,7 @@ function loadGlbAssets(done) {
       const GL = typeof window !== 'undefined' && window.CITY_GLANZ; if (!GL || !GL.licht) { finish(); return; }
       let gemeldet = false; const weiter = () => { if (gemeldet) return; gemeldet = true; try { if(!neu22)GL.lichtAn(slot === 'hero' ? 'held-anzug' : slot, gltf.scene); } catch (e) { /* ohne */ } finish(); }; GL.licht.then(weiter, weiter); setTimeout(weiter, 3000);
     };
-    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=29000':''),einlesen,undefined,finish);
+    const standard=()=>loader.load(GLB_SLOTS[slot]+(slot.startsWith('civilian')?'?v=31200':''),einlesen,undefined,finish);
     if(neu22)loader.load('assets/salto22.glb',einlesen,undefined,standard);
     else standard();
   }
@@ -19863,7 +19883,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.11 · Zupacken';
+const BAU_STAND = '3.12 · Neuer Glanz';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -39627,11 +39647,11 @@ function slWahl(liste, gewicht, u) {
    Park etwas mehr Kapuzenpulli, Shirt, Karohemd und Kleid, Ufer und
    Mischung gleich verteilt. */
 const SL_MODELL = {
-  ZENTRUM:   { civilian: 0.8, civilian2: 1.4, civilian3: 0.9, civilian4: 0.8, civilian5: 1.6, civilian6: 1.1, civilian7: 0.7, civilian8: 0.9 },
-  GESCHAEFT: { civilian: 0.8, civilian2: 1.4, civilian3: 0.9, civilian4: 0.8, civilian5: 1.6, civilian6: 1.1, civilian7: 0.7, civilian8: 0.9 },
-  WOHN:      { civilian: 1.2, civilian2: 0.8, civilian3: 1.2, civilian4: 1.3, civilian5: 0.6, civilian6: 1.0, civilian7: 1.2, civilian8: 1.0 },
-  PARK:      { civilian: 1.3, civilian2: 0.8, civilian3: 1.1, civilian4: 1.4, civilian5: 0.4, civilian6: 0.8, civilian7: 1.1, civilian8: 1.3 },
-  _:         { civilian: 1.0, civilian2: 1.0, civilian3: 1.0, civilian4: 1.0, civilian5: 1.0, civilian6: 1.0, civilian7: 1.0, civilian8: 1.0 },
+  ZENTRUM:   { civilian: 0.8, civilian2: 1.4, civilian3: 0.9, civilian4: 0.8, civilian5: 1.6, civilian6: 1.1, civilian7: 0.7, civilian8: 0.9, civilian9: 0.5, civilian10: 0.7, civilian11: 0.8, civilian12: 1.3 },
+  GESCHAEFT: { civilian: 0.8, civilian2: 1.4, civilian3: 0.9, civilian4: 0.8, civilian5: 1.6, civilian6: 1.1, civilian7: 0.7, civilian8: 0.9, civilian9: 0.5, civilian10: 0.7, civilian11: 0.8, civilian12: 1.3 },
+  WOHN:      { civilian: 1.2, civilian2: 0.8, civilian3: 1.2, civilian4: 1.3, civilian5: 0.6, civilian6: 1.0, civilian7: 1.2, civilian8: 1.0, civilian9: 1.2, civilian10: 1.1, civilian11: 1.2, civilian12: 0.9 },
+  PARK:      { civilian: 1.3, civilian2: 0.8, civilian3: 1.1, civilian4: 1.4, civilian5: 0.4, civilian6: 0.8, civilian7: 1.1, civilian8: 1.3, civilian9: 0.8, civilian10: 1.6, civilian11: 1.3, civilian12: 0.9 },
+  _:         { civilian: 1.0, civilian2: 1.0, civilian3: 1.0, civilian4: 1.0, civilian5: 1.0, civilian6: 1.0, civilian7: 1.0, civilian8: 1.0, civilian9: 1.0, civilian10: 1.0, civilian11: 1.0, civilian12: 1.0 },
 };
 /* Reihenfolge wie OUTFITS in city-visuals.js:
    Alltag, Pendler, Sport, Freizeit, Stadt, Abend. */
@@ -52078,7 +52098,7 @@ const RESP_FARBEN = {
   feuer:   { Topmat: 0x1f2632, Bottommat: 0x1c222c, Shoesmat: 0x101216, Innenmat: 0x2a313d },
 };
 /* Nicht jeder Koerper passt zur Uniform: Streife im Kleid oder Karohemd gibt es nicht. */
-const RESP_KOERPER = { polizei: ['civilian5', 'civilian2'], ems: ['civilian4', 'civilian'], feuer: ['civilian5', 'civilian2'] };
+const RESP_KOERPER = { polizei: ['civilian7', 'civilian12'], ems: ['civilian10', 'civilian'], feuer: ['civilian7', 'civilian12'] };
 
 /* ---- Uniform statt Zufallskleidung ----
    faerbeKleidung() wuerfelt fuer Passanten. Hier stehen die Farben fest,
@@ -54007,6 +54027,8 @@ function dynamikStart224(){
       }
     },
     details:b0=>{
+      const laeden=scene.getObjectByName('Laeden312');
+      if(laeden)for(const m of laeden.children)if(m.geometry.boundingBox&&m.geometry.boundingBox.min.x<b0.x1&&m.geometry.boundingBox.max.x>b0.x0&&m.geometry.boundingBox.min.z<b0.z1&&m.geometry.boundingBox.max.z>b0.z0&&window.CITY_DYNAMIK.schneide(THREE,m,b0))STAPEL?.entnehme224?.(m);
       const schild=scene.getObjectByName('Avenues');
       if(schild)for(const m of schild.layers.mask===0?schild.children:[schild]){
         if(m.isMesh&&window.CITY_DYNAMIK.schneide(THREE,m,b0))STAPEL?.entnehme224?.(m);
@@ -59262,10 +59284,12 @@ function lichtsaum(root, film = false) {
     if(!m || m.userData?.finger || (!m.isMeshStandardMaterial && !m.isMeshPhongMaterial))return m;
     if(mats.has(m))return mats.get(m);
     const clone=m.clone();
+    const held312=!!HELD312 && anzug && clone.isMeshStandardMaterial && /Model001_Material00[15]/.test(m.name);
     clone.onBeforeCompile=sh=>{
       sh.uniforms.nacht=film ? {value:.46} : SAUM_NACHT;
       if(anzug) {
-        if(clone.isMeshStandardMaterial && /Model001_Material00[15]/.test(m.name)) FACETTEN?.anzug(sh, m);
+        if(held312) HELD312.stoff(sh, m, film, /Material005/.test(m.name));
+        else if(clone.isMeshStandardMaterial && /Model001_Material00[15]/.test(m.name)) FACETTEN?.anzug(sh, m);
         sh.uniforms.symPhase=film ? {value:0} : SYM_PHASE;
         sh.uniforms.symPuls=film ? {value:0} : SYM_PULS;
         sh.vertexShader='varying vec3 vAnzug;\n'+sh.vertexShader.replace('#include <begin_vertex>', `
@@ -59280,14 +59304,14 @@ function lichtsaum(root, film = false) {
       sh.fragmentShader='uniform float nacht;\n'+sh.fragmentShader.replace('#include <tonemapping_fragment>',`
         float randlicht=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.05);
         vec3 saum=mix(vec3(.15,.128,.10),vec3(.30,.40,.56),nacht);
-        gl_FragColor.rgb+=saum*randlicht*clamp(.78+.46*normal.y-.29*normal.x,.21,1.);
+        gl_FragColor.rgb+=saum*randlicht*clamp(.78+.46*normal.y-.29*normal.x,.21,1.)*${held312?'.75':'1.'};
         /* Nachts ein eigenes Licht von schraeg oben, mit der Kamera: so
            bleiben Rot und Blau satt und der Koerper hat trotzdem Form. */
         float formlicht=clamp(dot(normal,normalize(vec3(-.38,.74,.55)))*.62+.38,0.,1.);
-        gl_FragColor.rgb+=diffuseColor.rgb*(.091+nacht*(.14+.82*formlicht*formlicht));
+        gl_FragColor.rgb+=diffuseColor.rgb*(.091+nacht*(.14+.82*formlicht*formlicht))*${held312?'(.75-.27*nacht)':'1.'};
         #include <tonemapping_fragment>`);
       if(anzug)sh.fragmentShader=sh.fragmentShader.replace('#include <tonemapping_fragment>',`
-        gl_FragColor.rgb+=diffuseColor.rgb*(.18+.10*nacht);
+        gl_FragColor.rgb+=diffuseColor.rgb*(.18+.10*nacht)*${held312?'.70':'1.'};
         if(symPhase>.0001){
           // Wandernde Grenzlinie entlang der Haut, unabhängig von der Pose.
           vec3 q=vAnzug;
@@ -59325,9 +59349,9 @@ function lichtsaum(root, film = false) {
         gl_FragColor.rgb = gl_FragColor.rgb*.83/(1.+.22*max(vec3(0.),gl_FragColor.rgb-.42));
         #include <tonemapping_fragment>`);
       if(anzug && clone.isMeshStandardMaterial && /Model001_Material00[15]/.test(m.name))
-        WERK193?.stoff(sh,m.userData.montur||'haupt',/Material005/.test(m.name),film);
+        WERK193?.stoff(sh,m.userData.montur||'haupt',/Material005/.test(m.name),film,held312);
     };
-    clone.customProgramCacheKey=()=>(m.userData.montur||'haupt')+'-193-'+(film?'cs-film-185-':'cs-saum-163-')+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
+    clone.customProgramCacheKey=()=>(m.userData.montur||'haupt')+'-193-'+(held312?'h312-':'')+(film?'cs-film-185-':'cs-saum-163-')+(anzug?(/Material005/.test(m.name)?'linse':'anzug'):'standard');
     mats.set(m,clone);return clone;
   }
   root.traverse(k=>{if(k.isMesh && (!film || k.isSkinnedMesh && k.visible))k.material=Array.isArray(k.material)?k.material.map(saum):saum(k.material);});
@@ -59335,7 +59359,7 @@ function lichtsaum(root, film = false) {
 /* Heldenwechsel und Base: die Bausteine bekommen nur, was sie brauchen. */
 function heldenEinrichten() {
   if (!window.CITY_HELDEN || !glbModels.hero || !heroVisual || heroVisual.procedural) return;
-  HELDEN = window.CITY_HELDEN({ T: THREE, renderer, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
+  HELDEN = window.CITY_HELDEN({ T: THREE, renderer, flaeche: (m) => { if (HELD312) HELD312.gegner(m); }, visual: () => heroVisual, saum: lichtsaum, optik: stadtOptik, knochenName, einst: EINST, speichern: einstSpeichern,
     /* Orkan kommt mit dem Sieg ueber den ENFORCER, Sehne mit dem ueber SCHATTEN, Basalt mit dem ueber ABRISS. */
     frei: (id) => PROG.einmalig.indexOf('held:' + id) >= 0 || (id === 'orkan' ? STORY.fertig.indexOf('m7') >= 0 : id === 'sehne' ? STORY.fertig.indexOf('k3') >= 0 : id === 'basalt' ? STORY.fertig.indexOf('k6') >= 0 : false),
     neueFigur: () => makeCharacterVisual('hero', { hero: true }), modell: () => glbModels.hero, clip: (n) => glbModels.hero.clips.find((c) => c.name === n),
@@ -59413,7 +59437,7 @@ function introEinrichten() {
   const fahrgaeste=[];
   function fahrgast(i){
     if(fahrgaeste[i])return fahrgaeste[i];
-    const auswahl=['civilian','civilian3','civilian4','civilian5','civilian8','civilian6','civilian7','civilian2'].filter(k=>glbModels[k]);
+    const auswahl=['civilian','civilian3','civilian4','civilian5','civilian8','civilian6','civilian7','civilian12','civilian9','civilian10','civilian11','civilian2'].filter(k=>glbModels[k]);
     if(!auswahl.length)return null;
     return stadtOptik(()=>{
       const v=makeCharacterVisual('civilian',{zivi:{modell:auswahl[i%auswahl.length]}});
@@ -59926,8 +59950,10 @@ function rufradEinrichten() {
    am besten zeichnet, eine Lampe (Feuer, Ofen, Blitz) kommt dazu. */
 function filmLicht(L) {
   if (!L || !L.an) return; SONNE_RICHTUNG.copy(L.dir); const nass = REGEN.staerke, tag = TAG.licht, blitz = L.blitz || 0;
-  sun.intensity = lerp(.62, 1.62, tag) * (1 - .52 * nass) * L.kraft + blitz * 1.9; sun.color.setHex(L.farbe).lerp(_tagB.setHex(0xa9bcff), Math.max(1 - tag, .8 * nass) * .85); if (blitz > .02) sun.color.lerp(_tagB.setHex(0xe6eeff), Math.min(1, blitz));
-  himmel.intensity *= L.fuell * (1 - .06 * nass) + blitz * .5; himmel.color.lerp(_tagB.setHex(0x8fa6d8), .5 * nass);
+  sun.intensity = lerp(BILD312 && BILD312.moeglich() ? .52 : .62, 1.62, tag) * (1 - .52 * nass) * L.kraft + blitz * 1.9; sun.color.setHex(L.farbe).lerp(_tagB.setHex(0xa9bcff), Math.max(1 - tag, .8 * nass) * .85); if (blitz > .02) sun.color.lerp(_tagB.setHex(0xe6eeff), Math.min(1, blitz));
+  /* Mit dem vollen Helligkeitsumfang (bild312.js) reicht viel weniger Fuelllicht, sonst werden helle Daecher nachts weiss. */
+  const fuell312 = BILD312 && BILD312.moeglich() ? (1 + (L.fuell - 1) * .3) * lerp(.80, 1, tag) : L.fuell;
+  himmel.intensity *= fuell312 * (1 - .06 * nass) + blitz * .5; himmel.color.lerp(_tagB.setHex(0x8fa6d8), .5 * nass);
   if (L.lampe > 0) { untenLicht.intensity = L.lampe; untenLicht.position.copy(L.lampeOrt); untenLicht.color.setHex(L.lampeFarbe); } else untenLicht.intensity = 0;
   scene.fog.near *= 1 - .55 * nass; scene.fog.far *= 1 - .38 * nass; scene.background.multiplyScalar(1 - .28 * nass); scene.fog.color.multiplyScalar(1 - .18 * nass);
 }
@@ -60097,7 +60123,7 @@ if (window.CITY_SCHUTZ) window.CITY_SCHUTZ.wache(renderer.domElement, {
   lage() { return EINST.grafik + (TEMPO && TEMPO.laeuft ? ', beim Vorbereiten' : '') + ', ' + renderer.info.programs.length + ' Shader, Ort ' +
     Math.round(player.pos.x) + '/' + Math.round(player.pos.y) + '/' + Math.round(player.pos.z); },
   vorher() { EINST.grafik = window.CITY_SCHUTZ.stufe > 1 ? 'niedrig' : 'mittel'; einstSpeichern(); progSofort(); },
-  wieder() { if (FEINBILD) FEINBILD.neu(); if (GLANZ && GLANZ.dran) GLANZ.neu(); wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.profil227 || EINST.grafik;
+  wieder() { if (FEINBILD) FEINBILD.neu(); if (BILD312) BILD312.neu(); if (GLANZ && GLANZ.dran) GLANZ.neu(); wendeGrafikAn(); const w = document.getElementById('setGrafik'); if (w) w.value = EINST.profil227 || EINST.grafik;
     const da = () => { window.CITY_SCHUTZ.warten = false; popupScreen('Grafik läuft wieder, jetzt auf "' + EINST.grafik + '"'); };
     /* Nach der Rueckkehr sind alle Shader weg - auch dann einen nach dem anderen. */
     if (TEMPO && !TEMPO.laeuft) { window.CITY_SCHUTZ.warten = true; TEMPO.vorwaermen({ fertig: da }); } else da(); },
@@ -60174,6 +60200,9 @@ function regleQualitaet(msJetzt) {
   const punkte = window.innerWidth * window.innerHeight * max * max, tief = clamp(Math.sqrt(1.5e6 / Math.max(1, punkte)), 0.46, FEINBILD ? 0.75 : 0.65), unten = rechenZeit > bildZeit * 0.72 ? Math.max(tief, 0.72) : tief;
   if (TEMPO && TEMPO.laeuft) return;
   const karte = FEINBILD && FEINBILD.messungen > 6 ? FEINBILD.gpuZeit : 0;
+  /* Kontaktschatten der Bildkette (bild312.js) gehen zuerst aus: das sieht man weniger als ein unscharfes Bild.
+     Kommen sie wieder und es klemmt erneut, bleiben sie zehn Minuten weg. */
+  const raum312 = BILD312 && BILD312.moeglich() && EINST.grafik === 'hoch';
   if (karte) {
     /* Die Grafikkarte wird gemessen: nur wenn sie wirklich bremst UND weniger
        Bildpunkte etwas bringen, wird die Szene kleiner gerechnet. Es zaehlt,
@@ -60186,13 +60215,16 @@ function regleQualitaet(msJetzt) {
       else if (spart && p.schritte < 2 && pixelStufe > tief) { p.schritte++; p.karte = karte; neu = Math.max(tief, pixelStufe - .1); FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
       else { neu = p.stufe; schaerfeProbe = null; schaerfeRuhe = msJetzt + 60000; FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
     }
+    else if (raum312 && BILD312.raum && bildZeit > 21 && karte > 16 && karte > rechenZeit * .9) raumAus312(msJetzt);
     else if (bildZeit > 21 && karte > 16 && karte > rechenZeit * .9 && pixelStufe > tief && msJetzt > schaerfeRuhe) { neu = Math.max(tief, pixelStufe - .1); schaerfeProbe = { stufe: pixelStufe, karte, bild: bildZeit, schritte: 1 }; FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
     else if (karte < 11 && pixelStufe < 1) neu = Math.min(1, pixelStufe + .05);
+    else if (raum312 && !BILD312.raum && karte < 7 && pixelStufe >= 1 && msJetzt > raumRuhe312) { BILD312.raum = 2; FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
     /* Luft uebrig: echte Glaettung dazu, erst zwei, dann vier Proben je Punkt. */
     const p0 = FEINBILD.proben, hoechst = EINST.grafik === 'ultra' || EINST.grafik === 'hoch' ? 4 : EINST.grafik === 'mittel' ? 2 : 0; let p1 = p0;
     if (p0 > hoechst) p1 = hoechst; else if (p0 && karte > 17) { p1 = p0 === 4 ? 2 : 0; glattGrenze = p1; } else if (pixelStufe >= 1 && neu >= 1 && !schaerfeProbe) { if (p0 === 0 && Math.min(hoechst, glattGrenze) >= 2 && karte < 12) p1 = 2; else if (p0 === 2 && Math.min(hoechst, glattGrenze) >= 4 && karte < 9) p1 = 4; }
     if (p1 !== p0) { FEINBILD.proben = p1; FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
   }
+  else if (raum312 && BILD312.raum && bildZeit > 23 && rechenZeit < bildZeit * .72) raumAus312(msJetzt);
   else if (bildZeit > 23 && pixelStufe > unten) neu = Math.max(unten, pixelStufe - (bildZeit > 38 ? 0.3 : 0.15));
   else if (bildZeit < 13.5 && pixelStufe < 1) neu = Math.min(1, pixelStufe + 0.1);
   if (neu !== pixelStufe) {
@@ -60220,6 +60252,8 @@ function regleQualitaet(msJetzt) {
     }
   } else if (bildZeit < 20) stufeSchlecht = 0;
 }
+let raumRuhe312 = 0, raumWeg312 = 0;
+function raumAus312(ms) { BILD312.raum = 0; raumRuhe312 = ms + (++raumWeg312 > 1 ? 600000 : 30000); if (FEINBILD) FEINBILD.messungen = FEINBILD.gpuZeit = 0; }
 let stufeSchlecht = 0, schaerfeProbe = null, schaerfeRuhe = 0, glattGrenze = 4;
 
 let knopfCd = 0;

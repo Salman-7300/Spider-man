@@ -35,8 +35,8 @@
        0,42 gilt fuer das klare Glas; die Raumscheiben decken im Shader. */
     innenGlas: new THREE.MeshPhongMaterial({ color: 0x0a0c0e, shininess: 260, specular: 0x8a949c,
       transparent: true, opacity: 0.42, depthWrite: false, side: THREE.FrontSide }),
-    windows: Object.assign(new THREE.MeshPhongMaterial({ color: 0x131c23, transparent: true,
-      opacity: 0.50, depthWrite: false, shininess: 160, specular: 0x9aa6b0 }), { defines: { GLANZ_GLAS: '' } }),
+    windows: Object.assign(new THREE.MeshPhongMaterial({ color: 0x0d1419, transparent: true,
+      opacity: 0.66, depthWrite: false, shininess: 160, specular: 0x9aa6b0 }), { defines: { GLANZ_GLAS: '' } }),
     light: new THREE.MeshBasicMaterial({ vertexColors: true }),
     /* Ausruestung an Figuren - Rucksaecke, Westen, Gurte. Bewusst ein
        eigenes Material: sobald stone eine Fassadentextur bekommt,
@@ -172,7 +172,9 @@
      3 Putz.
      uIrNacht 0 (Tag) bis 1 (Nacht), uIrHimmel die Himmelsfarbe - beides
      setzt das Spiel je Bild (setzeInnenraumLicht). */
-  const IR_UNIFORMS = { uIrNacht: { value: 0 }, uIrHimmel: { value: new THREE.Color(0x9fc4e8) } };
+  /* Bis die Raeume geladen sind: ein warmes Grau */
+  const irPunkt = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
+  const IR_UNIFORMS = { uIrNacht: { value: 0 }, uIrHimmel: { value: new THREE.Color(0x9fc4e8) }, uIrAtlas: { value: irPunkt(150, 138, 120) }, uIrAtlas2: { value: irPunkt(150, 138, 120) }, uIrTiefe: { value: irPunkt(255, 255, 255) } };
   const IR_VERT_KOPF = [
     'attribute vec2 aIrLokal;', 'attribute vec4 aIrMass;', 'attribute vec4 aIrRaum;', 'attribute vec3 aIrLicht;',
     'varying vec2 vIrLokal;', 'varying vec4 vIrMass;', 'varying vec4 vIrRaum;', 'varying vec3 vIrLicht;', 'varying vec3 vIrStrahl;',
@@ -196,6 +198,7 @@
   const IR_FRAG_KOPF = `
 uniform float uIrNacht;
 uniform vec3 uIrHimmel;
+uniform sampler2D uIrAtlas, uIrAtlas2, uIrTiefe;
 varying vec2 vIrLokal;
 varying vec4 vIrMass;
 varying vec4 vIrRaum;
@@ -225,266 +228,90 @@ vec3 irSpiegel( vec3 rn ) {
   /* gegenueber stehen Haeuser: eine gezackte Dachlinie mit Stockwerken */
   float sw = atan( rn.x, max( rn.z, 0.02 ) ) * 5.0, sn = floor( sw ), sf = sw - sn;
   float dach = 0.13 + 0.34 * irH( sn * 3.1 + 5.0 ) * ( 0.7 + 0.3 * step( 0.22, sf ) * step( sf, 0.8 ) );
-  vec3 stock = haeuser * ( 0.80 + 0.45 * irH( sn * 7.7 ) ) * ( 0.80 + 0.35 * step( 0.45, fract( y * 34.0 ) ) );
-  vec3 oben = mix( stock, mix( himmel, zenit, smoothstep( 0.3, 0.9, y ) ), smoothstep( dach - 0.012, dach + 0.012, y ) );
+  vec3 stock = haeuser * ( 0.72 + 0.55 * irH( sn * 7.7 ) ) * ( 0.90 + 0.16 * smoothstep( 0.35, 0.6, abs( fract( y * 21.0 ) - 0.5 ) * 2.0 ) );
+  vec3 oben = mix( stock, mix( himmel, zenit, smoothstep( 0.3, 0.9, y ) ), smoothstep( dach - 0.03, dach + 0.03, y ) );
   vec3 unten = mix( haeuser, strasse, smoothstep( 0.0, 0.35, -y ) );
   return y > 0.0 ? oben : unten;
 }
-/* Ein Raum: Rueckgabe Farbe (schon mit Raumlicht), tief = Tiefe des Treffers */
+/* Ein Raum (3.12). 32 Zimmer, Bueros und Laeden sind in Blender gebaut
+   und gerechnet (assets/raeume1/2.ktx2, je 1024 x 512) - von einem Punkt genau
+   vor der Scheibe. Der Blickstrahl wird im Kasten verfolgt und der Treffer
+   dorthin zurueckprojiziert; nahe Scheiben folgen zusaetzlich der Tiefe des
+   Bildes, damit sich Theken, Puppen und Pflanzen gegeneinander verschieben.
+   stil: 0 Buero, 1 Empfang, 2 Laden, 3 Wohnung, 4 Cafe, ab 10 ein fester Laden. */
 vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   /* Hash ganzzahlig runden: interpoliert wackelt er um 1e-4, und sin()
      macht daraus sonst je Pixel einen anderen Raum (Rauschen). */
-  float W = m.x, H = m.y, D = max( m.z, 0.3 ), s = floor( m.w + 0.5 );
-  float yB = q.x, yD = q.y, stil = floor( q.z + 0.5 );
-  float rz = max( r.z, 1e-4 );
-  float quote = stil < 0.5 ? 0.64 : ( stil < 1.5 ? 1.0 : ( stil < 2.5 ? 0.93 : ( stil < 3.5 ? 0.6 : 0.88 ) ) );
-  /* Negatives Licht heißt: In diesem Haus ist der Strom weg. */
+  float W = m.x, B = m.x, FH = m.y, s = floor( m.w + 0.5 ), yB = q.x, RH = max( q.y - q.x, 1.2 ), stil = floor( q.z + 0.5 );
+  float zelle, WN, DN, K;
+  float h1 = irH( s * 1.91 + 7.0 );
+  if ( stil > 9.5 ) { zelle = stil - 10.0; stil = zelle > 11.5 || zelle == 4.0 || zelle == 5.0 ? 4.0 : 2.0; WN = 8.0; DN = 6.0; K = 1.0; }
+  else if ( stil < 0.5 ) { zelle = 16.0 + floor( h1 * 7.99 ); WN = 7.5; DN = 7.0; K = 0.857; }
+  else if ( stil < 1.5 ) { zelle = 13.0 + floor( h1 * 2.99 ); WN = 7.5; DN = 6.0; K = 1.0; }
+  else if ( stil < 2.5 ) { zelle = floor( h1 * 11.99 ); WN = 8.0; DN = 6.0; K = 1.0; }
+  else if ( stil < 3.5 ) { zelle = 24.0 + floor( h1 * 7.99 ); WN = 4.2; DN = 4.5; K = 0.889; }
+  else { zelle = h1 < 0.4 ? 4.0 : ( h1 < 0.7 ? 12.0 : 5.0 ); WN = 8.0; DN = 6.0; K = 1.0; }
+  /* Schmale Scheiben zeigen ein Stueck eines breiteren Raums */
+  float x0 = 0.0; if ( W < WN * 0.78 ) { x0 = ( WN - W ) * ( 0.15 + 0.7 * irH( s * 3.3 + 2.0 ) ); W = WN; }
+  vec3 P = vec3( ( p.x + x0 ) / W, ( p.y - yB ) / RH, 0.0 ), R = vec3( r.x / W, r.y / RH, max( r.z, 1e-4 ) / DN );
+  vec3 tt = vec3( R.x > 1e-5 ? ( 1.0 - P.x ) / R.x : ( R.x < -1e-5 ? -P.x / R.x : 1e5 ), R.y > 1e-5 ? ( 1.0 - P.y ) / R.y : ( R.y < -1e-5 ? -P.y / R.y : 1e5 ), 1.0 / R.z );
+  float t = min( tt.z, min( tt.x, tt.y ) );
+  /* r ist der Strahl vom Auge bis zur Scheibe: t = 1 heisst noch einmal so weit */
+  float weit = length( r );
+#ifndef IR_EINFACH
+  if ( weit < 26.0 ) {
+    /* Relief: an der Tiefe des Bildes entlang, dann einmal genau dazwischen */
+    /* Steil nach oben oder sehr schraeg hinein zeigt die Tiefe eines einzigen Blickpunkts Luecken: Stuehle wuerden zu Kloetzen, also flacher */
+    float n = 16.0, t0 = 0.0, d0 = 0.0, flach = ( 1.0 - smoothstep( 0.45, 1.0, abs( r.y ) / max( r.z, 1e-3 ) ) ) * ( 1.0 - smoothstep( 0.28, 1.05, abs( r.x ) / max( r.z, 1e-3 ) ) );
+    for ( int i = 1; i <= 16; i++ ) {
+      float f = float( i ) / n, t1 = t * f * ( 0.35 + 0.65 * f );
+      vec3 Q = P + R * t1; vec2 v = 0.5 + ( Q.xy - 0.5 ) * K / ( K + Q.z );
+      float d1 = Q.z - mix( 1.0, texture2DLodEXT( uIrTiefe, ( vec2( mod( zelle, 4.0 ), 7.0 - floor( zelle * 0.25 ) ) + clamp( v, 0.004, 0.996 ) ) * vec2( 0.25, 0.125 ), 0.0 ).r, flach );
+      /* Springt die Tiefe, geht der Strahl hinter einem duennen Ding vorbei (Lampe, Stuhllehne) */
+      if ( d1 > 0.004 && d1 - d0 < R.z * ( t1 - t0 ) * 2.4 + 0.03 ) { t = mix( t0, t1, clamp( d0 / min( d0 - d1, -1e-4 ), 0.0, 1.0 ) ); break; }
+      t0 = t1; d0 = d1;
+    }
+  }
+#endif
+  vec3 H = P + R * t; float tief = clamp( H.z, 0.0, 1.0 );
+  vec2 uv = 0.5 + ( H.xy - 0.5 ) * K / ( K + tief );
+  float stufe = clamp( log2( w * 150.0 * ( 1.0 + tief * DN / max( weit, 0.5 ) ) * K / ( K + tief ) ), 0.0, 6.0 ), rand = 0.6 * exp2( stufe );
+  uv = clamp( uv, vec2( rand / 1024.0, rand / 512.0 ), 1.0 - vec2( rand / 1024.0, rand / 512.0 ) );
+  uv = ( vec2( mod( zelle, 4.0 ), 3.0 - mod( floor( zelle * 0.25 ), 4.0 ) ) + uv ) * 0.25;
+  vec3 c = zelle < 15.5 ? texture2DLodEXT( uIrAtlas, uv, stufe ).rgb : texture2DLodEXT( uIrAtlas2, uv, stufe ).rgb;
+
+  float quote = stil < 0.5 ? 0.64 : ( stil < 1.5 ? 1.0 : ( stil < 2.5 ? 0.96 : ( stil < 3.5 ? 0.6 : 0.94 ) ) );
+  /* Negatives Licht heisst: In diesem Haus ist der Strom weg. */
   float ohneStrom = step( licht.r, -0.001 ); licht = abs( licht );
   float an = step( irH( s * 3.7 + 1.3 ), quote ) * ( 1.0 - ohneStrom );
   // Läden zuerst, dann Büros und Wohnungen. Die Zeit hängt am Raum und
   // bleibt beim Drehen der Kamera gleich.
-  float start = stil > 1.5 && stil < 2.5 ? 0.02 : (stil < 1.5 ? 0.11 : 0.23);
-  start += irH( s * 2.71 + 6.73 ) * 0.39;
-  float schalter = smoothstep( start, start + 0.21, uIrNacht );
-  float warm = irH( s * 1.39 + 0.23 );
-  licht = mix( licht, mix( vec3(1.0,0.87,0.69),vec3(1.0,0.56,0.235),warm ),
-               schalter * (stil < 0.5 ? 0.62 : 0.81) ) * ( 1.0 - 0.94 * ohneStrom );
-  float tag = 1.0 - uIrNacht;
-  /* Kasten */
-  float tx = r.x > 1e-4 ? ( W - p.x ) / r.x : ( r.x < -1e-4 ? -p.x / r.x : 1e6 );
-  float ty = r.y > 1e-4 ? ( yD - p.y ) / r.y : ( r.y < -1e-4 ? ( yB - p.y ) / r.y : 1e6 );
-  float tz = D / rz;
-  float t = min( tz, min( tx, ty ) );
-  vec3 h = vec3( p, 0.0 ) + r * t;
-  float hb = h.y - yB, RH = yD - yB;
-  float tief = h.z / D;
-  vec3 c = vec3( 0.7 );
-  vec3 e = vec3( 0.0 );
-  vec3 wand, boden, decke;
-  if ( stil < 0.5 ) { wand = vec3( 0.70, 0.71, 0.72 ); boden = vec3( 0.20, 0.21, 0.23 ); decke = vec3( 0.80 ); }
-  else if ( stil < 1.5 ) { wand = vec3( 0.74, 0.70, 0.63 ); boden = vec3( 0.52, 0.50, 0.47 ); decke = vec3( 0.86, 0.85, 0.83 ); }
-  else if ( stil < 2.5 ) {
-    /* Laeden: je Laden eine eigene Wand - warmgrau, dunkel oder hell */
-    float lw = irH( s * 4.13 + 2.9 );
-    wand = lw < 0.4 ? vec3( 0.62, 0.58, 0.53 ) : ( lw < 0.7 ? vec3( 0.30, 0.29, 0.28 ) : vec3( 0.74, 0.71, 0.66 ) );
-    boden = vec3( 0.58, 0.47, 0.36 ); decke = vec3( 0.80, 0.79, 0.77 );
-  }
-  else if ( stil < 3.5 ) { wand = vec3( 0.80, 0.73, 0.62 ); boden = vec3( 0.44, 0.32, 0.23 ); decke = vec3( 0.88, 0.86, 0.82 ); }
-  else { wand = vec3( 0.58, 0.46, 0.36 ); boden = vec3( 0.52, 0.48, 0.43 ); decke = vec3( 0.28, 0.25, 0.23 ); }
-  float variante = irH( s * 1.91 + 7.0 );
-  if ( tz <= tx && tz <= ty ) {
-    /* Rueckwand */
-    vec2 k = vec2( h.x, hb );
-    c = wand;
-    if ( stil < 0.5 ) {
-      c *= 0.94 + 0.06 * step( 0.04, fract( k.x / 1.25 ) );
-      float bild = irR( k, vec2( W * 0.3, 1.05 ), vec2( W * 0.7, 1.75 ), w );
-      c = mix( c, variante < 0.5 ? vec3( 0.93, 0.94, 0.95 ) : vec3( 0.25, 0.32, 0.38 ), bild * step( 0.35, variante ) );
-    } else if ( stil < 1.5 ) {
-      c *= 0.92 + 0.08 * step( 0.03, fract( k.x / 1.5 ) );
-      float feld = irR( k, vec2( W * 0.22, 0.6 ), vec2( W * 0.78, RH - 0.7 ), w );
-      c = mix( c, vec3( 0.88, 0.83, 0.74 ), feld );
-      e += feld * vec3( 1.0, 0.9, 0.75 ) * 0.35;
-    } else if ( stil < 2.5 ) {
-      for ( int i = 0; i < 5; i++ ) {
-        float fy = 0.42 + float( i ) * 0.4;
-        float brett = irR( k, vec2( 0.0, fy ), vec2( W, fy + 0.035 ), w );
-        float zelle = floor( k.x / 0.26 );
-        float hoch = 0.12 + 0.2 * irH( zelle * 3.1 + float( i ) * 7.7 + s );
-        vec3 ware = mix( vec3( 0.72, 0.68, 0.6 ), vec3( 0.42, 0.47, 0.52 ), irH( zelle + float( i ) * 13.0 + s * 2.0 ) );
-        ware = mix( ware, vec3( 0.55, 0.36, 0.3 ), step( 0.82, irH( zelle * 5.0 + float( i ) + s ) ) );
-        float stueck = irR( vec2( fract( k.x / 0.26 ), k.y ), vec2( 0.12, fy + 0.035 ), vec2( 0.88, fy + 0.035 + hoch ), w / 0.26 );
-        if ( k.y < 2.15 ) c = mix( mix( c, ware, stueck ), vec3( 0.3, 0.24, 0.19 ), brett );
-      }
-    } else if ( stil < 3.5 ) {
-      float bild = irR( k, vec2( W * 0.35, 1.3 ), vec2( W * 0.65, 1.8 ), w );
-      c = mix( c, vec3( 0.22, 0.2, 0.18 ), bild );
-      c = mix( c, vec3( 0.62, 0.55, 0.46 ), irR( k, vec2( W * 0.38, 1.36 ), vec2( W * 0.62, 1.74 ), w ) );
-    } else {
-      c = mix( c, vec3( 0.38, 0.26, 0.18 ), step( k.y, 1.0 ) );
-      float flaschen = step( 1.5, k.y ) * step( k.y, 2.1 ) * step( 0.55, fract( k.x / 0.12 ) );
-      c = mix( c, vec3( 0.32, 0.4, 0.3 ), flaschen * step( 0.3, variante ) );
-    }
-  } else if ( tx <= ty ) {
-    /* Seitenwand */
-    c = wand * 0.86;
-    if ( stil > 3.5 ) c = mix( c, vec3( 0.38, 0.26, 0.18 ), step( hb, 1.0 ) );
-  } else if ( r.y < 0.0 ) {
-    /* Boden */
-    c = boden;
-    vec2 f = vec2( h.x, h.z );
-    if ( stil > 0.5 && stil < 1.5 ) c *= 0.9 + 0.1 * step( 0.03, fract( f.x / 1.2 ) ) * step( 0.03, fract( f.y / 1.2 ) );
-    if ( stil > 1.5 && stil < 3.5 ) c *= 0.92 + 0.08 * step( 0.5, fract( f.x / 0.18 ) );
-  } else {
-    /* Decke mit Leuchten */
-    c = decke;
-    vec2 f = vec2( h.x, h.z );
-    float lampe = 0.0;
-    if ( stil < 0.5 ) lampe = irR( fract( f / vec2( 1.25, 1.2 ) ), vec2( 0.22, 0.25 ), vec2( 0.78, 0.75 ), w );
-    else if ( stil < 1.5 ) lampe = irK( fract( f / 1.5 ), vec2( 0.5 ), 0.12, w / 1.5 );
-    else if ( stil < 2.5 ) lampe = irK( fract( f / 0.9 ), vec2( 0.5 ), 0.08, w / 0.9 );
-    else if ( stil < 3.5 ) lampe = irK( f, vec2( W * 0.5, D * 0.5 ), 0.22, w );
-    else lampe = irK( fract( f / vec2( 1.3, 1.1 ) ), vec2( 0.5 ), 0.16, w / 1.2 );
-    c = mix( c, vec3( 1.0 ), lampe );
-    e += lampe * licht * ( 0.22 + 0.55 * an * ( 0.4 + 0.6 * uIrNacht ) );
-  }
-  /* Moebel: Ebenen von hinten nach vorn, weich ueberblendet.
-     IR_EINFACH laesst sie weg: der Shader uebersetzt sich dann auf einer
-     Intel-Grafik in 0,5 statt 3 Sekunden (gemessen), siehe tempo.js. */
-  float zk;
-#ifndef IR_EINFACH
-  vec2 k; float a;
-  if ( stil < 0.5 ) {
-    bool besprechung = variante < 0.22;
-    zk = clamp( D * 0.78, 1.2, D - 0.15 );
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float schrank = irR( k, vec2( W * irH( s + 2.0 ) * 0.4, 0.0 ), vec2( W * ( 0.55 + 0.4 * irH( s + 3.0 ) ), 1.05 ), w );
-      float pflanze = irK( k, vec2( W * ( 0.15 + 0.7 * irH( s + 4.0 ) ), 1.25 ), 0.32, w );
-      float topf = irR( k, vec2( W * ( 0.15 + 0.7 * irH( s + 4.0 ) ) - 0.18, 0.0 ), vec2( W * ( 0.15 + 0.7 * irH( s + 4.0 ) ) + 0.18, 0.5 ), w );
-      c = mix( c, vec3( 0.62, 0.6, 0.57 ), schrank * step( 0.4, irH( s + 5.0 ) ) );
-      c = mix( c, vec3( 0.25, 0.38, 0.24 ), clamp( pflanze, 0.0, 1.0 ) * step( 0.55, irH( s + 6.0 ) ) );
-      c = mix( c, vec3( 0.2, 0.2, 0.21 ), topf * step( 0.55, irH( s + 6.0 ) ) );
-    }
-    zk = clamp( D * 0.42, 0.8, D - 0.6 );
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      if ( besprechung ) {
-        float tisch = irR( k, vec2( W * 0.12, 0.7 ), vec2( W * 0.88, 0.76 ), w );
-        float bein = irR( k, vec2( W * 0.48, 0.0 ), vec2( W * 0.52, 0.72 ), w );
-        c = mix( c, vec3( 0.36, 0.27, 0.2 ), max( tisch, bein ) );
-      } else {
-        float raster = 1.6, x0 = mod( k.x + raster * irH( s + 8.0 ), raster );
-        float platte = irR( vec2( x0, k.y ), vec2( 0.08, 0.71 ), vec2( 1.48, 0.76 ), w );
-        float wange = irR( vec2( x0, k.y ), vec2( 0.1, 0.0 ), vec2( 0.16, 0.71 ), w ) + irR( vec2( x0, k.y ), vec2( 1.4, 0.0 ), vec2( 1.46, 0.71 ), w );
-        float schirm = irR( vec2( x0, k.y ), vec2( 0.52, 0.82 ), vec2( 1.04, 1.16 ), w );
-        float fuss = irR( vec2( x0, k.y ), vec2( 0.76, 0.76 ), vec2( 0.8, 0.82 ), w );
-        c = mix( c, vec3( 0.86, 0.85, 0.82 ), platte );
-        c = mix( c, vec3( 0.3, 0.31, 0.33 ), clamp( wange + fuss, 0.0, 1.0 ) );
-        c = mix( c, vec3( 0.06, 0.07, 0.08 ), schirm );
-        e += schirm * vec3( 0.25, 0.35, 0.5 ) * ( 0.15 + 0.6 * an * uIrNacht );
-      }
-    }
-    zk = max( 0.35, clamp( D * 0.42, 0.8, D - 0.6 ) - 0.5 );
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float raster = 1.6, x0 = mod( k.x + raster * irH( s + 8.0 ) + 0.18, raster );
-      float lehne = irR( vec2( x0, k.y ), vec2( 0.62, 0.5 ), vec2( 1.06, 1.02 ), w );
-      float sitz = irR( vec2( x0, k.y ), vec2( 0.6, 0.44 ), vec2( 1.08, 0.5 ), w );
-      float bein = irR( vec2( x0, k.y ), vec2( 0.82, 0.05 ), vec2( 0.86, 0.44 ), w );
-      c = mix( c, vec3( 0.11, 0.12, 0.13 ), clamp( lehne + sitz + bein, 0.0, 1.0 ) * step( 0.25, irH( s + 9.0 ) ) );
-    }
-  } else if ( stil < 1.5 ) {
-    zk = D * 0.55;
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float theke = irR( k, vec2( W * 0.22, 0.0 ), vec2( W * 0.78, 1.08 ), w );
-      float kante = irR( k, vec2( W * 0.21, 1.03 ), vec2( W * 0.79, 1.1 ), w );
-      c = mix( c, vec3( 0.82, 0.79, 0.73 ), theke );
-      c = mix( c, vec3( 0.95, 0.94, 0.9 ), kante );
-      float topf = irR( k, vec2( W * 0.06, 0.0 ), vec2( W * 0.06 + 0.5, 0.55 ), w );
-      float blatt = irK( k, vec2( W * 0.06 + 0.25, 1.15 ), 0.5, w );
-      c = mix( c, vec3( 0.22, 0.34, 0.22 ), blatt * step( 0.3, variante ) );
-      c = mix( c, vec3( 0.16, 0.16, 0.17 ), topf * step( 0.3, variante ) );
-    }
-    zk = D * 0.3;
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float pendel = irK( vec2( fract( k.x / 1.4 ) * 1.4, k.y ), vec2( 0.7, RH - 1.0 ), 0.13, w );
-      c = mix( c, vec3( 1.0, 0.95, 0.85 ), pendel );
-      e += pendel * licht * 1.4;
-    }
-  } else if ( stil < 2.5 ) {
-    zk = D * 0.45;
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float art = irH( s + 11.0 );
-      if ( art < 0.4 ) {
-        float x0 = mod( k.x + 0.3, 1.1 );
-        float rumpf = irK( vec2( x0, k.y * 0.55 ), vec2( 0.55, 1.22 * 0.55 ), 0.19, w );
-        float kopf = irK( vec2( x0, k.y ), vec2( 0.55, 1.68 ), 0.1, w );
-        float bein = irR( vec2( x0, k.y ), vec2( 0.47, 0.12 ), vec2( 0.63, 0.92 ), w );
-        float sockel = irR( vec2( x0, k.y ), vec2( 0.35, 0.0 ), vec2( 0.75, 0.12 ), w );
-        vec3 stoff = mix( vec3( 0.18, 0.2, 0.24 ), vec3( 0.62, 0.52, 0.42 ), irH( floor( ( k.x + 0.3 ) / 1.1 ) + s ) );
-        c = mix( c, stoff, clamp( rumpf + bein, 0.0, 1.0 ) );
-        c = mix( c, vec3( 0.88, 0.86, 0.82 ), max( kopf, sockel ) );
-      } else if ( art < 0.75 ) {
-        float stange = irR( k, vec2( 0.2, 1.48 ), vec2( W - 0.2, 1.52 ), w );
-        float zelle = floor( k.x / 0.11 );
-        float kleid = irR( k, vec2( 0.2, 0.62 + 0.25 * irH( zelle + s ) ), vec2( W - 0.2, 1.48 ), w ) * step( 0.25, fract( k.x / 0.11 ) );
-        vec3 stoff = mix( vec3( 0.2, 0.22, 0.27 ), vec3( 0.7, 0.64, 0.56 ), irH( zelle * 1.7 + s ) );
-        c = mix( mix( c, stoff, kleid ), vec3( 0.75 ), stange );
-      } else {
-        float podest = irR( k, vec2( W * 0.15, 0.0 ), vec2( W * 0.85, 0.8 ), w );
-        float stueck = irR( vec2( fract( k.x / 0.45 ), k.y ), vec2( 0.25, 0.8 ), vec2( 0.75, 1.0 + 0.2 * irH( floor( k.x / 0.45 ) + s ) ), w / 0.45 ) * step( 0.8, k.y );
-        c = mix( c, vec3( 0.9, 0.89, 0.86 ), podest );
-        c = mix( c, vec3( 0.36, 0.3, 0.26 ), stueck * step( k.x, W * 0.85 ) * step( W * 0.15, k.x ) );
-      }
-    }
-  } else if ( stil < 3.5 ) {
-    zk = D * 0.55;
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float sofa = irR( k, vec2( W * 0.1, 0.0 ), vec2( W * 0.72, 0.82 ), w + 0.03 );
-      float lampe = irR( k, vec2( W * 0.84 - 0.015, 0.0 ), vec2( W * 0.84 + 0.015, 1.4 ), w );
-      float schirm = irR( k, vec2( W * 0.84 - 0.17, 1.38 ), vec2( W * 0.84 + 0.17, 1.66 ), w );
-      vec3 stoff = mix( vec3( 0.36, 0.38, 0.34 ), vec3( 0.52, 0.36, 0.3 ), variante );
-      c = mix( c, stoff, sofa );
-      c = mix( c, vec3( 0.25 ), lampe );
-      c = mix( c, vec3( 0.95, 0.88, 0.72 ), schirm );
-      e += schirm * licht * ( 0.2 + 1.4 * an * uIrNacht );
-    }
-  } else {
-    zk = D * 0.8;
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float theke = irR( k, vec2( 0.0, 0.0 ), vec2( W, 1.05 ), w );
-      float maschine = irR( k, vec2( W * 0.6, 1.05 ), vec2( W * 0.6 + 0.55, 1.5 ), w );
-      c = mix( c, vec3( 0.3, 0.2, 0.14 ), theke );
-      c = mix( c, vec3( 0.62, 0.62, 0.6 ), maschine );
-    }
-    zk = D * 0.42;
-    if ( zk / rz < t ) {
-      k = vec2( p.x + r.x * zk / rz, p.y + r.y * zk / rz - yB );
-      float x0 = mod( k.x + 0.2, 1.5 );
-      float platte = irR( vec2( x0, k.y ), vec2( 0.4, 0.72 ), vec2( 1.1, 0.76 ), w );
-      float fuss = irR( vec2( x0, k.y ), vec2( 0.73, 0.0 ), vec2( 0.77, 0.72 ), w );
-      float stuhl = irR( vec2( x0, k.y ), vec2( 1.18, 0.0 ), vec2( 1.22, 0.9 ), w ) + irR( vec2( x0, k.y ), vec2( 1.1, 0.44 ), vec2( 1.42, 0.48 ), w );
-      c = mix( c, vec3( 0.86, 0.84, 0.8 ), platte );
-      c = mix( c, vec3( 0.18, 0.17, 0.16 ), clamp( fuss + stuhl, 0.0, 1.0 ) );
-      float kugel = irK( vec2( fract( k.x / 1.5 ) * 1.5, k.y ), vec2( 0.75, RH - 0.75 ), 0.14, w );
-      c = mix( c, vec3( 1.0, 0.9, 0.72 ), kugel );
-      e += kugel * licht * 1.3;
-    }
-  }
-#endif
-  /* Licht im Raum: am Tag gedaempft gegen draussen, nachts an oder aus */
-  float innenTag = stil > 1.5 && stil < 2.5 ? 0.72 : ( stil > 0.5 && stil < 1.5 ? 0.75 : ( stil > 3.5 ? 0.62 : 0.5 ) );
-  /* Nicht jedes Fenster gleich hell: hinten im Buero brennt oft nur eine
-     Lampe. Sonst sah ein Hochhaus nachts aus wie ein Schachbrett. */
-  float daemmig = .40 + .64 * irH( s * 7.71 + 1.3 );
-  float nachtL = mix(.065, ( .80 + .52*warm ) * daemmig, schalter);
-  float L = mix( an * nachtL + ( 1.0 - an ) * 0.025, innenTag * ( 0.5 + 0.5 * an ), tag );
-  /* hinten dunkler - am Tag gegen das Licht von draussen, nachts weg von den Deckenleuchten */
-  L *= 1.0 - mix( 0.25, 0.3, tag ) * clamp( tief, 0.0, 1.0 );
-  vec3 lf = mix( licht, vec3( 1.0 ), tag * 0.6 );
-  vec3 farbe = c * L * lf + e * ( an + 0.25 * tag );
+  float start = stil > 1.5 && stil < 2.5 ? 0.02 : ( stil < 1.5 ? 0.11 : 0.23 ); start += irH( s * 2.71 + 6.73 ) * 0.39;
+  float schalter = smoothstep( start, start + 0.21, uIrNacht ), tag = 1.0 - uIrNacht, warm = irH( s * 1.39 + 0.23 );
+  float hell = max( c.r, max( c.g, c.b ) ), lampe = smoothstep( 0.86, 1.0, hell );
+  /* Tags: eigenes Licht gegen die helle Strasse, vorn faellt Tageslicht herein */
+  float innenTag = stil > 1.5 && stil < 2.5 ? 0.92 : ( stil > 0.5 && stil < 1.5 ? 0.86 : ( stil > 3.5 ? 0.90 : ( stil < 0.5 ? 0.74 : 0.66 ) ) );
+  vec3 tagC = c * mix( vec3( 1.0 ), vec3( 0.93, 0.99, 1.07 ), 1.0 - an ) * ( innenTag * ( 0.45 + 0.55 * an ) ) * ( 1.06 - 0.16 * tief );
+  tagC += c * vec3( 0.80, 0.92, 1.05 ) * 0.34 * exp( -tief * 3.2 );
+  /* Nachts: nicht jedes Fenster gleich hell, sonst saehe ein Hochhaus aus wie ein Schachbrett */
+  float daemmig = stil > 0.5 && stil < 2.5 || stil > 3.5 ? 1.0 : 0.50 + 0.62 * irH( s * 7.71 + 1.3 );
+  vec3 ton = mix( vec3( 1.06, 0.99, 0.90 ), vec3( 1.10, 0.93, 0.74 ), warm ); if ( stil < 0.5 ) ton = mix( vec3( 0.98, 1.0, 1.03 ), ton, step( 0.45, warm ) );
+  vec3 nachtC = c * ton * mix( vec3( 1.0 ), licht, 0.25 ) * ( an * schalter * daemmig * 0.96 + 0.075 );
+  nachtC += c * lampe * an * schalter * daemmig * 1.3;
+  vec3 farbe = mix( nachtC, tagC, tag );
   /* Sichtschutz an der Scheibe: Jalousie (Buero) oder Vorhang (Wohnung) */
-  zk = 0.05;
-  float yWin = p.y + r.y * zk / rz;
-  float xWin = p.x + r.x * zk / rz;
+  float yWin = p.y + r.y * 0.05 / max( r.z, 1e-4 ), xWin = p.x + r.x * 0.05 / max( r.z, 1e-4 );
   if ( stil < 0.5 ) {
-    float anteil = step( irH( s * 5.3 + 2.0 ), 0.34 ) * ( 0.15 + 0.45 * irH( s * 2.9 ) );
-    float jal = smoothstep( H * ( 1.0 - anteil ) - w, H * ( 1.0 - anteil ) + w, yWin ) * step( 0.01, anteil );
-    vec3 lamelle = vec3( 0.62, 0.61, 0.58 ) * ( 0.86 + 0.14 * step( 0.5, fract( yWin * 15.0 ) ) );
-    farbe = mix( farbe, lamelle * mix( an * 0.9 + 0.06, 0.8, tag ), jal );
+    float anteil = step( irH( s * 5.3 + 2.0 ), 0.30 ) * ( 0.15 + 0.45 * irH( s * 2.9 ) );
+    float jal = smoothstep( FH * ( 1.0 - anteil ) - w, FH * ( 1.0 - anteil ) + w, yWin ) * step( 0.01, anteil );
+    vec3 lamelle = vec3( 0.66, 0.65, 0.62 ) * ( 0.80 + 0.20 * mix( smoothstep( 0.15, 0.55, fract( yWin * 18.0 ) ), 0.7, smoothstep( 0.012, 0.04, w ) ) );
+    farbe = mix( farbe, lamelle * mix( an * schalter * 0.75 + 0.05, 0.78, tag ), jal );
   } else if ( stil > 2.5 && stil < 3.5 ) {
-    float links = W * ( 0.18 + 0.2 * irH( s * 4.1 ) ), rechts = W * ( 1.0 - 0.18 - 0.2 * irH( s * 6.7 ) );
+    float links = B * ( 0.12 + 0.16 * irH( s * 4.1 ) ), rechts = B * ( 1.0 - 0.12 - 0.16 * irH( s * 6.7 ) );
     float bahn = max( 1.0 - smoothstep( links - w, links + w, xWin ), smoothstep( rechts - w, rechts + w, xWin ) );
-    vec3 stoff = mix( vec3( 0.86, 0.82, 0.74 ), vec3( 0.55, 0.42, 0.36 ), step( 0.6, irH( s * 8.3 ) ) ) * ( 0.86 + 0.14 * sin( xWin * 26.0 ) );
-    float glimm = an * uIrNacht;
-    farbe = mix( farbe, stoff * mix( 0.06 + 0.9 * glimm, 0.82, tag ) + stoff * licht * glimm * 0.35, bahn );
-    farbe = mix( farbe, vec3( 0.9, 0.88, 0.84 ) * mix( 0.05 + 0.8 * glimm, 0.85, tag ), 0.22 * step( 0.45, irH( s * 9.1 ) ) );
+    vec3 stoff = mix( vec3( 0.86, 0.82, 0.74 ), vec3( 0.55, 0.42, 0.36 ), step( 0.6, irH( s * 8.3 ) ) ) * ( 0.82 + 0.18 * sin( xWin * 46.0 + 2.0 * sin( xWin * 11.0 ) ) );
+    float glimm = an * schalter;
+    farbe = mix( farbe, stoff * mix( 0.05 + 0.62 * glimm, 0.78, tag ) * mix( vec3( 1.0 ), ton, glimm * uIrNacht ), bahn );
   }
   return farbe;
 }
@@ -543,7 +370,7 @@ vec3 irScheibe( inout float alpha ) {
   vec3 r = vIrStrahl;
   vec3 rn = normalize( r );
   float w = irKantenW();
-  float modus = floor( vIrRaum.w + 0.5 );
+  float modus = mod( floor( vIrRaum.w + 0.5 ), 4.0 );
   float cosT = clamp( rn.z, 0.0, 1.0 );
   float fres = 0.04 + 0.62 * pow( 1.0 - cosT, 5.0 );
   vec3 spiegel = irSpiegel( rn );
@@ -555,7 +382,7 @@ vec3 irScheibe( inout float alpha ) {
   alpha = 1.0;
   if ( modus > 1.5 ) return irNische( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, w );
   /* Stil 5: Milchglas (Oberlichter) - weich, nachts warm von innen */
-  if ( floor( vIrRaum.z + 0.5 ) > 4.5 ) {
+  if ( mod( floor( vIrRaum.z + 0.5 ), 32.0 ) == 5.0 ) {
     float an = step( irH( floor( vIrMass.w + 0.5 ) * 2.3 + 0.7 ), 0.7 );
     /* dunkel getoent wie das Glas der Schaufenster, mit Schimmer von innen */
     vec3 milch = mix( vec3( 0.10, 0.105, 0.11 ), vec3( 0.17, 0.175, 0.18 ), vIrLokal.y / max( vIrMass.y, 0.1 ) );
@@ -565,7 +392,11 @@ vec3 irScheibe( inout float alpha ) {
     vec3 nachtFarbe = mix( vec3( 0.03 ), vIrLicht * 0.3, an );
     return mix( tagFarbe, nachtFarbe, uIrNacht );
   }
-  irAuftrag( r, vIrLokal, vIrMass, vIrRaum, vIrLicht, spiegel, clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + mix( 0.34, 0.10, uIrNacht ), 0.0, 0.92 ), 1.0 );
+  /* Geht ein Raum ueber mehrere Scheiben, stecken Versatz und Breite (je 10 cm) in Stil und Modus */
+  vec2 irO = vIrLokal; vec4 irM = vIrMass, irQ = vIrRaum; float irB = floor( ( vIrRaum.w + 0.5 ) * 0.25 ), irX = floor( ( vIrRaum.z + 0.5 ) / 32.0 );
+  irQ.z = mod( floor( vIrRaum.z + 0.5 ), 32.0 ); if ( irB > 0.5 ) { irO.x += irX * 0.1; irM.x = irB * 0.1; }
+  float irL = irQ.z > 0.5 && irQ.z < 2.5 || irQ.z > 3.5 ? 0.0 : 1.0;
+  irAuftrag( r, irO, irM, irQ, vIrLicht, spiegel, clamp( fres * ( 1.0 - 0.55 * uIrNacht ) + mix( 0.12 + 0.13 * irL, 0.05, uIrNacht ), 0.0, 0.92 ), 1.0 );
   return vec3( 0.0 );
 }
 `;
@@ -585,7 +416,7 @@ vec3 irScheibe( inout float alpha ) {
     IR_PATCH.materialien.add(material);
     material.onBeforeCompile = (sh) => {
       sh.uniforms.uIrNacht = IR_UNIFORMS.uIrNacht;
-      sh.uniforms.uIrHimmel = IR_UNIFORMS.uIrHimmel;
+      sh.uniforms.uIrHimmel = IR_UNIFORMS.uIrHimmel; sh.uniforms.uIrAtlas = IR_UNIFORMS.uIrAtlas; sh.uniforms.uIrAtlas2 = IR_UNIFORMS.uIrAtlas2; sh.uniforms.uIrTiefe = IR_UNIFORMS.uIrTiefe;
       sh.vertexShader = IR_VERT_KOPF + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + IR_VERT_RUMPF);
       sh.fragmentShader = (IR_PATCH.einfach ? '#define IR_EINFACH\n' : '') + IR_FRAG_KOPF + (ex.fragKopf || '') + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -603,6 +434,16 @@ vec3 irScheibe( inout float alpha ) {
     material.customProgramCacheKey = () => 'innenraum-' + key + (IR_PATCH.einfach ? '-einfach' : '');
     material.userData.innenraum = true;
     return material;
+  }
+  /* Bilder der Raeume: gepackt fuer die Grafikkarte, sonst halb so gross als WebP */
+  function ladeRaeume(renderer, klein) {
+    const setze = (k, t) => { const alt = IR_UNIFORMS[k].value; IR_UNIFORMS[k].value = t; if (alt) alt.dispose(); };
+    const bild = (u, fertig) => new THREE.TextureLoader().load(u, fertig, undefined, () => {});
+    const art = (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; return t; };
+    const webp = (n) => bild('assets/raeume' + n + '.webp?v=31200', (t) => setze(n > 1 ? 'uIrAtlas2' : 'uIrAtlas', art(t)));
+    bild('assets/raeume-t.webp?v=31200', (t) => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.format = THREE.LuminanceFormat; setze('uIrTiefe', t); });
+    let L = null; if (!klein && THREE.KTX2Loader && renderer.capabilities.isWebGL2 && window.Worker) try { L = new THREE.KTX2Loader().setTranscoderPath('lib/pack/').setWorkerLimit(1).detectSupport(renderer); } catch (e) { L = null; }
+    for (const n of [1, 2]) if (L) L.load('assets/raeume' + n + '.ktx2?v=31200', (t) => setze(n > 1 ? 'uIrAtlas2' : 'uIrAtlas', art(t)), undefined, () => webp(n)); else webp(n);
   }
   /* Je Bild aus dem Spiel: nacht 0..1, himmel die Hintergrundfarbe. */
   function setzeInnenraumLicht(nacht, himmel) {
@@ -622,7 +463,7 @@ vec3 irScheibe( inout float alpha ) {
       f.n.push(nx, 0, nz);
       f.lo.push(u, v);
       f.ma.push(b, h, raum.D, raum.seed);
-      f.ra.push(raum.yB, raum.yD, raum.stil, raum.modus);
+      f.ra.push(raum.yB, raum.yD, raum.stil + 32 * Math.round((raum.x0 || 0) * 10), raum.modus + 4 * Math.round((raum.B || 0) * 10));
       const L = raum.licht || [1, 1, 1];
       f.li.push(L[0], L[1], L[2]);
     }
@@ -648,15 +489,6 @@ vec3 irScheibe( inout float alpha ) {
   ];
   innenraumPatch(materials.innenGlas, 'turm');
   for (const k of ['innenGlas', 'fassadenGlas']) if (materials[k]) materials[k].defines = Object.assign(materials[k].defines || {}, { GLANZ_OHNE_UMGEBUNG: '' });
-  /* Lobby-Pflanze: ein grober Busch ueber dem Topf (einmal erzeugt). */
-  const busch = (() => {
-    /* Lange Blaetter, die aus der Mitte aufsteigen und ueberhaengen */
-    const P = [], g = new THREE.BufferGeometry(); let s = 11; const zf = () => (s = s * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < 17; i++) { const w = i * 2.4 + zf() * .5, hoch = .35 + zf() * .75, l = .52 + zf() * .30, b = .056 + zf() * .034, co = Math.cos(w), si = Math.sin(w), Q = [];
-      for (let k = 0; k <= 2; k++) { const t = k / 2, r = .04 + l * t * (.55 + .45 * t) * (1.15 - hoch * .55), y = -.36 + hoch * 1.05 * t - .42 * t * t * t, br = b * Math.sin(Math.PI * Math.min(1, .22 + t * .78)) + .004; Q.push([co * r - si * br, y, si * r + co * br], [co * r + si * br, y, si * r - co * br]); }
-      for (let k = 0; k < 2; k++) { const a = Q[k * 2], c = Q[k * 2 + 1], d = Q[k * 2 + 2], e = Q[k * 2 + 3]; for (const T of [[a, d, c], [c, d, e], [a, c, d], [c, e, d]]) for (const v of T) P.push(...v); } }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
-  })();
   /* Rueckspruenge ueber einem Hochhaus im selben Stil: gleiche Scheiben mit
      Raeumen dahinter, gleiche Pfeiler und Baender, aber ohne Lobby.
      stufen: [{ w, h, d, y }], y ueber dem Fuss der Gruppe. */
@@ -671,7 +503,7 @@ vec3 irScheibe( inout float alpha ) {
     const auf = opt && opt.auf;
     if (![w, h, d].every(Number.isFinite) || Math.min(w, h, d) <= 0) throw new Error('Invalid tower dimensions');
     const kind = ((variant % TOWERS.length) + TOWERS.length) % TOWERS.length, style = TOWERS[kind];
-    const solid = auf ? auf.solid : new Batch(), glazing = auf ? auf.glazing : fensterStapel(), rooms = new Batch(), lamps = auf ? auf.lamps : new Batch();
+    const solid = auf ? auf.solid : new Batch(), glazing = auf ? auf.glazing : fensterStapel(), lamps = auf ? auf.lamps : new Batch();
     if (auf) solid.oy = glazing.oy = lamps.oy = opt.y;
     const group = new THREE.Group();
     const lobby = auf ? 0 : Math.min(4.2, h * 0.18), floors = Math.max(1, Math.floor((h - lobby) / 3.15));
@@ -680,7 +512,7 @@ vec3 irScheibe( inout float alpha ) {
     // Real space behind the glass: the opaque core is recessed by several
     // metres. Collision remains the original closed building envelope.
     solid.box(w - roomDepth * 2, h - 0.12, d - roomDepth * 2, 0, (h - 0.12) / 2, 0, 0x696963);
-    solid.box(w, 0.12, d, 0, 0.06, 0, 0x8c8b83);
+    solid.box(w - 0.06, 0.12, d - 0.06, 0, 0.06, 0, 0x8c8b83); // 3 cm zurueck: lag genau in der Sockelflaeche und flimmerte
     solid.box(w, 0.12, d, 0, h - 0.06, 0, 0x494b51); // exact walkable roof; no invisible crown
     for (let floor = 0; floor <= floors; floor++) {
       const y = lobby + floor * rise;
@@ -708,10 +540,7 @@ vec3 irScheibe( inout float alpha ) {
         const [px, pz] = local(x, depth / 2 - inset); solid.leiste(bw, bh, bd, px, y, pz, color, ry, bh > bw);
       };
       const scheibe = (bw, bh, x, y, raum) => {
-        const [px, pz] = local(x, depth / 2 - 0.015); fensterInStapel(glazing, bw, bh, px, y, pz, ry, raum);
-      };
-      const inside = (batch, bw, bh, bd, x, y, inset, color) => {
-        const [px, pz] = local(x, depth / 2 - inset); batch.box(bw, bh, bd, px, y, pz, color, ry);
+        const [px, pz] = local(x, depth / 2 - 0.15); fensterInStapel(glazing, bw, bh, px, y, pz, ry, raum);
       };
       const cols = Math.max(2, Math.floor((width - 0.5) / (kind === 1 ? 2.9 : 2.5)));
       const step = (width - 0.5) / cols;
@@ -719,13 +548,15 @@ vec3 irScheibe( inout float alpha ) {
       const band = [0.46, 0.98, 0.79, 1.06][kind];
       for (let col = 0; col < cols; col++) {
         const x = -width / 2 + 0.25 + (col + 0.5) * step;
+        /* Ein Raum reicht ueber drei Scheiben: Grossraumbueros und Hallen statt Zellen */
+        const gr = Math.floor(col / 3), in3 = Math.min(3, cols - gr * 3), x0 = (col - gr * 3) * step, breit3 = in3 * step - column;
         if (!auf) scheibe(step - column, lobby - 0.18, x, lobby / 2,
-          { D: roomDepth, yB: -0.09, yD: lobby - 0.09, stil: 1, modus: 3, seed: (turmHash + face * 31 + col) % 997, licht });
+          { D: 6, yB: -0.09, yD: lobby - 0.09, stil: 1, modus: 1, x0, B: breit3, seed: (turmHash + face * 31 + gr * 5) % 997, licht });
         for (let floor = 0; floor < floors; floor++) {
           const base = lobby + floor * rise, y = base + rise / 2;
           scheibe(step - column, rise - band, x, y, {
-            D: roomDepth - 0.08, yB: 0.16 - band / 2, yD: rise - band / 2 - 0.1, stil: 0, modus: 1,
-            seed: (turmHash * 3 + floor * 11 + col * 7 + face * 3 + kind * 17) % 997, licht });
+            D: 7, yB: 0.16 - band / 2, yD: rise - band / 2 - 0.1, stil: 0, modus: 1, x0, B: breit3,
+            seed: (turmHash * 3 + floor * 11 + gr * 23 + face * 3 + kind * 17) % 997, licht });
         }
       }
       // Profilierte Pfeiler, Glasbänder und gestaffelte Lichtkämme.
@@ -775,50 +606,19 @@ vec3 irScheibe( inout float alpha ) {
       if (auf) continue;
       // Stone plinth instead of the thin base trim: the lobby stands on it.
       bar(width, 0.45, 0.12, 0, 0.225, 0.06, sockel);
-      /* Lobby: beleuchtete Steinwand am Kern, Lichtbaender unter der
-         Decke, Pflanzen; vorn Empfang und Portal, an den anderen Seiten
-         Sitzgruppen. Alles innerhalb der Kiste, nichts beruehrt das Glas. */
-      const kern = width - roomDepth * 2;
-      if (kern > 1.2) {
-        inside(rooms, kern * 0.72, lobby - 1.05, 0.05, 0, 0.12 + (lobby - 1.05) / 2 + 0.35, roomDepth - 0.025, wandStein);
-        inside(lamps, kern * 0.72, 0.04, 0.03, 0, lobby - 0.42, roomDepth - 0.06, 0xfff0d6);
-        /* Holzlamellen vor der Steinwand, dazwischen ein grosses Bild */
-        const tafel = (bw, bh, x, y, inset, color) => { const [px, pz] = local(x, depth / 2 - inset); rooms.panel(bw, bh, px, y, pz, color, ry); };
-        const wb = kern * .72, latten = Math.min(26, Math.max(8, Math.round(wb / .34))), bild = Math.min(wb * .34, 2.6), my = 0.12 + (lobby - 1.05) / 2 + 0.35, hy = lobby - 1.15;
-        for (let i = 0; i < latten; i++) { const x = -wb / 2 + (i + .5) * wb / latten; if (Math.abs(x) < bild / 2 + .12) continue; tafel(.10, hy, x, my, roomDepth - .075, i % 3 ? 0x7a5236 : 0x6b4630); }
-        tafel(bild, hy * .62, 0, my, roomDepth - .078, 0x20262b);
-        const toene = [[0xc9723b, 0x2f5d73, 0xe4d3ae], [0x3f6f5a, 0xd9b04f, 0xe8e2d2], [0x8a3f4b, 0x25384f, 0xd8c3a0]][(kind + face) % 3];
-        tafel(bild * .90, hy * .24, 0, my + hy * .17, roomDepth - .096, toene[0]); tafel(bild * .42, hy * .28, -bild * .24, my - hy * .12, roomDepth - .096, toene[1]); tafel(bild * .42, hy * .28, bild * .24, my - hy * .12, roomDepth - .096, toene[2]);
-      }
-      inside(lamps, width - 1.0, 0.02, 0.1, 0, lobby - 0.03, roomDepth * 0.45, 0xf6f2ea);
-      for (const sx of [-1, 1]) {
-        const px = sx * (width / 2 - 0.85);
-        if (Math.abs(px) < 1.2) continue;
-        inside(rooms, 0.55, 0.6, 0.55, px, 0.42, roomDepth * 0.5, 0x2b2e31);
-        const [bx, bz] = local(px, depth / 2 - roomDepth * 0.5);
-        rooms.geometry(busch, 0x47603e, new THREE.Matrix4().makeTranslation(bx, 1.2, bz));
-      }
       if (face === 0) {
-        inside(rooms, Math.min(3.2, width * 0.3), 1.0, 0.7, 0, 0.62, roomDepth * 0.58, 0xd6cec0);
-        inside(rooms, Math.min(3.3, width * 0.31), 0.05, 0.76, 0, 1.145, roomDepth * 0.58, 0xf0ece4);
         // Portal: dark jambs and lintel around the door; the door is the lobby glass.
         // 4 mm behind the column face and below the floor band: no shared plane.
         const sturz = lobby - band / 2 - 0.18;
         for (const sx of [-1, 1]) bar(0.2, sturz - 0.16 - 0.45, 0.14, sx * (doorW / 2 + 0.1), 0.45 + (sturz - 0.16 - 0.45) / 2, 0.074, portal);
         bar(doorW + 0.4, 0.32, 0.14, 0, sturz, 0.074, portal);
         bar(0.05, sturz - 0.16 - 0.45, 0.038, 0, 0.45 + (sturz - 0.16 - 0.45) / 2, 0.031, portal);
-      } else if (width > 5) {
-        for (const sx of [-1, 1]) inside(rooms, Math.min(1.8, width * 0.18), 0.42, 0.7, sx * width * 0.2, 0.33, roomDepth * 0.55, 0x34383d);
-        inside(rooms, 0.8, 0.36, 0.6, 0, 0.3, roomDepth * 0.55, 0x6b5a48);
       }
     }
     if (auf) return null;
-    const interior = new THREE.LOD(); interior.name = 'OfficeDetails';
-    interior.addLevel(rooms.mesh(materials.stone, 'OfficeFurniture'), 0);
-    interior.addLevel(new THREE.Group(), 64);      // Empfang und Sitzgruppen hinter getoentem Glas
     const panes = new THREE.Mesh(fensterGeometrie(glazing), materials.innenGlas);
     panes.name = 'Glazing'; panes.castShadow = false; panes.receiveShadow = true; panes.renderOrder = 2;
-    group.add(solid.mesh(materials.stone, 'Structure'), panes, lamps.mesh(materials.light, 'OfficeLights'), interior);
+    group.add(solid.mesh(materials.stone, 'Structure'), panes, lamps.mesh(materials.light, 'OfficeLights'));
     group.name = 'WEB_HERO_Hochhaus_' + style.name;
     group.userData = { visualKind: 'tower', variant: kind, floors: floors + 1, roofHeight: h,
       footprint: { width: w, depth: d }, roomDepth, source: 'native-geometry' };
@@ -866,11 +666,14 @@ vec3 irScheibe( inout float alpha ) {
   const enamel = Object.assign(new THREE.MeshPhongMaterial({vertexColors:true, shininess:74, specular:0x93a7bd}),{defines:{GLANZ_LACK:''}});
   function carSpec(kind) {
     const premium=editions[kind-3], sport=kind===3, suv=kind===5;
-    const spec=premium || {name:['Fastback','Crossover','Sportkombi'][kind],
-      roof:1.98,hip:.96,belt:1.13,nose:kind===1?.99:.91,a:.62,c:[-1,-1.23,-1.46][kind],
-      tail:-1.65,width:.78,leather:0x3b4149};
+    /* Masse wie bei echten Wagen (3.12): Limousine, Crossover, Kombi. Vorher waren
+       alle drei 1,98 m hoch und sahen aus wie Lieferwagen. */
+    const spec=premium || [
+      {name:'Fastback',roof:1.68,hip:.705,belt:1.02,nose:.82,a:.34,c:-.98,tail:-1.94,width:.715,foot:1.10,leather:0x3b4149,seatZ:-.02},
+      {name:'Crossover',roof:1.80,hip:.80,belt:1.10,nose:.94,a:.40,c:-1.50,tail:-2.06,width:.745,foot:1.10,leather:0x4a4038,seatZ:.03,rad:.368,art:'suv'},
+      {name:'Sportkombi',roof:1.70,hip:.715,belt:1.02,nose:.82,a:.34,c:-1.76,tail:-2.10,width:.725,foot:1.10,leather:0x2f3439,seatZ:-.02}][kind];
     // Vorn ist +z, links also +x: dort sitzt der Fahrer.
-    const seat={x:.44,y:spec.hip,z:premium?-.065:.12};
+    const seat={x:.44,y:spec.hip,z:premium?-.065:spec.seatZ};
     const wheel={x:seat.x,y:seat.y+.276,z:seat.z+.437,r:.174,tilt:.32};
     return {...spec,premium:!!premium,sport,suv,seat,wheel};
   }
@@ -1120,7 +923,7 @@ vec3 irScheibe( inout float alpha ) {
     parts.forEach((geo, i) => { const m = new THREE.Mesh(geo, mats[i]); m.name = ['Body', 'Trim', 'Windows', 'LED'][i]; m.castShadow = i < 2; m.receiveShadow = true; g.add(m); });
     for (const sx of [-1, 1]) for (const z of [1.36, -1.36]) {
       const steer = new THREE.Group(), roll = new THREE.Mesh(neu ? radNeu(spec) : spec.premium ? premiumWheel(kind) : wheel(), materials.trim);
-      steer.position.set(sx * (neu ? 0.852 : 0.93), 0.35, z); steer.add(roll); g.add(steer);
+      steer.position.set(sx * (neu ? 0.826 : 0.93), spec.rad || 0.35, z); steer.add(roll); g.add(steer);
       steer.name = (z > 0 ? 'Front' : 'Rear') + (sx < 0 ? 'Left' : 'Right');
       wheels.push({ steer, roll, front: z > 0 });
     }
@@ -1213,8 +1016,11 @@ vec3 irScheibe( inout float alpha ) {
 
   const fleetWheelCache = new Map();
   function fleetWheels(g, width, front, rear, radius) {
-    if (!fleetWheelCache.has(radius)) fleetWheelCache.set(radius,
-      wheel().clone().scale(1.15, radius / 0.35, radius / 0.35));
+    if (!fleetWheelCache.has(radius)) {
+      const gr = KA && typeof window !== 'undefined' && window.CITY_GROSS312, k = radius / .35;
+      if (gr) { const r = KA.rad(THREE, 'van', 1), f = KA.rad(THREE, 'van', .3); r.scale(1.2, k, k); f.scale(1.2, k, k); r.userData.fernForm = f; fleetWheelCache.set(radius, r); }
+      else fleetWheelCache.set(radius, wheel().clone().scale(1.15, k, k));
+    }
     const wheels = [];
     for (const z of [front, rear]) for (const side of [-1, 1]) {
       const steer = new THREE.Group(), roll = new THREE.Mesh(fleetWheelCache.get(radius), materials.trim);
@@ -1224,6 +1030,7 @@ vec3 irScheibe( inout float alpha ) {
     }
     return wheels;
   }
+  const LEER = { box() {}, softBox() {}, panel() {}, quad() {}, beam() {} };
   const signCache = new Map();
   function fleetSign(g, text, w, h, x, y, z, ry = 0) {
     if (typeof document === 'undefined') return;
@@ -1240,11 +1047,14 @@ vec3 irScheibe( inout float alpha ) {
     m.name = 'FleetSign'; m.position.set(x, y, z); m.rotation.y = ry; g.add(m);
   }
   function createAmbulance() {
-    const g = new THREE.Group(), body = new Batch(), glass = new Batch(), trim = new Batch(), leds = new Batch(), tail = new Batch();
+    const GR = KA && typeof window !== 'undefined' && window.CITY_GROSS312, neu = GR ? GR.rettung(THREE) : null;
+    const g = new THREE.Group(), body = neu ? LEER : new Batch(), glass = neu ? LEER : new Batch(), trim = new Batch(), leds = neu ? LEER : new Batch(), tail = neu ? LEER : new Batch();
+    const aussen = neu ? LEER : trim, sb = neu ? neu.seite : 1.039;   // Haut seit 3.12 aus gross312.js
     const white = 0xdce2df, red = 0xc04b37, dark = 0x27333a;
     // A separate hollow cab and chamfered patient module, with a real sill.
     body.softBox(2.06, 1.87, 3.24, 0, 1.365, -0.85, white);
-    loft(body, [[1.98, 0.94, 0.44, 1.17], [2.62, 0.88, 0.49, 1.02]], white);
+    if (!neu) loft(body, [[1.98, 0.94, 0.44, 1.17], [2.62, 0.88, 0.49, 1.02]], white);
+    else { trim.box(1.7, .10, 1.75, 0, .58, 1.50, dark); trim.box(1.86, 1.5, .05, 0, 1.30, .70, 0x3a454c); }
     body.softBox(1.91, 0.12, 1.13, 0, 2.05, 1.30, white);
     body.box(1.9, 0.1, 1.85, 0, 0.58, 1.54, dark);
     for (const sx of [-1, 1]) {
@@ -1254,27 +1064,27 @@ vec3 irScheibe( inout float alpha ) {
       glass.quad([sx * 0.918, 1.22, 0.83], [sx * 0.918, 1.98, 0.83],
         [sx * 0.918, 1.98, 1.81], [sx * 0.918, 1.22, 2.16], 0xb7d6db);
       body.box(0.026, 0.26, 3.05, sx * 1.039, 1.14, -0.86, red);
-      trim.box(0.027, 0.07, 4.72, sx * 1.04, 0.60, -0.02, 0xe6d187);
-      trim.box(0.065, 0.29, 0.20, sx * 1.07, 1.71, 1.95, dark);
-      trim.box(0.03, 0.08, 0.20, sx * 0.963, 1.17, 1.04, dark);
+      aussen.box(0.027, 0.07, 4.72, sx * 1.04, 0.60, -0.02, 0xe6d187);
+      aussen.box(0.065, 0.29, 0.20, sx * 1.07, 1.71, 1.95, dark);
+      aussen.box(0.03, 0.08, 0.20, sx * 0.963, 1.17, 1.04, dark);
       leds.box(0.39, 0.11, 0.035, sx * 0.65, 0.97, 2.625, 0xe0edf2);
       tail.box(0.13, 0.30, 0.026, sx * 0.85, 0.93, -2.483, 0xffffff);
       // Six-arm emergency-service symbol, no third-party logo texture.
       for (const angle of [0, Math.PI / 3, -Math.PI / 3]) {
         const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle);
-        trim.geometry(box, 0x2f6883, new THREE.Matrix4().compose(new THREE.Vector3(sx * 1.042, 1.72, -0.68), q,
+        trim.geometry(box, 0x2f6883, new THREE.Matrix4().compose(new THREE.Vector3(sx * (sb + .003), neu ? 1.78 : 1.72, neu ? -1.12 : -0.68), q,
           new THREE.Vector3(0.012, 0.53, 0.15)));
       }
       // Patient module rear doors and handles.
-      trim.box(0.83, 0.55, 0.026, sx * 0.50, 1.88, -2.483, 0x526b73);
-      trim.box(0.035, 0.25, 0.035, sx * 0.08, 1.31, -2.497, 0x92a5aa);
-      fleetSign(g, 'RETTUNG 112', 1.35, 0.24, sx * 1.051, 2.11, -0.72, sx * Math.PI / 2);
+      aussen.box(0.83, 0.55, 0.026, sx * 0.50, 1.88, -2.483, 0x526b73);
+      aussen.box(0.035, 0.25, 0.035, sx * 0.08, 1.31, -2.497, 0x92a5aa);
+      fleetSign(g, 'RETTUNG 112', 1.35, 0.24, sx * (sb + .012), neu ? 1.42 : 2.11, neu ? -1.12 : -0.72, sx * Math.PI / 2);
     }
     glass.quad([-0.87, 1.23, 2.24], [0.87, 1.23, 2.24], [0.87, 1.99, 1.90], [-0.87, 1.99, 1.90], 0xa7c6cc);
-    trim.box(0.035, 1.69, 0.025, 0, 1.34, -2.498, dark);
-    trim.box(1.66, 0.18, 0.10, 0, 0.46, 2.64, dark);
-    trim.box(0.86, 0.25, 0.03, 0, 0.90, 2.638, dark);
-    for (let i = 0; i < 4; i++) trim.box(0.78, 0.014, 0.015, 0, 0.82 + i * 0.055, 2.659, 0x869a9f);
+    aussen.box(0.035, 1.69, 0.025, 0, 1.34, -2.498, dark);
+    aussen.box(1.66, 0.18, 0.10, 0, 0.46, 2.64, dark);
+    aussen.box(0.86, 0.25, 0.03, 0, 0.90, 2.638, dark);
+    for (let i = 0; i < 4; i++) aussen.box(0.78, 0.014, 0.015, 0, 0.82 + i * 0.055, 2.659, 0x869a9f);
     // Die Kabine endet vor dem Patientenraum. Dieselben Anker bestimmen
     // das Lenkrad und beide Hände der Sanitäterin.
     const seat={x:.44,y:1.168,z:1.168,scale:.865};
@@ -1286,29 +1096,34 @@ vec3 irScheibe( inout float alpha ) {
     trim.box(.198,.057,.009,-.39,1.427,1.783,0x58bee8);
     for(let i=0;i<4;i++)trim.box(.019,.017,.013,-.238+i*.037,1.391,1.771,i===0?0xc85645:0x4ca281);
     g.userData.cockpit=ambulance;
-    g.add(body.mesh(materials.trim, 'AmbulanceBody'), trim.mesh(materials.trim, 'AmbulanceEquipment'),
+    if (neu) { const teil = (geo, mat, name, sch) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = !!sch; m.receiveShadow = true; g.add(m); }; teil(neu.haut, enamel, 'AmbulanceBody', true); teil(neu.zier, materials.trim, 'AmbulanceTrim', true); g.add(trim.mesh(materials.trim, 'AmbulanceEquipment')); teil(neu.glas, materials.glass, 'AmbulanceCabGlass'); teil(neu.licht, materials.light, 'AmbulanceLED'); }
+    else g.add(body.mesh(materials.trim, 'AmbulanceBody'), trim.mesh(materials.trim, 'AmbulanceEquipment'),
       glass.mesh(materials.glass, 'AmbulanceCabGlass'), leds.mesh(materials.light, 'AmbulanceLED'));
     const beacons = new THREE.Group();
     for (const sx of [-1, 1]) {
       const b = new Batch();
-      b.box(0.49, 0.13, 0.26, sx * 0.32, 2.39, 0.52, 0x458df2);
-      b.box(0.10, 0.11, 0.21, sx * 0.98, 2.17, -2.10, 0x458df2);
+      b.box(0.49, 0.13, 0.26, sx * 0.32, neu ? 2.47 : 2.39, 0.52, 0x458df2);
+      b.box(neu ? 0.30 : 0.10, 0.11, 0.21, sx * (neu ? .70 : 0.98), neu ? 2.46 : 2.17, -2.10, 0x458df2);
       beacons.add(b.mesh(materials.light, 'BlueBeacon'));
     }
     g.add(beacons); g.userData.blaulicht = beacons;
     g.userData.fahrerSitz = seat;
     const brake = new THREE.MeshBasicMaterial({ color: 0x8d292b });
-    g.add(tail.mesh(brake, 'BrakeLights'));
+    if (neu) { const m = new THREE.Mesh(neu.brems, brake); m.name = 'BrakeLights'; g.add(m); } else g.add(tail.mesh(brake, 'BrakeLights'));
     g.userData.cityMotion = { wheels: fleetWheels(g, 2.1, 1.76, -1.64, 0.41), brake, speed: 0, yaw: null, steering: 0, radius: 0.41 };
     g.userData.collisionHull = { halfWidth: 1.12, halfLength: 2.72, roof: 2.46 };
     g.userData.visualKind = 'modern-ambulance';
     return g;
   }
-  let busZahl = 0;
+  let busZahl = 0; const busInnen = new Map();
   function createBus(type, color) {
-    const g = new THREE.Group(), body = new Batch(), interior = new Batch(), glass = new Batch(), light = new Batch(); if (KA) body.fase = .03;
+    const GR = KA && typeof window !== 'undefined' && window.CITY_GROSS312;
+    const g = new THREE.Group(), body = GR ? LEER : new Batch(), interior = new Batch(), glass = GR ? LEER : new Batch(), light = new Batch(); if (KA) body.fase = .03;
     const L = type.laenge, B = type.breite, front = L / 2;
-    const paint = new THREE.Color(color).lerp(new THREE.Color(0x34474b), 0.42).getHex();
+    const paint = GR ? new THREE.Color(color).lerp(new THREE.Color(0x2c4046), 0.16).multiplyScalar(.86).getHex() : new THREE.Color(color).lerp(new THREE.Color(0x34474b), 0.42).getHex();
+    /* Haut seit 3.12 aus gross312.js; Boden, Sitze, Stangen und Fahrplatz bleiben diese hier. */
+    const neu = GR ? GR.bus(THREE, type, paint) : null;
+    const mitschrift = []; if (neu) for (const art of ['box', 'softBox']) { const roh = interior[art].bind(interior); interior[art] = (...q) => { mitschrift.push(q); roh(...q); }; }
     const floor = 0.57, seatY = 1.12, windowBottom = 1.16, windowTop = 2.43;
     // The aisle is hollow. No full body box through passengers' legs.
     body.softBox(B, 0.20, L, 0, 0.44, 0, 0x394750);
@@ -1362,14 +1177,25 @@ vec3 irScheibe( inout float alpha ) {
       for (const dz of [-0.48, 0, 0.48]) body.box(0.013, 1.78, 0.028, -B / 2 - 0.004, 1.42, z + dz, 0x28383f);
       interior.box(0.25, 0.012, 0.91, 0.20 - B / 2, floor + 0.006, z, 0xd8bd62);
     }
+    if (neu) {
+      for (const z of neu.raeder) for (const sx of [-1, 1]) interior.box(.36, .52, 1.12, sx * (B / 2 - .22), .80, z, 0x3d474b);   // Radkaesten
+      const teil = (geo, mat, name, sch) => { const m = new THREE.Mesh(geo, mat); m.name = name; m.castShadow = !!sch; m.receiveShadow = true; g.add(m); return m; };
+      teil(neu.haut, enamel, 'BusShell', true); teil(neu.zier, materials.trim, 'BusTrim', true); const innenKey = L + '|' + B; if (!busInnen.has(innenKey)) { const grob = new Batch(); for (const q of mitschrift) if (Math.max(q[0], q[1], q[2]) > .3) grob.box(...q.slice(0, 7)); const a = interior.finish(); a.userData.fernForm = grob.finish(); busInnen.set(innenKey, [a, light.finish()]); }
+      teil(busInnen.get(innenKey)[0], materials.stone, 'BusInterior'); teil(busInnen.get(innenKey)[1], materials.light, 'BusCeilingLights'); teil(neu.glas, materials.glass, 'BusGlass'); teil(neu.licht, materials.light, 'DaytimeLED');
+      const brake = new THREE.MeshBasicMaterial({ color: 0x8d292b }); teil(neu.brems, brake, 'BrakeLights'); g.userData.busTuer = neu.tuer;
+      g.userData.cityMotion = { wheels: fleetWheels(g, B, neu.raeder[0], neu.raeder[1], 0.46), brake, speed: 0, yaw: null, steering: 0, radius: 0.46 };
+      g.userData.visualKind = 'modern-bus'; g.userData.collisionHull = { halfWidth: B / 2 + 0.09, halfLength: L / 2 + 0.1, roof: 2.72 };
+    } else {
     g.add(body.mesh(materials.trim, 'BusShell'), interior.mesh(materials.stone, 'BusInterior'),
       glass.mesh(materials.glass, 'BusGlass'), light.mesh(materials.light, 'BusCeilingLights'));
     const wheels = fleetWheels(g, B, front - 1.3, -front + 1.6, 0.46);
     // Reuse the existing vehicle motion and conservative collision envelope.
     finishUtilityVehicle(g, type, paint, wheels);
+    }
     g.userData.sitzplaetze = seats; g.userData.floorHeight = floor;
-    if (KA) { const n = busZahl++ % 3; for (const s of [-1, 1]) g.add(KA.tafel(THREE, 'b' + (n + (s > 0 ? 1 : 0)) % 3, 2.7, .50, s * (B / 2 + .014), .80, -1.0, s * Math.PI / 2)); g.add(KA.tafel(THREE, 'b' + (n + 2) % 3, B - .5, .50, 0, .92, -front - .012, Math.PI)); }
-    fleetSign(g, 'M4  CENTRAL', 1.55, 0.19, 0, 2.573, front + 0.008);
+    if (neu) { const n = busZahl++ % 3; g.add(KA.tafel(THREE, 'b' + (n + 1) % 3, 2.7, .48, B / 2 + .012, .80, -1.0, Math.PI / 2), KA.tafel(THREE, 'b' + n, 1.74, .32, -B / 2 - .012, .80, 1.16, -Math.PI / 2), KA.tafel(THREE, 'b' + (n + 2) % 3, 1.90, .46, 0, 1.12, -front - .014, Math.PI)); }
+    else if (KA) { const n = busZahl++ % 3; for (const s of [-1, 1]) g.add(KA.tafel(THREE, 'b' + (n + (s > 0 ? 1 : 0)) % 3, 2.7, .50, s * (B / 2 + .014), .80, -1.0, s * Math.PI / 2)); g.add(KA.tafel(THREE, 'b' + (n + 2) % 3, B - .5, .50, 0, .92, -front - .012, Math.PI)); }
+    if (neu) fleetSign(g, 'M4  CENTRAL', 1.55, 0.19, ...neu.anzeige); else fleetSign(g, 'M4  CENTRAL', 1.55, 0.19, 0, 2.573, front + 0.008);
     fleetSign(g, 'NÄCHSTER HALT · CENTRAL', 1.33, 0.17, 0, 2.30, front - 0.36, Math.PI);
     return g;
   }
@@ -1950,7 +1776,7 @@ vec3 irScheibe( inout float alpha ) {
   function streetDetail(v,nr) {
     const k=v.knochen?.head;
     if(!k || !nr || nr%7<3)return;
-    if(v.modell==='civilian8')return; // Lockenkopf: kein Hut passt darüber
+    if(v.modell==='civilian8'||v.modell==='civilian10')return; // Lockenkopf und Zopf: kein Hut passt darüber
     const style=nr%7===3?'cap':nr%7===4?'knit':'audio';
     const color=[0x243047,0xce7e46,0x732f42,0x315052,0xe0caa6][Math.floor(nr/3)%5];
     { const Z=zubehoer(); if(!Z.keins && (style==='audio' ? Z.kopfhoerer(v,color) : Z.hut(v,style==='cap'?'cap':'beanie',color,nr%2?0xd8d2c4:0x23262d)))return; }
@@ -2054,7 +1880,7 @@ vec3 irScheibe( inout float alpha ) {
     return true;
   }
 
-  return { enabled, werkstatt, setzeFassadenTextur, createTower, createAufsatz, innenraumPatch, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTruck, createTree, createPark, createHelicopterShell,
+  return { enabled, werkstatt, setzeFassadenTextur, createTower, createAufsatz, innenraumPatch, ladeRaeume, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTruck, createTree, createPark, createHelicopterShell,
     trainDetails, updateTrain, zubehoer, dressCivilian, dressEnemy,
     towerStyles: TOWERS.map(t => t.name), carStyles: ['Fastback', 'Crossover', 'Sportkombi'],
     civilianStyles: OUTFITS.map(o => o.name), enemyStyles: Object.keys(ENEMIES) };

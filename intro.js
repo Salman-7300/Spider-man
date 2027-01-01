@@ -81,9 +81,9 @@
         if (!mats.has(f)) mats.set(f, new T.MeshStandardMaterial({color:f,roughness:.72}));
         const m = new T.Mesh(box,mats.get(f)); m.scale.set(w,h,d); m.position.set(px,py,pz); g.add(m);
       }
-      teil(0,-haus.hub/2,0,breite,haus.hub,tiefe,0x354153);
+      teil(0,-haus.hub/2-.05,0,breite,haus.hub-.06,tiefe,0x354153);   // unter der Dachplatte, sonst flimmern beide ineinander
       teil(0,-.21,0,breite+.1,.32,tiefe+.1,0x1b2535);
-      teil(0,-.05,0,breite+.24,.10,tiefe+.24,0x8091a1);
+      teil(0,-.05,0,breite+.24,.10,tiefe+.24,0x5b6876);
       for (let j=-rand+1.6;j<rand-.35;j+=1.6) teil(0,.001,j,breite,.003,.018,0x48515f);
       teil(0,-.2,rand+.054,breite,.038,.014,0xd18c45);
       teil(0,.006,rand-.23,breite,.012,.055,0xe7be73);

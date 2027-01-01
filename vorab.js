@@ -9,7 +9,7 @@
   if (typeof fetch !== 'function' || location.protocol === 'file:' || /[?&]vorab=aus/.test(location.search)) return;
   const L = {
     '': `
-      hero haeuser stadtteile thug civilian civilian2 civilian3 civilian4 civilian5 civilian6 civilian7 civilian8 stadtmoebel bahnhofmoebel base
+      hero haeuser stadtteile thug civilian civilian2 civilian3 civilian4 civilian5 civilian6 civilian7 civilian8 civilian9 civilian10 civilian11 civilian12 stadtmoebel bahnhofmoebel base
       gegner-schlaeger gegner-waechter gegner-werfer gegner-flink gegner-brecher gegner-duellant gegner-stuermer`,
     'civilian@': `
       froh gelangweilt reden sitzen streiten tippen trinken winken`,
@@ -26,7 +26,7 @@
   const V = window.CITY_VORAB = { da: new Map(), genutzt: 0 };
   for (const k in L) for (const n of L[k].trim().split(/\s+/)) {
     const u = 'assets/' + k + n + '.glb';
-    V.da.set(u, fetch(u, /assets\/(civilian[2-8]?\.|gegner-)/.test(u) ? { cache: 'no-cache' } : {}).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); }));
+    V.da.set(u, fetch(u, /assets\/(civilian\d*\.|gegner-)/.test(u) ? { cache: 'no-cache' } : {}).then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.arrayBuffer(); }));
     V.da.get(u).catch(() => {});
   }
   /* three.js fragt seinen FileLoader - der schaut zuerst hier nach. */

@@ -58,7 +58,7 @@
         const l = new T.GLTFLoader();
         paket(l,datei).then((g) => { try { o.optik(() => { const s = g.scene;
           // Die 2.5-Körper bringen bereits einzeln gewichtete Finger mit.
-          const karte = /kobalt|bollwerk|orkan|sehne|basalt|boss-/.test(datei); s.traverse((k) => { if (k.isSkinnedMesh && /held-/.test(datei)) k.geometry.userData.ensemble25 = true; if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); if (/basalt/.test(datei)) k.material.color.setScalar(/berg/.test(datei) ? 1.9 : 1.75); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, nein);
+          const karte = /kobalt|bollwerk|orkan|sehne|basalt|boss-/.test(datei); s.traverse((k) => { if (k.isSkinnedMesh && /held-/.test(datei)) k.geometry.userData.ensemble25 = true; if (k.isBone) k.name = o.knochenName(k.name); if (karte && k.isMesh && k.material && k.material.roughness !== undefined) { k.material.userData.glanzKarte = true; if (/boss-/.test(datei) && o.flaeche) o.flaeche(k.material); if (/sehne/.test(datei)) k.material.color.setRGB(1.3, 1.32, 1.42); if (/basalt/.test(datei)) k.material.color.setScalar(/berg/.test(datei) ? 1.9 : 1.75); } }); }); const GL = window.CITY_GLANZ; if (GL && GL.licht) GL.licht.then(() => { GL.lichtAn(datei.split('/').pop().replace(/\.glb.*$/, ''), g.scene); ja(g); }); else ja(g); } catch (e) { nein(e); } }, nein);
       }).catch((e) => { delete holen[datei]; throw e; });
       return holen[datei];
     }

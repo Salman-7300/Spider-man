@@ -13,7 +13,10 @@ test('Four high-rise styles retain footprint and exact roof height at different 
   for (let variant = 0; variant < 4; variant++) for (const [w, h, d] of [[9, 38, 11], [18, 90, 22], [24, 132, 20]]) {
     const tower = look.createTower(w, h, d, variant), box = new THREE.Box3().setFromObject(tower);
     near(box.min.x, -w / 2); near(box.max.x, w / 2); near(box.min.z, -d / 2); near(box.max.z, d / 2);
-    near(box.min.y, 0); near(box.max.y, h); assert.equal(tower.children.length, 4);
+    near(box.min.y, 0); near(box.max.y, h);
+    /* Seit 3.12 stehen keine Moebel mehr als Koerper hinter den Scheiben: die Raeume kommen
+       als gerechnete Bilder mit Tiefe aus dem Scheiben-Shader. Bleiben Rohbau, Fassade, Glas. */
+    assert.equal(tower.children.length, 3); assert.equal(tower.getObjectByName('OfficeFurniture'), undefined);
     let triangles = 0;
     tower.traverse(o => { if (o.isMesh) { triangles += o.geometry.attributes.position.count / 3;
       for (const value of o.geometry.attributes.position.array) assert.ok(Number.isFinite(value)); } });
@@ -21,20 +24,21 @@ test('Four high-rise styles retain footprint and exact roof height at different 
   }
 });
 
-test('Modern cars preserve the real driver seat and cabin clearance; geometry differs by variant', () => {
-  const r = cityRuntime(), classic = cityRuntime(false), hashes = new Set();
-  const old = classic.makeCarMesh(0x3d7583), oldBox = new THREE.Box3().setFromObject(old);
+test('Modern cars: driver fits below the lower 3.12 roof, cabin is open; geometry differs by variant', () => {
+  const r = cityRuntime(), hashes = new Set();
   for (let i = 0; i < 3; i++) {
-    const car = r.makeCarMesh(0x3d7583), box = new THREE.Box3().setFromObject(car);
-    assert.equal(JSON.stringify(car.userData.fahrerSitz), JSON.stringify(old.userData.fahrerSitz));
+    const car = r.makeCarMesh(0x3d7583), box = new THREE.Box3().setFromObject(car), sitz = car.userData.fahrerSitz, S = car.userData.cockpit, H = car.userData.collisionHull;
     assert.ok(car.userData.insassen && car.children.includes(car.userData.insassen));
-    near(box.max.y, oldBox.max.y, 0.01); near(box.max.x, oldBox.max.x, 0.02);
-    near(box.max.z, oldBox.max.z, 0.03); near(box.min.y, 0, 0.001);
+    /* Die Wagen sind seit 3.12 flacher. Der Sitz gehoert zur eigenen Kabine, nicht mehr zum alten Kastenwagen:
+       ueber der Huefte muss ein sitzender Mensch (rund .84 m bis zum Scheitel) unters Dach passen. */
+    assert.equal(sitz.x, S.seat.x); assert.equal(sitz.y, S.seat.y); assert.equal(sitz.z, S.seat.z);
+    assert.ok(S.roof - sitz.y > .84, 'head room ' + (S.roof - sitz.y)); assert.ok(sitz.y > .45 && sitz.y < S.belt, 'hip between floor and belt line');
+    assert.ok(Math.abs(box.max.y - H.roof) < .08 && box.max.x <= H.halfWidth + .05 && box.max.z <= H.halfLength + .05); near(box.min.y, 0, 0.02);
     hashes.add(Array.from(car.getObjectByName('Body').geometry.attributes.position.array).join(','));
     // Above the dashboard: the center of the cabin must be open, not a solid box.
-    const ray = new THREE.Raycaster(V(0, 1.45, 0), V(0, -1, 0)); car.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(V(0, S.belt + .25, 0), V(0, -1, 0)); car.updateMatrixWorld(true);
     const bodyHit = ray.intersectObject(car.getObjectByName('Body'))[0];
-    assert.ok(bodyHit && bodyHit.point.y < 0.79);
+    assert.ok(!bodyHit || bodyHit.point.y < 0.79);
   }
   assert.equal(hashes.size, 3);
 });

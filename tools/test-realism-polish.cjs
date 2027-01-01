@@ -58,9 +58,10 @@ test('Windows reveal a recessed room; roof, footprint and closed world collision
     assert.ok(glass.material.transparent && glass.material.opacity < 0.8 && !glass.material.depthWrite);
     assert.ok(glass.material.userData.innenraum, 'panes carry the interior shader');
     const modus = glass.geometry.attributes.aIrRaum;
+    /* Seit 3.12 ist auch die Lobby ein gerechneter Raum (Modus 1): klares Glas vor echten Moebeln gibt es nicht mehr. */
     let klar = 0, raum = 0;
-    for (let i = 0; i < modus.count; i++) { if (modus.getW(i) === 3) klar++; else if (modus.getW(i) === 1) raum++; }
-    assert.ok(klar > 0 && raum > klar, 'clear lobby glass, offices as mapped rooms');
+    for (let i = 0; i < modus.count; i++) { const m = Math.round(modus.getW(i)) % 4; if (m === 3) klar++; else if (m === 1) raum++; }   // ab 3.12 stecken Modus und Fassadenbreite in einer Zahl
+    assert.ok(klar === 0 && raum > 0, 'lobby and offices as mapped rooms');
     const cols = Math.floor(17.5 / (kind === 1 ? 2.9 : 2.5)), step = 17.5 / cols;
     const x = -8.75 + (Math.floor(cols / 2) + 0.5) * step;
     const ray = new THREE.Raycaster(V(x, 5.65, 12), V(0, 0, -1));
@@ -72,11 +73,7 @@ test('Windows reveal a recessed room; roof, footprint and closed world collision
     const e = runtime().env;
     assert.ok(e.kameraKastenTreffer(V(x, 5.65, 12), V(x, 5.65, 8),
       { x0: -9, x1: 9, z0: -11, z1: 11, h: 90 }, 0.3) < 1, 'glass remains a solid world surface');
-    const lod = tower.getObjectByName('OfficeDetails'), camera = new THREE.PerspectiveCamera();
-    camera.position.set(0, 0, 200); camera.updateMatrixWorld(); lod.update(camera);
-    assert.equal(tower.getObjectByName('OfficeFurniture').visible, false);
-    camera.position.set(0, 0, 15); camera.updateMatrixWorld(); lod.update(camera);
-    assert.equal(tower.getObjectByName('OfficeFurniture').visible, true);
+    assert.equal(tower.getObjectByName('OfficeFurniture'), undefined, 'no hidden furniture bodies left');
   }
 });
 

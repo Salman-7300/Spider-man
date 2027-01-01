@@ -91,7 +91,7 @@
       gpuZeit: 0, messungen: 0, uhrAn, uhrAus, faktor: 1, proben: 0, kraft: .36, an: true,
       /* Alles, was in Bildpunkten rechnet, bekommt die Groesse der Szene. */
       groesse(v) { voll(v); return F.an && !kaputt ? v.set(Math.max(2, Math.floor(v.x * F.faktor)), Math.max(2, Math.floor(v.y * F.faktor))) : v; },
-      moeglich: () => F.an && !kaputt, kaputt: () => kaputt,
+      moeglich: () => F.an && !kaputt, kaputt: () => kaputt, mat: { kanten, scharf }, breit: () => { voll(G); return G.x; },      // fuer bild312.js
       zeichne(szene, kamera) {
         if (!geprueft) { geprueft = true; still(pruefe); if (kaputt) { R.render(szene, kamera); return; } }
         voll(G); const bx = G.x, by = G.y; F.groesse(G);

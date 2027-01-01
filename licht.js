@@ -72,7 +72,7 @@
     S.masten.forEach((l, i) => { if (!aus.has('m' + i)) fleck(l[0], l[1], 25, 10.5, [255, 190, 116], .80); });
     for (const l of S.laeden) {
       const c = new T.Color(l.ton), f = [c.r, c.g, c.b].map((q) => Math.round(255 * (.35 + .65 * q))), n = Math.max(1, Math.round(l.ww / 3));
-      for (let i = 0; i < n; i++) { const u = ((i + .5) / n - .5) * l.ww * .8; fleck(l.x + l.nx * 1.4 + l.nz * u, l.z + l.nz * 1.4 - l.nx * u, 8.5, 3.6, f, .62 / Math.sqrt(n)); }
+      for (let i = 0; i < n; i++) { const u = ((i + .5) / n - .5) * l.ww * .8; fleck(l.x + l.nx * 1.4 + l.nz * u, l.z + l.nz * 1.4 - l.nx * u, 8.5, 3.6, f, .40 / Math.sqrt(n)); }
     }
     for (const l of S.tafeln || []) fleck(l.x, l.z, l.r, l.r * .55, l.farbe, l.k);
     richtung(); karte.needsUpdate = true;

@@ -514,6 +514,6 @@ window.CITY_REGIE = function (T, o) {
   }
   /* Ersatz fuer den alten Leuchtring: Parade, Landung, Netzeinschlag */
   function funkeln(p, staerke, farbe) { aufschlag(p, 0, 0, klemm(staerke * .42, .22, .95), farbe); }
-  return { bild, sonne, treffer, funkeln, takt, rahmen, WERTE, stand: () => ({ trauma, zoom, stoss: stoss.toArray(), blur: blurStaerke, w: R.w, n: R.n }) };
+  return { bild, blur: () => blurStaerke, sonne, treffer, funkeln, takt, rahmen, WERTE, stand: () => ({ trauma, zoom, stoss: stoss.toArray(), blur: blurStaerke, w: R.w, n: R.n }) };
 };
 })();

@@ -139,7 +139,7 @@
   function baue(T, W, kind, color) {
     W.T = T; const S = spec(kind), neu = W.ka ? W.karosse(kind, S) : null, lack = new T.Color(color).multiplyScalar(.80).getHex(), g = new T.Group(), P = neu ? [W.gelackt(kind, S, lack), neu.teile[1], neu.teile[2], neu.teile[3]] : teile(W, kind, lack), mats = [W.enamel, W.materials.trim, W.materials.windows, W.materials.light], wheels = [];
     P.forEach((geo, i) => { const m = new T.Mesh(geo, mats[i]); m.name = ['Body', 'Trim', 'Windows', 'LED'][i]; m.castShadow = i < 2; m.receiveShadow = true; g.add(m); });
-    for (const z of S.rz) for (const sx of [-1, 1]) { const steer = new T.Group(), roll = new T.Mesh(neu ? W.radNeu(S) : rad(W, S, kind), W.materials.trim); steer.position.set(sx * (neu ? .845 : .90), S.rad, z); steer.add(roll); g.add(steer); steer.name = (z > 0 ? 'Front' : 'Rear') + (sx < 0 ? 'Left' : 'Right'); wheels.push({ steer, roll, front: z > 0 }); }
+    for (const z of S.rz) for (const sx of [-1, 1]) { const steer = new T.Group(), roll = new T.Mesh(neu ? W.radNeu(S) : rad(W, S, kind), W.materials.trim); steer.position.set(sx * (neu ? .822 : .90), S.rad, z); steer.add(roll); g.add(steer); steer.name = (z > 0 ? 'Front' : 'Rear') + (sx < 0 ? 'Left' : 'Right'); wheels.push({ steer, roll, front: z > 0 }); }
     const brake = new T.MeshBasicMaterial({ color: 0x8d292b }), tail = new W.Batch(), y = S.art === 'pickup' ? .98 : S.art === 'van' ? 1.02 : S.belt - .27, w = S.art === 'pickup' || S.art === 'van' ? .12 : .30, h = S.art === 'pickup' || S.art === 'van' ? .30 : .075;
     for (const sx of [-1, 1]) tail.box(w, h, .024, sx * (S.art === 'pickup' ? .90 : S.art === 'van' ? .82 : .58), y, -S.hl - .012, 0xffffff);
     if (neu) { const m = new T.Mesh(neu.brems, brake); m.name = 'BrakeLights'; g.add(m); } else g.add(tail.mesh(brake, 'BrakeLights')); if (neu) g.userData.seite = neu.seite; g.name = 'WEB_HERO_' + S.name;
@@ -174,8 +174,21 @@
     const S = m.userData.cockpit, H = m.userData.collisionHull;
     if (S && S.belt) { const h = S.seat.z - (S.sport && !S.art ? .575 : S.art ? .40 : .49), v = S.art === 'van' ? 1.40 : S.art ? .82 : .78, rb = S.roof - .085; return { x: .70, u: S.offen ? [[h, .40], [v, .40], [v + .04, S.belt + .03], [h, S.belt + .03]] : [[h, .40], [v, .40], [v + .10, S.belt - .02], [S.a - .05, rb], [h - .05, rb]], gurt: S.belt }; }
     const L = H ? H.halfLength : 4, B = H ? H.halfWidth : 1.15;
+    if (typ === 'bus' && m.userData.busTuer) { const [a, b] = m.userData.busTuer; return { x: B - .30, u: [[a, .42], [b, .42], [b, 2.33], [a, 2.33]], gurt: 1.35, schiebe: true }; }
     if (typ === 'bus') return { x: B - .30, u: [[L - 1.02, .42], [L - .34, .42], [L - .34, 2.32], [L - 1.02, 2.32]], gurt: 1.35, schiebe: true };
     return { x: B - .34, u: [[L - 1.95, .50], [L - .85, .50], [L - .62, 1.32], [L - .85, 2.18], [L - 1.95, 2.18]], gurt: 1.32 };
+  }
+  /* Wie weit liegt das Tuerblech an seiner schmalsten Stelle aussen? Gemessen auf einem Raster im Umriss. */
+  function blechMin(g, s, un, zs) {
+    const innen = (z, y) => { let r = false; for (let i = 0, j = un.length - 1; i < un.length; j = i++) { const a = un[i], b = un[j]; if (a[1] > y !== b[1] > y && z < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) r = !r; } return r; };
+    const zz = un.map((p) => p[0]), yy = un.map((p) => p[1]), z0 = Math.min(...zz), z1 = Math.max(...zz), y0 = Math.min(...yy), y1 = Math.max(...yy); let kl = Infinity;
+    const netze = g.children.filter((k) => k.isMesh && !k.userData.glas).map((k) => k.geometry.attributes.position.array);
+    for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+      const z = z0 + (z1 - z0) * (.03 + .94 * i / 6), y = y0 + (y1 - y0) * (.03 + .94 * j / 6); if (!innen(z, y)) continue; const q = z - zs; let m = -Infinity;
+      for (const P of netze) for (let t = 0; t < P.length; t += 9) { const az = P[t + 2], ay = P[t + 1], bz = P[t + 5], by = P[t + 4], cz = P[t + 8], cy = P[t + 7], n = (by - cy) * (az - cz) + (cz - bz) * (ay - cy); if (Math.abs(n) < 1e-9) continue; const u = ((by - cy) * (q - cz) + (cz - bz) * (y - cy)) / n, v = ((cy - ay) * (q - cz) + (az - cz) * (y - cy)) / n; if (u < 0 || v < 0 || u + v > 1) continue; m = Math.max(m, s * (u * P[t] + v * P[t + 3] + (1 - u - v) * P[t + 6])); }
+      if (m > -Infinity) kl = Math.min(kl, m);
+    }
+    return kl < Infinity ? kl : null;
   }
   /* Tuer ausschneiden (einmal je Wagen). seite: -1 = lokales -x. */
   function tuer(T, m, typ, seite) {
@@ -193,6 +206,8 @@
     /* Innenseite, damit die offene Tuer kein leeres Blech ist. */
     const form = new T.Shape(), un = u.map(([z, y]) => [z, Math.min(y, F.gurt - .02)]).filter((p, i, l) => !i || Math.abs(p[0] - l[i - 1][0]) + Math.abs(p[1] - l[i - 1][1]) > .02); un.forEach(([z, y], i) => i ? form.lineTo(z - zs, y) : form.moveTo(z - zs, y));
     const ig = new T.ExtrudeGeometry(form, { depth: .055, bevelEnabled: false }); ig.rotateY(-Math.PI / 2); ig.translate(s > 0 ? -.045 : .10, 0, 0);
+    /* Die neuen Karosserien sind verschieden breit und gewoelbt: die Verkleidung bleibt ueberall hinter dem Blech. */
+    if (typ !== 'bus') { const frei = blechMin(g, s, un, zs); ig.computeBoundingBox(); const aussen = s > 0 ? ig.boundingBox.max.x : -ig.boundingBox.min.x; if (frei !== null && aussen > frei - .022) ig.translate(s * (frei - .022 - aussen), 0, 0); }
     const innen = new T.Mesh(ig, INNEN || (INNEN = new T.MeshLambertMaterial({ color: 0x2b3037 }))); innen.name = 'Tuer-Innen'; innen.castShadow = true; if (typ !== 'bus') g.add(innen);
     m.add(g); return m.userData.tuer = { g, s, w: 0, ziel: 0, tempo: 6, weg: false, schiebe: !!F.schiebe, zs, griff: [s * (xs + .03), F.gurt - .13, Math.min(u[0][0], u[u.length - 1][0]) + .16], fenster: [s * xs, F.gurt + .28, (u[0][0] + zs) / 2] };
   }

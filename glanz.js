@@ -24,6 +24,7 @@
   const teilen = (o) => { o.clone = () => o; return o; };
 
   /* ---- Gemeinsame Werte ---- */
+  const rechnung = teilen(new T.Vector4(0, 1.42, .62, 0));                   // Lichtrechnung 3.12: Anteil, Sonne, Himmel, Glanzlicht
   const staerke = teilen(new T.Vector4(0, 0, 0, 0));                      // Himmelslicht, Schatten, Naesse, Blende A->B
   const himmelF = teilen(new T.Color(.6, .7, .8)), zenitF = teilen(new T.Color(.3, .5, .8)), uhr = teilen(new T.Vector2());
   /* Eigener Kameraort: Lambert-Materialien bekommen cameraPosition von three nie gesetzt */
@@ -32,7 +33,7 @@
   const leer = () => { const t = new T.Texture(); return teilen(t); }, karteA = leer(), karteB = leer(), mA = teilen(new T.Matrix4()), mB = teilen(new T.Matrix4());
   /* Feinzeichnung: R Putz und Beton mit Rissen, G Rinde, B Stoffalten mit Koeper. */
   const fein = teilen(new T.Texture()); { const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d'); g.fillStyle = 'rgb(141,114,124)'; g.fillRect(0, 0, 2, 2); fein.image = c; fein.wrapS = fein.wrapT = T.RepeatWrapping; fein.needsUpdate = true; const b = new Image(); b.onload = () => { fein.image = b; fein.anisotropy = 4; fein.needsUpdate = true; }; b.src = 'assets/texturen/fein.webp?v=1'; }
-  const U = { feinKarte: { value: fein }, himmelKarte: { value: himmel }, glanz: { value: staerke }, sonneA: { value: karteA }, sonneB: { value: karteB }, sonneMA: { value: mA }, sonneMB: { value: mB }, glanzHimmel: { value: himmelF }, glanzZenit: { value: zenitF }, glanzZeit: { value: uhr }, glanzKam: { value: kam }, innenLampen: { value: lampenI } };
+  const U = { feinKarte: { value: fein }, himmelKarte: { value: himmel }, glanz: { value: staerke }, rechnung: { value: rechnung }, sonneA: { value: karteA }, sonneB: { value: karteB }, sonneMA: { value: mA }, sonneMB: { value: mB }, glanzHimmel: { value: himmelF }, glanzZenit: { value: zenitF }, glanzZeit: { value: uhr }, glanzKam: { value: kam }, innenLampen: { value: lampenI } };
 
   const licht = { karte: null, daten: null }; licht.warten = typeof fetch === 'function' && location.protocol !== 'file:' ? fetch('assets/figurenlicht.bin?v=2').then((r) => r.ok ? r.arrayBuffer() : Promise.reject()).then((b) => { const n = new DataView(b).getUint32(0, true); licht.karte = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))); licht.daten = new Uint8Array(b, 4 + n); }).catch(() => {}) : Promise.resolve();
 
@@ -41,7 +42,7 @@
   const KOPF = `
 #if __VERSION__ >= 300
 #define GLANZ
-uniform sampler2D feinKarte, himmelKarte; uniform vec4 glanz; uniform highp sampler2DShadow sonneA, sonneB; uniform mat4 sonneMA, sonneMB; uniform vec3 glanzHimmel, glanzZenit; uniform vec2 glanzZeit; uniform vec3 glanzKam;
+uniform sampler2D feinKarte, himmelKarte; uniform vec4 glanz, rechnung; uniform highp sampler2DShadow sonneA, sonneB; uniform mat4 sonneMA, sonneMB; uniform vec3 glanzHimmel, glanzZenit; uniform vec2 glanzZeit; uniform vec3 glanzKam;
 #ifdef GLANZ_INNEN
 uniform vec4 innenLampen[10]; varying vec3 vLokal, vGroesse, vMitte;
 #endif
@@ -67,8 +68,8 @@ float sonnenSchatten( vec3 w, vec3 n ) {
 }
 /* Was sich in Lack, Glas und Ruestung spiegelt: Himmel, eine Haeuserzeile, die Strasse */
 vec3 glanzUmgebung( vec3 r, float rau, float frei ) {
-	float b = .04 + rau * .5, a = atan( r.z, r.x ) * 4.2, k = floor( a ), h = .16 + .30 * fract( sin( k * 12.99 ) * 43758.5 ) * ( 1. - rau );
-	vec3 himmelB = mix( glanzHimmel * 1.12, glanzZenit, smoothstep( .05, .9, r.y ) ), haus = glanzHimmel * ( .24 + .16 * fract( sin( k * 78.2 ) * 9731.3 ) ) + .02, strasse = glanzHimmel * .13 + .025;
+	float b = .04 + rau * .5, a = atan( r.z, r.x ) * 4.2, k = floor( a ), kf = smoothstep( .5 - .30 - rau, .5 + .30 + rau, fract( a ) ), h = .16 + .30 * mix( fract( sin( k * 12.99 ) * 43758.5 ), fract( sin( ( k + 1. ) * 12.99 ) * 43758.5 ), kf ) * ( 1. - rau );
+	vec3 himmelB = mix( glanzHimmel * 1.12, glanzZenit, smoothstep( .05, .9, r.y ) ), haus = glanzHimmel * ( .24 + .16 * mix( fract( sin( k * 78.2 ) * 9731.3 ), fract( sin( ( k + 1. ) * 78.2 ) * 9731.3 ), kf ) ) + .02, strasse = glanzHimmel * .13 + .025;
 	haus = mix( haus, himmelB, frei * .25 );
 	return mix( mix( strasse, haus, smoothstep( -b, b * .6, r.y ) ), himmelB, smoothstep( h - b, h + b, r.y ) );
 }
@@ -112,7 +113,10 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 			glanzH *= .60 + .74 * smoothstep( -.62, .92, fl );
 			/* Falten und Naehte aus der Normalenkarte werden dunkler, Kanten heller */
 			diffuseColor.rgb *= mix( .50, 1.04, falz );
-			#if GLANZ_FEIN != 3
+			#if GLANZ_FEIN == 7
+			/* Haare mit eigenem Straehnenbild: nur das weiche Band vom Himmel */
+			{ float bd = dot( normal, normalize( vec3( -.25, .88, .40 ) ) ); totalEmissiveRadiance += ( diffuseColor.rgb * 1.2 + .012 ) * glanzHimmel * pow( clamp( bd, 0., 1. ), 7. ) * .42 * gh; }
+			#elif GLANZ_FEIN != 3
 			/* Stoff: Fasern im Streiflicht. Haut: warmer Uebergang in den Schatten, feine Poren */
 			{ float t = smoothstep( -.45, .05, fl ) * ( 1. - smoothstep( .05, .60, fl ) );
 			diffuseColor.rgb *= mix( vec3( .90 + .20 * smoothstep( .28, .70, feinH ) ), mix( vec3( 1. ), vec3( 1.05, .965, .94 ), t ) * ( .96 + .08 * feinH ), feinHaut );
@@ -153,7 +157,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 			float gf = ( g0 + .75 * pow( 1. - nv, 5. ) * ( 1. - gr * .7 ) ) * ( 1. - gr ) * ( 1. - gr ) * 1.55;
 			#ifdef GLANZ_GLAS
 			/* Autoscheiben: spiegeln schraeg stark, gerade wenig; die Deckkraft geht mit */
-			{ float ga = clamp( .15 + .80 * pow( 1. - nv, 2.6 ), 0., .90 ), al = diffuseColor.a; diffuseColor.a = al + ( 1. - al ) * ga; totalEmissiveRadiance += glanzUmgebung( reflect( -wv, wn ), .06, gh ) * mix( .35, 1., gh ) * ga / diffuseColor.a; gf = 0.; }
+			{ float ga = clamp( .15 + .80 * pow( 1. - nv, 2.6 ), 0., .90 ), al = diffuseColor.a; diffuseColor.a = al + ( 1. - al ) * ga; totalEmissiveRadiance += min( glanzUmgebung( reflect( -wv, wn ), .06, gh ), vec3( 1.35 ) ) * mix( .35, 1., gh ) * ga / diffuseColor.a; gf = 0.; }
 			#endif
 			if ( gf > .004 ) totalEmissiveRadiance += glanzUmgebung( reflect( -wv, wn ), gr, gh ) * gt * gf * mix( .35, 1., gh );
 			#endif
@@ -248,7 +252,9 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
 		feinH = mix( texture2D( feinKarte, fq * 2.1 ).b, texture2D( feinKarte, fq * 7.3 ).r, feinHaut ); float fa = mix( .0042, .0011, feinHaut );
 		#elif GLANZ_FEIN == 6
 		/* Kleidung mit gerechneten Falten: nur noch feines Gewebe, keine zweiten Knitter */
-		feinH = mix( .5, texture2D( feinKarte, fq * 15. ).r, .30 ); float fa = .0004;
+		feinH = mix( .5, texture2D( feinKarte, fq * 11. ).r, .16 ); float fa = .00022;
+		#elif GLANZ_FEIN == 7
+		feinH = .5; float fa = 0.;
 		#elif GLANZ_FEIN == 5
 		/* mittlere Stufe (figuren.js): nur das Licht, die Fasern sieht man dort nicht */
 		feinHaut = figHaut; float fa = 0.;
@@ -270,7 +276,35 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
     Object.assign(S.uniforms, U);
     let f = S.fragmentShader.replace('uniform sampler2D lampenKarte; uniform vec2 lampen; varying vec3 vLampe;', 'uniform sampler2D lampenKarte; uniform vec2 lampen; varying vec3 vLampe;' + KOPF)
       .replace('#include <emissivemap_fragment>', VOR).replace('#include <aomap_fragment>', AO);
-    if (n === 'lambert') f = f.replace('* getShadowMask();', '* getShadowMask() * glanzS;');
+    /* Lichtrechnung 3.12. Bisher wurden Sonne und Himmel in Bildwerten addiert:
+       schraeg beschienene Waende fielen sofort ins Graue, Schatten wurden
+       schwarz. Jetzt wird im Linearen gerechnet und erst dann ins Bild: der
+       Himmel hellt Schatten bläulich auf, die Sonne faerbt warm, die
+       Abstufung wird weich wie auf einem Foto. */
+    f = f.replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse', `#ifdef GLANZ
+	if ( rechnung.x > .001 && vLampe.y > -1.2 ) {
+		vec3 lf = max( diffuseColor.rgb, vec3( .004 ) ), ls = reflectedLight.directDiffuse / lf, lh = reflectedLight.indirectDiffuse / lf; float lw = 1. - .8 * glanz.z;
+		vec3 ll = ls * rechnung.y * mix( vec3( 1. ), vec3( 1.10, 1., .80 ), lw ) + lh * rechnung.z * mix( vec3( 1. ), vec3( .84, .98, 1.20 ), lw );
+		float lk = rechnung.x; reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, lf * pow( ll, vec3( .4545 ) ), lk ); reflectedLight.indirectDiffuse *= 1. - lk;
+	}
+	#endif
+	#ifndef LAMBERT_312
+	#if defined( GLANZ_LACK ) || defined( GLANZ_GLAS )
+	/* Die Sonne spiegelt sich in Lack und Scheiben als kleiner heller Punkt, nicht als weisse Flaeche ueber der halben Haube */
+	{
+		#ifdef GLANZ_LACK
+		const float sHoch = 8.; const vec2 sArt = vec2( 3., 1.7 );
+		#else
+		const float sHoch = 17.; const vec2 sArt = vec2( 2., 1.9 );
+		#endif
+		float sM = max( reflectedLight.directSpecular.r, max( reflectedLight.directSpecular.g, reflectedLight.directSpecular.b ) ), sK = min( sM / sHoch, 1. );
+		reflectedLight.directSpecular *= sM > 1e-4 ? ( sArt.y * pow( sK, sArt.x ) + .10 * sK ) / sM : 0.;
+	}
+	#endif
+	reflectedLight.directSpecular *= rechnung.w;
+	#endif
+	vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse`);
+    if (n === 'lambert') f = '#define LAMBERT_312\n' + f.replace('* getShadowMask();', '* getShadowMask() * glanzS;');
     else f = f.replace('#include <lights_fragment_begin>', T.ShaderChunk.lights_fragment_begin.replace('getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight );', 'getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight ); directLight.color *= glanzS;'));
     S.vertexShader = '#ifdef GLANZ_INNEN\nvarying vec3 vLokal, vGroesse, vMitte;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_INNEN\nvLokal = position; vMitte = modelMatrix[ 3 ].xyz; vGroesse = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n#endif');
     if (n === 'phong' || n === 'standard' || n === 'physical') { f = '#define GLANZ_FORM\n#ifdef GLANZ_AO\nvarying float vLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvarying vec3 vRuhe;\n#endif\n#ifdef GLANZ_FEIN\n#define FEIN_BIAS -.75\n#endif\n' + f.replace('#include <normal_fragment_maps>', FEINN); S.vertexShader = '#ifdef GLANZ_AO\nattribute float figLicht; varying float vLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvarying vec3 vRuhe;\n#endif\n' + S.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef GLANZ_AO\nvLicht = figLicht;\n#endif\n#if defined( GLANZ_METALL ) || defined( GLANZ_FEIN )\nvRuhe = position;\n#endif'); }
@@ -377,7 +411,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
   const winkel = (a, b) => Math.acos(Math.min(1, Math.max(-1, a.dot(b))));
   const gesehen = new WeakSet(); let vorige = null, merk = null; const nun = new T.Vector3(), dA = new T.Vector3(), dB = new T.Vector3();
   const G = {
-    W, U, zaehler: 0,
+    W, U, rechnung, zaehler: 0,
     an: () => geht, fertig: () => fertig,
     /* kasten: Kollisionskaesten, kronen: [x0,y0,z0,x1,y1,z1] je Baumkrone */
     anlegen(o) {
@@ -404,6 +438,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
         o.bald(dB); dB.normalize(); zeichneKarte(ziele[1], dB, mB);
       }
       const w2 = winkel(dA, dB); staerke.w = w2 < 1e-4 ? 0 : Math.min(1, winkel(dA, nun) / w2);
+      rechnung.x = o.drin ? 0 : Math.max(0, Math.min(1, (o.tag - .12) / .5)); rechnung.w = o.drin ? 1 : .07 + .93 * Math.max(0, Math.min(1, (o.tag - .06) / .3));      // der Mond blendet nicht in den Scheiben
       staerke.y = o.drin ? 0 : W.schattenNacht + (W.schatten - W.schattenNacht) * o.tag;
     },
     neuZeichnen() { vorige = null; },
@@ -411,7 +446,7 @@ vec3 glanzNass( vec3 w, vec3 n, float sicht, vec2 lampenK ) {
     figur(wurzel) { wurzel.traverse((m) => { if (!m.isMesh || !m.material) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) if (!gesehen.has(q)) { gesehen.add(q); if (!q.isMeshStandardMaterial && !q.isMeshPhongMaterial) continue; if (!q.defines) q.defines = {}; q.defines.GLANZ_FIGUR = ''; if (m.isSkinnedMesh && m.geometry.attributes.figLicht) q.defines.GLANZ_AO = ''; const g = q.userData && q.userData.glanzMetall; if (g) q.defines.GLANZ_METALL = g.toFixed(3); if (q.userData && q.userData.glanzKarte) q.defines.GLANZ_KARTE = ''; q.needsUpdate = true; } }); },
     /* Passanten und Gegner: Stoff 1, Haut 2, Haare 3. Nur Haeute mit Knochen und Textur. */
     fein(wurzel) { let gross = 0; const l = []; wurzel.traverse((m) => { if (!m.isSkinnedMesh || !m.material || Array.isArray(m.material) || !m.material.isMeshStandardMaterial || !m.material.map) return; l.push(m); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; gross = Math.max(gross, b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z); }); if (!gross) return;
-      const mass = (gross > 3 ? .47 : gross > 2.2 ? .72 : 1).toFixed(2); for (const m of l) { const q = m.material; if (!q.defines || q.defines.GLANZ_FEIN !== undefined) continue; const n = m.name + ' ' + (q.name || ''); if (/lash|eye|zipper/i.test(m.name)) continue; q.defines.GLANZ_FEIN = /hair/i.test(m.name) ? 3 : /^Ch12/.test(m.name) ? (/hair/i.test(q.name) ? 3 : 4) : /body|skin/i.test(m.name) ? 2 : /^(Top|Innen|Bottom|Shoes)mat$/.test(q.name) ? 6 : 1; q.defines.GLANZ_MASS = mass; if (m.geometry.attributes.figLicht) q.defines.GLANZ_AO = ''; q.needsUpdate = true; } },
+      const mass = (gross > 3 ? .47 : gross > 2.2 ? .72 : 1).toFixed(2); for (const m of l) { const q = m.material; if (!q.defines || q.defines.GLANZ_FEIN !== undefined) continue; const n = m.name + ' ' + (q.name || ''); if (/lash|eye|zipper/i.test(m.name)) continue; q.defines.GLANZ_FEIN = /hair/i.test(m.name) ? (q.alphaTest > 0 ? 7 : 3) : /^Ch12/.test(m.name) ? (/hair/i.test(q.name) ? 3 : 4) : /body|skin/i.test(m.name) ? 2 : /^(Top|Innen|Bottom|Shoes)mat$/.test(q.name) ? 6 : 1; q.defines.GLANZ_MASS = mass; if (m.geometry.attributes.figLicht) q.defines.GLANZ_AO = ''; q.needsUpdate = true; } },
     /* Vorberechnete Verdeckung je Ecke (assets/figurenlicht.bin). Fehlt die Datei, bleibt alles wie vorher. */
     licht: licht.warten, lichtAn(name, wurzel) { const L = licht.karte && licht.karte[name]; if (!L) return 0; let n = 0; wurzel.traverse((m) => { if (!m.isMesh || m.geometry.attributes.figLicht) return; const p = m.geometry.attributes.position, e = L.find((q) => q[0] === p.count && Math.abs(q[2] - p.getX(0)) < .01); if (!e) return; m.geometry.setAttribute('figLicht', new T.BufferAttribute(new Uint8Array(licht.daten.buffer, licht.daten.byteOffset + e[1], e[0]).slice(), 1, true)); n++; }); return n; },
     ao(wurzel) { wurzel.traverse((m) => { if (!m.isSkinnedMesh || !m.material || Array.isArray(m.material) || !m.geometry.attributes.figLicht) return; const d = m.material.defines || (m.material.defines = {}); if (d.GLANZ_AO === undefined) { d.GLANZ_AO = ''; m.material.needsUpdate = true; } }); },
