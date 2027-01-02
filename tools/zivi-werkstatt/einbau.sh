@@ -1,0 +1,2 @@
+cd /home/claude/work/zivi/fertig; i=1; for n in mika lena otto yuna viktor rosa bruno amara; do z=civilian; [ $i -gt 1 ] && z=civilian$i; cp zivi-$n.glb ../../proto/assets/$z.glb; i=$((i+1)); done; ls -la ../../proto/assets/civilian?.glb ../../proto/assets/civilian.glb | awk '{print $5,$9}'
+python3 /home/claude/work/zivi/klein.py /home/claude/work/proto/assets/civilian.glb /home/claude/work/proto/assets/civilian?.glb

@@ -1,0 +1,7 @@
+node_modules/
+tools/input/
+tools/node_modules/
+tools/package-lock.json
+*.log
+.DS_Store
+__pycache__/
