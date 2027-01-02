@@ -128,7 +128,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       ['Steuerkreuz ← ↑ →',fokus.join(' · ')],
       ['Steuerkreuz → bei drei vollen Feldern','Entfesseln · '+gross],
       ['Großkampf','Im Pausenmenü starten, am Platz angekommen geht es los'],
-      ['View / Share','Handeln und Fahrzeuge benutzen'],
+      ['View / Share','Tippen: handeln und Fahrzeuge benutzen'],
+      ['View / Share halten','Schnellwahl: A wechselt den Helden, B startet den Duo-Angriff, X verwandelt, Y öffnet den Fähigkeitenbaum, das Steuerkreuz Foto, Auftrag, Hilfe und Großkampf'],
+      ['In Menüs','Steuerkreuz oder linker Stick wählt, A bestätigt, B schließt, LB und RB blättern, links und rechts stellt Regler'],
       ['Im Auto','Linker Stick lenkt, RT gibt Gas, LT bremst. A zieht die Handbremse, X hupt und B steigt aus.'],
       ['Menü / Options','Einstellungen öffnen oder den Vorspann überspringen']
     ]);

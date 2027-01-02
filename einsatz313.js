@@ -127,6 +127,15 @@
     /* Frei ist die Bahn, wenn im Streifen, den der Abschlepper wirklich befaehrt, niemand steht oder gleich ankommt.
        Vorher zaehlte jeder Wagen in 22 m Umkreis, auch die Schlange hinter dem Unfall - und die faehrt nie weg. */
     const bahnFrei = E.bahnFrei = (R, W, von, autos) => !autos.some((a) => { const P = R.zu(a.ort), v = Math.abs(a.tempo || 0), weit = a.halb + (v > .5 ? Math.min(14, 3 + v * 1.6) : .4); for (let s = von; s <= W.ende; s += 1.2) if (P.s + weit > s - 2.4 && P.s - weit < s + 6.6 && Math.abs(P.q - W.q(s + 2)) < 2.25) return true; return false; });
+    /* 3.14: Steht der Abschlepper mit Warnlicht da und will hinueber, laesst ihn die Nebenspur hinein:
+       Wer noch davor ist, haelt an; wer schon auf gleicher Hoehe ist, faehrt weiter. So raeumt sich
+       die Luecke auch in dichtem Verkehr nach einer Ampelphase, statt dass der Einsatz nach 75 s aufgibt.
+       Ergebnis: Meter bis zur gedachten Haltelinie, null ohne Linie. */
+    E.linie = function (ort, rx, rz, halb) {
+      let r = null; for (const J of E.auftraege) { if (!J.da || !(J.zustand === 'frei' && J.t > 2.5 || J.zustand === 'vor')) continue; const R = J.R, W = J.W, l = rx * R.u.x + rz * R.u.z; if (Math.abs(l) < .8) continue; const P = R.zu(ort); let a = 1e9, b = -1e9; for (let s = J.s; s <= W.ende; s += 1.2) if (Math.abs(P.q - W.q(s + 2)) < 2.25) { if (s < a) a = s; if (s > b) b = s; } if (b < a) continue;
+        const d = l > 0 ? a - 4.2 - halb - P.s : P.s - (b + 8.4 + halb); if (d > -1.2 && d < 26) r = r === null ? d : Math.min(r, d); }
+      return r;
+    };
     /** Laeuft statt ANKUNFT, VOR_ORT und ARBEIT, sobald der Wagen angekommen ist. false: abgebrochen */
     E.vorOrt = function (ein, dt) {
       const J = ein.abschlepp, car = ein.wagen; if (!J || !car || !J.c.mesh || E.auftraege.indexOf(J) < 0) return false; { const b = car.mesh.userData.blaulicht, an = o.zeit() * 3 % 2 < 1; if (b) { b.children[0].visible = an; b.children[1].visible = !an; } } const m = car.mesh, c = J.c; J.t += dt; car.sirene = false;
@@ -144,8 +153,8 @@
       const z = J.zustand;
       /* Zu dicht aufgefahren: erst ein Stueck zurueck, sonst streift er beim Ausscheren */
       if (z === 'frei' && J.zur < -.2 && !J.zurueckGesetzt) { const p = R.ort(-6.5, 0); if (J.hinten === undefined) J.hinten = o.frei(p, 5, car, c, true); if (J.hinten) { ton('piep', .95); if (!fahr(J.zur, 1.7)) return true; } J.zurueckGesetzt = true; J.t = 0; return true; }
-      if (z === 'frei') { if (J.t > .6 && bahnFrei(R, W, J.s, o.verkehr(car, c))) weiter('vor'); else if (J.t > 75) { ende(J, false); return false; } return true; }
-      if (z === 'vor') { const s = J.s + 7.2; if (!o.frei(R.ort(s, W.q(s)), 3.2, car, c, true)) { J.v = 0; if ((J.stehT = (J.stehT || 0) + dt) > 30) { ende(J, false); return false; } return true; } if (fahr(W.ende, 4.4)) weiter('zurueck'); return true; }
+      if (z === 'frei') { if (J.t > .6 && bahnFrei(R, W, J.s, o.verkehr(car, c))) weiter('vor'); else if (J.t > 110) { ende(J, false); return false; } return true; }
+      if (z === 'vor') { const s = J.s + 7.2; if (!o.frei(R.ort(s, W.q(s)), 3.2, car, c, true)) { J.v = 0; if ((J.stehT = (J.stehT || 0) + dt) > 70) { ende(J, false); return false; } return true; } if (fahr(W.ende, 4.4)) weiter('zurueck'); return true; }
       if (z === 'zurueck') { ton('piep', .95); if (J.t > .5 && fahr(W.ziel, 1.6)) { m.rotation.y = J.ry = R.h; J.S1 = PR.stand(1); weiter('raus'); } return true; }
       if (!P) { const a = welt(m, 1.75, 3.05), p = o.person(ein, a.x, a.z, 'fuehrung'); p.facing = m.rotation.y + Math.PI / 2; ein.leute.push(p); return true; }
       const GERADE = { gerade: true }, pult = welt(m, 1.62, -2.95), ecke = welt(m, 1.62, PR.stand(1).fuss - .45), haken = () => welt(m, .62, J.S1.fuss - .45), blickM = m.rotation.y - Math.PI / 2;

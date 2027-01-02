@@ -46,10 +46,11 @@
       if (kamera && hoehe) S.hoch = Math.max(60, (kamera.isPerspectiveCamera ? kamera.projectionMatrix.elements[5] : 1) * hoehe / 2);
       if (!S.geht || !S.offen) return false; const t = performance.now(), budget = o.sofort ? 1e9 : 2;
       while (fertige.length && performance.now() - t < budget) {
-        const m = fertige.shift(), a = warten.get(m.nr); warten.delete(m.nr); unterwegs--; S.offen--; if (!a) continue; if (m.fehler) { S.fehler++; S.grund = m.fehler; continue; }
+        const m = fertige.shift(), a = warten.get(m.nr); warten.delete(m.nr); unterwegs--; S.offen--; if (!a || a.g && !a.g.attributes.position) continue; if (m.fehler) { S.fehler++; S.grund = m.fehler; continue; }
         try { klammer(() => { if (a.L) a.fertig(m); else { S.netze++; a.fertig(m.stufen, a); } }); } catch (e) { S.fehler++; S.grund = String(e && e.message || e); }
       }
-      while (reihe.length && unterwegs < 8 && performance.now() - t < budget) sende(reihe.shift());
+      /* Netze, die inzwischen abgebaut sind (ein Laden ging wieder zu), fallen aus der Reihe */
+      while (reihe.length && unterwegs < 8 && performance.now() - t < budget) { const a = reihe.shift(); if (a.g && !a.g.attributes.position) { S.offen--; continue; } sende(a); }
       S.ms = S.ms * .95 + (performance.now() - t) * .05; return true;
     };
     /* Welche Fassung reicht in d Metern (-1: nur das Original)? Und umgekehrt. */
@@ -70,7 +71,7 @@
     S.einzeln = function (wurzel, ausser) {
       if (!S.geht) return;
       wurzel.traverse((m) => {
-        if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || dabei.has(m) || m.userData.immer || m.userData.sicht || m.userData.figurFern || ausser && ausser(m)) return; /* 3.13: Manche Netze bekommen ihre Form erst im Shader (die Rueckenarme): ihre Ecken sind keine Orte, sondern
+        if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || dabei.has(m) || m.userData.immer || m.userData.ganz || m.userData.sicht || m.userData.figurFern || ausser && ausser(m)) return; /* 3.13: Manche Netze bekommen ihre Form erst im Shader (die Rueckenarme): ihre Ecken sind keine Orte, sondern
            Formwerte rund um den Stadtnullpunkt. Vereinfacht blieb davon nichts uebrig - die Arme waren unsichtbar. */
         if (m.material && m.material.isShaderMaterial && !m.frustumCulled) return;
         const g = m.geometry, p = g && g.attributes && g.attributes.position; if (!p) return;

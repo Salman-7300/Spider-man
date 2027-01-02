@@ -174,7 +174,7 @@
      setzt das Spiel je Bild (setzeInnenraumLicht). */
   /* Bis die Raeume geladen sind: ein warmes Grau */
   const irPunkt = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
-  const IR_UNIFORMS = { uIrNacht: { value: 0 }, uIrHimmel: { value: new THREE.Color(0x9fc4e8) }, uIrAtlas: { value: irPunkt(150, 138, 120) }, uIrAtlas2: { value: irPunkt(150, 138, 120) }, uIrTiefe: { value: irPunkt(255, 255, 255) } };
+  const IR_UNIFORMS = { uIrNacht: { value: 0 }, uIrHimmel: { value: new THREE.Color(0x9fc4e8) }, uIrAtlas: { value: irPunkt(150, 138, 120) }, uIrAtlas2: { value: irPunkt(150, 138, 120) }, uIrTiefe: { value: irPunkt(255, 255, 255) }, uIrLeer: { value: irPunkt(150, 138, 120) } };
   const IR_VERT_KOPF = [
     'attribute vec2 aIrLokal;', 'attribute vec4 aIrMass;', 'attribute vec4 aIrRaum;', 'attribute vec3 aIrLicht;',
     'varying vec2 vIrLokal;', 'varying vec4 vIrMass;', 'varying vec4 vIrRaum;', 'varying vec3 vIrLicht;', 'varying vec3 vIrStrahl;',
@@ -198,7 +198,7 @@
   const IR_FRAG_KOPF = `
 uniform float uIrNacht;
 uniform vec3 uIrHimmel;
-uniform sampler2D uIrAtlas, uIrAtlas2, uIrTiefe;
+uniform sampler2D uIrAtlas, uIrAtlas2, uIrTiefe, uIrLeer;
 varying vec2 vIrLokal;
 varying vec4 vIrMass;
 varying vec4 vIrRaum;
@@ -261,6 +261,12 @@ vec3 irLeuchte( vec3 c, float stil, float s, float tief, vec3 licht, out float a
    dorthin zurueckprojiziert; nahe Scheiben folgen zusaetzlich der Tiefe des
    Bildes, damit sich Theken, Puppen und Pflanzen gegeneinander verschieben.
    stil: 0 Buero, 1 Empfang, 2 Laden, 3 Wohnung, 4 Cafe, ab 10 ein fester Laden. */
+/* Tiefe des Bildes. An Kanten nicht mischen: Sonst spannt sich zwischen Stuhl und Wand eine Haut */
+float irTief( float zelle, vec2 v ) {
+  vec2 u = ( vec2( mod( zelle, 4.0 ), 7.0 - floor( zelle * 0.25 ) ) + clamp( v, 0.004, 0.996 ) ) * vec2( 0.25, 0.125 );
+  float l = texture2DLodEXT( uIrTiefe, u, 0.0 ).r, k = texture2DLodEXT( uIrTiefe, ( floor( u * vec2( 2048.0, 1024.0 ) ) + 0.5 ) / vec2( 2048.0, 1024.0 ), 0.0 ).r;
+  return abs( l - k ) < 0.012 ? l : k;
+}
 vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   /* Hash ganzzahlig runden: interpoliert wackelt er um 1e-4, und sin()
      macht daraus sonst je Pixel einen anderen Raum (Rauschen). */
@@ -280,28 +286,38 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   vec3 tt = vec3( R.x > 1e-5 ? ( 1.0 - P.x ) / R.x : ( R.x < -1e-5 ? -P.x / R.x : 1e5 ), R.y > 1e-5 ? ( 1.0 - P.y ) / R.y : ( R.y < -1e-5 ? -P.y / R.y : 1e5 ), 1.0 / R.z );
   float t = min( tt.z, min( tt.x, tt.y ) );
   /* r ist der Strahl vom Auge bis zur Scheibe: t = 1 heisst noch einmal so weit */
-  float weit = length( r );
+  float weit = length( r ), zE = R.z * t, tief = clamp( zE, 0.0, 1.0 ), leer = 0.0;
+  /* Im Bild laeuft der Strahl auf einer Geraden von va nach vb, wenn 1 / ( K + z ) gleichmaessig waechst */
+  vec2 va = P.xy, vb = 0.5 + ( P.xy + R.xy * t - 0.5 ) * K / ( K + zE ), uv = vb;
 #ifndef IR_EINFACH
-  if ( weit < 26.0 ) {
-    /* Relief: an der Tiefe des Bildes entlang, dann einmal genau dazwischen */
-    /* Steil nach oben oder sehr schraeg hinein zeigt die Tiefe eines einzigen Blickpunkts Luecken: Stuehle wuerden zu Kloetzen, also flacher */
-    float n = 16.0, t0 = 0.0, d0 = 0.0, flach = ( 1.0 - smoothstep( 0.45, 1.0, abs( r.y ) / max( r.z, 1e-3 ) ) ) * ( 1.0 - smoothstep( 0.28, 1.05, abs( r.x ) / max( r.z, 1e-3 ) ) );
-    for ( int i = 1; i <= 16; i++ ) {
-      float f = float( i ) / n, t1 = t * f * ( 0.35 + 0.65 * f );
-      vec3 Q = P + R * t1; vec2 v = 0.5 + ( Q.xy - 0.5 ) * K / ( K + Q.z );
-      float d1 = Q.z - mix( 1.0, texture2DLodEXT( uIrTiefe, ( vec2( mod( zelle, 4.0 ), 7.0 - floor( zelle * 0.25 ) ) + clamp( v, 0.004, 0.996 ) ) * vec2( 0.25, 0.125 ), 0.0 ).r, flach );
-      /* Springt die Tiefe, geht der Strahl hinter einem duennen Ding vorbei (Lampe, Stuhllehne) */
-      if ( d1 > 0.004 && d1 - d0 < R.z * ( t1 - t0 ) * 2.4 + 0.03 ) { t = mix( t0, t1, clamp( d0 / min( d0 - d1, -1e-4 ), 0.0, 1.0 ) ); break; }
-      t0 = t1; d0 = d1;
+  if ( weit < 30.0 ) {
+    /* Zwei Lagen (3.14): vorn die Moebel mit gut einem halben Meter Tiefe, dahinter der leere Raum. Bis 3.13 gab es nur das Bild:
+       Schraeg gesehen zogen sich Stuehle ueber Wand und Boden oder standen vielfach nebeneinander. */
+    float n = clamp( ceil( length( ( vb - va ) * vec2( 2.0, 1.0 ) ) * 90.0 ), 8.0, 48.0 ), q0 = 1.0 / K, q1 = 1.0 / ( K + zE ), d0 = -1.0, D0 = 0.0, z0 = 0.0, f0 = 0.0, hit = 0.0, f1 = 1.0, D1 = 1.0;
+    for ( int i = 1; i <= 48; i++ ) {
+      float f = float( i ) / n; if ( f > 1.001 ) break;
+      float z = 1.0 / mix( q0, q1, f ) - K; D1 = irTief( zelle, mix( va, vb, f ) ); float d1 = z - D1;
+      if ( d1 > 0.002 && ( d1 < 0.085 || d0 <= 0.0 && D0 - D1 < 0.02 + ( z - z0 ) * 1.5 ) ) { hit = d0 <= 0.0 && D0 - D1 < 0.03 ? 1.0 : 2.0; f1 = f; break; }
+      d0 = d1; D0 = D1; z0 = z; f0 = f;
     }
+    if ( hit > 0.5 ) {
+      float fE = f1;
+      for ( int i = 0; i < 5; i++ ) { float f = 0.5 * ( f0 + f1 ), z = 1.0 / mix( q0, q1, f ) - K, d = z - irTief( zelle, mix( va, vb, f ) ); if ( d > 0.002 && d < 0.085 || hit < 1.5 && d > 0.002 ) f1 = f; else f0 = f; }
+      tief = clamp( 1.0 / mix( q0, q1, f1 ) - K, 0.0, 1.0 );
+      /* An der Seite eines Dings die Farbe ein Stueck weiter innen nehmen, am Rand liegt schon die Wand */
+      if ( hit > 1.5 ) f1 = min( f1 + 0.007 / max( length( vb - va ), 0.007 ), max( fE, f1 ) );
+      uv = mix( va, vb, f1 );
+    } else leer = smoothstep( 0.022, 0.045, tief - irTief( zelle, vb ) );
   }
 #endif
-  vec3 H = P + R * t; float tief = clamp( H.z, 0.0, 1.0 );
-  vec2 uv = 0.5 + ( H.xy - 0.5 ) * K / ( K + tief );
+  vec2 uvL = uv;
   float stufe = clamp( log2( w * 150.0 * ( 1.0 + tief * DN / max( weit, 0.5 ) ) * K / ( K + tief ) ), 0.0, 6.0 ), rand = 0.6 * exp2( stufe );
   uv = clamp( uv, vec2( rand / 1024.0, rand / 512.0 ), 1.0 - vec2( rand / 1024.0, rand / 512.0 ) );
   uv = ( vec2( mod( zelle, 4.0 ), 3.0 - mod( floor( zelle * 0.25 ), 4.0 ) ) + uv ) * 0.25;
   vec3 c = zelle < 15.5 ? texture2DLodEXT( uIrAtlas, uv, stufe ).rgb : texture2DLodEXT( uIrAtlas2, uv, stufe ).rgb;
+#ifndef IR_EINFACH
+  if ( leer > 0.0 ) c = mix( c, texture2DLodEXT( uIrLeer, ( vec2( mod( zelle, 4.0 ), 7.0 - floor( zelle * 0.25 ) ) + clamp( uvL, 0.006, 0.994 ) ) * vec2( 0.25, 0.125 ), 0.0 ).rgb, leer );
+#endif
 
   float an, schalter, tag; vec3 ton; vec3 farbe = irLeuchte( c, stil, s, tief, licht, an, schalter, tag, ton );
   /* Sichtschutz an der Scheibe: Jalousie (Buero) oder Vorhang (Wohnung) */
@@ -421,7 +437,7 @@ vec3 irScheibe( inout float alpha ) {
     IR_PATCH.materialien.add(material);
     material.onBeforeCompile = (sh) => {
       sh.uniforms.uIrNacht = IR_UNIFORMS.uIrNacht;
-      sh.uniforms.uIrHimmel = IR_UNIFORMS.uIrHimmel; sh.uniforms.uIrAtlas = IR_UNIFORMS.uIrAtlas; sh.uniforms.uIrAtlas2 = IR_UNIFORMS.uIrAtlas2; sh.uniforms.uIrTiefe = IR_UNIFORMS.uIrTiefe;
+      sh.uniforms.uIrHimmel = IR_UNIFORMS.uIrHimmel; sh.uniforms.uIrAtlas = IR_UNIFORMS.uIrAtlas; sh.uniforms.uIrAtlas2 = IR_UNIFORMS.uIrAtlas2; sh.uniforms.uIrTiefe = IR_UNIFORMS.uIrTiefe; sh.uniforms.uIrLeer = IR_UNIFORMS.uIrLeer;
       sh.vertexShader = IR_VERT_KOPF + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + IR_VERT_RUMPF);
       sh.fragmentShader = (IR_PATCH.einfach ? '#define IR_EINFACH\n' : '') + IR_FRAG_KOPF + (ex.fragKopf || '') + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -482,6 +498,7 @@ vec3 irScheibe( inout float alpha ) {
     const art = (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; return t; };
     const webp = (n) => bild('assets/raeume' + n + '.webp?v=31200', (t) => setze(n > 1 ? 'uIrAtlas2' : 'uIrAtlas', art(t)));
     bild('assets/raeume-t.webp?v=31200', (t) => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.format = THREE.LuminanceFormat; setze('uIrTiefe', t); });
+    bild('assets/raeume314-leer.webp?v=31400', (t) => { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; setze('uIrLeer', t); });
     let L = null; if (!klein && THREE.KTX2Loader && renderer.capabilities.isWebGL2 && window.Worker) try { L = new THREE.KTX2Loader().setTranscoderPath('lib/pack/').setWorkerLimit(1).detectSupport(renderer); } catch (e) { L = null; }
     for (const n of [1, 2]) if (L) L.load('assets/raeume' + n + '.ktx2?v=31200', (t) => setze(n > 1 ? 'uIrAtlas2' : 'uIrAtlas', art(t)), undefined, () => webp(n)); else webp(n);
   }

@@ -33,11 +33,11 @@
   /** Was ist in diesem Haus? Nach Haustyp und Stadtteil, für ein Haus immer gleich. */
   function nutzung(h, i = 0) {
     const m = h.modell || '', a = h.art, z = hash(i, 3);
-    if (/^Turm_/.test(m)) return a === 'UFER' || a === 'GESCHAEFT' && z < .5 || !a && z < .3 ? 'hotel' : 'buero'; if (/ModernOffice|Brutal/.test(m)) return 'buero'; if (/PublicBuilding/.test(m)) return a === 'UFER' || a === 'GESCHAEFT' ? 'hotel' : 'amt';
+    /* Die Glastürme zeigen Büros im Fenster, also liegt auch hinter der zerschlagenen Scheibe ein Büro (bis 3.13 oft ein Hotelzimmer) */ if (/^Turm_/.test(m)) return 'buero'; if (/ModernOffice|Brutal/.test(m)) return 'buero'; if (/PublicBuilding/.test(m)) return a === 'UFER' || a === 'GESCHAEFT' ? 'hotel' : 'amt';
     return a === 'GESCHAEFT' && z < .35 ? 'buero' : 'wohnung';
   }
   function raumArt(h, i, etage, feld = 0) {
-    const n = nutzung(h, i); if (etage <= 0) { const z = hash(i, 7); if (n === 'buero') return 'lobby'; if (n === 'hotel') return 'rezeption'; if (n === 'amt') return 'lobby'; if (h.art === 'WOHN') return z < .22 ? 'laden' : z < .34 ? 'cafe' : 'wohnzimmer'; return z < .30 ? 'laden' : z < .50 ? 'cafe' : z < .68 ? 'kleidung' : z < .84 ? 'buchladen' : 'werkstatt'; }
+    const n = nutzung(h, i); if (etage <= 0) { const z = hash(i, 7), t = h.thema314; if (t === 0) return 'grossraum'; if (t === 1) return n === 'hotel' ? 'rezeption' : 'lobby'; if (t === 3) return 'wohnzimmer'; if (n === 'buero') return 'lobby'; if (n === 'hotel') return 'rezeption'; if (n === 'amt') return 'lobby'; if (h.art === 'WOHN') return z < .22 ? 'laden' : z < .34 ? 'cafe' : 'wohnzimmer'; return z < .30 ? 'laden' : z < .50 ? 'cafe' : z < .68 ? 'kleidung' : z < .84 ? 'buchladen' : 'werkstatt'; }
     const l = RAEUME[n]; return l[(etage * 2 + feld + Math.floor(hash(i, 11) * l.length)) % l.length];
   }
   const WAND = { wohnzimmer: 0xc9b99a, kueche: 0xd9d6c6, schlafzimmer: 0x9fb0bb, bad: 0xd7e4e6, kinderzimmer: 0xe0c98f, grossraum: 0xd6d9da, besprechung: 0xb8c3c9, server: 0x5c666e, chefbuero: 0xa98f6e, teekueche: 0xd9dccf, hotelzimmer: 0xc7ae8d, hotelflur: 0xb79a78, hotelbad: 0xe2ded2, archiv: 0xbfb79f, klassenraum: 0xcfd6bd, lobby: 0xcfcabd, rezeption: 0xbf9f74, laden: 0xddd3bd, kleidung: 0xe4dcd6, buchladen: 0xb3bfa6, cafe: 0xd8c3a0, werkstatt: 0xa9a79f };

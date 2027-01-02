@@ -3,6 +3,7 @@
 'use strict';
 const axes=['x','y','z'];
 const B39=(typeof window!=='undefined'&&window.CITY_BRUCH39)||(typeof require==='function'?require('./bruch39.js'):null);
+const F314=(typeof window!=='undefined'&&window.CITY_EINSTURZ314)||(typeof require==='function'?require('./einsturz314.js'):null);
 const N311=(typeof window!=='undefined'&&window.CITY_NAHT311)||(typeof require==='function'?require('./naht311.js').CITY_NAHT311:null);
 function teile(c,b){
  const rest={...c}, out=[];
@@ -26,6 +27,8 @@ function flug(p,v,dt,r,treffer,boden){
  if(t<1){p.lerp(ziel,Math.max(0,t-.02));v.x*=-.25;v.z*=-.25;v.y*=.62;return t>.001}
  p.copy(ziel);return true;
 }
+/* Welche Punkte sind schon übernommen? Ein Feld für alle Netze: 23 Kacheln je 330 000 Punkte wären sonst 30 MB Abfall je Treffer */
+let SCHON=new Int32Array(0);
 function schneide(T,m,b,innen=false){
  const g=m.geometry,attr=g.attributes,idx=g.index?.array,P=attr.position;
  if(!P||m.isInstancedMesh||m.isSkinnedMesh)return false;
@@ -39,18 +42,31 @@ function schneide(T,m,b,innen=false){
  // aus, ohne Vektoren und Matrizen. Der genaue Test unten bleibt unverändert.
  const A=nah.expandByScalar(.002).min,B=nah.max;
  const roh=!P.isInterleavedBufferAttribute&&!P.normalized&&P.itemSize===3?P.array:null;
- const fern=(i,k,l,o,a,b)=>{const p=roh[i*3+o],q=roh[k*3+o],r=roh[l*3+o];return p<a&&q<a&&r<a||p>b&&q>b&&r>b};
- const weit=(i,k,l)=>fern(i,k,l,0,A.x,B.x)||fern(i,k,l,2,A.z,B.z)||fern(i,k,l,1,A.y,B.y);
  const alle=g.groups.length?g.groups:[{start:0,count:idx?.length??P.count,materialIndex:0}];
- /* Liegt gar kein Dreieck in der Nähe, wird nichts gesammelt und nichts kopiert (große Kacheln, viele Schnitte) */
+ /* Ein Durchgang sucht die nahen Dreiecke. Alles dazwischen wird unten am Stück kopiert (große Kacheln, viele Schnitte:
+    vorher ging jedes Dreieck einzeln durch zwei Prüfungen, der erste Treffer an einem Haus kostete so bis zu 300 ms). */
+ let nahe=null;
  if(roh){
-  let da=false;
-  for(const gr of alle){for(let j=gr.start,e=gr.start+gr.count;j<e;j+=3)if(!(idx?weit(idx[j],idx[j+1],idx[j+2]):weit(j,j+1,j+2))){da=true;break}if(da)break}
+  nahe=alle.map(()=>[]);let da=false;const x0=A.x,x1=B.x,y0=A.y,y1=B.y,z0=A.z,z1=B.z;
+  for(let w=0;w<alle.length;w++){
+   const gr=alle[w],N=nahe[w];
+   for(let j=gr.start,e=gr.start+gr.count;j<e;j+=3){
+    let i=j,k=j+1,l=j+2;if(idx){i=idx[i];k=idx[k];l=idx[l]}i*=3;k*=3;l*=3;
+    let p=roh[i],q=roh[k],r=roh[l];if(p<x0&&q<x0&&r<x0||p>x1&&q>x1&&r>x1)continue;
+    p=roh[i+2];q=roh[k+2];r=roh[l+2];if(p<z0&&q<z0&&r<z0||p>z1&&q>z1&&r>z1)continue;
+    p=roh[i+1];q=roh[k+1];r=roh[l+1];if(p<y0&&q<y0&&r<y0||p>y1&&q>y1&&r>y1)continue;
+    N.push(j);
+   }
+   if(N.length)da=true;
+  }
   if(!da)return false;
  }
  // Originalindizes bleiben für alle vollständig intakten Dreiecke erhalten.
  let neu=new Uint32Array(alle.reduce((n,gr)=>n+gr.count,0)+1024),n=0;
  const drei=(a,b,c)=>{if(n+3>neu.length){const x=new Uint32Array(neu.length*2);x.set(neu);neu=x}neu[n++]=a;neu[n++]=b;neu[n++]=c};
+ /* Unberührte Dreiecke von a bis b am Stück übernehmen */
+ const strecke=(a,b)=>{const l=b-a;if(l<=0)return;if(n+l>neu.length){const x=new Uint32Array(Math.max(neu.length*2,n+l));x.set(neu);neu=x}if(idx)neu.set(idx.subarray(a,b),n);else for(let i=0;i<l;i++)neu[n+i]=a+i;n+=l};
+ let gNr=0;
  const zusatz=[],gruppen=[],v=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
  let anders=false;
  const emit=(poly)=>{
@@ -60,6 +76,7 @@ function schneide(T,m,b,innen=false){
   for(let i=2;i<poly.length;i++)drei(start,start+i-1,start+i);
  };
  // Additional oblique clipping planes in facade coordinates. Keep UV interpolation.
+ const glatt=[];for(let k=0;k<6;k++){const a=k>>1,w=k%2?-1:1;glatt.push(a===0?w:0,a===1?w:0,a===2?w:0,-b[axes[a]+(k%2)]*w)}
  const ebenen=Array.from({length:6},(_,k)=>{
    const a=k>>1,grenze=b[axes[a]+(k%2)],sign=k%2?-1:1;
    return p=>(p[a]-grenze)*sign;
@@ -69,22 +86,33 @@ function schneide(T,m,b,innen=false){
    for(let j=0;j<11;j++){
      const winkel=j*Math.PI*2/11+.17,nx=Math.cos(winkel)/w,ny=Math.sin(winkel)/h;
      const rand=.88+.09*Math.sin(j*39+mitte);
-     ebenen.push(p=>rand-(p[ix]-mitte)*nx-(p[1]-y)*ny);
+     ebenen.push(p=>rand-(p[ix]-mitte)*nx-(p[1]-y)*ny);glatt.push(ix?0:-nx,-ny,ix?-nx:0,rand+mitte*nx+y*ny);
    }
  }
+ /* Ganz außerhalb einer Ebene (1), ganz innerhalb aller (-1) oder wirklich durchgeschnitten (0)? Die meisten kleinen
+    Teile (Fensterrahmen, Gitter) sind eines der ersten beiden und brauchen gar keinen Schnitt. */
+ const lage=()=>{
+  let drin=true;const p=v[0],q=v[1],r=v[2];
+  for(let k=0;k<glatt.length;k+=4){
+   const x=glatt[k],y=glatt[k+1],z=glatt[k+2],c=glatt[k+3],d=x*p.x+y*p.y+z*p.z+c,e=x*q.x+y*q.y+z*q.z+c,f=x*r.x+y*r.y+z*r.z+c;
+   if(d<=0&&e<=0&&f<=0)return 1;if(d<0||e<0||f<0)drin=false;
+  }
+  return drin?-1:0;
+ };
  const lerp=(a,c,u)=>a.map((n,i)=>n+(c[i]-n)*u);
  for(const gr of alle){
-  const start=n;
-  for(let j=gr.start;j<gr.start+gr.count;j+=3){
+  const start=n,N=nahe?nahe[gNr++]:null,ende=gr.start+gr.count;let ab0=gr.start;
+  for(let u=0,j=N?N[0]:gr.start;N?u<N.length:j<ende;j=N?N[++u]:j+3){
+   if(N){if(!innen)strecke(ab0,j);ab0=j+3}
    const ia=idx?idx[j]:j,ib=idx?idx[j+1]:j+1,ic=idx?idx[j+2]:j+2;
-   if(roh&&weit(ia,ib,ic)){if(!innen)drei(ia,ib,ic);continue}
    v[0].fromBufferAttribute(P,ia).applyMatrix4(m.matrixWorld);
    v[1].fromBufferAttribute(P,ib).applyMatrix4(m.matrixWorld);
    v[2].fromBufferAttribute(P,ic).applyMatrix4(m.matrixWorld);
    let frei=false;
    for(const a of axes)if(Math.max(v[0][a],v[1][a],v[2][a])<=b[a+'0']||Math.min(v[0][a],v[1][a],v[2][a])>=b[a+'1']){frei=true;break}
    if(frei){if(!innen)drei(ia,ib,ic);continue}
-   anders=true;
+   const wo=lage();if(wo>0){if(!innen)drei(ia,ib,ic);continue}
+   anders=true;if(wo<0){if(innen)drei(ia,ib,ic);continue}
    // Weltposition und baryzentrische Gewichte auch für Texturen und Farben.
    let poly=v.map((q,i)=>[q.x,q.y,q.z,ia,ib,ic,+(i===0),+(i===1),+(i===2)]);
    for(const abstand of ebenen){
@@ -100,17 +128,33 @@ function schneide(T,m,b,innen=false){
    }
    if(innen)emit(poly);
   }
+  if(N&&!innen)strecke(ab0,ende);
   if(g.groups.length)gruppen.push({start,count:n-start,materialIndex:gr.materialIndex});
  }
  if(!anders)return false;
- const h=new T.BufferGeometry(),liste=new Uint32Array(Math.min(n,P.count+zusatz.length)),map=new Int32Array(P.count+zusatz.length);
+ const h=new T.BufferGeometry();
+ /* Gehören fast alle Punkte ohnehin zu diesem Netz, bleiben sie stehen, wo sie sind: kopieren am Stück, neue Ecken hinten dran */
+ const dicht=!innen&&P.count<=n*1.2&&Object.values(attr).every(A=>!A.isInterleavedBufferAttribute);
+ if(dicht){
+  const ges=P.count+zusatz.length;
+  for(const [name,A] of Object.entries(attr)){
+   const s=A.itemSize,src=A.array,buf=new src.constructor(ges*s);buf.set(src.length>P.count*s?src.subarray(0,P.count*s):src);let o=P.count*s;
+   for(const w of zusatz){const x=w[3]*s,y=w[4]*s,z=w[5]*s;for(let j=0;j<s;j++)buf[o++]=src[x+j]*w[6]+src[y+j]*w[7]+src[z+j]*w[8]}
+   h.setAttribute(name,new T.BufferAttribute(buf,s,A.normalized));
+  }
+  h.setIndex(new T.BufferAttribute(ges>65535?neu.slice(0,n):new Uint16Array(neu.subarray(0,n)),1));h.groups=gruppen;
+  if(g.boundingSphere){h.boundingSphere=g.boundingSphere.clone();h.boundingBox=g.boundingBox.clone()}else h.computeBoundingSphere();
+  h.userData.schnitt=true;schneide.merke?.(m,g,b);m.geometry=h;if(g.userData.schnitt)g.dispose();return true;
+ }
+ const liste=new Uint32Array(Math.min(n,P.count+zusatz.length));
+ if(SCHON.length<P.count+zusatz.length)SCHON=new Int32Array(P.count+zusatz.length+4096);const map=SCHON;
  // Kacheln teilen oft große Attribute. Nur die benutzten Punkte übernehmen.
  let menge=0;
  for(let j=0;j<n;j++){
   const id=neu[j];if(!map[id]){liste[menge++]=id;map[id]=menge}
   neu[j]=map[id]-1;
  }
- const ids=liste.subarray(0,menge);
+ const ids=liste.subarray(0,menge);for(let e=0;e<menge;e++)map[ids[e]]=0;      // leer fürs nächste Netz
  for(const [name,A] of Object.entries(attr)){
   const s=A.itemSize,src=A.array,buf=new src.constructor(ids.length*s);
   const weite=A.isInterleavedBufferAttribute?A.data.stride:s,ab=A.isInterleavedBufferAttribute?A.offset:0;
@@ -135,7 +179,7 @@ function schneide(T,m,b,innen=false){
  m.geometry=h;if(!innen&&g.userData.schnitt)g.dispose();return true;
 }
 function stadt(T,o){
- const V=(...a)=>new T.Vector3(...a),trupp=new T.Group(),liste=new Map(),flugteile=[],stuerze=[];
+ const V=(...a)=>new T.Vector3(...a),trupp=new T.Group(),liste=new Map(),flugteile=[],stuerze=[],raeumung314=[];
  trupp.name='Einsatzstellen';o.szene.add(trupp);
  const stein=new T.DodecahedronGeometry(1),beton=new T.MeshStandardMaterial({color:0x80766b,roughness:.97});
  const kasten=new T.BoxGeometry(),innen=new T.MeshStandardMaterial({color:0x504943,roughness:.96});
@@ -153,10 +197,29 @@ function stadt(T,o){
  };
  const fuer=(i,f)=>{const vor=arbeit;arbeit=i;try{return f()}finally{arbeit=vor}};
  const schnitt=(i,m,b)=>fuer(i,()=>schneide(T,m,b));
- const details=(i,b)=>fuer(i,()=>o.details(b));
+ /* 3.14: Fensterrahmen, Gitter, Schilder und Markisen hängen in bis zu dreißig Stadtkacheln. Alle im selben Bild zu schneiden
+    gab beim ersten Treffer einen Ruck. Die Scheibe und die Wand gehen sofort auf, der Rest folgt in den nächsten Bildern
+    unter dem Staub: je Bild rund 7 ms. Wer ein Haus heilt oder einstürzen lässt, arbeitet den Rest vorher ab. */
+ const nachschnitt=[];
+ const details=(i,b,sofort=false)=>{
+   const l=sofort?null:o.detailListe?.(b);if(!l){fuer(i,()=>o.details(b));return}
+   fuer(i,()=>l.shift()());for(const f of l)nachschnitt.push({i,f});
+ };
+ const schneideNach=(ms=1e9,i=-1)=>{
+   if(!nachschnitt.length)return;const t=performance.now();
+   if(i>=0){for(let j=0;j<nachschnitt.length;)if(nachschnitt[j].i===i){const [q]=nachschnitt.splice(j,1);fuer(q.i,q.f)}else j++;return}
+   if(nachschnitt.length>90)ms=Math.max(ms,12);
+   do{const q=nachschnitt.shift();fuer(q.i,q.f)}while(nachschnitt.length&&performance.now()-t<ms);
+ };
  const LAD=o.laden313?.(T,{haeuser:o.haeuser,szene:trupp,schneide:(m,b)=>schneide(T,m,b),moebelStoff:f=>moebelStoff(f),zerstoert:i=>liste.get(i)?.stufe===5,
    scheibeWeg:(b,L)=>fuer(L.i,()=>o.laeden313?.(b)),
-   raumFrei:(b,L)=>{const h=o.haeuser[L.i];for(const m of haut(h,L.i))if(schnitt(L.i,m,b))o.frei(m);details(L.i,b)},
+   raumFrei:(b,L,einzeln)=>{const h=o.haeuser[L.i],l=haut(h,L.i).map(m=>()=>{if(schnitt(L.i,m,b))o.frei(m)});
+     /* Beim Öffnen muss alles weg sein, bevor das Bild von der Scheibe kommt, sonst steht dahinter eine Wand: eigene Schritte statt Nachschnitt */
+     const d=o.detailListe?.(b);if(d)while(d.length){const q=d.splice(0,3);l.push(()=>fuer(L.i,()=>{for(const f of q)f()}))}else l.push(()=>details(L.i,b));
+     if(einzeln)return l;for(const f of l)f()},
+   tuerArt:q=>o.tuerArt314?.(q)||{t:1,f:[.12,.12,.12],s:[.7,.6,.35]},klingel:(p,L)=>o.klingel314?.(p,L),
+   /* Der Besuch ist vorbei: Ist sonst nichts kaputt, wird aus dem Laden wieder ein Bild */
+   zumachen:L=>{const i=L.i;if(brueche(i).art||LAD.zu(i).some(q=>LAD.offen.has(q.nr)&&!LAD.unversehrt(q))){L.bleibt=true;return}if(!schliess314.some(e=>e.i===i)){const l=heile(i,true);if(l)schliess314.push({i,l})}},
    begehbar:(L,boxen)=>begehbar(L.i,boxen),bruch:(L,alt)=>ladenBruch(L,null,1,alt),
    hallenkasten:(L,r)=>o.haeuser[L.i].koll.boden.teile.push({...r,offen:[true,true,true,true],fass:[false,false,false,false],laden313:true}),
    koerper:L=>{const c=o.haeuser[L.i].koll;if(liste.get(L.i)?.stufe!==5)for(const k of L.koerper)o.add({...k,bau:c,bruch224:true})}})||null;
@@ -184,7 +247,7 @@ function stadt(T,o){
    const g=L.schutt=new T.Group();g.name='Ladenbruch';trupp.add(g);const je=new Map();
    const stueck=(geo,f,y,d,sx,sy,sz,mat,rot)=>{_o.position.set(0,y,0);_o.position[t]=f;_o.position[a]=L.rand+n*d;_o.scale.set(a==='x'?sz:sx,sy,a==='x'?sx:sz);_o.rotation.set(...rot);_o.updateMatrix();const key=geo.uuid+mat.uuid;if(!je.has(key))je.set(key,{geo,mat,m:[]});je.get(key).m.push(_o.matrix.clone())};
    const N=22+stufe*4;
-   L.holz=L.holz||o.laden313Farben?.(L.q.laden)?.map(c=>new T.MeshStandardMaterial({color:c,roughness:.7}))||[S.beton,S.innen];
+   L.holz=L.holz||o.laden313Farben?.(L.q.laden,L.q)?.map(c=>new T.MeshStandardMaterial({color:c,roughness:.7}))||[S.beton,S.innen];
    for(let j=0;j<N;j++){
      const phi=-.29+(Math.PI+.58)*j/(N-1),dx=Math.cos(phi)*F.w,dy=Math.sin(phi)*F.h;let w=Math.min((u-l)*.5/Math.max(.001,Math.abs(dx)),dy>0?(y1-F.y)/dy:(F.y-.15)/-dy);
      for(let i=0;i<11;i++){const c=Math.cos(phi-(i*Math.PI*2/11+.17));if(c>0)w=Math.min(w,(.88+.09*Math.sin(i*39+F.mitte))/c)}
@@ -199,6 +262,9 @@ function stadt(T,o){
    for(let j=0;j<16;j++){const p=ort.clone();p[t]=l+(u-l)*(j+.5)/16;p.y=L.y+.5+2*((j*.37)%1);splitter(p,a,n,j%2?glas:S.beton,.08+.08*Math.abs(Math.sin(j)),j)}
    o.staub268?.(ort,stufe);o.klirr?.(ort);o.alarm(ort);o.bruch313?.(L.i);speichern();return {...e,ort,laden:L};
  }
+ const schliess314=[];
+ /** Je Bild: Ladentüren, Besuche, und einer der Schritte beim Zumachen */
+ function laeden314(dt,p,leute,ruhig){if(!LAD)return;const e=schliess314[0];if(e){e.l.shift()?.();if(!e.l.length)schliess314.shift()}else LAD.besuch(p,dt,ruhig);LAD.takt(dt,leute)}
  /* Alle Stellen mit einzelnen Möbeln: Räume hinter Brüchen und offene Läden */
  const moebelOrte=()=>[...[...liste.values()].flatMap(z=>zonen(z.i)),...(LAD?LAD.offen.values():[])];
  /* Alle offenen Räume eines Hauses zu einem vereinigen (naht311.js) */
@@ -286,7 +352,7 @@ function stadt(T,o){
     Bis 3.12 stürzte ein Haus nur ein, wenn man immer wieder dieselbe Stelle traf. Wer es rundum aufriss, konnte es
     nicht umlegen. Jetzt zählt, wie viel vom Umfang noch trägt und ob der Rest einseitig steht.
     anteil 1 = heil, 0 = nichts trägt mehr. schub zeigt zur Seite, auf der nichts mehr steht. */
- const kannFallen=h=>!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>=8&&h.h<=100&&h.d<=28&&h.w<=28&&!h.koll?.boden;
+ const kannFallen=h=>!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>=8&&h.h<=100&&h.d<=34&&h.w<=34&&!h.koll?.boden;
  function standfest(i){
    const h=o.haeuser[i],c=h.koll,Z=zonen(i);if(Z[0]?.stufe===5)return {anteil:0,exz:0,schub:{x:0,z:0}};
    let ganz=0,traegt=0,mx=0,mz=0;const dazu=(x,z,g,w)=>{ganz+=g;traegt+=g*w;mx+=(x-h.x)*g*w;mz+=(z-h.z)*g*w};
@@ -789,6 +855,18 @@ function stadt(T,o){
    }
    folgen.push(...treff.sort((x,y)=>x.dist-y.dist).slice(0,stufe===5?3:1));
  }
+ /* Wie weit ist es von dieser Hausseite bis zum nächsten Haus? */
+ function platz314(h,L){
+   const a=L.x?'x':'z',t=L.x?'z':'x',n=L[a],c=h.koll,rand=c[a+(n>0?'1':'0')],l=c[t+'0']+.4,u=c[t+'1']-.4;let weit=60,wer=null;
+   for(const b of o.haeuser){const k=b.koll;if(b===h||!k||k.h<4||k[t+'1']<l||k[t+'0']>u||liste.get(o.haeuser.indexOf(b))?.stufe===5)continue;const d=n>0?k[a+'0']-rand:rand-k[a+'1'];if(d>-1.5&&d<weit){weit=Math.max(0,d);wer=b}}
+   return {weit:wer?weit:200,wer};
+ }
+ /* Ein kippendes Haus schlägt gegen das gegenüber: Löcher in der Höhe, in der es anliegt */
+ function anlehnen(h,w,L,y){
+   const b=w.wer;if(!b)return;const k=b.koll,a=L.x?'x':'z',t=L.x?'z':'x',p=V(0,0,0);p[a]=L[a]>0?k[a+'0']:k[a+'1'];
+   for(let j=-1;j<=1;j++){p[t]=Math.max(k[t+'0']+1.4,Math.min(k[t+'1']-1.4,h[t]+j*2.8));p.y=Math.max(4.6,Math.min(b.h-1.6,y-Math.abs(j)*1.5));if(p.y<b.h-1)strahl(p.clone(),j?2:3)}
+   o.staub268?.(p,4);
+ }
  /* Ein Haus für den Einsturz in Geschosse zu zerlegen kostet Zeit. Im Spiel geschieht das ein Geschoss je Bild, während es schon knirscht. */
  const vorbereitung=[];
  function treffer(q,k=1,alt=null,sekundaer=false,fallziel=null,nachbar=null,fertig39=null){
@@ -799,6 +877,7 @@ function stadt(T,o){
   if(ziel?.v)return saeule(ziel.h,ziel.v,q,k,null,sekundaer);
   if(!fallziel&&ziel?.h?.koll?.boden&&alt?.stufe!==5)return null;
   if(!ziel?.h||!Number.isFinite(q.x+q.z+q.y)||q.y<-.1||(!fallziel&&q.y>8))return null;
+  if(!alt&&k>0)k=Math.max(1,Math.round(k));      // Stufen sind ganze Zahlen: mit 1,3 wurde die Lochmitte NaN und die ganze Hauswand verschwand
   const {h,seite}=ziel,i=o.haeuser.indexOf(h),q0=q.clone();
   const alle=zonen(i),quer=seite[0]==='x'?'z':'x',{beton,innen,putz,stahl}=stoffe(h);
   if(alle[0]?.stufe===5)return alle[0];
@@ -837,7 +916,7 @@ function stadt(T,o){
   const last=Math.max(0,lager.reduce((a,b)=>a+b,0)-Math.min(.6,fremd*.092));
   // A separate core takes load only after a breach. Eccentric blows
   // break the perimeter first, central blows reach the service core.
-  const turm=!!fallziel||!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>28&&h.h<=100&&h.d<=28&&h.w<=28;
+  const turm=!!fallziel||!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>28&&h.h<=100&&h.d<=34&&h.w<=34;
   const reserve=turm?Math.ceil(h.h/18):0;
   let kern=alt?.kern??zuvor?.kern??reserve;
   const neigung=alt?.neigung??Math.max(-1,Math.min(1,(zuvor?.neigung||0)+offset*.09+moment*.18));
@@ -887,34 +966,59 @@ function stadt(T,o){
       }
     }
   }
+  /* Wohin das Haus fällt, und auf welcher Achse es kippt (einsturz314.js) */
+  let richtung=fallziel?.richtung||alt?.richtung;
+  if(stufe===5&&!richtung){
+    const moment=V();
+    for(const z of alle){
+      const gewicht=z.stufe/4;
+      const normal=z.seite[0],quer=normal==='x'?'z':'x';
+      moment[normal]+=gewicht*(z.seite[1]==='1'?1:-1);
+      moment[quer]+=gewicht*(z.mid-h[quer])*2/(quer==='x'?h.w:h.d);
+    }
+    richtung=moment.multiplyScalar(1/Math.max(1,moment.length()));
+  }
+  let achse314=null,weg314=null;
+  if(stufe===5){
+    const r=V(0,0,0);if(richtung)r.copy(richtung);else{r[a]=n;r[t]=neigung}
+    achse314=fertig39?.achse314||F314.achseWahl(r,(x,z)=>platz314(h,{x,z}).weit);weg314=platz314(h,achse314);
+  }
   // Capture the real facade in horizontal sections before removing its collision box.
   const etagen=fertig39||[];
   if(stufe===5&&!alt&&!fertig39){
-    const count=turm?Math.min(o.spar()?7:13,Math.ceil(h.h/4.4)):o.spar()?3:Math.max(3,Math.min(6,Math.round(h.h/3.6)));
+    const etagenzahl=turm?Math.min(o.spar()?7:13,Math.ceil(h.h/4.4)):o.spar()?3:Math.max(3,Math.min(6,Math.round(h.h/3.6)));
+    const schnittplan=F314.plan(h,b,c,achse314,{count:etagenzahl,hoch:turm?(h.aufstockung||c.h):c.h,spar:o.spar()}),count=schnittplan.length;
     const geschoss=j=>{
-      const H=turm?(h.aufstockung||c.h):c.h,lo=H*j/count,hi=j===count-1?b.y1:H*(j+1)/count;
+      const p=schnittplan[j],{lo,hi}=p;
       const segment=new T.Group();segment.name='Etage';
-      segment.position.set(h.x,(lo+hi)/2,h.z);
-      const part=new T.Group(),clip={...b,y0:lo-.001,y1:hi+.001};
-      for(const m of meshe){
+      segment.position.set(p.x,(lo+hi)/2,p.z);
+      const part=new T.Group(),clip=p.box;
+      /* Erdgeschossfront und Läden gehören zu gemeinsamen Netzen der Straße. Unten fallen sie als Kopie mit, sonst klaffte dort ein Loch. */
+      for(const m of lo<(h.halle314?h.halle314.decke+1:5.5)?meshe.concat(o.anbau314?.(b)||[]):meshe){
         m.updateWorldMatrix(true,false);
         const copy=new T.Mesh(m.geometry,m.material);
         copy.applyMatrix4(m.matrixWorld);
+        if(m.geometry.boundingBox===null&&m.userData.kiste){const k=m.userData.kiste;m.geometry.boundingBox=new T.Box3(new T.Vector3(k[0],k[1],k[2]),new T.Vector3(k[3],k[4],k[5]))}
         if(!schneide(T,copy,clip,true))continue;
         copy.position.sub(segment.position);part.add(copy);
       }
       segment.add(part);
-      return {segment,y:segment.position.y,h:hi-lo};
+      const e={segment,y:segment.position.y,h:hi-lo,teil:p.rolle?p:null};if(!p.rolle)F314.vermesse(T,e);
+      /* Dachplatte und Gesimse hängen in einem gemeinsamen Netz der Stadt, hier fallen sie als Kopie mit */
+      if(!p.rolle||p.rolle==='dach'){const deko=F314.aufbauten(T,(h.dach257||[]).filter(q=>q.w&&q.h&&q.d&&(j===count-1?q.y>=lo:q.y>=lo&&q.y<hi)),segment.position);if(deko)segment.add(deko)}
+      return e;
     };
     if(spaeter39&&etagen.length<count){
-      vorbereitung.push({i,h,count,geschoss,etagen:[],fertig:e=>treffer(q0,k,null,sekundaer,fallziel,nachbar,e),t:0});
+      vorbereitung.push({i,h,count,geschoss,etagen:Object.assign([],{achse314}),fertig:e=>treffer(q0,k,null,sekundaer,fallziel,nachbar,e),t:0});
       return zuvor||null;
     }
     for(let j=0;j<count;j++)etagen.push(geschoss(j));
   }
   /* Mauerecken, die stehen bleiben, werden vor dem Schnitt aus der echten Fassade kopiert. */
   const ecken39=[];
-  if(stufe===5)for(const k of B39.mauerreste(h,i,c)){
+  /* Auf der Seite, zu der es fällt, bleibt nichts stehen. Glastürme hinterlassen ihr Stahlgerippe. */
+  if(stufe===5&&F314.art(h)!=='glas')for(const k of B39.mauerreste(h,i,c)){
+    if(((k.x0+k.x1)/2-h.x)*achse314.x+((k.z0+k.z1)/2-h.z)*achse314.z>0)continue;
     const g=new T.Group();let da=0;
     for(const m of meshe){m.updateWorldMatrix(true,false);const copy=new T.Mesh(m.geometry,m.material);copy.applyMatrix4(m.matrixWorld);if(!schneide(T,copy,{...k,form:{t,mitte:(k[t+'0']+k[t+'1'])/2,y:k.y1*.18,w:(k[t+'1']-k[t+'0'])*.62,h:k.y1*.92}},true))continue;copy.castShadow=true;g.add(copy);da++}
     if(da)ecken39.push({g,k});
@@ -935,25 +1039,14 @@ function stadt(T,o){
   }
   if(!anzahl&&!zuvor)return null;
   o.schnitt39?.(h,stufe===5?null:b);
-  let richtung=fallziel?.richtung||alt?.richtung;
-  if(stufe===5&&!richtung){
-    const moment=V();
-    for(const z of alle){
-      const gewicht=z.stufe/4;
-      const normal=z.seite[0],quer=normal==='x'?'z':'x';
-      moment[normal]+=gewicht*(z.seite[1]==='1'?1:-1);
-      moment[quer]+=gewicht*(z.mid-h[quer])*2/(quer==='x'?h.w:h.d);
-    }
-    richtung=moment.multiplyScalar(1/Math.max(1,moment.length()));
-  }
   if(stufe===5){
     for(const v of tragwerk(h)||[])if(v.gruppe)trupp.remove(v.gruppe);
     o.abbau257?.(h);h.licht268?.()}
-  details(i,b);
+  details(i,b,stufe===5);
   /* Schild, Markise und Front der Läden ragen weiter vor als die Hauswand, sonst bleiben sie vor den Trümmern stehen */
   if(stufe===5)for(const L of LAD?LAD.zu(i):[]){
     const f={[L.t+'0']:L.l-.3,[L.t+'1']:L.u+.3,y0:-1,y1:L.y+L.m.H+1.2},v=L.rand-L.n*.1,d=L.rand+L.n*1.6;
-    f[L.a+'0']=Math.min(v,d);f[L.a+'1']=Math.max(v,d);details(i,f);
+    f[L.a+'0']=Math.min(v,d);f[L.a+'1']=Math.max(v,d);details(i,f,true);
   }
   const original={x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:-1,y1:c.h};
   const teileAlt=offenTeile.get(i)||alle[0]?.teile||[c];
@@ -1059,6 +1152,9 @@ function stadt(T,o){
   let sturz39=null;
   if(stufe===5){
     for(const e of etagen)gruppe.add(e.segment);
+    /* Wassertürme und Klimageräte stehen als Instanzen auf dem Dach. Sie fallen als Kopie mit. */
+    if(etagen.length&&!alt){const oben=etagen.find(e=>e.teil?.rolle==='dach')||etagen[etagen.length-1],M=new T.Matrix4();
+      for(const [m,,W] of (h.abbau313?.inst||[]).slice(0,10)){if(!m.geometry)continue;const q=new T.Mesh(m.geometry,m.material);q.userData.geteilt=true;q.name='Dachaufbau';q.castShadow=true;M.makeTranslation(-oben.segment.position.x,-oben.segment.position.y,-oben.segment.position.z).multiply(m.matrixWorld).multiply(W);M.decompose(q.position,q.quaternion,q.scale);oben.segment.add(q)}}
     for(const e of ecken39){
       gruppe.add(e.g);const {k}=e,d=.75,hoch=k.y1*.72;
       for(const q of [k.x0<h.x-h.w*.25?{...k,x1:k.x0+d+.3}:{...k,x0:k.x1-d-.3},k.z0<h.z-h.d*.25?{...k,z1:k.z0+d+.3}:{...k,z0:k.z1-d-.3}]){const {y1,...w}=q;const teil={...w,y0:-1,h:hoch,bau:c,bruch224:true};o.add(teil);neu.push(teil)}
@@ -1066,14 +1162,15 @@ function stadt(T,o){
     const lehne=V(0,0,0);if(richtung)lehne.copy(richtung);else{lehne[a]=n;lehne[t]=neigung}
     const optik={h,i,spar:o.spar(),richtung,lehne,kipp:richtung?.42:turm?.11+.10*Math.abs(neigung):.16,rauch:o.rauch39?.(),klang:o.klang39?(art,k)=>o.klang39(art,k,V(h.x,1.5,h.z)):null,treffer:q=>o.platte35?.(q),wackel:o.wackel39?k=>o.wackel39(k,V(h.x,0,h.z)):null,stoss:!!fallziel||sekundaer,
       nachher:S=>o.nachsturz39?.(V(h.x,S.hoehe,h.z),h,S.hoehe)};
-    if(alt||!etagen.length){const S=B39.haufen(T,h,i,optik);S.wachse(1);sturz39={gruppe:S.gruppe,kisten:S.kisten,ende:0,fall(){}}}
-    else sturz39=B39.sturz(T,etagen,optik);
+    Object.assign(optik,{achse:achse314,platz:weg314.weit,fahrbahn:o.fahrbahn314,schlag:o.schlag314,sperre:o.sperre314,alt:!!alt||!etagen.length,nachbar:y=>anlehnen(h,weg314,achse314,y)});
+    if(alt||!etagen.length){const S=F314.reste(T,h,i,optik);S.wachse(1);S.zeige(true);sturz39={gruppe:S.gruppe,kisten:S.kisten,ende:0,fall(){}}}
+    else sturz39=F314.sturz(T,etagen,optik);
     gruppe.add(sturz39.gruppe);
     for(const k of sturz39.kisten){const teil={...k,bau:c,bruch224:true};o.add(teil);neu.push(teil)}
     const mit313=z=>{ sturz39.fall(z);if(!bleibt313.length)return;const A=sturz39.ablauf,los=z-A.vor;
       if(los>.16||z>=sturz39.ende)for(const [m,weg] of bleibt313.splice(0)){trupp.remove(m);weg?.(m)}
       else if(los>0)for(const [m] of bleibt313)m.position.y=(m.userData.y313??=m.position.y)-A.weg(z); };
-    if(!alt){stuerze.push({fall:mit313,t:0,ende:sturz39.ende,phys:null,gruppe});sturz39.fall(0);o.einsturz?.(punkt(mid,1.2,1.6),turm,h,true,richtung)}
+    if(!alt){stuerze.push({fall:mit313,t:0,ende:sturz39.ende,phys:null,gruppe,nach314:sturz39.nach});sturz39.fall(0);o.einsturz?.(punkt(mid,1.2,1.6),turm,h,true,richtung)}
   }
   if(stufe===3){
    // Die beiden restlichen Stützen tragen die Decken über der Öffnung.
@@ -1172,13 +1269,13 @@ function stadt(T,o){
    for(const e of ecken313.values())if(e.i===i){r.art=Math.max(r.art,2);const c=h.koll;for(const [s,t,w] of [[e.sx,'z',e.sz],[e.sz,'x',e.sx]])seite(s,w[1]==='0'?c[t+'0']:c[t+'1']-3,w[1]==='0'?c[t+'0']+3:c[t+'1'],e.hoch)}
    for(const f of flecken.values()){if(f.i!==i||!f.gross&&!f.stufe)continue;r.zeit=Math.max(r.zeit,f.zeit||0);if(!f.gross){r.art=Math.max(r.art,1);continue}r.art=Math.max(r.art,2);const t=f.s[0]==='x'?'z':'x';seite(f.s,f.q[t]-f.gross,f.q[t]+f.gross,f.q.y+f.gross*1.2)}
    for(const v of hallen.get(h)||[])if(v.stufe){r.zeit=Math.max(r.zeit,v.zeit||0);r.art=Math.max(r.art,v.stufe>1?2:1);if(v.stufe>1)for(const s of ['x0','x1','z0','z1']){const a=s[0];if(Math.abs(v[a]-h.koll[s])<2.5)seite(s,h.koll[(a==='x'?'z':'x')+'0'],h.koll[(a==='x'?'z':'x')+'1'],h.koll.boden.yDecke+.5)}}
-   for(const L of LAD?LAD.offen.values():[])if(L.i===i){r.zeit=Math.max(r.zeit,L.zeit||0);r.art=Math.max(r.art,L.bruch?2:1);if(L.bruch)seite(L.seite,L.l,L.u,L.y+L.m.H+.3)}
+   for(const L of LAD?LAD.offen.values():[])if(L.i===i&&!LAD.unversehrt(L)){r.zeit=Math.max(r.zeit,L.zeit||0);r.art=Math.max(r.art,L.bruch?2:1);if(L.bruch)seite(L.seite,L.l,L.u,L.y+L.m.H+.3)}
    return r;
  }
  /* Setzt ein Haus in den heilen Zustand zurück. schritte: statt alles in einem Bild zu tun, liefert es eine Liste von Arbeiten. */
  function heile(i,schritte){
    const h=o.haeuser[i],c=h?.koll;if(!c||vorbereitung.some(v=>v.i===i)||wanken.some(w=>w.i===i)||stuerze.some(s=>zonen(i).some(z=>z.gruppe===s.gruppe)))return false;
-   const arbeiten=[],Z=zonen(i),fiel=Z[0]?.stufe===5;
+   schneideNach(0,i);const arbeiten=[],Z=zonen(i),fiel=Z[0]?.stufe===5;
    const fort=g=>{if(!g)return;trupp.remove(g);g.traverse?.(m=>{if(m.isInstancedMesh)m.dispose?.();else if(m.geometry&&m.geometry!==kasten&&m.geometry!==stein&&m.geometry!==ring)m.geometry.dispose()})};
    for(const z of Z)fort(z.gruppe);
    for(const [key,f] of flecken)if(f.i===i){for(const m of [f.rand,f.risse,f.grund])fort(m);flecken.delete(key)}
@@ -1242,8 +1339,10 @@ function stadt(T,o){
     if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite)||!(hit[3]>0&&hit[3]<5)||Date.now()-hit[4]>ALT313)continue;
     strahl(V(...hit.slice(0,3)),1,hit[4],hit[3]);
   }
+  schneideNach();      // beim Laden gleich fertig, es sieht noch niemand hin
  }
  function takt(dt){
+  schneideNach(7);
   if(vorbereitung.length){
    const v=vorbereitung[0];v.t-=dt;
    if(v.etagen.length<v.count){
@@ -1271,8 +1370,10 @@ function stadt(T,o){
   }
   for(let i=stuerze.length-1;i>=0;i--){
    const f=stuerze[i];f.t+=dt;f.fall(f.t);
-   if(f.t>=f.ende){f.phys?.ende();stuerze.splice(i,1);}
+   if(f.t>=f.ende){f.phys?.ende();stuerze.splice(i,1);if(f.nach314)raeumung314.push({t:0,f:f.nach314})}
   }
+  /* Nach dem Einsturz wird die Fahrbahn geräumt */
+  for(let i=raeumung314.length-1;i>=0;i--){const f=raeumung314[i];f.t+=dt;if(f.f(f.t)===false)raeumung314.splice(i,1)}
   const phys=globalThis.CITY_PHYSIK237?.welt;
   if(phys)phys.takt(dt,flugteile,o,o.gegner?.()||[]);
   for(let j=flugteile.length-1;j>=0;j--){
@@ -1289,11 +1390,11 @@ function stadt(T,o){
    const g=new T.Group(),F=new T.Color(1,1,1),inst=(geo,m,farbe)=>{const q=new T.InstancedMesh(geo,m,1);if(farbe)q.setColorAt(0,F);g.add(q)};g.visible=false;g.name='Vorrat Zerstörung';
    inst(kasten,matRaum,true);inst(kasten,matHell,true);g.add(new T.Mesh(scherbe,glasZacken));
    const v=scherbe.clone();v.setAttribute('color',new T.BufferAttribute(new Float32Array(v.attributes.position.count*3).fill(1),3));g.add(new T.Mesh(v,new T.MeshStandardMaterial({vertexColors:true,roughness:1})));inst(stein,new T.MeshStandardMaterial({roughness:.97}),true);
-   trupp.add(g);LAD?.bereit();const da=new Set();let n=0;
+   if(LAD)g.add(LAD.vorrat());trupp.add(g);LAD?.bereit();const da=new Set();let n=0;
    for(const h of o.haeuser){const m=o.modell(h);if(!m||da.has(h.modell))continue;da.add(h.modell);m.traverse(q=>{if(q.isMesh&&!q.geometry.attributes.aIrMass)for(const x of [].concat(q.material))if(x?.map&&!bilder39.has(x.map)){bild39(x.map);n++}})}
    return n;
  }
- return {bereit39,standfest,kannFallen,wanken,ecken313,eckBruch,heile,brueche,laeden:LAD,begehbar,vorbereitung,moebelStrahl,tragwerk,bilanz,liste,zonen,folgen,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken,haut,scheiben39,glasDreieck};
+ return {nachschnitt,schneideNach,laeden314,platz314,bereit39,standfest,kannFallen,wanken,ecken313,eckBruch,heile,brueche,laeden:LAD,begehbar,vorbereitung,moebelStrahl,tragwerk,bilanz,liste,zonen,folgen,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken,haut,scheiben39,glasDreieck};
 }
 root.CITY_DYNAMIK={teile,flug,schneide,stadt};
 })(typeof window==='undefined'?module.exports:window);

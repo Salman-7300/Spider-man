@@ -301,7 +301,8 @@
             look(i, alt.F); l.an = false; if (Math.hypot(alt.x - p.x, alt.z - p.z) > 40 && alt.a >= 0 && alt.b >= 0 && W[alt.a] && W[alt.b] && alt.a !== alt.b && !W[alt.a].tot && W[alt.a].y > -.5 && W[alt.b].y > -.5) { l.a = alt.a; l.b = alt.b; strecke(l); l.t = Math.min(l.len, Math.max(0, (alt.x - W[l.a].x) * l.dx + (alt.z - W[l.a].z) * l.dz)); l.dreh = alt.f; l.an = true; ort(l); if (Math.hypot(l.x - alt.x, l.z - alt.z) > 6) neu(l); } else neu(l); }
             /* Niemand frei: ausser Sicht woanders weiterlaufen, in Sicht umdrehen. */
             else if (!o.imBild({ x: l.x, y: l.y, z: l.z })) neu(l); else if ((l.x - p.x) * l.dx + (l.z - p.z) * l.dz < 0) { const a = l.a; l.a = l.b; l.b = a; const t = l.len - l.t; strecke(l); l.t = Math.max(0, t); l.q = -l.q; } }
-          if (!l.an || o.nurSicht !== false && !o.imBild({ x: l.x, y: l.y, z: l.z })) continue; const n = sicht++;
+          /* Ganz nah ist die einfache Figur als Klotz zu erkennen. Dort laeuft sonst ein echter Passant (tauschFuer). */
+          if (!l.an || e < 13 || o.nurSicht !== false && !o.imBild({ x: l.x, y: l.y, z: l.z })) continue; const n = sicht++;
           V.set(l.x, l.y, l.z); Q.setFromAxisAngle(HOCH, l.dreh || 0); S.setScalar(l.h); netz.setMatrixAt(n, M.compose(V, Q, S)); gang.setXY(n, l.ph % 6.28318, 1);
           if (platz[n] !== i) { platz[n] = i; umzug = true; for (let k = 0; k < 6; k++) { const a = att[FARB[k]].array; a[n * 3] = l.C[k * 3]; a[n * 3 + 1] = l.C[k * 3 + 1]; a[n * 3 + 2] = l.C[k * 3 + 2]; } }
         }

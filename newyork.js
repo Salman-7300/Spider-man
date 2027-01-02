@@ -156,7 +156,8 @@ function bauen(T, o) {
   // Dieselbe Rechnung wie setzeHausModelle: welcher Turmstil steht darunter?
   const UNTEN = [['glas', 0x3d5661], ['pfeiler', 0x8f8b7e], ['loch', 0x735449], ['glas', 0x566570]];
   /* Ein Haus aus Rueckspruengen. y0: Fuss. Liefert die Oberkante. */
-  let bau268=null;
+  let bau268=null,merkKoll=null;
+  const kollNeu=(c)=>{addCollider(c);if(merkKoll)merkKoll.push(c)};
   function hochhaus(x, z, w, d, y0, stufen, art, nr, ton, stilNr) {
     const stein = ton || (art === 'glas' ? DUNKEL[nr % 3] : STEINE[nr % STEINE.length]);
     const achse = art === 'glas' ? 1.55 : 2.15 + .5 * hash(nr, 3), stock = 3.35;
@@ -165,7 +166,7 @@ function bauen(T, o) {
     for (const [f, h] of stufen) {
       bw = w * f; bd = d * (f * .5 + .5 * Math.max(f, .62));
       if (weiter) weiter.push({ w: bw, h, d: bd, y: y - y0 }); else teil(bw, h, bd, x, y, z, stein, st);
-      addCollider({ bau:bau268?.koll, x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2, h: y + h, y0: y - (y === y0 ? 1.5 : .4) });
+      kollNeu({ bau:bau268?.koll, x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2, h: y + h, y0: y - (y === y0 ? 1.5 : .4) });
       if (weiter) { y += h; continue; }
       // Gesims und Brustung bleiben in der Kollisionskiste, nur 6 cm Vorsprung
       kasten(zier, bw + .12, .5, bd + .12, x, y + h - .25, z, art === 'glas' ? 0x7d8b97 : 0xb0a793);
@@ -187,7 +188,7 @@ function bauen(T, o) {
     const istBasis = !!aus.basis && aus.basis.x === x && aus.basis.z === z;
     let { y, bw, bd } = q; const ohne = [1, 1, -1, 0];
     const kup = [0x3f6e60, 0x4b6c5d, 0x6d5138][nr % 3];
-    const block = (w, h, d, f) => { teil(w, h, d, x, y, z, f, ohne); addCollider({ bau:bau268?.koll,x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h, y0: y - .4 }); y += h; };
+    const block = (w, h, d, f) => { teil(w, h, d, x, y, z, f, ohne); kollNeu({ bau:bau268?.koll,x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, h: y + h, y0: y - .4 }); y += h; };
     if (art === 'pyramide') {                             // gestuftes Kupferdach
       const n = 6; for (let i = 0; i < n; i++) block(bw * (.94 - i * .145), 1.75, bd * (.94 - i * .145), kup);
       kasten(kron, 1.1, 2.2, 1.1, x, y + 1.1, z, 0xffdf9c); kasten(zier, .22, 9, .22, x, y + 6, z, 0xb9a468);
@@ -238,8 +239,9 @@ function bauen(T, o) {
   aus.aufgestockt = gewaehlt.map((h) => ({ x: h.x, z: h.z, dach: h.h, spitze: +h.aufstockung.toFixed(1) }));
 
   /* ---------------- Parkfront: Wohntuerme links und rechts, Reihe im Norden ---------------- */
-  aus.front = [];
+  aus.front = []; aus.parktuerme = [];
   const front = (x, z, w, d, h, nr) => {
+    const anfang = [tuerme.length, zier.length, kron.length]; merkKoll = [];
     if (nr % 3 === 0) {                                   // Zwillingstuerme auf gemeinsamem Sockel
       const q = hochhaus(x, z, w, d, P.hoehe, [[1, h * .55]], 'loch', nr);
       for (const s of [-1, 1]) {
@@ -253,6 +255,11 @@ function bauen(T, o) {
     }
     // Sockelzone: Portal, Markise, Lobbylicht zur Parkseite
     aus.front.push({ x, z, w, d, h });
+    /* Eigenes Netz je Turm, damit man auch ihn zerstoeren kann (dynamik224.js). Gesimse und Lichter bleiben im gemeinsamen Netz. */
+    const teile = tuerme.splice(anfang[0]), koll = merkKoll; merkKoll = null; for (const c of koll.slice(1)) c.bau = koll[0];
+    const geo = merge(teile), st = new Float32Array(geo.attributes.position.count * 4); for (const t of teile) for (let i = t.vo; i < t.vo + t.vn; i++) st.set(t.stil, i * 4); geo.setAttribute('stil', new T.BufferAttribute(st, 4)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+    const m = new T.Mesh(geo, turmMat), g = new T.Group(); m.name = 'NY Hochhaus'; m.castShadow = m.receiveShadow = true; g.add(m); gruppe.add(g);
+    aus.parktuerme.push({ x, z, w, d, koll: koll[0], oben: Math.max(...koll.map((c) => c.h)), glas: nr % 3 === 2 && nr % 2 === 1, objekt: g, zier: zier.slice(anfang[1]).concat(kron.slice(anfang[2])) });
   };
   [[-512, 58], [-468, 74], [-424, 46], [-380, 82], [-336, 55]].forEach(([z, h], i) => { front(-314, z, 21, 32, h, 11 + i); front(161, z, 21, 32, h * .92 + 6, 23 + i); });
   if (tuerme.length) {

@@ -110,6 +110,8 @@
       stand = { laternen: o.laternen, masten: o.masten.map((m) => [m.x + Math.cos(m.dreh) * 2.9, m.z - Math.sin(m.dreh) * 2.9]), laeden: o.laeden || [], tafeln: o.tafeln || [] };
       leuchten(o.szene, o.masten); malen();
     },
+    /* Laeden, die erst mit den Hausmodellen dazukommen (3.14) */
+    mehr(laeden) { if (!stand || !laeden.length) return; stand.laeden = [...stand.laeden, ...laeden]; malen(); },
     /* Umgefahrene Laterne oder Ampel: ihr Licht geht aus. */
     schalte(art, i, an) { const k = art + i; if (an === !aus.has(k)) return; if (an) aus.delete(k); else aus.add(k); if (art === 'm' && netz && lagen[i]) { netz.setMatrixAt(i, an ? lagen[i] : NULL); netz.instanceMatrix.needsUpdate = true; } malen(); },
     stand: () => ({ laternen: stand ? stand.laternen.length : 0, masten: stand ? stand.masten.length : 0, laeden: stand ? stand.laeden.length : 0, aus: aus.size }), bild

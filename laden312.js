@@ -6,7 +6,7 @@
    passende Raum (raeume1.ktx2, siehe innenraumPatch in city-visuals.js):
    Pizzeria, Plattenladen, Werkstatt ...
    window.CITY_LADEN312(THREE, { look, still }) -> { setze(o), baue(gruppe), liste }, .masse(o), .liste (alle Fronten)
-   o: { x, y, z, nx, nz, ww, hh, laden }   Mitte der Front am Gehweg */
+   o: { x, y, z, nx, nz, ww, hh, laden, v }   Mitte der Front am Gehweg, v = 1: zweiter Name und zweite Farbe */
 (function () {
   'use strict';
   /* Reihenfolge wie im Raum-Atlas. f Holz/Metall, s Saum, m Markise [Farbe, Farbe], n Leuchtschild, t Tuer (-1 links, 0 Mitte, 1 rechts) */
@@ -15,15 +15,25 @@
     { f: 0x6e1c15, s: 0xd9a24a, m: [0xa8271c, 0xf1e6cf], n: 2, t: -1, ton: 0xff9a58 },
     { f: 0x1b1730, s: 0x7a5acc, m: null, n: 3, t: 0, ton: 0xc89aff },
     { f: 0x1d4a38, s: 0x8fb36a, m: [0x2c7350, 0xf3f0e2], n: 0, t: 1, ton: 0xe8ffdc },
-    { f: 0x2e1b13, s: 0xb07a42, m: [0x4a2a1c, 0x4a2a1c], n: 4, t: 0, ton: 0xffc890 },
+    { f: 0x2e1b13, s: 0xb07a42, m: [0x4a2a1c, 0x4a2a1c], n: 4, t: -1, ton: 0xffc890 },
     { f: 0x8f9aa0, s: 0xd8dee0, m: null, n: 5, t: 0, ton: 0xbff0ff },
     { f: 0x17151f, s: 0xd98a2e, m: null, n: 6, t: -1, ton: 0xffb070 },
     { f: 0x44161c, s: 0xc79a4a, m: [0x5c1d25, 0x5c1d25], n: 0, t: 0, ton: 0xffcf96 },
     { f: 0xe2ddd0, s: 0xcf8796, m: [0xe7a6b2, 0xf7f1e6], n: 0, t: 1, ton: 0xffe2d8 },
     { f: 0x1d2225, s: 0xb0382e, m: null, n: 0, t: -1, ton: 0xffdcb0 },
     { f: 0x23272a, s: 0xcfc7b6, m: null, n: 7, t: 0, ton: 0xfff0e0 },
-    { f: 0x16222a, s: 0x49b6cc, m: null, n: 1, t: 1, ton: 0x9fe8ff },
+    { f: 0x16222a, s: 0x49b6cc, m: null, n: 1, t: 0, ton: 0x9fe8ff },
   ];
+  /* Zweite Haelfte der Laeden (3.14): andere Namen, andere Farben, derselbe Raum dahinter. Bis 3.13 hiess jede Pizzeria der Stadt gleich. */
+  const ART2 = [
+    { f: 0x1c3350, s: 0xc9a35a, m: [0x24507c, 0xf1ead8] }, { f: 0x31402a, s: 0xd9b26a, m: [0x4a6a38, 0xf1e6cf] }, { f: 0x0f2436, s: 0x4aa0c9, m: null },
+    { f: 0x7a3f18, s: 0xf0c070, m: [0xc8702a, 0xf6eeda] }, { f: 0x23453f, s: 0xd8b98a, m: [0x2c5a52, 0xe9dfc8] }, { f: 0x8a2f2a, s: 0xe8dcc0, m: null },
+    { f: 0x2a1b2e, s: 0xe85a8a, m: null }, { f: 0x23382c, s: 0xc79a4a, m: [0x2b4a38, 0x2b4a38] }, { f: 0x5a6a58, s: 0xf1e6d0, m: [0x8aa386, 0xf7f1e6] },
+    { f: 0x5a1e1c, s: 0xe8d9b8, m: null }, { f: 0xb9ab95, s: 0x3a3530, m: null }, { f: 0x2b2f36, s: 0xffb03a, m: null },
+  ];
+  const art = (q) => (q.v ? { ...ART[q.laden], ...ART2[q.laden] } : ART[q.laden]);
+  /* Wechselt je Sorte ab: Filialen derselben Sorte heissen verschieden */
+  const zaehler = new Array(ART.length).fill(0);
   /* Masse einer Front, auch fuer den echten Laden dahinter (laden313.js). Laengen von der Mitte aus, Hoehen ueber dem Gehweg.
      felder: Schaufenster zwischen den Sprossen, tuer: die Scheibe der Tuer, ober: Oberlichter */
   function masse(q) {
@@ -38,13 +48,13 @@
   }
   window.CITY_LADEN312 = function (T, o) {
     const felder = new Map(); let zahl = 0;
-    const weiss = [1040 / 2048, 1 - 960 / 1024];
+    const weiss = [1040 / 2048, 1 - 960 / 2048];
     /* Ein Stapel je Hundert-Meter-Feld: was nicht im Bild ist, kostet nichts */
     const stapel = (x, z) => { const k = Math.floor(x / 100) + ',' + Math.floor(z / 100); if (!felder.has(k)) felder.set(k, { p: [], n: [], c: [], u: [], lo: [], ma: [], ra: [], li: [] }); return felder.get(k); };
     const fa = new T.Color();
     const liste = [];
     function setze(q) {
-      liste.push(q); const S = stapel(q.x, q.z), A = ART[q.laden], W = q.ww, H = q.hh, rx = q.nz, rz = -q.nx; zahl++;
+      if (q.v === undefined) q.v = zaehler[q.laden]++ % 2; liste.push(q); const S = stapel(q.x, q.z), A = art(q), W = q.ww, H = q.hh, rx = q.nz, rz = -q.nx; zahl++;
       /* l nach rechts (von aussen gesehen), y ueber dem Gehweg, d vor der Wand */
       const ort = (l, y, d) => [q.x + rx * l + q.nx * d, q.y + y, q.z + rz * l + q.nz * d];
       function viereck(E, n, farbe, uv, glut, raum) {
@@ -83,8 +93,9 @@
       const gl = A.t > 0 ? t0 + .15 : t1 - .19; kasten(gl, gl + .035, .92, 1.42, .10, .135, 0xc9a25a, 'vlrou'); kasten(gl, gl + .035, .96, 1.0, .07, .10, 0xc9a25a, 'lrou'); kasten(gl, gl + .035, 1.34, 1.38, .07, .10, 0xc9a25a, 'lrou');
       /* Schildkasten mit Gesims */
       const s0 = yG, s1 = yG + schild; kasten(a, b, s0, s1, .0, .19, f, 'lru'); kasten(a - .04, b + .04, s1, s1 + .10, .0, .26, f2, 'vlrou'); kasten(a - .02, b + .02, s0 - .035, s0 + .02, .0, .205, A.s, 'vlrou');
-      const r = Math.floor(q.laden / 2), c = q.laden % 2, lang = Math.min(W, schild * 8 * 1.06), u0 = (c * 1024 + 3) / 2048, u1 = (c * 1024 + 1021) / 2048, v1 = 1 - (r * 128 + 3) / 1024, v0 = 1 - (r * 128 + 125) / 1024, gr = [(c * 1024 + 20) / 2048, 1 - (r * 128 + 64) / 1024];
-      viereck([[-lang / 2, s0 + .02, .19], [lang / 2, s0 + .02, .19], [lang / 2, s1, .19], [-lang / 2, s1, .19]], [0, 0, 1], 0xffffff, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], A.m ? [.34, .32, .29] : [.56, .52, .46]);
+      const r = Math.floor(q.laden / 2) + (q.v ? 8 : 0), c = q.laden % 2, lang = Math.min(W, schild * 8 * 1.06), sh = Math.min(s1 - s0 - .02, lang / 8.1), sm = (s0 + .02 + s1) / 2, u0 = (c * 1024 + 3) / 2048, u1 = (c * 1024 + 1021) / 2048, v1 = 1 - (r * 128 + 3) / 2048, v0 = 1 - (r * 128 + 125) / 2048, gr = [(c * 1024 + 20) / 2048, 1 - (r * 128 + 64) / 2048];
+      if (s1 - s0 - .02 - sh > .01) for (const [y0, y1] of [[s0 + .02, sm - sh / 2], [sm + sh / 2, s1]]) viereck([[-lang / 2, y0, .19], [lang / 2, y0, .19], [lang / 2, y1, .19], [-lang / 2, y1, .19]], [0, 0, 1], 0xffffff, [gr, gr, gr, gr], [.25, .24, .22]);
+      viereck([[-lang / 2, sm - sh / 2, .19], [lang / 2, sm - sh / 2, .19], [lang / 2, sm + sh / 2, .19], [-lang / 2, sm + sh / 2, .19]], [0, 0, 1], 0xffffff, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], A.m ? [.34, .32, .29] : [.56, .52, .46]);
       if (W - lang > .02) for (const s of [-1, 1]) viereck([[s < 0 ? a : lang / 2, s0 + .02, .19], [s < 0 ? -lang / 2 : b, s0 + .02, .19], [s < 0 ? -lang / 2 : b, s1, .19], [s < 0 ? a : lang / 2, s1, .19]], [0, 0, 1], 0xffffff, [gr, gr, gr, gr], [.25, .24, .22]);
       if (A.m) {
         /* Markise: schraeger Stoff in Bahnen, vorn ein Volant, zwei Arme */
@@ -102,12 +113,15 @@
       }
       /* Leuchtschild im groesseren Fenster */
       const li = t0 - g0, re = g1 - t1, m = li > re ? (g0 + t0) / 2 : (t1 + g1) / 2, nb = Math.min(.92, Math.max(li, re) * .5), nh = nb / 2, ny0 = Math.min(1.72, th - nh - .05), nu = (A.n * 256 + 4) / 2048, nu1 = (A.n * 256 + 252) / 2048;
-      if (nb > .4) viereck([[m - nb / 2, ny0, .05], [m + nb / 2, ny0, .05], [m + nb / 2, ny0 + nh, .05], [m - nb / 2, ny0 + nh, .05]], [0, 0, 1], 0xffffff, [[nu, 1 - 892 / 1024], [nu1, 1 - 892 / 1024], [nu1, 1 - 772 / 1024], [nu, 1 - 772 / 1024]], [1.15, 1.15, 1.15]);
+      if (nb > .4) viereck([[m - nb / 2, ny0, .05], [m + nb / 2, ny0, .05], [m + nb / 2, ny0 + nh, .05], [m - nb / 2, ny0 + nh, .05]], [0, 0, 1], 0xffffff, [[nu, 1 - 892 / 2048], [nu1, 1 - 892 / 2048], [nu1, 1 - 772 / 2048], [nu, 1 - 772 / 2048]], [1.15, 1.15, 1.15]);
     }
     function baue(gruppe) {
-      const karte = new T.TextureLoader().load('assets/laeden312.webp?v=31200'); karte.anisotropy = 4; karte.minFilter = T.LinearMipmapLinearFilter;
-      const mat = new T.MeshPhongMaterial({ map: karte, vertexColors: true, shininess: 34, specular: 0x2a2a2a }); mat.name = 'Ladenfront';
-      o.look.innenraumPatch(mat, 'laden312', { flaeche: '    irEmit = diffuseColor.rgb * vIrLicht * ( 0.10 + 0.78 * uIrNacht );' });
+      let mat = window.CITY_LADEN312.stoff;
+      if (!mat) {
+        const karte = new T.TextureLoader().load('assets/laeden314.webp?v=31400'); karte.anisotropy = 4; karte.minFilter = T.LinearMipmapLinearFilter;
+        mat = window.CITY_LADEN312.stoff = new T.MeshPhongMaterial({ map: karte, vertexColors: true, shininess: 34, specular: 0x2a2a2a }); mat.name = 'Ladenfront';
+        o.look.innenraumPatch(mat, 'laden312', { flaeche: '    irEmit = diffuseColor.rgb * vIrLicht * ( 0.10 + 0.78 * uIrNacht );' });
+      }
       const wurzel = new T.Group(); wurzel.name = 'Laeden312';
       for (const S of felder.values()) {
         const g = new T.BufferGeometry(); for (const [n, a, z] of [['position', S.p, 3], ['normal', S.n, 3], ['color', S.c, 3], ['uv', S.u, 2], ['aIrLokal', S.lo, 2], ['aIrMass', S.ma, 4], ['aIrRaum', S.ra, 4], ['aIrLicht', S.li, 3]]) g.setAttribute(n, new T.Float32BufferAttribute(a, z));
@@ -117,5 +131,5 @@
     }
     return { setze, baue, ART, liste };
   };
-  window.CITY_LADEN312.masse = masse; window.CITY_LADEN312.ART = ART;
+  window.CITY_LADEN312.masse = masse; window.CITY_LADEN312.ART = ART; window.CITY_LADEN312.art = art; window.CITY_LADEN312.treppen = [];
 })();

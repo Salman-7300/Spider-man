@@ -710,6 +710,7 @@ function bauen(T, o) {
       // nur an geschlossenen Häusern, flach genug für dieselbe Kletterebene.
       if(row && width>5 && chance<.69) {
         front(2.04,3.39,4.03,stoops[i%2]);
+        if(LADEN)window.CITY_LADEN312.treppen.push({x:x+nx*thick,z:z+nz*thick,nx,nz,ww:3.39});
       } else if(width>6 && h>7 && (house.visual==='merged' || nx!==0) &&
           chance<(zentral ? .82 : house.art==='WOHN' ? .10 : .37)){
         if(LADEN){ladenzeile(zentral?3:1);continue;}

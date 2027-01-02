@@ -61,9 +61,11 @@
       if (v.gelegt) { nimmZurueck(v); v.root.updateMatrixWorld(true); } if (g < .01 || !v.marionette || !v.knochen || v.procedural) return; const k = v.knochen; _A.clear(); for (const n in k) { const b = k[n]; if (b && b.quaternion) _A.set(b, b.quaternion.clone()); } _hp.copy(k.hips.position);
       /* Jede Figur ist anders gross: die Huefthoehe kommt aus ihrer eigenen
          Standhaltung. Im Stehen bleiben die Beine ganz, wie sie sind. */
-      const nat = k.hips.getWorldPosition(_w).y - ort.y, steht = !Q.fest && Q.h[2] > .88 && Math.abs(Q.fl[0]) < .05; Q = Object.assign({}, Q, { natur: true, h: steht ? [0, 0, nat, 0, 0, 0] : [Q.h[0], Q.h[1], Q.h[2] * nat / .93, Q.h[3], Q.h[4], Q.h[5]] }, steht ? { s: [Q.s[0] + Q.h[3], Q.s[1] + Q.h[4], Q.s[2]] } : null);
+      /* Gemessen wird nur nach oben. Haengt in den Knochen noch die Sitzhaltung vom letzten Bild, waere die Huefte sonst jedes Mal
+         ein Stueck tiefer: So versank bis 3.13 die Trommlerin in ihrer Kiste. */
+      const nat = v.standHoehe314 = Math.max(v.standHoehe314 || 0, Math.min(1.12, k.hips.getWorldPosition(_w).y - ort.y)), steht = !Q.fest && Q.h[2] > .88 && Math.abs(Q.fl[0]) < .05; Q = Object.assign({}, Q, { natur: true, h: steht ? [0, 0, nat, 0, 0, 0] : [Q.h[0], Q.h[1], Q.sitz ? Q.sitz : Q.h[2] * nat / .93, Q.h[3], Q.h[4], Q.h[5]] }, steht ? { s: [Q.s[0] + Q.h[3], Q.s[1] + Q.h[4], Q.s[2]] } : null);
       /* Arme an die Groesse anpassen, sonst telefonieren kleine Leute ueber dem Kopf. */
-      if (Q.hand && k.rightarm) { const sh = klemm((k.rightarm.getWorldPosition(_w).y - ort.y) / 1.43, .82, 1.08), an_ = (z) => [z[0], z[1], z[2] * sh]; Q.hl = an_(Q.hl); Q.hr = an_(Q.hr); }
+      if (Q.hand && k.rightarm && !Q.sitz) { const sh = klemm((k.rightarm.getWorldPosition(_w).y - ort.y) / 1.43, .82, 1.08), an_ = (z) => [z[0], z[1], z[2] * sh]; Q.hl = an_(Q.hl); Q.hr = an_(Q.hr); }
       if (!v.marionette(Q, ort, blick, skala || 1)) return;
       if (steht) { for (const n of BEINE) if (k[n]) k[n].quaternion.copy(_A.get(k[n])); k.hips.position.copy(_hp); v.root.updateMatrixWorld(true); }
       if (HD && Q.hand) HD.forme(v, Q.hand, blick); if (nach) nach(v); if (HD && (Q.hand || nach)) v.root.updateMatrixWorld(true);
@@ -212,7 +214,10 @@
       const w = c.vorhaben; if (HD && dRaum < 70) HD.taschen(c, sitzt(c) ? 2 : w && w.an && w.t > .15 && BEIDE.has(w.pose) ? 1 : 0, dt);
       if (c.visual.gelegt) nimmZurueck(c.visual); if (dRaum > (w && w.art === 'rad' ? 78 : 42)) { if (w) w.g = w.an ? 1 : 0; c.rest = null; return; }
       if (w) {
-        const soll = w.an ? 1 : 0; if (w.pose && w.pose !== w.alt) { if (w.alt && w.g > .3) { w.von = w.alt; w.uT = 0; } w.alt = w.pose; } w.uT = Math.min(1, (w.uT === undefined ? 1 : w.uT) + dt * 3.6);
+        /* 3.14: War er gerade nicht im Bild, hat er seine Haltung schon. Sonst stand der Trommler kurz auf der Kiste
+           und setzte sich erst, wenn man hinsah. */
+        const soll = w.an ? 1 : 0, jetzt = o.zeit(), neuImBild = w.sah === undefined ? (w.t || 0) > .6 : jetzt - w.sah > .35; w.sah = jetzt; if (neuImBild) { w.g = soll; w.alt = w.pose || w.alt; w.von = null; w.uT = 1; }
+        if (w.pose && w.pose !== w.alt) { if (w.alt && w.g > .3) { w.von = w.alt; w.uT = 0; } w.alt = w.pose; } w.uT = Math.min(1, (w.uT === undefined ? 1 : w.uT) + dt * 3.6);
         w.g = klemm(w.g + (soll - w.g) * Math.min(1, dt * 9), 0, 1); const p = w.alt && HALT[w.alt];
         if (p && w.g > .02) { let Q = p; if (w.von && w.uT < 1) { const u = gl(0, 1, w.uT), A = HALT[w.von]; Q = { b: 0 }; for (const k of ['h', 's', 'k', 'kopf', 'hl', 'hr', 'fl', 'fr']) Q[k] = misch(A[k], p[k], u); Q.hand = p.hand; } if (w.alt === 'winken' || w.alt === 'schimpfen') { Q = Object.assign({}, Q); const z = o.zeit() * (w.alt === 'winken' ? 9 : 12) + c.phase; Q.hr = [Q.hr[0], Q.hr[1] + Math.sin(z) * .11, Q.hr[2] - (w.alt === 'schimpfen' ? Math.abs(Math.sin(z)) * .10 : 0)]; }
           if (w.alt === 'knien') { Q = Object.assign({}, Q); const z = Math.sin(o.zeit() * 2.4 + c.phase) * .03; Q.hl = [Q.hl[0], Q.hl[1], Q.hl[2] + z]; Q.hr = [Q.hr[0], Q.hr[1], Q.hr[2] - z]; } if (L.strasse) Q = L.strasse.pose(c, w, Q); if (L.rad) Q = L.rad.pose(c, w, Q); { const b = HD && w.pose !== 'uhr' && c.visual.traegt && c.visual.traegt.find((q) => q.visible && !q.userData.steht), d_ = c.ding && c.ding.art === 'tuete' && !(HD && HD.steht(c.ding.m)); if (b || d_ && HD) { const li = b ? /left/i.test(b.parent.name) : c.ding.seite === 'L', z = li ? 1 : -1; Q = Object.assign({}, Q, { hand: Object.assign({}, Q.hand, li ? { l: ['faust', [.08, 0, -1], [0, -1, 0]] } : { r: ['faust', [.08, 0, -1], [0, 1, 0]] }) }); Q[li ? 'hl' : 'hr'] = [.03, .25 * z, .80]; if (w.alt === 'daumen' && li) { Q.hr = [.24, -.24, 1.28]; Q.hand.r = ['daumen', [1, .15, .05], [0, 1, 0]]; } } }
@@ -233,7 +238,7 @@
       { const v = c.visual, auf = !!(c.schirm && c.schirm.visible); if (v.zuSchirm === undefined) v.zuSchirm = (v.nurStehend || []).filter((b) => /Schirm/.test(b.name)); if (auf !== !!v.schirmAuf && v.zuSchirm.length) { v.schirmAuf = auf; for (const b of v.zuSchirm) b.visible = !auf; } }
       if (c.zeichen && c.zeichen.visible) { const n = nah(c.pos, P.pos), g = klemm(n / 14, .45, 2.2); c.zeichen.scale.set(g, g, 1); c.zeichen.position.set(c.pos.x, c.pos.y + 2.05 + g * .45 + Math.sin(o.zeit() * 3.2) * .05, c.pos.z); }
       if (c.nass && tempo > 2.6 && c.visual.greif) { _w.set(c.pos.x + Math.sin(c.facing) * .10, c.pos.y + 1.80, c.pos.z + Math.cos(c.facing) * .10); c.visual.greif('right', _w, .9); }
-      c.nass = !!(w && w.art === 'regen' && w.phase === 0); if (c.hund && L.strasse) L.strasse.nach(c, dRaum);
+      c.nass = !!(w && w.art === 'regen' && w.phase === 0); if (c.hund && L.strasse) L.strasse.nach(c, dRaum); if (c.musiker && L.strasse && L.strasse.instrument) L.strasse.instrument(c);
     };
 
     /* ================= Unfall: Helfer und Zeugen ================= */

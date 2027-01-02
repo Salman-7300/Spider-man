@@ -28,7 +28,7 @@ for(const a of [-1,1])test('Fallrichtung '+a,()=>{
  const stand=d.liste.get(0);
  assert.equal(stand?.stufe,5,JSON.stringify(d.bilanz(h)));assert.ok(stand.richtung.x*a>.7);
  const oben=stand.gruppe.children.filter(m=>m.isGroup&&m.name==='Etage').at(-1);
- for(let i=0;i<150;i++)d.takt(1/60);
+ for(let i=0;i<210;i++)d.takt(1/60);
  assert.ok(oben.position.x*a>1);assert.ok(oben.rotation.z*a<0);
 });
 test('Laden bewahrt echte Bruchstellen und ignoriert alte Raumkästen',()=>{

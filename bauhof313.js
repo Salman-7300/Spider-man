@@ -110,7 +110,7 @@
         return true;
       }
       if (q.ph === 'ab') { const y = (B.hoch + .5) * (1 - q.u); zeige(B, Math.max(0, y - .6), y); kollision(B, y); for (const k of B.kisten) if (k.hoch > 0 && y < .4 && k.an) { o.raus(k.k); k.an = false; k.hoch = 0; } return true; }
-      weg(Z); zaehler.gebaut++; o.fertig && o.fertig(h); return false;
+      weg(Z); zaehler.gebaut++; o.fertig && o.fertig(h, Z.art); return false;
     }
     function laerm(Z, dt, nah) { if (!nah || (Z.hammer -= dt) > 0) return; Z.hammer = .5 + Math.random() * 1.6; const h = Z.h, p = new T.Vector3(h.x + (Math.random() < .5 ? -1 : 1) * h.w * .5, 1.5 + Math.random() * 5, h.z + (Math.random() - .5) * h.d); o.klang && o.klang(p); }
     /* Ueber der Obergrenze kaputter Haeuser: das aelteste weit weg sofort richten */

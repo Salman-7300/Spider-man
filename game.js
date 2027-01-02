@@ -1876,6 +1876,21 @@ function dichteNetze() {
 /* ---- Was hinter Haeusern liegt, wird nicht gezeichnet (verdeckt.js) ----
    Feste Kollisionskaesten der Haeuser, ringsum 1,5 m kleiner. Bei den
    Glastuermen sieht man durch die Lobby: dort zaehlt nur der Kern. */
+/* Liegt Blech zwischen Kamera und Held? Nur dann wird es durchscheinend, und nie der Wagen, in dem oder auf dem er sitzt. */
+function wagenVorHeld314() {
+  if (imAuto() || player.onGround && player.pos.y > .9 && player.pos.y < 4) return false; const k = camera.position, p = player.pos, dx = p.x - k.x, dz = p.z - k.z, l = Math.hypot(dx, dz); if (l < 1.2 || l > 16) return false;
+  /* Wirklicher Umriss: Schneidet die Sichtlinie (so breit wie der Held) das Rechteck des Wagens, und liegt das Dach dort ueber ihr?
+     Ein Kreis um die Wagenmitte loecherte auch das Taxi, neben dem man nur steht. */
+  const trifft = (m, halb) => {
+    if (!m || m.visible === false) return false; const ax = k.x - m.position.x, az = k.z - m.position.z; if (ax * ax + az * az > 400) return false;
+    const r = m.rotation.y, s = Math.sin(r), c = Math.cos(r), gross = halb > 3, L = halb + .1, B = (gross ? 1.3 : .98) + .28, H = gross ? 3.5 : 1.55, z = ax * s + az * c, x = ax * c - az * s, dz2 = dx * s + dz * c, dx2 = dx * c - dz * s; let t0 = .04, t1 = .97;
+    for (const [o, d, w] of [[z, dz2, L], [x, dx2, B]]) { if (Math.abs(d) < 1e-5) { if (Math.abs(o) > w) return false; continue; } const u = (-w - o) / d, v = (w - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 >= t1) return false; }
+    return k.y + (p.y + .35 - k.y) * t1 < m.position.y + H && k.y + (p.y + 1.7 - k.y) * t0 > m.position.y - 1;
+  };
+  for (const c of cars) if (trifft(c.mesh, (c.typ && c.typ.laenge || 4.6) / 2 + .2)) return true;
+  for (const c of PARK_AUTOS) if (Math.abs(c.x - p.x) < 20 && Math.abs(c.z - p.z) < 20 && trifft(c.mesh, (c.halbL || 2.3) + .2)) return true;
+  return false;
+}
 let VERDECKT = null; const _verdP = new THREE.Vector3();
 function verdecktEinrichten() {
   if (!window.CITY_VERDECKT || /[?&]verdeckt=aus/.test(window.location ? window.location.search : '')) return;
@@ -1906,8 +1921,8 @@ function zeichneBild() {
   if (GLANZ && actorsReady && heroVisual && taktBild % 15 === 0) GLANZ.figur(heroVisual.root);
   if (KLAR && actorsReady) {
     /* Nachzuegler (spaet geladene Farben): je Bild eine Figur nachsehen */
-    const e = enemies.length && enemies[taktBild % enemies.length], c = civilians.length && civilians[taktBild % civilians.length]; if (e) KLAR.figur(e.visual.root); if (c && c.visual) KLAR.figur(c.visual.root);
-    KLAR.vorBild(camera, renderer, player.pos, !player.dead && !(FINISHER && FINISHER.an) && !(FILM && FILM.an) && !(LEUTE && LEUTE.szene && LEUTE.szene.c) && !(DROHNE && DROHNE.steuert()) && !MISSION_INTERIOR.active);
+    const e = enemies.length && enemies[taktBild % enemies.length], c = civilians.length && civilians[taktBild % civilians.length]; if (e) KLAR.figur(e.visual.root); if (c && c.visual) KLAR.figur(c.visual.root); const a314 = cars.length && cars[taktBild % cars.length], b314 = PARK_AUTOS.length && PARK_AUTOS[taktBild % PARK_AUTOS.length]; if (a314) KLAR.wagen(a314.mesh); if (b314) KLAR.wagen(b314.mesh);
+    KLAR.vorBild(camera, renderer, player.pos, !player.dead && !(FINISHER && FINISHER.an) && !(FILM && FILM.an) && !(LEUTE && LEUTE.szene && LEUTE.szene.c) && !(DROHNE && DROHNE.steuert()) && !MISSION_INTERIOR.active, wagenVorHeld314());
   }
   if (VERDECKT) { camera.updateMatrixWorld(); VERDECKT.takt(_verdP.setFromMatrixPosition(camera.matrixWorld)); }
   // Kamerastand erst nach allen Physikschritten auswerten.
@@ -2074,6 +2089,7 @@ const REGEN = { an: false, staerke: 0, naechsterWechsel: 70, erlaubt: true };
 /* Material der Fahrbahn – bei Regen wird der Asphalt dunkler und wirkt nass. */
 let strassenMat = null;
 const fahrbahnNass={value:0};
+const regenZeit314={value:0};
 /* Gullis, aus denen Dampf steigt – wird beim Stadtbau gefüllt. */
 const DAMPF_STELLEN = [];
 /* Ab welcher Entfernung Figuren nicht mehr animiert werden – hängt an der
@@ -2383,7 +2399,8 @@ vec3 hfFassade( inout vec3 emit ) {
   c = mix( c, vec3( 0.16, 0.16, 0.17 ), stab );
   if ( glas < 0.001 ) return c;
   float s = floor( mod( keim * 7.0 + ( k + 2.0 ) * 31.0 + i * 13.0, 997.0 ) );
-  float stil = fam > 1.5 && fam < 2.5 && irH( s * 1.7 + 0.3 ) < 0.5 ? 0.0 : 3.0;
+  /* Ein Haus ist Buero oder Wohnhaus, nicht Fenster fuer Fenster gemischt */
+  float stil = fam > 1.5 && fam < 2.5 && irH( floor( keim + 0.5 ) * 1.7 + 0.3 ) < 0.5 ? 0.0 : 3.0;
   vec2 pw = vec2( x + hw - r, yf - b0 - r );
   vec4 m = vec4( wwE - 2.0 * r, b1 - b0 - 2.0 * r, 3.2, s );
   vec4 qq = vec4( -( b0 + r ), fh - b0 - r - 0.3, stil, 1.0 );
@@ -4928,9 +4945,13 @@ function buildCity() {
   bodenMat.onBeforeCompile=shader=>{
     shader.uniforms.naesse=fahrbahnNass;
     shader.uniforms.nacht=SAUM_NACHT;
+    shader.uniforms.zeit314=regenZeit314;
     shader.vertexShader='varying vec3 vStrasse;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvStrasse=position;');
-    shader.fragmentShader='uniform float naesse,nacht; varying vec3 vStrasse;\n'+
+    shader.fragmentShader=`uniform float naesse,nacht,zeit314; varying vec3 vStrasse;
+float ha314(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float rau314(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ha314(i),ha314(i+vec2(1.,0.)),f.x),mix(ha314(i+vec2(0.,1.)),ha314(i+vec2(1.,1.)),f.x),f.y);}
+`+
       shader.fragmentShader.replace('#include <tonemapping_fragment>',`
         vec3 blick=cameraPosition-vStrasse;
         float nah=1.-smoothstep(42.,130.,length(blick));
@@ -4942,21 +4963,41 @@ function buildCity() {
         float spur=smoothstep(.03,.25,abs(abs(rand-3.)-.74));
         float lack=(.17+.59*korn+.24*rinne)*naesse;
         if(naesse>.005 && nah>.001){
-          // Broad pools collect at the road edge, thin tracks break up the reflection.
-          vec2 pos230=vStrasse.xz;
-          float water230=sin(pos230.x*1.63+pos230.y*.79)+sin(pos230.y*2.15-pos230.x*.77);
-          float puddle230=smoothstep(.87,1.58,water230+.39*korn+.51*rinne)*spur;
-          float fres230=glanz*glanz;
-          gl_FragColor.rgb*=1.-.26*puddle230*naesse*nah;
-          gl_FragColor.rgb+=mix(vec3(.23,.36,.48),vec3(.11,.18,.27),nacht)*puddle230*fres230*naesse*nah;
+          /* Pfuetzen 3.14: unregelmaessig, am Rinnstein tiefer, und sie spiegeln, was da ist: Himmel in der Flucht der
+             Strasse, sonst die Haeuserwand mit ihren hellen Fenstern. Bis 3.13 waren es runde hellblaue Flecken. */
+          vec2 q=vStrasse.xz;
+          float n314=.56*rau314(q*.21+3.7)+.29*rau314(q*.57)+.15*rau314(q*1.9);
+          float tief314=n314+.13*rinne-.05*korn-.035*spur;
+          float see=smoothstep(.508,.546,tief314), feucht=smoothstep(.38,.53,tief314);
+          gl_FragColor.rgb*=1.-(.16*feucht+.30*see)*naesse*nah;
+          if(see>.002){
+            vec3 v314=normalize(blick); vec2 kr=vec2(rau314(q*2.6+zeit314*1.3)+.5*rau314(q*6.1-zeit314*1.9),rau314(q*2.6+19.-zeit314*1.1)+.5*rau314(q*6.1+7.+zeit314*1.7))-.75;
+            vec3 r314=reflect(-v314,normalize(vec3(kr.x*.020,1.,kr.y*.020))); r314.y=max(r314.y,.012);
+            vec2 m314=mod(q,50.)-25., a314=max(abs(r314.xz),vec2(1e-4)), t314=(13.2-sign(r314.xz)*m314)/a314;
+            /* Quert der Strahl dort gerade eine andere Strasse, geht er weiter */
+            if(abs(m314.y+r314.z*t314.x)<9.)t314.x=900.; if(abs(m314.x+r314.x*t314.y)<9.)t314.y=900.;
+            float w314=min(t314.x,t314.y), hoch314=r314.y*w314; vec2 z314=q+r314.xz*w314; float laengs=t314.x<t314.y?z314.y:z314.x;
+            float haus=1.-smoothstep(-2.,3.,hoch314-(15.+26.*ha314(floor(vec2(laengs/13.,t314.x<t314.y?q.x/50.:q.y/50.)))));
+            /* Fenster: je weiter weg, desto weicher. Harte Kanten flimmerten und sahen aus wie Loecher im Asphalt. */
+            vec2 fe=vec2(laengs*.42,hoch314*.31), fk=fract(fe); float weich=clamp(.05+w314*.004,.05,.22), fh=ha314(floor(fe));
+            float an=smoothstep(.46,.58,fh)*smoothstep(.10-weich,.18+weich,fk.x)*smoothstep(.92+weich,.84-weich,fk.x)*smoothstep(.16-weich,.26+weich,fk.y)*smoothstep(.90+weich,.80-weich,fk.y);
+            vec3 himmel314=mix(vec3(.40,.47,.55),vec3(.030,.040,.070),nacht);
+            #ifdef USE_FOG
+              himmel314=mix(himmel314,fogColor*1.08,.65);
+            #endif
+            vec3 wand314=himmel314*mix(.34,.5,nacht)+mix(vec3(1.,.70,.36),vec3(.86,.90,1.),step(.86,fh))*an*mix(.05,.78,nacht);
+            vec3 bild314=mix(himmel314,wand314,haus*step(w314,400.));
+            float fr=.045+.90*pow(1.-clamp(v314.y,0.,1.),3.6);
+            gl_FragColor.rgb=mix(gl_FragColor.rgb,bild314,see*naesse*nah*clamp(fr,0.,.86));
+          }
         }
         gl_FragColor.rgb*=.94+.06*spur;
         gl_FragColor.rgb+=nah*vec3(.039,.042,.058)*nacht*(.46+.54*korn);
-        gl_FragColor.rgb+=mix(vec3(.39,.52,.62),vec3(.115,.165,.29),nacht)*
+        gl_FragColor.rgb+=mix(vec3(.34,.40,.46),vec3(.095,.125,.20),nacht)*
           nah*glanz*glanz*lack*(.72+.28*spur);
         #include <tonemapping_fragment>`);
   };
-  bodenMat.customProgramCacheKey=()=>'cs-asphalt-230';
+  bodenMat.customProgramCacheKey=()=>'cs-asphalt-314';
   {
     /* Alle Streifen in EINE Geometrie. Einzeln gezeichnet waren es mit acht
        Schachtloechern rund zwanzig Zeichenaufrufe, und weil jede Platte ihre
@@ -9638,6 +9679,7 @@ function ladeFertigMelden() {
     const p = player.pos;
     start.position.set(p.x + 2.4, p.y + 3, p.z - 5);
     start.lookAt(p.x, p.y + 1.15, p.z);
+    if (KLAR) { for (const c of cars) KLAR.wagen(c.mesh); for (const c of PARK_AUTOS) KLAR.wagen(c.mesh); }
     renderer.render(scene, start);
     requestAnimationFrame(spielenFreigeben);
   });
@@ -11007,7 +11049,9 @@ function setzeHausModelle(szene) {
       t.kiste.koll.fassade = { g: t.fassade, w: t.kiste.w, d: t.kiste.d,
                                h: t.kiste.h };
     /* Erdgeschoss-Profil (Arkade): unter der Decke die Rechtecke statt der Kiste */
-    if (t.kiste && t.kiste.koll && t.bodenProfil) bodenProfilSetzen(t.kiste.koll, t.kiste, t.bodenProfil);
+    /* Seit 3.14 sind Arkade und Saeulenhalle geschlossen (biHalle): ein Haus ohne Erdgeschoss sah unfertig aus, Laeden standen
+       frei zwischen den Saeulen, und einstuerzen konnte es auch nicht. Gemerkt wird nur, was zuzubauen ist. */
+    if (t.kiste && t.kiste.koll && t.bodenProfil && t.bodenProfil.decke * t.kiste.h > 1.9) t.kiste.halle314 = { decke: t.bodenProfil.decke * t.kiste.h, saeulen: !!t.bodenProfil.raster, rueck: t.bodenProfil.ruecksprung || [] };
     HAUS_MODELLE.push(t.obj);
     for (const k of t.kronenTeile || []) {
       if (t.kiste && t.kiste.koll) k.bau = t.kiste.koll.bau || t.kiste.koll;
@@ -19867,12 +19911,14 @@ function heroHandPos(out, seite) {
 const keys = {};
 let mouseDX = 0, mouseDY = 0;
 let pointerLocked = false;
+/* Mit dem Controller gestartet: Der Browser gibt den Mauszeiger dann nicht frei, gespielt wird trotzdem (steuerung314.js) */
+let padSpiel314 = false, padKlick314 = false, STEUERUNG314 = null;
 let swingHeld = false; // rechte Maustaste
 
 // Testmodus: erlaubt automatisierte Läufe ohne Pointer-Lock
 function isActive() {
   return window.__WEBHERO_TEST__ === true ||
-    ((pointerLocked || touchAktiv) && !window.WEB_HERO_MENU.isBlocking() && !(typeof KOENNEN !== 'undefined' && KOENNEN && KOENNEN.istOffen()));
+    ((pointerLocked || touchAktiv || padSpiel314) && !window.WEB_HERO_MENU.isBlocking() && !(typeof KOENNEN !== 'undefined' && KOENNEN && KOENNEN.istOffen()));
 }
 
 const overlay = document.getElementById('overlay');
@@ -19883,7 +19929,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.13 · Wiederaufbau';
+const BAU_STAND = '3.14 · Stadt zum Anfassen';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -20020,10 +20066,12 @@ document.getElementById('clickmsg').addEventListener('click', () => {
     return;
   }
   document.getElementById('clickmsg').blur();
+  if (padKlick314) { padSpiel314 = true; overlay.style.display = 'none'; hud.style.display = 'block'; document.getElementById('clickmsg').textContent = 'Weiterspielen'; return; }
   renderer.domElement.requestPointerLock();
 });
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
+  if (pointerLocked) padSpiel314 = false;
   overlay.style.display = pointerLocked ? 'none' : 'flex';
   hud.style.display = pointerLocked ? 'block' : 'none';
   if (pointerLocked) document.getElementById('clickmsg').textContent = 'Weiterspielen';
@@ -20173,6 +20221,35 @@ function inputDir() {
   return { x: fz * -sin + fx * cos, z: fz * -cos - fx * sin };
 }
 
+/* ---- Controller und Handy (steuerung314.js) ---- */
+function verwandeln314() { if (HELDEN && (HELDEN.jetzt === 'kobalt' && RUESTUNG || HELDEN.jetzt === 'basalt')) ruestungRuf(); else symbiontStart(); }
+function steuerungEinrichten() {
+  if (STEUERUNG314 || !window.CITY_STEUERUNG314) return STEUERUNG314;
+  const partner = () => { const p = WECHSEL && WECHSEL.partner && WECHSEL.partner(); return p ? HELDEN.held(p).name : ''; }, gegner = () => enemies.some((e) => !e.dead && e.pos && e.pos.distanceTo(player.pos) < 13), voll = () => player.symAn || player.symEnergie >= .999;
+  const verwandlung = () => { const h = HELDEN ? HELDEN.jetzt : 'haupt'; return h === 'kobalt' ? 'Bollwerk' : h === 'basalt' ? 'Bergform' : h === 'sehne' ? 'Jagdform' : h === 'orkan' ? 'Sturmform' : 'Symbiont'; };
+  return STEUERUNG314 = window.CITY_STEUERUNG314({
+    spielt: isActive, handeln: () => { if (!interagieren()) popupScreen('Hier gibt es gerade nichts zu tun'); }, klick: (e) => { padKlick314 = true; try { e.click(); } finally { padKlick314 = false; } },
+    nein: (e) => popupScreen(e.grund || 'Geht gerade nicht'),
+    /* Ein Menue, das mit dem Controller aus dem Spiel heraus aufging, fuehrt auch wieder ins Spiel */
+    zurueck: () => { if (touchAktiv || pointerLocked || window.__WEBHERO_TEST__ === true && overlay.style.display !== 'flex') return; padSpiel314 = true; overlay.style.display = 'none'; hud.style.display = 'block'; },
+    wahl: () => [
+      { k: 0, t: 'Held wechseln', u: partner() || 'noch kein Partner', geht: !!partner() && !WECHSEL.D, grund: 'Dafür brauchst du einen zweiten Helden', tun: () => WECHSEL.wechsle() },
+      { k: 1, t: 'Duo-Angriff', u: WECHSEL && WECHSEL.bereit() ? 'bereit' : 'Balken noch nicht voll', geht: !!WECHSEL && WECHSEL.bereit(), grund: 'Der Duo-Balken ist noch nicht voll', tun: () => WECHSEL.duo() },
+      { k: 2, t: 'Verwandeln', u: verwandlung(), geht: !imAuto(), tun: verwandeln314 },
+      { k: 3, t: 'Fähigkeitenbaum', u: KOENNEN && HELDEN ? (KOENNEN.punkte(HELDEN.jetzt) || 0) + ' Punkte frei' : '', geht: !!KOENNEN, tun: () => KOENNEN.zeige(true) },
+      { k: 15, t: 'Auftrag annehmen', u: 'wie J', geht: true, tun: () => { if (!(FUNK && FUNK.taste())) storyTaste(); } },
+      { k: 14, t: 'Helden zu Hilfe rufen', u: 'wie U', geht: !!RUFRAD, tun: () => RUFRAD.taste() },
+      { k: 12, t: 'Fotomodus', u: '', geht: !!FOTO, tun: () => FOTO.start() },
+      { k: 13, t: 'Großkampf suchen', u: 'wie L', geht: !!SCHLACHT310, tun: () => SCHLACHT310.taste() } ],
+    /* Wann ein Knopf auf dem Handy von selbst erscheint */
+    lagen: {
+      tSprint: () => false, tDucken: () => false, tGleiten: () => !player.onGround && player.state !== 'climb', tKatapult: () => player.onGround && player.pos.y > 5 && !gegner(), tKlettern: () => player.state === 'climb' || !!player.wall,
+      tHaken: () => gegner() && stufeFrei('uppercut'), tWurf: () => gegner() && stufeFrei('wurf'), tHilfeC: () => { const e = document.getElementById('megaPrompt'); return imAuto() || !!e && !e.hidden && e.style.display !== 'none' && +getComputedStyle(e).opacity > .2; },
+      tSymbiont: () => voll() && !(HELDEN && /^(kobalt|basalt)$/.test(HELDEN.jetzt)), tRuestung: () => voll() || gegner(), tBerg: () => voll() || gegner(), tFoto: () => !gegner()
+    }
+  });
+}
+
 /* ======================= Gamepad =======================
    Standard-Belegung ("standard mapping"), funktioniert mit Xbox- und
    PlayStation-Pads gleichermaßen. Die Tasten lösen genau dieselben
@@ -20193,7 +20270,6 @@ const PAD_TASTEN = {
   4: () => webShot(),
   5: () => webZip(),
   6: () => uppercut(),
-  8: () => { if (!interagieren()) popupScreen('Hier gibt es gerade nichts zu tun'); },
   9: () => zeigeEinstellungen(settingsEl.style.display !== 'flex'),
   11: () => packenUndWerfen(),
   12: () => fokusTaste(1),
@@ -20233,6 +20309,11 @@ function updateGamepad() {
     if (ok || skip) FILM.taste(skip ? 'Space' : 'Enter');
     return;
   }
+  /* Menues und Schnellwahl zuerst: Was dort gedrueckt wird, loest im Spiel nichts aus */
+  if (steuerungEinrichten() && STEUERUNG314.pad(gedrueckt, (i) => gp.axes[i] || 0, bildZeit || .016, gp.id)) {
+    for (const i in PAD_TASTEN) padVorher[i] = gedrueckt(i);
+    if (STEUERUNG314.menue) { stick.x = stick.z = 0; mouseDX = mouseDY = 0; } padKraft = false; return;
+  }
   if (!gedrueckt(4)) padKraft = false;
   for (const i in PAD_TASTEN) {
     const jetzt = gedrueckt(i);
@@ -20250,6 +20331,14 @@ function updateGamepad() {
   if (!gedrueckt(7) && padSchwang) { swingHeld=false; netzLoslassen(); }
   padSchwang = gedrueckt(7);
   padSprint = gedrueckt(10) || Math.hypot(lx, ly) > 0.92;
+}
+/* Auch im Startbild, in der Pause und im Fotomodus hoert das Spiel auf den Controller */
+function padPause314(dt) {
+  if (!navigator.getGamepads) return; let gp = null; for (const q of navigator.getGamepads()) if (q && q.connected) { gp = q; break; } if (!gp) return;
+  const k = (i) => { const b = gp.buttons[i]; return !!b && (typeof b === 'object' ? b.pressed || b.value > 0.5 : b > 0.5); }, tot = (v) => (Math.abs(v || 0) < 0.18 ? 0 : v);
+  if (FOTO && FOTO.an) { stick.x = tot(gp.axes[0]); stick.z = -tot(gp.axes[1]); mouseDX += tot(gp.axes[2]) * 22; mouseDY += tot(gp.axes[3]) * 16; if (k(0) && !padVorher[0]) FOTO.bild(); if (k(1) && !padVorher[1]) FOTO.ende(); }
+  else if (steuerungEinrichten()) STEUERUNG314.pad(k, (i) => gp.axes[i] || 0, dt, gp.id);
+  for (const i in PAD_TASTEN) padVorher[i] = k(i);
 }
 let padSchwang = false, padSprint = false;
 
@@ -20352,6 +20441,11 @@ function baueTouch() {
     { id: 'tFrage', sym: '?', bez: 'Hilfe', reihe: 0, klein: true, art: 'tipp',
       hilfe: 'Diese Übersicht', tun: () => zeigeTouchHilfe(true) },
 
+    { id: 'tDucken', sym: '🦵', bez: 'Ducken', reihe: 1, art: 'halten',
+      hilfe: 'Halten: ducken (2,2 m/s). Mit leicht ausgelenktem Knüppel: schleichen (1,4 m/s). ' +
+             'Zusammen mit dem Sprint-Knopf: auf allen vieren kriechen (0,85 m/s).',
+      kann: () => player.onGround,
+      tun: () => { touchDucken = true; }, los: () => { touchDucken = false; } },
     { id: 'tSprint', sym: '»', bez: 'Sprint', reihe: 1, art: 'halten',
       hilfe: 'An der Wand den Stick ganz nach oben schieben zum Hochrennen. Für seitlichen Wandlauf Sprint und die Richtung halten.',
       tun: () => { touchSprintKnopf = true; }, los: () => { touchSprintKnopf = false; } },
@@ -20363,20 +20457,25 @@ function baueTouch() {
       hilfe: 'Auf einem Dach halten: zwei Netze spannen, loslassen = Riesensprung',
       kann: () => player.onGround && !player.dead,
       tun: () => katapultStart(), los: () => katapultLos() },
-    { id: 'tDucken', sym: '🦵', bez: 'Ducken', reihe: 1, art: 'halten',
-      hilfe: 'Halten: ducken (2,2 m/s). Mit leicht ausgelenktem Knüppel: schleichen (1,4 m/s). ' +
-             'Zusammen mit dem Sprint-Knopf: auf allen vieren kriechen (0,85 m/s).',
-      kann: () => player.onGround,
-      tun: () => { touchDucken = true; }, los: () => { touchDucken = false; } },
     { id: 'tKlettern', sym: '🧗', bez: 'Halten', reihe: 1, art: 'halten',
       hilfe: 'An der Wand halten, um auch bei vollem Stick langsam zu klettern. Mit dem Stick nach links oder rechts queren.',
       kann: () => !player.onGround || !!player.wall,
       tun: () => { touchKleben = true; }, los: () => { touchKleben = false; } },
+    { id: 'tMehr', sym: '⋯', bez: 'Mehr', reihe: 1, art: 'tipp',
+      hilfe: 'Zeigt für ein paar Sekunden alle Knöpfe. Sonst stehen nur die da, die gerade passen.',
+      tun: () => { if (STEUERUNG314) { STEUERUNG314.mehr = STEUERUNG314.mehr > 0 ? 0 : 8; aktualisiereTouchKnoepfe(); } } },
 
-    { id: 'tNetz', sym: '🕸', bez: 'Netz', reihe: 2, art: 'halten',
-      hilfe: 'Netzschuss. Danach Schlag, Tritt, Zip oder Haken. Im Luftduell zieht das Netz den Gegner zu Boden.', tun: () => { touchKraft = true; webShot(); }, los: () => { touchKraft = false; } },
-    { id: 'tZip', sym: '➤', bez: 'Zip', reihe: 2, art: 'tipp',
-      hilfe: 'Netz-Zip nach vorn oder zu einem Gegner', tun: () => webZip() },
+    /* Die Reihe waechst nach links: Netz, Zip und Rolle bleiben immer an ihrem Platz */
+    { id: 'tRuestung', sym: '⬢', bez: 'Bollwerk', reihe: 2, art: 'tipp', hilfe: 'KOBALT: die schwere Rüstung fliegt aus der Base zu dir. Noch einmal: ausziehen.', zeig: () => !!RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt', tun: () => ruestungRuf() },
+    { id: 'tBerg', sym: '⛰', bez: 'Berg', reihe: 2, art: 'tipp', hilfe: 'BASALT: Bergform, sobald die Glut voll ist. Noch einmal: beenden.', zeig: () => HELDEN && HELDEN.jetzt === 'basalt', tun: () => ruestungRuf() },
+    { id: 'tSymbiont', sym: '🕷', bez: 'Symbiont', reihe: 2, art: 'tipp',
+      hilfe: 'Schwarzer Anzug: 22 Sekunden lang deutlich mehr Wucht. ' +
+             'Der Balken fuellt sich beim Kaempfen; erst wenn er voll ist, geht es.',
+      zeig: () => player.symEnergie > 0.001 || player.symAn || !!heldKraft(),
+      tun: () => symbiontStart() },
+    { id: 'tHilfeC', sym: '✚', bez: 'Handeln', reihe: 2, art: 'tipp',
+      hilfe: 'Verletzten helfen, Tür mit Lampe betreten, Person ansprechen',
+      tun: () => { if (!interagieren()) popupScreen('Hier gibt es gerade nichts zu tun'); } },
     { id: 'tHaken', sym: '↑✊', bez: 'Haken', reihe: 2, art: 'tipp',
       hilfe: 'Ab Stufe 2 hochschlagen. In der Luft einmal für mehr Höhe antippen.',
       frei: () => stufeFrei('uppercut'), gesperrtText: 'Aufwärtshaken gibt es ab Stufe 2',
@@ -20387,19 +20486,12 @@ function baueTouch() {
       tun: () => packenUndWerfen() },
     { id: 'tRolle', sym: '↻', bez: 'Rolle', reihe: 2, art: 'tipp',
       hilfe: 'Ausweichrolle – im richtigen Moment gibt es einen Konter', tun: () => dodge() },
-    { id: 'tHilfeC', sym: '✚', bez: 'Handeln', reihe: 2, art: 'tipp',
-      hilfe: 'Verletzten helfen, Tür mit Lampe betreten, Person ansprechen',
-      tun: () => { if (!interagieren()) popupScreen('Hier gibt es gerade nichts zu tun'); } },
-    { id: 'tSymbiont', sym: '🕷', bez: 'Symbiont', reihe: 2, art: 'tipp',
-      hilfe: 'Schwarzer Anzug: 22 Sekunden lang deutlich mehr Wucht. ' +
-             'Der Balken fuellt sich beim Kaempfen; erst wenn er voll ist, geht es.',
-      zeig: () => player.symEnergie > 0.001 || player.symAn || !!heldKraft(),
-      tun: () => symbiontStart() },
+    { id: 'tZip', sym: '➤', bez: 'Zip', reihe: 2, art: 'tipp',
+      hilfe: 'Netz-Zip nach vorn oder zu einem Gegner', tun: () => webZip() },
+    { id: 'tNetz', sym: '🕸', bez: 'Netz', reihe: 2, art: 'halten',
+      hilfe: 'Netzschuss. Danach Schlag, Tritt, Zip oder Haken. Im Luftduell zieht das Netz den Gegner zu Boden.', tun: () => { touchKraft = true; webShot(); }, los: () => { touchKraft = false; } },
 
-    { id: 'tRuestung', sym: '⬢', bez: 'Bollwerk', reihe: 2, art: 'tipp', hilfe: 'KOBALT: die schwere Rüstung fliegt aus der Base zu dir. Noch einmal: ausziehen.', zeig: () => !!RUESTUNG && HELDEN && HELDEN.jetzt === 'kobalt', tun: () => ruestungRuf() },
-    { id: 'tBerg', sym: '⛰', bez: 'Berg', reihe: 2, art: 'tipp', hilfe: 'BASALT: Bergform, sobald die Glut voll ist. Noch einmal: beenden.', zeig: () => HELDEN && HELDEN.jetzt === 'basalt', tun: () => ruestungRuf() },
-
-    { id: 'tWechsel', sym: '⇄', bez: 'Wechsel', reihe: 4, art: 'tipp', hilfe: 'Der Partner springt für dich ein. Wer eben gekämpft hat, hilft noch kurz mit.', zeig: () => !!WECHSEL && !!WECHSEL.partner() && !WECHSEL.D, tun: () => WECHSEL && WECHSEL.wechsle() },
+    { id: 'tWechsel', sym: '⇄', bez: 'Wechsel', reihe: 4, art: 'halten', hilfe: 'Tippen: Der Partner springt für dich ein. Wer eben gekämpft hat, hilft noch kurz mit. Halten: einen anderen Partner wählen.', zeig: () => !!WECHSEL && !!WECHSEL.partner() && !WECHSEL.D, tun: () => WECHSEL && WECHSEL.taste(true), los: () => WECHSEL && WECHSEL.taste(false) },
     { id: 'tDuo', sym: '✦✦', bez: 'Duo', reihe: 4, art: 'tipp', hilfe: 'Voller Duo-Balken: beide Helden schlagen gemeinsam zu', zeig: () => !!WECHSEL && WECHSEL.bereit(), tun: () => WECHSEL && WECHSEL.duo() },
     { id:'tVier', sym:'✧', bez:'Kraft', reihe:4, art:'tipp', hilfe:'Vierte Heldenfähigkeit',
       zeig:()=>!!KOENNEN && !imAuto() && KOENNEN.module().some(m=>m.taste===4 && KOENNEN.hat(m.id)), tun:heldVier },
@@ -20490,9 +20582,10 @@ function baueTouch() {
 /* Blende die Knöpfe nach Lage: was gerade nicht geht, wird blass. */
 function aktualisiereTouchKnoepfe() {
   if (!touchKnoepfe.length) return;
+  steuerungEinrichten();
   for (const k of touchKnoepfe) {
     const zeigen = !(HELDEN?.jetzt==='sehne' && (k.a.id==='tKatapult' || k.a.id==='tGleiten')) &&
-      (!k.a.zeig || k.a.zeig());
+      (!k.a.zeig || k.a.zeig()) && (k.el.classList.contains('tan') || !STEUERUNG314 || STEUERUNG314.lage(k.a.id));
     k.el.classList.toggle('tweg', !zeigen);
     const nutzbar = (!k.a.kann || k.a.kann()) && (!k.a.frei || k.a.frei());
     k.el.classList.toggle('taus', zeigen && !nutzbar);
@@ -37216,6 +37309,9 @@ function updateCars(dtBild) {
         if (gap <= 0 && (o.s - car.s) * car.dir > 0) ziel = 0;
       }
 
+      /* Ein wartender Abschlepper wird eingelassen, siehe einsatz313.js */
+      if (EINSATZ313 && !car.notfall && EINSATZ313.auftraege.length) { const X = car.axis === 'x', d = EINSATZ313.linie(car.mesh.position, X ? car.dir : 0, X ? 0 : car.dir, eigenLaenge / 2); if (d !== null && d > -1.2) { ziel = Math.min(ziel, Math.sqrt(5 * Math.max(0, d))); if (RESP.trace) car.bremse = 'laesst Abschlepper ein d=' + d.toFixed(1); } }
+
       /* Ampel: vor der Haltelinie stehenbleiben, wenn nicht Grün. */
       /* Nach dem Umschalten eine Sekunde Alles-Rot: die Kreuzung raeumt. */
       const zustand = VK && AMPEL.t < 1.3 ? 'rot' : ampelFuer(car.axis);
@@ -37337,6 +37433,7 @@ function updateCars(dtBild) {
         const k = VK ? Math.max(1, Math.abs(Math.sin(h.mesh.rotation.y) * hx + Math.cos(h.mesh.rotation.y) * hz) * h.typ.laenge / 2) : 2.6;
         pruefe(hq.x - hx * k, hq.z - hz * k, hq.y, UNFALL.lang(h) + k);
       }
+      for (let j = SCHUTT314.length - 1; j >= 0; j--) { const q = SCHUTT314[j]; if (q.bis < elapsed) { SCHUTT314.splice(j, 1); continue; } if (Math.abs(q.x - px) < 16 && Math.abs(q.z - pz) < 16) pruefe(q.x - hx * q.r, q.z - hz * q.r, 0); }
       /* Nur die Passanten in der Naehe pruefen - alle waeren bei
          zweiundzwanzig Leuten und achtzig Autos ueber tausend Vergleiche
          je Bild, ohne dass es besser wuerde. */
@@ -37357,7 +37454,11 @@ function updateCars(dtBild) {
     }
     if (hindernis) {
       if (RESP.trace) car.bremse = 'hindernis ' + hindernis.toFixed(1);
-      ziel = Math.min(ziel, VK ? Math.sqrt(Math.max(0, hindernis - eigenLaenge / 2 - 1.5) * 9) : Math.max(0, (hindernis - 4) * 1.2));
+      /* 3.14: Vor einem stehenden Wagen etwas mehr Platz lassen, sonst reicht es nicht zum Wenden. Und wer
+         schon im Bogen ist, faehrt ihn zu Ende: ob er dabei anstoesst, prueft abstand.js mit echten Umrissen.
+         Vorher blieb jeder Wender auf halbem Weg stehen, und dahinter staute sich die Strasse. */
+      if (steher && car.tempoJetzt < .3) car.festT = (car.festT || 0) + dt;      // strom.js setzt Festgefahrene um, sobald niemand hinsieht
+      if (!(steher && ABSTAND && (bogen || hindernis < eigenLaenge / 2 - .2))) ziel = Math.min(ziel, VK ? Math.sqrt(Math.max(0, hindernis - eigenLaenge / 2 - (steher ? 2.5 : 1.5)) * 9) : Math.max(0, (hindernis - 4) * 1.2));
       /* Steht da ein verlassener Wagen, geht es nach kurzem Warten aussen herum. */
       if (VK && steher && car.tempoJetzt < 0.6 && (!car.notfall || !(car.notfallHalt !== null && car.notfallHalt !== undefined && (car.notfallHalt - car.s) * car.dir < hindernis + 3))) { car.umT = (car.umT || 0) + dt; if (car.umT > 1.4) { car.umT = 0.6; VK.umfahren(car, hindernis, steher); } }
       car.hupCd -= dt;
@@ -41658,7 +41759,11 @@ function biRecht(G, F, l0, l1, y0, y1, teil, A, seed) {
   const W = l1 - l0, H = y1 - y0;
   const nx = F.s.nx, nz = F.s.nz;
   let modus = 0, stil = teil.m || 0, licht = teil.c !== undefined ? biRgb(teil.c) : [1, 1, 1], D = 0, yB = 0, yD = 0;
-  if (teil.glas !== undefined) { modus = 1; stil = teil.glas; licht = teil.licht; D = teil.D; yB = teil.yB; yD = teil.yD; }
+  if (teil.glas !== undefined) {
+    modus = 1; stil = teil.glas; licht = teil.licht; D = teil.D; yB = teil.yB; yD = teil.yD;
+    /* Mehrere Scheiben vor demselben Raum: Breite des Raums und Versatz der Scheibe, je 10 cm (irScheibe in city-visuals.js) */
+    if (teil.raumB) { const B = Math.max(teil.raumB, W), X = Math.max(0, Math.min(B - W, l0 - teil.raumL)); stil += 32 * Math.round(X * 10); modus += 4 * Math.round(B * 10); seed = teil.raumS; }
+  }
   else if (teil.nische !== undefined) { modus = 2; stil = teil.nische; licht = biRgb(teil.tuer); D = teil.D; yB = 0; yD = H; }
   const zl = teil.zl || A.zellen.weiss;
   const ecken = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
@@ -41692,6 +41797,18 @@ function biSpalte(G, F, A, l0, l1, stapel, seed) {
   }
 }
 
+/* Was ist in diesem Haus? Ein Haus ist Buero, Empfang oder Wohnung, aber nicht in jedem Fenster etwas anderes (3.14) */
+function biThema(K, art) {
+  const mf = K.modell ? biModellFamilie(K.modell) : null, h = biHash(Math.round(K.x * 10), Math.round(K.z * 10), 3, BI_H.RAUM);
+  if (mf ? mf.art === 'ziegel' : art === 'WOHN' || h < 0.5) return art === 'ZENTRUM' || art === 'GESCHAEFT' ? (h < 0.5 ? BI_RAUM.LOBBY : BI_RAUM.BUERO) : BI_RAUM.WOHNUNG;
+  return h > 0.72 ? BI_RAUM.LOBBY : BI_RAUM.BUERO;
+}
+/* Raeume liegen in einem festen Takt hinter der Wand, die Fenster schneiden nur hinein. Bis 3.13 hatte jede Scheibe ihren eigenen Raum: Buero, Empfang, Buero ... */
+function biRaumtakt(K, s, l0, l1, raum) {
+  if (raum.glas === BI_RAUM.WOHNUNG || raum.glas === BI_RAUM.MILCHGLAS) return raum;
+  const B = 7.5, i = Math.floor((l0 + l1) / 2 / B + 0.5); let L = (i - 0.5) * B; L = Math.min(L, l0); if (l1 > L + B) L = Math.max(l1 - B, Math.min(L, l0));
+  return Object.assign({}, raum, { raumL: L, raumB: Math.max(B, l1 - L), raumS: Math.floor(biHash(Math.round(K.x * 10) + i * 31, Math.round(K.z * 10), s.nx * 3 + s.nz, BI_H.RAUM) * 9973) });
+}
 /* ---- Ein Element merken (fuer Pruefstand und Zaehlung) ---- */
 function biMerke(e) { e.nr = BI.liste.length; BI.liste.push(e); return e; }
 
@@ -41733,11 +41850,11 @@ function biBuerozeile(G, F, A, l0, l1, hS, st, seed, e) {
   for (let i = 0; i < n; i++) {
     const a = l0 + P + i * (bucht + P), b = a + bucht;
     const s = seed * 7 + i * 13;
-    const raum = { glas: i === portal ? BI_RAUM.LOBBY : BI_RAUM.BUERO, D: i === portal ? 4.5 : 3.4,
-                   yB: -0.1, yD: hS - st.blendeH - st.sockelH + 0.4, licht: st.licht };
+    const thema = biThema(F.K, e.bezirk) === BI_RAUM.LOBBY ? BI_RAUM.LOBBY : BI_RAUM.BUERO;
+    const raum = biRaumtakt(F.K, F.s, a, b, { glas: thema, D: 3.4, yB: -0.1, yD: hS - st.blendeH - st.sockelH + 0.4, licht: st.licht });
     if (i === portal) {
       const tb = Math.min(bucht - 0.3, 2.2), ta = a + (bucht - tb) / 2;
-      const ober = [[hS - st.blendeH, { glas: BI_RAUM.LOBBY, D: 4.5, yB: -2.8, yD: 1.2, licht: st.licht }], blende];
+      const ober = [[hS - st.blendeH, biRaumtakt(F.K, F.s, a, b, { glas: thema, D: 4.5, yB: -2.8, yD: 1.2, licht: st.licht })], blende];
       if (ta - a > 0.08) biSpalte(G, F, A, a, ta, [[st.sockelH, biT(st.sockel)], [hS - st.blendeH, biT(st.pfeiler)], blende], s);
       if (b - ta - tb > 0.08) biSpalte(G, F, A, ta + tb, b, [[st.sockelH, biT(st.sockel)], [hS - st.blendeH, biT(st.pfeiler)], blende], s);
       biTuer(G, F, A, ta, ta + tb, Math.min(2.85, hS - st.blendeH - 0.4), ober, biRahmenTeil(st),
@@ -41754,7 +41871,43 @@ function biBuerozeile(G, F, A, l0, l1, hS, st, seed, e) {
 
 /* GESCHAEFT (und Laeden anderswo): Ladenzeile. Je Laden ein Rahmen in
    eigener Farbe, Sockelbrett, Schaufenster, Tuer in der Nische, Blende. */
+/* Ladenzeile 3.14: Bis 3.13 waren diese Laeden gemalte Schaufenster ohne Namen und ohne Eingang, oft noch ueber und neben
+   einer gebauten Front. Jetzt ist jeder Laden im Erdgeschoss eine gebaute Front (laden312.js) mit Tuer und echtem Raum
+   dahinter (laden313.js). Die Wand dazwischen ist schlicht verputzt. Liefert false, wenn kein Platz fuer einen Laden ist. */
+const LADEN314 = { neu: [], sorte: { laden: [0, 7, 4, 3, 2, 1, 9, 8, 10, 11, 6, 5], cafe: [4, 5, 1, 0] } };
+/* Die Sorte, deren naechste Filiale am weitesten weg ist */
+function biSorte(x, z, sorten, wurf, dazu = []) {
+  let sorte = sorten[0], best = -1; const start = Math.floor(wurf * sorten.length), alle = [...window.CITY_LADEN312.liste, ...LADEN314.neu, ...dazu];
+  for (let j = 0; j < sorten.length; j++) { const id = sorten[(start + j) % sorten.length]; let ab = 70 * 70; for (const q of alle) if (q.laden === id) ab = Math.min(ab, (q.x - x) ** 2 + (q.z - z) ** 2); if (ab > best) { best = ab; sorte = id; } if (ab >= 70 * 70) break; }
+  return sorte;
+}
+function biEchtzeile(G, F, A, l0, l1, hS, st, seed, raumArt, e) {
+  const L = typeof window !== 'undefined' && window.CITY_LADEN312, K = F.K, s = F.s;
+  if (!L || !L.liste || !window.CITY_LADEN313 || hS < 3.1) return false;
+  const sg = s.nx || s.nz, ebene = s.nx ? K.x + s.nx * K.w / 2 : K.z + s.nz * K.d / 2, zuL = (q) => s.nx ? (K.z - q.z) * s.nx : (q.x - K.x) * s.nz;
+  /* Was steht schon an dieser Wand? Fronten aus dem Stadtbau und gemalte Freitreppen */
+  let frei = [[l0, l1]], da = 0;
+  for (const q of [...L.liste, ...L.treppen]) {
+    if (q.nx !== s.nx || q.nz !== s.nz || Math.abs((s.nx ? q.x : q.z) - ebene) > 0.6) continue;
+    const m = zuL(q), a = m - q.ww / 2 - 0.07, b = m + q.ww / 2 + 0.07; if (b < l0 || a > l1) continue; da++;
+    frei = frei.flatMap(([u, v]) => [[u, Math.min(v, a)], [Math.max(u, b), v]].filter(([p, r]) => r - p > 0.02));
+  }
+  const neu = [], hh = Math.min(3.56, hS - 0.28), sorten = raumArt === BI_RAUM.CAFE ? LADEN314.sorte.cafe : LADEN314.sorte.laden;
+  for (const [u, v] of frei) {
+    const len = v - u; if (len < 3.3) continue; const n = Math.max(1, Math.ceil(len / 8.3), Math.round(len / 7.2)), ww = Math.min(8.35, len / n - 0.12);
+    for (let i = 0; i < n; i++) {
+      const l = u + len * (i + 0.5) / n, x = s.nx ? ebene - sg * F.eb.tiefe + sg * 0.03 : K.x + s.nz * l, z = s.nx ? K.z - s.nx * l : ebene - sg * F.eb.tiefe + sg * 0.03;
+      neu.push({ x, y: SLAB_H, z, nx: s.nx, nz: s.nz, ww, hh, laden: biSorte(x, z, sorten, biHash(seed, i, Math.round(u * 3), BI_H.LADEN), neu), l });
+    }
+  }
+  if (!neu.length && !da) return false;
+  /* Wand hinter und zwischen den Laeden: Sockel, Putz, oben ein schmales Band */
+  biSpalte(G, F, A, l0, l1, [[0.34, biT(st.sockel)], [hS - 0.22, biT(st.pfeiler)], [hS, biT(st.blende && typeof st.blende[0] === 'number' ? st.blende : st.pfeiler)]], seed);
+  (e.fronten314 = e.fronten314 || []).push(...neu); LADEN314.neu.push(...neu); e.laeden += neu.length; e.eingaenge += neu.length;
+  return true;
+}
 function biLadenzeile(G, F, A, l0, l1, hS, st, seed, raumArt, farben, e, grenzen) {
+  if (biEchtzeile(G, F, A, l0, l1, hS, st, seed, raumArt, e)) return true;
   const len = l1 - l0, P = st.pfeilerB;
   /* Pfeiler und Laeden: gleich breit verteilt - oder, mit grenzen (Achsraster
      einer Hausfamilie), Pfeiler auf den gegebenen Grenzen, die aeusseren
@@ -41935,7 +42088,7 @@ function biGemischt(G, F, A, l0, l1, hS, st, seed, e, putz) {
   }
   /* Der Rest: Eingang und Bueros mit Jalousie in einer Putzwand */
   const bst = Object.assign({}, st, { wand: st.wand, sims: st.sims || [BI_M.BETON, 0x8d8a83], licht: [1.0, 0.97, 0.92],
-                                      raum: biHash(seed, 4, 0, BI_H.RAUM) < 0.55 ? BI_RAUM.BUERO : BI_RAUM.WOHNUNG });
+                                      raum: biThema(F.K, 'MISCHUNG') === BI_RAUM.WOHNUNG ? BI_RAUM.WOHNUNG : BI_RAUM.BUERO });
   const ez = { scheiben: 0, eingaenge: 0, tueren: [] };
   biWohnzeile(G, F, A, rest[0], rest[1], hS, bst, seed + 3, ez, putz);
   e.scheiben += ez.scheiben; e.eingaenge += ez.eingaenge; e.tueren.push(...ez.tueren);
@@ -42257,6 +42410,43 @@ function biFamilienStil(hf) {
   return Object.assign({}, BI_STIL.WOHN, { sockel: BI_STIL.MISCHUNG.sockel, rahmen: [BI_M.LACK, 0x33373a],
                                            sims: [BI_M.BETON, 0x8d8a83], nische: BI_NISCHE.PUTZ, licht: [1.0, 0.95, 0.86] });
 }
+/* ---- Geschlossenes Erdgeschoss 3.14 ----
+   Downtown_Brutal_1 stand auf offenen Saeulen, Downtown_ModernOffice_1 hat eine Arkade. Hier kommt eine Front davor, wie man sie
+   kennt: Stuetzen, Glas ueber zwei Geschosse, eine Bruestung dazwischen, in der Mitte das Portal. Zu den Nachbarn hin ruhiger. */
+function biHallenfront(G, F, A, l0, l1, hD, st, seed, e, strasse) {
+  const len = l1 - l0, P = Math.min(0.5, len * 0.12), n = Math.max(1, Math.round((len - P) / (strasse ? 3.0 : 3.6))), bucht = (len - P * (n + 1)) / n;
+  if (bucht < 0.8) { biSpalte(G, F, A, l0, l1, [[st.sockelH, biT(st.sockel)], [hD, biT(st.pfeiler)]], seed); return; }
+  const zwei = hD > 6.4, h1 = zwei ? Math.min(4.6, hD * 0.48) : hD - 0.42, band = zwei ? h1 + 0.55 : hD, portal = strasse && n >= 2 ? Math.floor(n / 2) : strasse ? 0 : -1;
+  const rahmen = biRahmenTeil(st), kopf = [hD, biT(st.blende)], thema = biThema(F.K, e.bezirk) === BI_RAUM.LOBBY ? BI_RAUM.LOBBY : BI_RAUM.BUERO, glas = (raum, hoch, a, b) => biRaumtakt(F.K, F.s, a, b, { glas: raum, D: 3.6, yB: -0.12, yD: hoch + 0.3, licht: st.licht });
+  const obenDrauf = (a, b, s) => { if (!zwei) return; biSpalteAb(G, F, A, a, b, h1, [[band, biT(st.blende)]], s); biGlasfeldAb(G, F, A, a, b, band, [], [kopf], band, hD - 0.4, rahmen, glas(BI_RAUM.BUERO, hD - 0.4 - band, a, b), s + 5); e.scheiben++; };
+  for (let i = 0; i <= n; i++) { const a = l0 + i * (bucht + P); biSpalte(G, F, A, a, a + P, [[st.sockelH, biT(st.sockel)], [hD, biT(st.pfeiler)]], seed + i); }
+  for (let i = 0; i < n; i++) {
+    const a = l0 + P + i * (bucht + P), b = a + bucht, s = seed * 7 + i * 13, schluss = zwei ? [] : [kopf];
+    if (!strasse) { /* Seite zum Nachbarn: Wand mit Bandfenstern */
+      const fu = 1.5, fo = Math.min(h1 - 0.5, 3.1);
+      if (fo - fu > 0.7) biGlasfeldAb(G, F, A, a, b, 0, [[st.sockelH, biT(st.sockel)], [fu, biT(st.pfeiler)]], [[h1, biT(st.pfeiler)], ...schluss], fu, fo, rahmen, glas(thema, fo - fu + 1, a, b), s);
+      else biSpalte(G, F, A, a, b, [[st.sockelH, biT(st.sockel)], [h1, biT(st.pfeiler)], ...schluss], s);
+    } else if (i === portal) {
+      const tb = Math.min(bucht - 0.3, 2.2), ta = a + (bucht - tb) / 2, hT = Math.min(2.85, h1 - 0.5), ober = [[h1, Object.assign(glas(thema, h1 - hT, a, b), { yB: -hT })], ...schluss];
+      for (const [p, q] of [[a, ta], [ta + tb, b]]) if (q - p > 0.08) biSpalte(G, F, A, p, q, [[st.sockelH, biT(st.sockel)], [h1, biT(st.pfeiler)], ...schluss], s);
+      biTuer(G, F, A, ta, ta + tb, hT, ober, rahmen, { nische: st.nische, tuer: st.tuer, D: 0.85 }, s); e.eingaenge++;
+    } else biGlasfeldAb(G, F, A, a, b, 0, [[st.sockelH, biT(st.sockel)]], schluss, st.sockelH, h1, rahmen, glas(thema, h1, a, b), s);
+    e.scheiben++; obenDrauf(a, b, s);
+  }
+}
+function biHalle(K, art, A) {
+  const H = K.halle314, aus = [], strassen = biSeiten(K), mf = biModellFamilie(K.modell), ki = HAUS_KISTEN.indexOf(K);
+  const st = { sockel: mf.sockel, pfeiler: mf.pfeiler, rahmen: [BI_M.METALL, 0x2b2e31], blende: mf.blende, nische: BI_NISCHE.GRANIT, tuer: 0x25211d, licht: [1.0, 0.96, 0.9], sockelH: 0.42, blendeH: 0.5, pfeilerB: 0.4, bucht: 2.8 };
+  const teil = (s, l0, l1, tiefe) => {
+    const eb = { l0, l1, tiefe, spanne: 0, quelle: 'halle' }, F = biFront(K, s, eb), G = biGeo(), seed = Math.floor(biHash(Math.round(K.x * 10 + l0), Math.round(K.z * 10), s.nx * 3 + s.nz, BI_H.PROGRAMM) * 9973), strasse = strassen.some((q) => q.nx === s.nx && q.nz === s.nz);
+    const e = { art: 'halle', bezirk: art, nutzung: 'BUERO', haus: ki, K, nx: s.nx, nz: s.nz, l0, l1, y0: 0, y1: H.decke, tiefe, quelle: 'halle', scheiben: 0, eingaenge: 0, laeden: 0, tueren: [], geo: G, eb };
+    biHallenfront(G, F, A, l0, l1, H.decke + 0.02, st, seed, e, strasse); aus.push(e);
+  };
+  if (H.saeulen) { const t = Math.min(0.3, K.w * 0.03, K.d * 0.03); for (const [nx, nz] of FASS_SEITEN) { const b = nx ? K.d : K.w; teil({ nx, nz }, -b / 2 + t, b / 2 - t, t); } }
+  else { const je = new Map(); for (const r of H.rueck) { const k = r.seite.join(); const q = je.get(k) || { s: { nx: r.seite[0], nz: r.seite[1] }, t0: 1, t1: 0 }; q.t0 = Math.min(q.t0, r.t0); q.t1 = Math.max(q.t1, r.t1); je.set(k, q); }
+    for (const { s, t0, t1 } of je.values()) { const b = s.nx ? K.d : K.w, l = [t0, t1].map((t) => s.nx ? (0.5 - t) * b * s.nx : (t - 0.5) * b * s.nz).sort((p, q) => p - q); if (l[1] - l[0] > 0.9) teil(s, l[0], l[1], 0.05); } }
+  return aus;
+}
 function biSockelFamilie(G, F, A, K, s, l0, l1, hS, nutzung, seed, e) {
   const hf = K.hf, fam = hf.fam, breite = s.nx ? K.d : K.w;
   const nA = hfAchsen(hf, breite), a = breite / nA;
@@ -42291,7 +42481,7 @@ function biSockelFamilie(G, F, A, K, s, l0, l1, hS, nutzung, seed, e) {
     const ok = laden(lA, lB, links ? 0 : nA - 2, links ? 2 : nA, BI_RAUM.LADEN, fam === 1 ? LADEN_FARBEN : [0x33373a, 0x2c3e36, 0x3d3a36, 0x25334a]);
     if (!ok) { e.programm = 'wohnen'; return biWohnzeile(G, F, A, l0, l1, hS, stW, seed, e, putz, achsen); }
     const rest = links ? [lB, l1] : [l0, lA];
-    const stR = fam === 2 ? Object.assign({}, stW, { raum: biHash(seed, 4, 0, BI_H.RAUM) < 0.55 ? BI_RAUM.BUERO : BI_RAUM.WOHNUNG }) : stW;
+    const stR = fam === 2 ? Object.assign({}, stW, { raum: biThema(K, 'MISCHUNG') === BI_RAUM.WOHNUNG ? BI_RAUM.WOHNUNG : BI_RAUM.BUERO }) : stW;
     const ez = { scheiben: 0, eingaenge: 0, tueren: [] };
     if (rest[1] - rest[0] >= 2.4) biWohnzeile(G, F, A, rest[0], rest[1], hS, stR, seed + 3, ez, putz, achsen.filter((c) => c > rest[0] && c < rest[1]));
     else if (rest[1] - rest[0] > 0.01) biSpalte(G, F, A, rest[0], rest[1], [[stW.sockelH, biT(stW.sockel)], [hS, { m: BI_M.PUTZ, c: putz }]], seed);
@@ -42411,13 +42601,26 @@ function biRechtecke(R) {
 function biEinsatz(G, F, A, l0, l1, y0, y1, art, nutzung, seed, e) {
   const st = BI_STIL[art] || BI_STIL.MISCHUNG;
   const w = l1 - l0, h = y1 - y0;
-  const laden = art === 'GESCHAEFT' || nutzung === 'LADEN' || (art === 'MISCHUNG' && biHash(seed, 1, 0, BI_H.RAUM) < 0.5);
+  let laden = art === 'GESCHAEFT' || nutzung === 'LADEN' || art === 'UFER' && nutzung !== 'WOHNEN' || (art === 'MISCHUNG' && biHash(seed, 1, 0, BI_H.RAUM) < 0.5);
+  if (laden && typeof window !== 'undefined' && window.CITY_LADEN313 && window.CITY_LADEN312.liste) {
+    /* Ein Laden braucht eine Tuer, durch die man gehen kann (3.14). In breiten Oeffnungen steht eine gebaute Front, hinter den
+       schmalen Fenstern liegt ein Buero oder eine Wohnung. Bis 3.13 zeigten auch halbmetrige Schlitze einen Laden. */
+    laden = false; const s = F.s, sg = s.nx || s.nz, ebene = (s.nx ? F.K.x + s.nx * F.K.w / 2 : F.K.z + s.nz * F.K.d / 2) - sg * F.eb.tiefe, m = (l0 + l1) / 2, x = s.nx ? ebene + sg * 0.03 : F.K.x + s.nz * m, z = s.nx ? F.K.z - s.nx * m : ebene + sg * 0.03, hh = Math.min(3.56, h - 0.16);
+    const belegt = [...window.CITY_LADEN312.liste, ...window.CITY_LADEN312.treppen].some((q) => q.nx === s.nx && q.nz === s.nz && Math.abs((s.nx ? q.x : q.z) - ebene) < 1.4 && Math.abs((s.nx ? q.z - z : q.x - x)) < (q.ww + w) / 2);
+    if (!belegt && w >= 3.3 && w < 9 && y0 < 0.15 && h >= 3.05 && F.eb.tiefe < 1.1) {
+      const q = { x, y: SLAB_H, z, nx: s.nx, nz: s.nz, ww: Math.min(8.35, w - 0.04), hh, laden: biSorte(x, z, LADEN314.sorte.laden, biHash(seed, 6, 0, BI_H.LADEN)), tiefe: F.eb.tiefe };
+      e.fronten314 = [q]; LADEN314.neu.push(q); e.laeden++; e.eingaenge++; const wand = { m: BI_M.LACK, c: 0x2b2e31 };
+      biSpalteAb(G, F, A, l0, l1, 0, [[Math.min(y1, hh + 0.16), wand]], seed);
+      if (y1 - hh > 0.9) biGlasfeldAb(G, F, A, l0, l1, hh + 0.16, [], [], hh + 0.16, y1, wand, biRaumtakt(F.K, F.s, l0, l1, { glas: BI_RAUM.BUERO, D: 3.4, yB: -1, yD: 2.1, licht: st.licht }), seed + 2);
+      else if (y1 > hh + 0.16) biSpalteAb(G, F, A, l0, l1, hh + 0.16, [[y1, wand]], seed);
+      return;
+    }
+  }
   const wohn = art === 'WOHN' && nutzung !== 'LADEN';
-  let raumArt = laden ? BI_RAUM.LADEN : art === 'ZENTRUM' ? (biHash(seed, 2, 0, BI_H.RAUM) < 0.35 ? BI_RAUM.LOBBY : BI_RAUM.BUERO)
-    : art === 'UFER' ? (nutzung === 'WOHNEN' ? BI_RAUM.WOHNUNG : BI_RAUM.CAFE) : wohn ? BI_RAUM.WOHNUNG : BI_RAUM.BUERO;
+  let raumArt = laden ? BI_RAUM.LADEN : wohn ? BI_RAUM.WOHNUNG : biThema(F.K, art);
   /* schmale Schlitzfenster zwischen Saeulen: Flur dahinter statt Wohnung
      (kein Vorhang - der wuerde als heller Streifen leuchten) */
-  if (w < 1.0 && !laden) raumArt = BI_RAUM.BUERO;
+  if (w < 1.0 && raumArt === BI_RAUM.WOHNUNG) raumArt = BI_RAUM.BUERO;
   /* hinter einem Buero-, Glas- oder Betonbau keine Wohnung */
   const mfE = e.K && e.K.modell ? biModellFamilie(e.K.modell) : null;
   if (mfE && mfE.art === 'buero' && raumArt === BI_RAUM.WOHNUNG) raumArt = BI_RAUM.BUERO;
@@ -42432,8 +42635,8 @@ function biEinsatz(G, F, A, l0, l1, y0, y1, art, nutzung, seed, e) {
   const brett = laden ? [0.45 + y0, { m: BI_M.LACK, c: biDunkler(farbe, 0.82) }] : [y0 + 0.08, rahmen];
   const oben = [];
   const r = BI_MASS.rahmen;
-  const raum = { glas: raumArt, D: raumArt === BI_RAUM.LOBBY ? 4.5 : 3.4, yB: -(brett[0] - y0) - 0.05,
-                 yD: h + 0.25, licht: st.licht };
+  const raum = biRaumtakt(F.K, F.s, l0, l1, { glas: raumArt, D: raumArt === BI_RAUM.LOBBY ? 4.5 : 3.4, yB: -(brett[0] - y0) - 0.05,
+                 yD: h + 0.25, licht: st.licht });
   /* Tuer: ab 2,8 m Breite an einer Seite, sonst nur Glas */
   const tuer = w >= 2.8 && (laden || raumArt === BI_RAUM.LOBBY || raumArt === BI_RAUM.CAFE || biHash(seed, 4, 0, BI_H.TUER) < 0.5);
   if (tuer) {
@@ -42506,6 +42709,17 @@ function biEinsaetze(K, s, art, nutzung, A, aussparen, nurIn) {
   return aus;
 }
 
+/* Die neuen Fronten bauen, zu denen aus dem Stadtbau haengen und ihr Licht auf den Gehweg legen */
+function ladenDazu314(liste) {
+  const L = window.CITY_LADEN312; if (!L || !L.liste) return;
+  if (liste.length) {
+    const B = L(THREE, { look: CITY_LOOK }); for (const q of liste) B.setze(q);
+    const alt = scene.getObjectByName('Laeden312'), { wurzel } = B.baue(alt || cityGroup); if (alt) { alt.remove(wurzel); for (const m of [...wurzel.children]) alt.add(m); }
+    L.liste.push(...liste); if (window.CITY_LICHT && window.CITY_LICHT.mehr) window.CITY_LICHT.mehr(liste.map((q) => ({ x: q.x + q.nx * 0.1, z: q.z + q.nz * 0.1, nx: q.nx, nz: q.nz, ww: q.ww, ton: L.ART[q.laden].ton })));
+  }
+  /* Auch durch Ladentueren gehen Leute ein und aus */
+  for (const q of L.liste) { const m = L.masse(q), l = (m.t0 + m.t1) / 2; BI_TUEREN.push({ x: q.x + q.nz * l - q.nx * 0.03, z: q.z - q.nx * l - q.nz * 0.03, nx: q.nx, nz: q.nz, laden: q }); }
+}
 /* ---- Alles bauen ---- */
 function biBauen() {
   if (BI_AUS || BI.fertig || typeof document === 'undefined') return;
@@ -42540,14 +42754,17 @@ function biBauen() {
     zeit('marke');
     /* 2. Sockel an jeder Strassenseite (ausser Tuermen und am Park) */
     const tuerenJeKante = new Map();
-    const sockel = [];
+    const sockel = [], hallen = [];
     HAUS_KISTEN.forEach((K) => {
       if (K.modell && /^Turm_/.test(K.modell)) return;
       /* prozedurale Haeuser: der Bezirk ihrer Hausfamilie (so passen
          Erdgeschoss und Obergeschosse immer zusammen) */
       const art = K.hf ? HF_ART[K.hf.fam] : (K.art || stadtteilAn(K.x, K.z));
+      K.thema314 = biThema(K, art);          // auch der Raum hinter einer zerschlagenen Scheibe richtet sich danach (bruch39.js)
+      if (K.halle314) { hallen.push(...biHalle(K, art, A)); if (K.halle314.saeulen) return; }
       if (art === 'PARK') return;
       for (const s of biSeiten(K)) {
+        if (K.halle314 && K.halle314.rueck.some((r) => r.seite[0] === s.nx && r.seite[1] === s.nz)) continue;
         const nutzung = kantenNutzung(art, strasseKlasse(s.achse, s.linie));
         const e = biSockel(K, s, art, nutzung, A);
         if (e) sockel.push(e);
@@ -42619,13 +42836,16 @@ function biBauen() {
       }
     }
     for (const n of neu) sockel.push(n);
+    for (const n of hallen) sockel.push(n);
     zeit('teilen');
+    const fronten314 = [];
     for (const e of sockel) {
       if (e.weg) {
         /* ein Einsatz, der geteilt oder vorgerueckt neu gesetzt wurde, zaehlt als ersetzt */
         biVerwirf('exakt:' + e.weg + (e.art === 'einsatz' ? (e.ersetzt ? ':einsatz:ersetzt' : ':einsatz') : ''));
         continue;
       }
+      if (e.fronten314) fronten314.push(...e.fronten314);
       e.dreiecke = e.geo.p.length / 9;
       biAnhaengen(G, e.geo);
       delete e.zellen; delete e.param; delete e.lWelt;
@@ -42638,6 +42858,8 @@ function biBauen() {
       }
     }
     zeit('anhaengen');
+    ladenDazu314(fronten314);
+    zeit('laeden314');
     /* 3. Hausnummern rechts neben der Tuer, laengs der Kante steigend:
        ungerade auf Nord- und Ostseiten, gerade auf Sued- und Westseiten.
        Darueber die Leuchte. Beides liegt auf dem Putz neben der Nische,
@@ -54009,8 +54231,30 @@ function wagenZiel(weit, min) {
   return best ? { c: best, ort: new THREE.Vector3(best.mesh.position.x, best.mesh.position.y + .85, best.mesh.position.z) } : null;
 }
 let DYNAMIK224=null;const DYNAMIK_ANBAU=[];
+/* Schutt auf der Fahrbahn: Autos halten davor an, bis geräumt ist */
+const SCHUTT314=[];
 /* Die gebauten Ladenfronten liegen in Kacheln von 100 m. Nach einem Schnitt hat das neue Netz noch keine Kiste, sie wird hier nachgeholt (sonst blieb der zweite Laden einer Kachel heil stehen). */
 let LADENNETZ313=null,AVENUEN313=null;
+/* Was außer der Wand noch am Haus hängt, als einzelne Schnitte: zuerst der Laden, dann Schilder und je Stadtkachel einer */
+function DYNAMIK224_DETAILS(b0){
+  const l=[()=>ladenSchnitt313(b0)],C=window.CITY_DYNAMIK;
+  const schild=AVENUEN313?.parent?AVENUEN313:AVENUEN313=scene.getObjectByName('Avenues');
+  if(schild)for(const m of schild.layers.mask===0?schild.children:[schild])if(m.isMesh)l.push(()=>{if(C.schneide(THREE,m,b0))STAPEL?.entnehme224?.(m)});
+  /* Auch Markisen, Gerüste und Straßenbauten: Sie hängen in eigenen gekachelten Netzen und blieben sonst vor dem Loch in der Luft */
+  if(!DYNAMIK_ANBAU.length)for(const g of [scene,...scene.children])for(const m of g.children)if(m.isMesh&&m!==BI.mesh&&m.name!=='Avenues'&&m.layers.mask===0&&m.children[0]?.userData.kiste&&!/^(Parkstreifen|Westufer|NY Parkbauten)/.test(m.name))DYNAMIK_ANBAU.push(m);
+  for(const root of [BI.mesh,...DYNAMIK_ANBAU])if(root)for(const m of root.layers.mask===0?root.children:[root]){
+    const b=root===BI.mesh?b0:{...b0,y0:Math.max(b0.y0,.32)};
+    const u=m.userData, k=u.kiste;
+    if(k&&(k[3]<b.x0||k[0]>b.x1||k[5]<b.z0||k[2]>b.z1))continue;
+    l.push(()=>{
+      if(u.voll)m.geometry=u.voll;
+      // Kacheln teilen die Punkte der ganzen Stadt. Ihre eigene Kiste ist bekannt.
+      if(k&&!m.geometry.boundingBox)m.geometry.boundingBox=new THREE.Box3(new THREE.Vector3(k[0],k[1],k[2]),new THREE.Vector3(k[3],k[4],k[5]));
+      if(C.schneide(THREE,m,b)){u.marken=null;u.voll=u.L=null;u.bruch224=true;STAPEL?.entnehme224?.(m)}
+    });
+  }
+  return l;
+}
 function ladenSchnitt313(b){
   /* Einmal gesucht und gemerkt: Die Suche geht sonst bei jedem Schnitt durch die ganze Szene */
   const g=LADENNETZ313?.parent?LADENNETZ313:LADENNETZ313=scene.getObjectByName('Laeden312');if(!g)return;
@@ -54025,20 +54269,41 @@ function ladenRaeume313(T,e){
   let glas=null;const farbe=new T.Color();
   return window.CITY_LADEN313(T,{...e,fronten:L.liste,masse:L.masse,
     raumStoff:(m,art,seed)=>CITY_LOOK.ladenraumPatch(m,art,seed),
-    rahmen:art=>{farbe.setHex(L.ART[art].f);return [farbe.r*.9+.02,farbe.g*.9+.02,farbe.b*.9+.02]},
+    rahmen:(art,q)=>{farbe.setHex((q?L.art(q):L.ART[art]).f);return [farbe.r*.9+.02,farbe.g*.9+.02,farbe.b*.9+.02]},
     glas:()=>{if(!glas){glas=CITY_LOOK.innenraumPatch(new T.MeshPhongMaterial({color:0xffffff,transparent:true,depthWrite:false,shininess:60}),'ladenglas313');glas.name='Ladenglas'}return glas},
     entpacker:()=>window.MeshoptDecoder,
     datei:()=>fetch('assets/raeume313.bin?v=31300').then(r=>{if(!r.ok)throw new Error('raeume313 '+r.status);return r.arrayBuffer()}),
     leer:()=>{new T.TextureLoader().load('assets/laeden313-leer.webp?v=31300',t=>{t.generateMipmaps=false;t.minFilter=t.magFilter=T.LinearFilter;CITY_LOOK.LADEN_LEER.value=t})}});
 }
+/* Welches Netz zeichnet diese Geometrie? Einmal gesucht, dann gemerkt. */
+const TRAEGER314=new Map();
+function traeger314(g){if(!TRAEGER314.has(g)){let r=null;scene.traverse(m=>{if(!r&&m.isMesh&&m.geometry===g)r=m});TRAEGER314.set(g,r)}return TRAEGER314.get(g)}
+/* Die Hochhaeuser am Park stehen nicht in der Hausliste. Damit auch sie brechen und einstuerzen, kommen sie hier dazu: ganz zuletzt,
+   Tueren, Laeden und Fassaden der Strassenhaeuser sind dann schon verteilt. */
+function parktuermeDazu314(){
+  for(const t of nyStadt?.parktuerme||[]){
+    const h={x:t.x,z:t.z,w:t.w,d:t.d,h:Math.max(28.5,t.koll.h),koll:t.koll,modell:t.glas?'Turm_0':'Turm_1',art:'ZENTRUM',visual:'model',aufstockung:t.oben,dach257:t.zier,parkturm314:true};
+    Object.defineProperty(h,'aufsatz268',{value:new THREE.Group(),configurable:true});
+    t.objekt.userData.hausKiste=h;t.objekt.userData.modellName=h.modell;HAUS_KISTEN.push(h);HAUS_MODELLE.push(t.objekt);
+  }
+}
+/* Ladentueren und Besuche: Wer vor einen Laden tritt, dem wird der Raum dahinter in kleinen Schritten aufgebaut (laden313.js) */
+const LEUTE314=[];
+function laedenTakt314(dt){
+  const p=player.pos;LEUTE314.length=0;if(player.state!=='dead')LEUTE314.push(p);let ruhig=!(FAHREN&&FAHREN.an)&&player.vel.x*player.vel.x+player.vel.z*player.vel.z<170;
+  for(const c of civilians)if(!c.ausser&&Math.abs(c.pos.x-p.x)<30&&Math.abs(c.pos.z-p.z)<30)LEUTE314.push(c.pos);
+  for(const e of enemies)if(!e.dead&&e.pos&&Math.abs(e.pos.x-p.x)<30&&Math.abs(e.pos.z-p.z)<30){LEUTE314.push(e.pos);if(Math.hypot(e.pos.x-p.x,e.pos.z-p.z)<14)ruhig=false}
+  DYNAMIK224.laeden314?.(dt,p,LEUTE314,ruhig);
+}
 function dynamikStart224(){
   if(!window.CITY_DYNAMIK||DYNAMIK224)return;
+  parktuermeDazu314();
   DYNAMIK224=window.CITY_DYNAMIK.stadt(THREE,{
     szene:scene,gegner:()=>enemies,seed:WELT_KEIM,haeuser:HAUS_KISTEN,fassaden:HAUS_FASSADEN,
     modell:h=>HAUS_MODELLE.find(m=>m.userData.hausKiste===h),
     frei:m=>STAPEL?.entnehme224?.(m),
     add:addCollider,entferne:kollRaus,boden:groundY,trifft:weltTreffer,
-    laden313:ladenRaeume313,laeden313:ladenSchnitt313,laden313Farben:art=>{const A=window.CITY_LADEN312?.ART?.[art];return A?[A.f,A.s]:null},
+    laden313:ladenRaeume313,laeden313:ladenSchnitt313,laden313Farben:(art,q)=>{const L=window.CITY_LADEN312,A=q&&L?.art?L.art(q):L?.ART?.[art];return A?[A.f,A.s]:null},
     sicht:c=>{VERDECKT?.oeffne224?.(c);renderer.shadowMap.needsUpdate=true},
     /* Wiederaufbau (bauhof313.js): Bruchstücke aus der Kollision, das ganze Haus wieder hinein */
     bruchRaus313:c=>{for(const k of colliders.slice())if(k!==c&&k.bau===c&&k.bruch224)kollRaus(k)},
@@ -54054,7 +54319,7 @@ function dynamikStart224(){
       const a=h.abbau313;if(!a)return;h.abbau313=null;
       for(const k of a.koll)if(!colliders.includes(k))addCollider(k);gitterZahl.clear();
       for(const [m,i,M] of a.inst){m.setMatrixAt(i,M);m.instanceMatrix.needsUpdate=true}
-      for(const [p,o,f] of a.ecken){p.array.set(f,o*3);p.needsUpdate=true}
+      for(const [p,o,f,netz] of a.ecken){if(netz)STAPEL?.entnehme224?.(netz);p.array.set(f,o*3);p.needsUpdate=true}
     },
     abbau257:h=>{
       const c=h.koll,merk=h.abbau313={koll:[],inst:[],ecken:[]};
@@ -54082,39 +54347,34 @@ function dynamikStart224(){
       for(const t of h.dach257||[]){
         const a=t.geom?.attributes.position;
         if(!a||!t.vn)continue;
-        if(a.array.length===a.count*3)merk.ecken.push([a,t.vo,a.array.slice(t.vo*3,(t.vo+t.vn)*3)]);
+        /* Der Stapel zeichnet eine eigene Kopie. Bis 3.13 blieben deshalb Gesimse der Hochhäuser nach dem Einsturz in der Luft stehen. */
+        const netz=traeger314(t.geom);if(netz)STAPEL?.entnehme224?.(netz);
+        if(a.array.length===a.count*3)merk.ecken.push([a,t.vo,a.array.slice(t.vo*3,(t.vo+t.vn)*3),netz]);
         for(let i=0;i<t.vn;i++)a.setXYZ(t.vo+i,h.x,0,h.z);
         a.needsUpdate=true;
       }
     },
-    details:b0=>{
-      ladenSchnitt313(b0);
-      const schild=AVENUEN313?.parent?AVENUEN313:AVENUEN313=scene.getObjectByName('Avenues');
-      if(schild)for(const m of schild.layers.mask===0?schild.children:[schild]){
-        if(m.isMesh&&window.CITY_DYNAMIK.schneide(THREE,m,b0))STAPEL?.entnehme224?.(m);
-      }
-      /* Auch Markisen, Gerüste und Straßenbauten: Sie hängen in eigenen gekachelten Netzen und blieben sonst vor dem Loch in der Luft */
-      if(!DYNAMIK_ANBAU.length)for(const g of [scene,...scene.children])for(const m of g.children)if(m.isMesh&&m!==BI.mesh&&m.name!=='Avenues'&&m.layers.mask===0&&m.children[0]?.userData.kiste&&!/^(Parkstreifen|Westufer|NY Parkbauten)/.test(m.name))DYNAMIK_ANBAU.push(m);
-      for(const root of [BI.mesh,...DYNAMIK_ANBAU])if(root)for(const m of root.layers.mask===0?root.children:[root]){
-        const b=root===BI.mesh?b0:{...b0,y0:Math.max(b0.y0,.32)};
-        const u=m.userData, k=u.kiste;
-        if(k&&(k[3]<b.x0||k[0]>b.x1||k[5]<b.z0||k[2]>b.z1))continue;
-        if(u.voll)m.geometry=u.voll;
-        // Kacheln teilen die Punkte der ganzen Stadt. Ihre eigene Kiste ist bekannt.
-        if(k&&!m.geometry.boundingBox)m.geometry.boundingBox=new THREE.Box3(new THREE.Vector3(k[0],k[1],k[2]),new THREE.Vector3(k[3],k[4],k[5]));
-        if(window.CITY_DYNAMIK.schneide(THREE,m,b)){
-          u.marken=null;u.voll=u.L=null;u.bruch224=true;STAPEL?.entnehme224?.(m);
-        }
-      }
-    },
+    details:b0=>{for(const f of DYNAMIK224_DETAILS(b0))f()},
+    detailListe:b0=>DYNAMIK224_DETAILS({...b0,form:b0.form&&{...b0.form}}),
     spar:()=>EINST.grafik==='niedrig'||istTouch,
+    tuerArt314:q=>{const A=window.CITY_LADEN312.art(q),F=new THREE.Color(),l=(h,k=1)=>{F.setHex(h);return [F.r*k+.012,F.g*k+.012,F.b*k+.012]};return {t:A.t,f:l(A.f,.8),s:l(0xc9a25a)}},
+    klingel314:p=>{const l=klangLage(p.x,p.z,22);if(l.v<.03)return;const q={pan:l.pan};SFX.tone(1976,.5,'sine',.045*l.v,.99,q);SFX.tone(2637,.7,'sine',.03*l.v,.99,{...q,bei:.07});SFX.noise(.16,.035*l.v,500,{...q,tp:1600})},
     klirr:q=>SFX.glas?.(Math.min(.6,6/(1+player.pos.distanceTo(q)))),
     staub268:(q,j)=>{RAUCH39?RAUCH39.staub(q,{n:4+j,groesse:.9+.16*j,dauer:2.4,dichte:.4,hoch:.5}):staubWolke(q,3+j*.44,.46);},
     verteilt39:true,rauch39:()=>RAUCH39,klang39:trummKlang39,schnitt39:(h,b)=>GEWALT39?.raeume(h,b),
     wackel39:(k,q)=>{const d=player.pos.distanceTo(q);if(d<130)camShake=Math.max(camShake,k*Math.max(0,1-d/130)**1.4*.8)},
     nachsturz39:(q,h,hoch)=>{for(let j=0,n=h.h>45?3:h.h>24?2:1;j<n;j++){const w=j*2.3+h.x,p=new THREE.Vector3(h.x+Math.cos(w)*h.w*.3,hoch*.62,h.z+Math.sin(w)*h.d*.3);brandLegen39(p,.95,50+h.h*.4)}},
     platte35:q=>fahrzeugKontakt300(q,1.45,.68,'schutt'),
+    /* Einstürze je Bauart (einsturz314.js) */
+    anbau314:b=>{const l=[];for(const root of [BI.mesh,LADENNETZ313||scene.getObjectByName('Laeden312')])if(root)for(const m of root.layers.mask===0||!root.isMesh?root.children:[root]){if(!m.isMesh)continue;const k=m.userData.kiste,q=m.geometry.boundingBox;if(k?k[3]<b.x0||k[0]>b.x1||k[5]<b.z0||k[2]>b.z1:q&&(q.max.x<b.x0||q.min.x>b.x1||q.max.z<b.z0||q.min.z>b.z1))continue;l.push(m)}return l},
+    fahrbahn314:(x,z)=>!aufGehweg(x,z,0),sperre314:(x,z,r,s)=>{SCHUTT314.push({x,z,r,bis:elapsed+s})},
+    schlag314:(q,r,k)=>{
+      const p=new THREE.Vector3(q.x,.6,q.z);fahrzeugKontakt300(p,r,.9,'schutt');
+      WUCHT310?.druck(p,r+.5,9,6,110*k);
+      if(!player.dead&&player.pos.y<3.5&&Math.hypot(player.pos.x-q.x,player.pos.z-q.z)<r&&!(player.schutt314>elapsed)){player.schutt314=elapsed+2;damagePlayer(26*k,p,true)}
+    },
     einsturz:(q,hoch,haus,ganz300,richtung)=>{
+      if(NACHRICHT&&haus&&!(einsturzNews314>elapsed)&&Math.hypot(q.x-player.pos.x,q.z-player.pos.z)<160){einsturzNews314=elapsed+90;setTimeout(()=>NACHRICHT&&NACHRICHT.melde('einsturz'),2600)}
       if(!richtung&&(hoch || ganz300)){
         fahrzeugKontakt300(q,5,.9,'schutt');
         // Clear the perimeter and apply a single shock to nearby vehicles.
@@ -54163,7 +54423,7 @@ function dynamikStart224(){
 /* ---- Zerstörung 3.9: Staub und Rauch, Wirkung je Kraft, Brände, Stromausfall ----
    rauch39.js zeichnet, gewalt39.js entscheidet, bruch39.js baut Räume und Einstürze. */
 /* ---- Wiederaufbau 3.13 (bauhof313.js) ---- */
-let BAUHOF313=null;const _bhF=new THREE.Frustum(),_bhM=new THREE.Matrix4(),_bhB=new THREE.Box3();
+let BAUHOF313=null,einsturzNews314=0;const _bhF=new THREE.Frustum(),_bhM=new THREE.Matrix4(),_bhB=new THREE.Box3();
 function bauhofStart313(){
   if(!window.CITY_BAUHOF313||BAUHOF313)return;
   BAUHOF313=window.CITY_BAUHOF313(THREE,{szene:scene,stadt:DYNAMIK224,haeuser:()=>HAUS_KISTEN,spieler:()=>player.pos,add:k=>{addCollider(k);gitterZahl.clear()},raus:kollRaus,
@@ -54176,7 +54436,7 @@ function bauhofStart313(){
     truemmer:(q,v)=>{RAUCH39?.brocken(q,{x:v.x,y:2,z:v.z},{n:10,groesse:.34,farben:[0x9aa2a8,0xb58a55,0x2f7f67],platten:.6,dauer:14});trummKlang39('bruch',.6,q)},
     klang:q=>{const l=klangLage(q.x,q.z,46);if(l.v<.03)return;const p={aussen:true,pan:l.pan};if(Math.random()<.55){for(let j=0;j<3;j++){SFX.tone(1150+Math.random()*420,.05,'triangle',.05*l.v,.8,{...p,bei:j*.19});SFX.noise(.03,.05*l.v,2600,{...p,bei:j*.19})}}else SFX.noise(.42,.05*l.v,1900,p)},
     melde:(h,art)=>{if(Math.hypot(player.pos.x-h.x,player.pos.z-h.z)<75)popupWorld(art===3?'Der Wiederaufbau beginnt':'Der Bautrupp ist da',new THREE.Vector3(h.x,5,h.z),'#9fe0c0')},
-    fertig:h=>{if(Math.hypot(player.pos.x-h.x,player.pos.z-h.z)<75)popupWorld('Wieder aufgebaut',new THREE.Vector3(h.x,6,h.z),'#9fe0c0')}});
+    fertig:(h,art)=>{const nah=Math.hypot(player.pos.x-h.x,player.pos.z-h.z);if(NACHRICHT&&art>2&&nah<110)NACHRICHT.melde('aufbau');if(nah<75)popupWorld('Wieder aufgebaut',new THREE.Vector3(h.x,6,h.z),'#9fe0c0')}});
   BAUHOF313.einlesen();
 }
 let RAUCH39=null,GEWALT39=null;
@@ -54194,6 +54454,7 @@ function trummKlang39(art,k,q){
   if(art==='sturz'){for(let j=0;j<4;j++){SFX.noise(1.9,(.34-.04*j)*v*Math.min(1.2,.5+k*.6),0,{...p,tp:210-j*25,bei:j*1.15});SFX.noise(1.6,.10*v,900,{...p,bei:.3+j*1.1})}SFX.tone(39,2.6,'sine',.34*v,.72,p);return}
   if(art==='poltern'){SFX.noise(z(.2,.5),.20*v*k,0,{...p,tp:z(260,620)});if(Math.random()<.5)SFX.tone(z(42,70),.3,'sine',.16*v*k,.6,p);return}
   if(art==='ende'){SFX.noise(1.9,.36*v,0,{...p,tp:150});SFX.tone(33,1.8,'sine',.36*v,.6,p);for(let j=0;j<7;j++)SFX.noise(z(.05,.16),.07*v,z(500,1500),{...p,bei:.5+j*z(.25,.5)});return}
+  if(art==='klirr'){for(let j=0;j<7;j++)SFX.tone(z(2100,5200),z(.05,.16),'triangle',.035*v*k,z(.7,.95),{...p,bei:j*z(.02,.07)});SFX.noise(.5,.10*v*k,4200,p);SFX.noise(.9,.06*v*k,6200,{...p,bei:.15});return}
   if(art==='bruch'){SFX.noise(.7,.26*v*Math.min(1.3,.5+k),0,{...p,tp:420});SFX.noise(.35,.11*v,1100,p);SFX.tone(58,.5,'sine',.22*v,.55,p);for(let j=0;j<4;j++)SFX.noise(z(.04,.1),.06*v,z(600,1700),{...p,bei:.25+j*z(.1,.24)});return}
   if(k>.03){SFX.noise(.10,.11*v*Math.min(1,.4+k),z(700,1500),p);SFX.noise(.22,.10*v*Math.min(1,.3+k),0,{...p,tp:500})}
 }
@@ -54359,16 +54620,18 @@ function starteEigen(id) {
 }
 function eigenAbschluss(gut) { const a = EIGEN.jetzt(); if (!a) return; EIGEN.ende(gut); if (gut) { const st = eigenStand(); st[a.id] = (st[a.id] || 0) + 1; progSofort(); } EIGEN_ANGEBOT.cd = gut ? 45 : 20; }
 function eigenAngebotWeg() { const E = EIGEN_ANGEBOT; if (E.g) { scene.remove(E.g); E.g.traverse((q) => { if (q.geometry) q.geometry.dispose(); }); } E.g = null; E.id = null; E.ort = null; E.gesagt = false; }
+/* Steht hier ein Haus so nah, dass Stern und Schild darin stecken wuerden? */
+function wandNah314(x, z, r) { for (const c of collidersNear(x, z)) if (!c.klein && c.h > 2 && (c.y0 === undefined || c.y0 < 1.5) && x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r) return true; return false; }
 function eigenAngebotTakt(dt) {
   if (EIGEN) EIGEN.nachher(dt); const E = EIGEN_ANGEBOT; if (!HELDEN) return;
   if (MISSION.art || STORY.aktiv || player.dead || MISSION_INTERIOR.active || unterTage() || FILM && FILM.an || bossNah()) { if (E.g) E.g.visible = false; return; }
   if (E.g && (E.held !== HELDEN.jetzt || Math.hypot(E.ort.x - player.pos.x, E.ort.z - player.pos.z) > 330)) { eigenAngebotWeg(); E.cd = 3; }
   if (!E.g) {
     if ((E.cd -= dt) > 0) return; E.cd = 6; const id = eigenNaechster(HELDEN.jetzt); if (!id) return; let ort = null;
-    for (let n = 0; n < 40 && !ort; n++) { const w = MEGA_ZUFALL.zahl() * 6.28, d = 55 + MEGA_ZUFALL.zahl() * 110, q = AUFTRAG.o.gehweg(player.pos.x + Math.sin(w) * d, player.pos.z + Math.cos(w) * d); if (q && !evImBlick(q.x, q.z)) ort = q; } if (!ort) return;
+    for (let n = 0; n < 40 && !ort; n++) { const w = MEGA_ZUFALL.zahl() * 6.28, d = 55 + MEGA_ZUFALL.zahl() * 110, q = AUFTRAG.o.gehweg(player.pos.x + Math.sin(w) * d, player.pos.z + Math.cos(w) * d); if (q && !evImBlick(q.x, q.z) && (n > 32 || !wandNah314(q.x, q.z, 1.9))) ort = q; } if (!ort) return;
     E.id = id; E.held = HELDEN.jetzt; E.ort = V3(ort.x, groundY(ort.x, ort.z, 2), ort.z); E.g = stadtOptik(() => eigenZeichen(HELDEN.held(E.held))); E.g.position.copy(E.ort); scene.add(E.g);
   }
-  E.g.visible = true; const k = E.g.userData; k.stern.rotation.y += dt * 1.6; k.stern.position.y = 1.75 + .10 * Math.sin(elapsed * 2.2); k.ring.scale.setScalar(1 + .06 * Math.sin(elapsed * 3)); const d = Math.hypot(E.ort.x - player.pos.x, E.ort.z - player.pos.z), g = clamp(d / 9, 1, 7); k.schild.scale.set(2.3 * g, .72 * g, 1); k.schild.position.y = 2.35 + .55 * g; k.saeule.material.opacity = clamp((d - 14) / 50, 0, 1) * .20; k.schild.material.depthTest = d < 40;
+  E.g.visible = true; const k = E.g.userData; k.stern.rotation.y += dt * 1.6; k.stern.position.y = 1.75 + .10 * Math.sin(elapsed * 2.2); k.ring.scale.setScalar(1 + .06 * Math.sin(elapsed * 3)); const d = Math.hypot(E.ort.x - player.pos.x, E.ort.z - player.pos.z), g = clamp(d / 9, 1, 7); k.schild.scale.set(2.3 * g, .72 * g, 1); k.schild.position.y = 2.35 + .55 * g; k.saeule.material.opacity = clamp((d - 14) / 50, 0, 1) * .20; k.schild.material.depthTest = d < 15;      /* weiter weg ist das Schild breiter als der Gehweg und schnitt sonst in die Ladenfront */
   if (d < 90 && !E.gesagt) { E.gesagt = true; popupScreen('⭐ Nur für ' + HELDEN.held(E.held).name + ': ' + EIGEN.titel(E.id) + ' – geh zum Stern'); }
 }
 function eigenZeichen(h) {
@@ -58847,7 +59110,7 @@ function updateSpritzer(dt) {
   /* Nasser Asphalt: dunkler und leicht bläulich, solange es regnet. */
   if (strassenMat) {
     const n = REGEN.staerke;
-    fahrbahnNass.value=REGEN.erlaubt?n:0;
+    fahrbahnNass.value=REGEN.erlaubt?n:0; regenZeit314.value=elapsed%1000;
     strassenMat.color.setRGB(1 - n * 0.45, 1 - n * 0.44, 1 - n * 0.36);
   }
   if (!spritzer) { if (REGEN.staerke > 0.1) baueSpritzer(); return; }
@@ -59765,7 +60028,7 @@ function kraefteEinrichten() {
     leuchte: (k) => { if (HELDEN.getragen === 'basalt') heroVisual.root.traverse((m) => { if (m.isSkinnedMesh && m.name === 'Heldenhaut' && m.visible && m.material.emissiveIntensity !== undefined) m.material.emissiveIntensity = k; }); } })));
   lagerEinrichten();
   const taub = () => unterTage() && false || MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()) || !!(LEUTE && LEUTE.szene);
-  if (window.CITY_KOENNEN) KOENNEN = stadtOptik(() => window.CITY_KOENNEN(THREE, { sag: (a) => { if (STIMMEN) STIMMEN.sag(a); }, player, enemies, szene: scene, prog: () => PROG, jetzt: () => HELDEN.jetzt, name: (h) => HELDEN.held(h).name, farbe: (h) => '#' + HELDEN.held(h).farbe.toString(16).padStart(6, '0'), offenHeld: (h) => HELDEN.offen(h),
+  if (window.CITY_KOENNEN) KOENNEN = stadtOptik(() => window.CITY_KOENNEN(THREE, { meldung: (a, b, c) => MELDUNG314 && MELDUNG314.melde({ art: 'level', rang: 4, farbe: '#' + HELDEN.held(HELDEN.jetzt).farbe.toString(16).padStart(6, '0'), klein: 'Fähigkeiten', titel: a, text: b + (/^K /.test(c) ? '' : ' · ' + c), hinweis: () => 'Fähigkeitenbaum: ' + taste314('baum') }), sag: (a) => { if (STIMMEN) STIMMEN.sag(a); }, player, enemies, szene: scene, prog: () => PROG, jetzt: () => HELDEN.jetzt, name: (h) => HELDEN.held(h).name, farbe: (h) => '#' + HELDEN.held(h).farbe.toString(16).padStart(6, '0'), offenHeld: (h) => HELDEN.offen(h),
     kraft: (h) => KRAFT[h], zeit: () => elapsed, kamera: () => camera, boden: groundY, popup: popupScreen, merken: progMerken, sofort: progSofort, hpMax: () => CFG.playerHP, epFaktor: () => (GEWISSEN ? GEWISSEN.ep() : 1), netzen: applyWeb, rang: () => stufeFuer(teamErfahrung(PROG)),
     umbau: (h, hat) => { const k = KRAFT.kobalt; if (k && k.umbau) stadtOptik(() => k.umbau(heroVisual, h === 'kobalt' && HELDEN.getragen === 'kobalt' ? hat : null)); }, laeuft: (id) => id === 'drohne' ? !!(DROHNE && DROHNE.laeuft()) : id === 'haut' ? !!(heldKraft() && heldKraft().haut > 0) : id === 'kernstrahl' ? !!(KRAFT.kobalt && KRAFT.kobalt.kern) : false,
     gesperrt: (id) => { if (id === 'drohne') { if (!DROHNE) return true; if (taub()) { popupScreen('Hier kann die Drohne nicht starten'); return true; } DROHNE.start(); return true; } return typeof imAuto === 'function' && imAuto() || !!player.kabine || metroBesetzt() || !!(BASE && BASE.beschaeftigt()); },
@@ -59851,7 +60114,11 @@ function stauLoesen313(dt) {
   for (const c of cars) {
     if (c.aus || c.wrack || c.kaputt || c.notfall || c.notfallWeg || c.held || c.flucht || c.parkt || c.park300 || c.manoever || c.taxiHalt || c.bogen || c.um || c.schub || c.eventId || !(c.tempoJetzt < .25) || !c.mesh || c.typ && /bus|lkw/.test(c.typ.art)) { if (c.stau313) c.stau313 = 0; continue; }
     const vor = l.some((w) => { const d = laengsZu313(c, w.mesh.position); return d.s > 2.5 && d.s < 34 && Math.abs(d.q) < 2.6; }); if (!vor) { c.stau313 = 0; continue; }
-    if ((c.stau313 = (c.stau313 || 0) + 1) > 7 && Math.abs(c.quer || 0) < .4 && fluchtWende(c, true)) c.stau313 = 0;
+    if ((c.stau313 = (c.stau313 || 0) + 1) < 8 || Math.abs(c.quer || 0) > .4) continue;
+    /* Zum Wenden braucht er knapp zwei Meter vor der Stossstange, sonst setzt er erst ein Stueck zurueck */
+    let platz = 99; for (const w of cars) { if (w === c || w.aus || !w.mesh) continue; const d = laengsZu313(c, w.mesh.position); if (d.s > 0 && d.s < 14 && Math.abs(d.q) < 2.4) platz = Math.min(platz, d.s - ((c.typ ? c.typ.laenge : 4.4) + (w.typ ? w.typ.laenge : 4.4)) / 2); }
+    if (platz < 1.9) { if (!c.rueck && ABSTAND && c.stau313 % 4 === 0) c.rueck = { weg: 2.4 - platz, t: 3, halt: .2 }; if (c.stau313 < 24) continue; }
+    if (fluchtWende(c, true)) c.stau313 = 0;
   }
 }
 /* Halteplatz fuer den Abschlepper: dieselbe Strassenseite wie das Wrack, ein Stueck dahinter, sonst davor */
@@ -59933,11 +60200,26 @@ function wechselVorladen251(t) {
   wechselTexturen.add(t);
   wechselBilder.push(t);
 }
+/* ---- Meldungen am Rand (meldung314.js): eine nach der anderen, im Kampf gar nicht ---- */
+let MELDUNG314 = null, kampfT314 = 0, kampfAn314 = false;
+/* Einmal je Viertelsekunde: Ist jemand hinter dem Helden her? */
+function kampfNah314() {
+  if (elapsed < kampfT314 && kampfT314 - elapsed < 1) return kampfAn314; kampfT314 = elapsed + .25;
+  return kampfAn314 = !!bossAktiv || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos && e.pos.distanceTo(player.pos) < 30);
+}
+function meldungEinrichten() {
+  if (!window.CITY_MELDUNG314 || MELDUNG314) return;
+  MELDUNG314 = window.CITY_MELDUNG314({ ruhig: () => !kampfNah314() && !player.dead && !(FILM && FILM.an) && !(INTRO && INTRO.an) && !(ERSTE && ERSTE.an) && !(UEBUNG && UEBUNG.an) && !(FOTO && FOTO.an) && !(WECHSEL && WECHSEL.D) && !(KOENNEN && KOENNEN.istOffen && KOENNEN.istOffen()) && !window.WEB_HERO_MENU?.isBlocking?.() });
+}
+/* Wie heisst die Taste auf dem Geraet, das der Spieler gerade benutzt? */
+const taste314 = (k) => touchAktiv ? (k === 'baum' ? 'Menü, dann Fähigkeiten' : '⇄') : padAktiv && STEUERUNG314 ? STEUERUNG314.name(8) + ' halten, dann ' + STEUERUNG314.name(k === 'baum' ? 3 : 0) : k === 'baum' ? 'K' : 'X';
 /* ---- City Swing News (nachrichten.js): was du tust, laeuft ueber die Bildschirme ---- */
 function nachrichtEinrichten() {
+  meldungEinrichten();
   if (!window.CITY_NACHRICHTEN || !HELDEN || !nyStadt) return; const KEY = 'city_swing_news'; let schuld = GEWISSEN ? GEWISSEN.schuld : 0, feuer = 0, t = 0;
   const N = NACHRICHT = window.CITY_NACHRICHTEN(THREE, { szene: scene, band: () => nyStadt.band, tafeln: () => nyStadt.tafeln, mitte: () => [-125, 54], sichtbar: (q) => freieSicht(-125, 3, 54, q.x + q.nx * .7, q.y, q.z + q.nz * .7), spieler: () => player.pos, held: () => HELDEN.held(HELDEN.jetzt).name, ort: () => (window.CITY_MANHATTAN ? window.CITY_MANHATTAN.viertel(player.pos.x, player.pos.z, RIVER_X0, SHORE_X0) : 'Midtown'),
-    merken: (l) => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) { /* ohne Speicher */ } }, ansage: () => { if (HELFER) { HELFER.sage('CITY SWING NEWS', '#ffb431', '„City Swing News. Eilmeldung.“'); HELFER.sage('CITY SWING NEWS', '#ffb431', '„Und das sind die Bilder von eben.“'); } } });
+    merken: (l) => { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) { /* ohne Speicher */ } }, ansage: (bilder) => { if (HELFER) { HELFER.sage('CITY SWING NEWS', '#ffb431', '„City Swing News. Eilmeldung.“'); if (bilder) HELFER.sage('CITY SWING NEWS', '#ffb431', '„Und das sind die Bilder von eben.“'); } },
+    kampf: () => kampfNah314() && !(FILM && FILM.an) && !(INTRO && INTRO.an), karte: (m) => MELDUNG314 && MELDUNG314.melde(m) });
   let alt = null; try { alt = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ohne Speicher */ } stadtOptik(() => N.start(alt));
   const takt = N.takt; N.takt = (dt) => { takt(dt); if ((t -= dt) > 0) return; t = .5; if (GEWISSEN) { if (GEWISSEN.schuld > schuld + .9) N.melde('angefahren'); schuld = GEWISSEN.schuld; } if (UNFALL) { const z = UNFALL.zaehler.geloescht; if (z > feuer) N.melde('feuer'); feuer = z; } };
 }
@@ -60015,7 +60297,7 @@ function schlachtEinrichten310() {
     wurf: (e, x, y, z) => WUCHT310 && WUCHT310.flieg(e, x, y, z, { roh: true, von: 'koloss', lang: 1.1 }), trifftHeld(n, von) { damagePlayer(n, von); camShake = Math.max(camShake, .3); },
     dunst: (p) => { RAUCH39?.staub({ x: p.x, y: p.y + .5, z: p.z }, { n: 5, groesse: .8, tempo: 1.4, dauer: 1.3, dichte: .7, hoch: 1.2, russ: 1 }); },
     raeume(l) { for (const e of l) if (!e.dead && enemies.indexOf(e) >= 0) { e.quelle = 'ambient'; e.abbau = true; e.abbauT = 0; e.mut = .1; } },
-    gewonnen(A, neu) { schluss(); zeitlupe = Math.max(zeitlupe, .9); player.hp = CFG.playerHP; lerne(120 + A.stufe * 110, 'Großkampf gewonnen!', player.pos); setzeRuf(4 + A.stufe * 2); if (KOENNEN) KOENNEN.auftrag(); missionCd = 26; if (RADIO) RADIO.sieg(); progSofort(); updateHUD(); setTimeout(schlachtMenue, 0); },
+    gewonnen(A, neu) { schluss(); zeitlupe = Math.max(zeitlupe, .9); player.hp = CFG.playerHP; lerne(120 + A.stufe * 110, 'Großkampf gewonnen!', player.pos); setzeRuf(4 + A.stufe * 2); if (KOENNEN) KOENNEN.auftrag(); missionCd = 26; if (RADIO) RADIO.sieg(); progSofort(); updateHUD(); setTimeout(schlachtMenue, 0); if (NACHRICHT) NACHRICHT.melde('schlacht'); },
     verloren(A, art, text) { schluss(); setTimeout(schlachtMenue, 0); if (text) popupScreen(text); missionCd = 20; } });
   schlachtMenue(); if (window.__WEBHERO_TEST__) window.__SCHLACHT310 = SCHLACHT310;
 }
@@ -60066,7 +60348,7 @@ function fotoEinrichten() {
 }
 function wechselEinrichten() {
   if (!window.CITY_WECHSEL || !HELDEN) return; const drinnen = () => MISSION_INTERIOR.active || !!MISSION_INTERIOR.phase || unterTage() || !!(BASE && BASE.beschaeftigt());
-  WECHSEL = window.CITY_WECHSEL(THREE, { player, enemies, SFX, szene:scene,
+  WECHSEL = window.CITY_WECHSEL(THREE, { wechselTaste: () => touchAktiv ? '⇄' : padAktiv && STEUERUNG314 ? STEUERUNG314.name(8) : 'X', player, enemies, SFX, szene:scene,
     anker:()=>findAnchor(),
     spann:(a,b,w)=>{
       if(player.swing || player.zip || player.haeltObjekt || player.ziehtObjekt)return false;
@@ -60145,8 +60427,8 @@ function heldNeuFrei(dt) {
   if (!HELDEN || ERSTE?.an || INTRO?.an || FILM?.an || (heldFreiT -= dt) > 0) return; heldFreiT = 1; if (typeof document === 'undefined' || HELFER && HELFER.an && !HELFER.frei() || MISSION.art === 'story') return;
   for (const h of HELDEN.LISTE) {
     if (!h.schloss || !HELDEN.offen(h.id) || !HELDEN.fertig(h.id) || PROG.einmalig.indexOf('gesehen:' + h.id) >= 0) continue;
-    PROG.einmalig.push('gesehen:' + h.id); progMerken(); if (BASE) BASE.schilderNeu(); const e = document.createElement('div'); e.className = 'heldFrei'; const f = '#' + h.farbe.toString(16).padStart(6, '0');
-    e.style.setProperty('--held', f); e.innerHTML = '<small>Neuer Held freigeschaltet</small><strong>' + h.name + '</strong><span>' + h.rolle + ' · ' + h.text + '</span><em>In deiner Base auf dem Glasturm wählbar</em>'; document.getElementById('hud').appendChild(e); requestAnimationFrame(() => e.classList.add('da')); setTimeout(() => e.classList.remove('da'), 7500); setTimeout(() => e.remove(), 8400); SFX.score(); heldFreiT = 9; return;
+    PROG.einmalig.push('gesehen:' + h.id); progMerken(); if (BASE) BASE.schilderNeu(); const f = '#' + h.farbe.toString(16).padStart(6, '0');
+    if (MELDUNG314) MELDUNG314.melde({ art: 'held:' + h.id, rang: 5, farbe: f, klein: 'Neuer Held freigeschaltet', titel: h.name, text: h.rolle + ' · ' + h.text, hinweis: 'In deiner Base auf dem Glasturm wählbar', dauer: 8, ton: () => SFX.score() }); heldFreiT = 9; return;
   }
 }
 /* Kleine Leiste mit den Faehigkeiten, nur fuer Helden mit eigener Kraft. */
@@ -60427,6 +60709,7 @@ function animate() {
   }else if(wechselRest251>0){
     const teil=Math.min(wechselRest251,.003,.05-dt);dt+=teil;wechselRest251-=teil;
   }
+  if (!isActive() || FOTO && FOTO.an) padPause314(dt);
   if (!isActive() || !actorsReady) { if (!klangRuht) { klangRuht = true; if (TON) TON.still(); if (STIMMEN) STIMMEN.still(); } if (RADIO && RADIO.da) RADIO.takt(.016, { modus: EINST.musik, kampf: 0, pause: true, unten: 0 }); return; }
   klangRuht = false;
   if (FOTO && FOTO.an) { FOTO.takt(dt); if (sun && sun.shadow) sun.shadow.needsUpdate = true; zeichneBild(); return; }
@@ -61096,7 +61379,8 @@ function simuliere(dt) {
   if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
   heldFlussVor();
   if (FAHREN && welt) FAHREN.schritt(dt);
-  if(welt && (DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length||DYNAMIK224?.folgen.length||DYNAMIK224?.vorbereitung.length||DYNAMIK224?.wanken.length))DYNAMIK224.takt(dt);
+  if(welt && (DYNAMIK224?.nachschnitt.length||DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length||DYNAMIK224?.folgen.length||DYNAMIK224?.vorbereitung.length||DYNAMIK224?.wanken.length))DYNAMIK224.takt(dt);
+  if(welt&&DYNAMIK224&&!FILM?.an)laedenTakt314(dt);
   if(welt&&BAUHOF313&&!FILM?.an)BAUHOF313.takt(dt);
   if(welt)zerstoerungTakt39(dt);
   updatePlayer(dt);
@@ -61122,7 +61406,7 @@ function simuliere(dt) {
   for (const id in KRAFT) KRAFT[id].takt(dt, heroVisual);
   // BASALT legt seine Haltungen (Felswurf, Sprung, Fluggriff) ebenfalls erst hier darueber.
   if (HELDEN && HELDEN.jetzt === 'basalt') heldFlussNach(heroVisual, dt);
-  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); WECHSEL?.haende?.(); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if(wechselBilder.length||wechselAuftraege251.length)wechselVorbereitung251(); }
+  if (FUNK) FUNK.takt(dt); if (RENNEN) RENNEN.takt(dt); if (DACHPOSE) DACHPOSE.takt(dt); if (HELFER) HELFER.takt(dt); WECHSEL?.haende?.(); if (RUFRAD) RUFRAD.takt(bildZeit); if (REFLEX) REFLEX.takt(dt); if (NACHRICHT) NACHRICHT.takt(bildZeit); if (MELDUNG314) MELDUNG314.takt(bildZeit); if (WECHSEL) { WECHSEL.takt(dt, bildZeit); if(wechselBilder.length||wechselAuftraege251.length)wechselVorbereitung251(); }
   if (AUFTRAG && AUFTRAG.raeumen) AUFTRAG.raeumen(dt);
   eigenAngebotTakt(dt);
   if (LAGER) LAGER.takt(dt);
@@ -61219,6 +61503,7 @@ function simuliere(dt) {
      Bild zu Bild – fünfmal je Sekunde reicht und kostet nichts. */
   if (touchAktiv) {
     knopfCd -= dt;
+    if (STEUERUNG314) STEUERUNG314.takt(dt);
     if (knopfCd <= 0) { knopfCd = 0.2; aktualisiereTouchKnoepfe(); }
   }
   if (welt) updateVoegel(dt);

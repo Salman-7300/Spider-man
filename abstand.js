@@ -51,18 +51,21 @@
       e = bb + al * kr + ab * kk - Math.abs(dx * c2 - dz * s2); if (e <= 0) return 0; return e < m ? e : m;
     }
     const gegen = (car, c, k, rand) => { lage(car, k); const h = masse(car), g = masse(c), p = c.mesh.position; return tiefe(A.x, A.z, A.r, h[0], h[1] + rand, p.x, p.z, c.mesh.rotation.y, g[0], g[1]); };
+    /* 3.14: Ein Wrack weicht nicht. Wer seit sechs Sekunden an einer Ecke haengt, darf sie streifen
+       (30 cm); sonst blockierte ein einziger Abbieger die ganze Kreuzung, bis das Wrack abgeholt war. */
+    const RAND = (car, c) => c.wrack && !c.notfall && car.streif > 0 ? -.3 : .1;
     const zaehlt = (car, c) => c !== car && !c.aus && c.mesh.visible !== false && Math.abs(c.mesh.position.y - car.mesh.position.y) < 2.5;
 
     /* Das letzte Wort beim Tempo. Darf auch negativ werden: dann setzt der Wagen zurueck. */
     function tempo(car, ziel, dt) {
-      const v = Math.max(0, car.tempoJetzt || 0), m = car.mesh.position, h = masse(car);
+      const v = Math.max(0, car.tempoJetzt || 0), m = car.mesh.position, h = masse(car); if (car.streif > 0) car.streif -= dt;
       if (car.rueck) { const R = car.rueck; R.t -= dt; car.klemmNein = Math.max(0, (car.klemmNein || 0) - dt); if (R.weg > 0 && R.t > 0) { sammle(m.x, m.z, 14); let zu = false; for (const c of nahe) if (zaehlt(car, c) && gegen(car, c, -1.3, .05) > gegen(car, c, 0, .05) + .01) { zu = true; break; } if (!zu && !(car.bogen && car.bogen.u < (car.bogen.neu ? car.bogen.L * .5 : 0) + .4)) { R.weg -= Math.max(0, -(car.tempoJetzt || 0)) * dt; return -1.5; } if (R.weg > 2.8) car.klemmNein = 14; R.weg = 0; } if ((R.halt -= dt) > 0) return 0; car.rueck = null; car.klemmT = 0; }
       const weit = Math.min(13.2, 2.4 + v * .8 + v * v / 8); let frei = 99, wer = null; sammle(m.x, m.z, weit + 8);
       for (const c of nahe) {
         if (!zaehlt(car, c)) continue; const g = masse(c), d = Math.hypot(c.mesh.position.x - m.x, c.mesh.position.z - m.z); if (d > weit + h[0] + g[0] + 1.5) continue;
-        const jetzt = gegen(car, c, 0, .1); let f = 99;
-        if (jetzt > 0) { if (gegen(car, c, .4, .1) < jetzt - .02) continue; f = 0; }                      // steckt schon drin: nur hinaus, nicht tiefer hinein
-        else { let vor = 0; for (const k of WEITEN) { if (k > weit) break; if (gegen(car, c, k, .1) > 0) { let a = vor, b = k; for (let i = 0; i < 3; i++) { const q = (a + b) / 2; if (gegen(car, c, q, .1) > 0) b = q; else a = q; } f = a; break; } vor = k; } }
+        const rand = RAND(car, c), jetzt = gegen(car, c, 0, rand); let f = 99;
+        if (jetzt > 0) { if (gegen(car, c, .4, rand) < jetzt - .02) continue; f = 0; }                      // steckt schon drin: nur hinaus, nicht tiefer hinein
+        else { let vor = 0; for (const k of WEITEN) { if (k > weit) break; if (gegen(car, c, k, rand) > 0) { let a = vor, b = k; for (let i = 0; i < 3; i++) { const q = (a + b) / 2; if (gegen(car, c, q, rand) > 0) b = q; else a = q; } f = a; break; } vor = k; } }
         if (f > 98) continue; if (c.parkt && f > 0) f = Math.max(0, f - 5.4);           // setzt gleich zurueck: Platz lassen
         /* Faehrt der andere in dieselbe Richtung davon, zaehlt nur der Unterschied. */
         const r = car.mesh.rotation.y - c.mesh.rotation.y, gl = Math.cos(r), vc = gl > .6 && !c.schub ? Math.max(0, c.tempoJetzt || 0) * gl : 0; const z = f < .3 ? 0 : vc * (car.bogen || c.bogen ? .5 : 1) + Math.sqrt(8 * Math.max(0, f - .7)) - (f < .7 ? .6 : 0);
@@ -72,8 +75,8 @@
       if (wer) { zahl.gebremst++; car.klemmVon = wer; } else car.klemmVon = null;
       /* Ringe loesen: A wartet auf B, B auf A. Der mit der hoechsten Nummer setzt zurueck. */
       if (wer && ziel < .25 && v < .3) {
-        car.klemmT = (car.klemmT || 0) + dt;
-        if (car.klemmT > 2.2) { let c = wer, ring = false, hoch = car.klemmNein > 0 ? -1 : car.nr || 0; for (let i = 0; i < 7 && c; i++) { if (c === car) { ring = true; break; } if ((c.nr || 0) > hoch && !c.held && !c.fest && !(c.klemmNein > 0)) hoch = c.nr; c = c.klemmVon; } if (c === car) ring = true;
+        car.klemmT = (car.klemmT || 0) + dt; if (wer.wrack && !wer.notfall && car.klemmT > 6) { if (car.streif > 0 && !car.notfall) { car.rueck = { weg: 3.4, t: 4, halt: 1 }; car.klemmT = 0; car.streif = 0; } else { car.streif = 9; car.klemmT = 3; } }
+        if (car.klemmT > 2.2) { let c = wer, ring = false, hoch = car.klemmNein > 0 ? -1 : car.nr || 0; for (let i = 0; i < 7 && c; i++) { if (c === car) { ring = true; break; } if ((c.nr || 0) > hoch && !c.held && !c.fest && !c.notfall && !(c.klemmNein > 0)) hoch = c.nr; c = c.klemmVon; } if (c === car) ring = true;
           if (ring && (hoch === (car.nr || 0) || car.klemmT > 6 && !(car.klemmNein > 0)) && !car.notfall) { car.rueck = { weg: 3.4, t: 4, halt: 2.4 }; car.klemmT = 0; zahl.zurueck++; if (car.um && car.um.spur === null) car.um.bis = car.s; } }
       } else car.klemmT = 0;
       return ziel;

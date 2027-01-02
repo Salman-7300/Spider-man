@@ -26,11 +26,21 @@
 		if ( nahS < .985 && nahS <= fract( 52.982 * fract( dot( gl_FragCoord.xy, vec2( .06711, .005837 ) ) ) ) ) discard;
 	}
 	#endif
+	#ifdef WAGEN_NAH
+	/* Steht ein Wagen zwischen Kamera und Held, wird er dort gerastert durchsichtig (3.14). Im Kampf sah man sonst nur Blech. */
+	if ( nahHeld.w > .5 && wagenNah.x > .01 ) {
+		float nahT = 1. / gl_FragCoord.w; vec2 nahD = ( gl_FragCoord.xy - nahHeld.xy ) / nahHeld.w;
+		nahD.y += .25; float nahS = 1. - .92 * wagenNah.x * ( 1. - smoothstep( .86, 1.5, length( nahD / vec2( 1.35, 1.55 ) ) ) ) * smoothstep( .15, .75, nahHeld.z - nahT );
+		if ( nahS < .985 && nahS <= fract( 52.982 * fract( dot( gl_FragCoord.xy, vec2( .06711, .005837 ) ) ) ) ) discard;
+	}
+	#endif
 `;
+  /* clone gibt sich selbst zurueck: So zeigen alle Programme auf denselben Wert, wie bei held */
+  const blech = new T.Vector2(0, 0); blech.clone = () => blech;
   for (const n of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon']) {
     const S = T.ShaderLib[n]; if (!S || !S.fragmentShader.includes('#include <clipping_planes_fragment>')) continue;
-    S.uniforms.nahHeld = { value: held };
-    S.fragmentShader = '#ifdef FIGUR_NAH\nuniform vec4 nahHeld;\n#endif\n' + S.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + LOCH);
+    S.uniforms.nahHeld = { value: held }; S.uniforms.wagenNah = { value: blech };
+    S.fragmentShader = '#if defined( FIGUR_NAH ) || defined( WAGEN_NAH )\nuniform vec4 nahHeld; uniform vec2 wagenNah;\n#endif\n' + S.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + LOCH);
   }
   /* Einmal je Figur: ihre Materialien bekommen die Zeile oben. */
   function figur(wurzel) {
@@ -38,8 +48,13 @@
     wurzel.traverse((m) => { if (!m.isMesh || !m.material) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) { if (!q.defines) q.defines = {}; if (q.defines.FIGUR_NAH === undefined) { q.defines.FIGUR_NAH = ''; q.needsUpdate = true; } } });
     if (window.CITY_GLANZ && window.CITY_GLANZ.fein) window.CITY_GLANZ.fein(wurzel);
   }
+  function wagen(wurzel) {
+    if (!wurzel) return;
+    wurzel.traverse((m) => { if (!m.isMesh || !m.material) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) { if (q.isShaderMaterial) continue; if (!q.defines) q.defines = {}; if (q.defines.WAGEN_NAH === undefined) { q.defines.WAGEN_NAH = ''; q.needsUpdate = true; } } });
+  }
   const _p = new T.Vector3(), _g = new T.Vector2();
-  function vorBild(kamera, zeichner, p, an) {
+  function vorBild(kamera, zeichner, p, an, blechZiel) {
+    blech.x += ((an && blechZiel ? 1 : 0) - blech.x) * .18; if (blech.x < .004) blech.x = 0;
     uhr.value = performance.now() / 1000 % 1000;
     if (!an) { held.w = -1; return; }
     _p.set(p.x, p.y + 1.02, p.z).applyMatrix4(kamera.matrixWorldInverse); const tief = -_p.z; if (tief < .8) { held.w = -1; return; }
@@ -120,5 +135,5 @@
   }
   window.addEventListener('resize', () => anzeige()); anzeige();
 
-  window.CITY_KLAR = { held, figur, vorBild, warnzeichen, rautenzeichen, zeichen, saeule, teich, anzeige };
+  window.CITY_KLAR = { held, figur, wagen, blech, vorBild, warnzeichen, rautenzeichen, zeichen, saeule, teich, anzeige };
 })();

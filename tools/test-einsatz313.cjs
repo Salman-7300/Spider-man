@@ -19,3 +19,11 @@ test('Die wartende Schlange hinter dem Unfall haelt den Abschlepper nicht auf, G
  const R={zu:p=>({s:p.z,q:p.x})},W=plan(0,0,{s:24,q:0,halb:2.3},1,4.2,14),auto=(s,q,tempo)=>({ort:V(q,0,s),tempo,halb:2.2});const neben=W.q(20);assert.ok(Math.abs(neben)>2.4);
  assert.equal(S.bahnFrei(R,W,0,[auto(16,0,0),auto(-9,0,0)]),true,'Schlange in der eigenen Spur');assert.equal(S.bahnFrei(R,W,0,[auto(20,neben,0)]),false,'steht im Weg');assert.equal(S.bahnFrei(R,W,0,[auto(W.ende+26,neben,7)]),true);assert.equal(S.bahnFrei(R,W,0,[auto(30,neben,-7)]),false,'kommt entgegen');assert.equal(S.bahnFrei(R,W,0,[auto(20,-neben-3,8)]),true,'andere Strassenseite');
 });
+test('3.14: Ein wartender Abschlepper wird eingelassen: wer davor ist, haelt, wer daneben ist, faehrt weiter',()=>{
+ const T=require('three'),V=(x,y,z)=>new T.Vector3(x,y,z),leer=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>0:leer,apply:()=>leer});
+ const S=(F.CITY_EINSATZ313||global.CITY_EINSATZ313||(typeof F==='function'?F:null))(T,new Proxy({szene:new T.Scene(),optik:f=>f(),zeit:()=>0},{get:(t,k)=>k in t?t[k]:leer}));
+ const R={u:V(0,0,1),zu:p=>({s:p.z,q:p.x})},W=plan(0,0,{s:24,q:0,halb:2.3},1,4.2,14),J={da:true,zustand:'frei',t:9,R,W,s:0};S.auftraege.push(J);const neben=W.q(20);
+ const hinten=S.linie(V(neben,0,-20),0,1,2.2);assert.ok(hinten>4&&hinten<26,'Folgeverkehr haelt vor der Luecke: '+hinten);assert.equal(S.linie(V(neben,0,18),0,1,2.2),null,'ist schon vorbei');
+ const gegen=S.linie(V(neben,0,W.ende+20),0,-1,2.2);assert.ok(gegen>0&&gegen<26,'Gegenverkehr haelt: '+gegen);assert.equal(S.linie(V(neben+4,0,-20),0,1,2.2),null,'andere Spur frei');assert.equal(S.linie(V(neben,0,-20),1,0,2.2),null,'Querverkehr frei');
+ J.t=1;assert.equal(S.linie(V(neben,0,-20),0,1,2.2),null,'erst nach kurzem Warten');J.zustand='zug';J.t=9;assert.equal(S.linie(V(neben,0,-20),0,1,2.2),null,'waehrend des Verladens wieder frei');
+});

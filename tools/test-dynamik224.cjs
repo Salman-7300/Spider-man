@@ -104,7 +104,8 @@ test('Turmkern trägt länger als die Außenstützen, Basis bleibt stehen',()=>{
   assert.equal(d.liste.get(0).stufe,4);
   for(let i=0;i<5;i++)d.treffer(V(0,1,6));
   assert.equal(d.liste.get(0).stufe,basis268?4:5);
-  for(let i=0;i<410;i++)d.takt(1/60);
+  /* Seit 3.14 kippt ein Hochhaus als Block, das dauert etwas länger */
+  for(let i=0;i<600;i++)d.takt(1/60);
   assert.equal(d.stuerze.length,0);
   assert.equal([...world].some(c=>c.h>9),basis268);
  }
@@ -131,3 +132,11 @@ for(const [material,limit] of [['Glas',1],['Ziegel',3],['Beton',5],['Stahl',9],[
    assert.equal(stadt.flugteile.length,0);
  });
 }
+test('3.14: Der schnelle Schnitt nimmt genau so viel weg wie vorher, ob am Stück kopiert oder verdichtet',()=>{
+ const T=require('three'),{schneide}=require('../dynamik224.js').CITY_DYNAMIK;let s=11;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+ const flaeche=g=>{const A=g.attributes.position,I=g.index?g.index.array:null,n=I?I.length:A.count;let F=0;const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();for(let i=0;i<n;i+=3){const q=j=>I?I[i+j]:i+j;a.fromBufferAttribute(A,q(0));b.fromBufferAttribute(A,q(1));c.fromBufferAttribute(A,q(2));F+=b.sub(a).cross(c.sub(a)).length()/2}return F};
+ for(let r=0;r<12;r++){const n=300,P=new Float32Array(n*9).map((v,i)=>rnd()*20),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));
+  if(r%2){/* große gemeinsame Punktliste, davon nur ein Zehntel benutzt */g.setIndex(Array.from({length:90},(_,i)=>i*3))}
+  const b={x0:4,x1:13,y0:3,y1:12,z0:5,z1:14},ganz=flaeche(g),a=new T.Mesh(g.clone()),i=new T.Mesh(g.clone());a.updateMatrixWorld();i.updateMatrixWorld();assert.equal(schneide(T,a,b),true);assert.equal(schneide(T,i,b,true),true);
+  assert.ok(Math.abs(flaeche(a.geometry)+flaeche(i.geometry)-ganz)<ganz*1e-4,'außen + innen = ganz');const V=new T.Vector3(),A=i.geometry.attributes.position,I=i.geometry.index.array;for(const q of I){V.fromBufferAttribute(A,q);assert.ok(V.x>3.99&&V.x<13.01&&V.y>2.99&&V.y<12.01&&V.z>4.99&&V.z<14.01)}}
+});
