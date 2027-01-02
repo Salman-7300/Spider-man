@@ -84,3 +84,20 @@ test('Alle vier Bausteine sind vor game.js geladen und auf jedem Gerät erreichb
 test('Jede eingebundene Datei ist gültiges JavaScript', () => {
   const vm = require('vm'), l = [...lies('index.html').matchAll(/<script src="([\w./-]+\.js)\?v=/g)].map((m) => m[1]); assert.ok(l.length > 60); for (const f of l) assert.doesNotThrow(() => new vm.Script(lies(f), { filename: f }), f);
 });
+
+/* ---------------- 3.13: Fernbeschuss hält niemanden mehr dauerhaft auf ---------------- */
+test('Wer aus der Ferne getroffen wird, taumelt einmal und kämpft sich dann durch', () => {
+  const P = { pos: V(), dead: false }, S = schlacht({ player: P }), e = gegner(0, 8, { staggerT: 0 }); S.an = { leute: [e] }; let steht = 0, durch = 0, n = 0; const dt = 1 / 60;
+  for (let i = 0; i < 360; i++) { if (i % 12 === 0) { e.staggerT = Math.max(e.staggerT, .5); } S.standhaft(dt); n++; if (S.haeltStand(e)) durch++; if (e.staggerT <= .1) steht++; e.staggerT = Math.max(0, e.staggerT - dt); }
+  assert.ok(steht / n > .6, 'handlungsfähig nur ' + (steht / n).toFixed(2)); assert.ok(durch > 200);
+});
+test('Im Nahkampf, bei Bossen, im Flug und außerhalb des Großkampfs bleibt alles wie bisher', () => {
+  const P = { pos: V(), dead: false }, S = schlacht({ player: P }), nah = gegner(0, 2, { staggerT: 0 }), boss = gegner(0, 9, { boss: true, staggerT: 0 }), flug = gegner(0, 9, { nieder: { ph: 0 }, staggerT: 0, durch313: 2 }); S.an = { leute: [nah, boss, flug] };
+  for (const e of [nah, boss, flug]) e.staggerT = .8; S.standhaft(1 / 60); assert.equal(nah.staggerT, .8); assert.equal(boss.staggerT, .8); assert.equal(flug.staggerT, .8); assert.equal(S.haeltStand(nah), false); assert.equal(S.haeltStand(boss), false); assert.equal(S.haeltStand(flug), false);
+  const e = gegner(0, 9, { durch313: 2 }); S.an = null; assert.equal(S.haeltStand(e), false);
+});
+test('Endspurt: Die letzten Werfer geben den Abstand auf und kommen', () => {
+  let frei = 0; const S = schlacht({ deckungWeg: () => { frei++; } }), typ = { art: 'werfer', fern: [8, 16], ringNah: 9, tempo: 4.8, groesse: .96, hp: 38 }, e = gegner(0, 12, { typ }), wirft = gegner(0, 12, { typ, warnT: .3 }), anderer = gegner(0, 4, { typ: { art: 'brecher', ringNah: 3 } });
+  assert.equal(S.endspurt(e), true); assert.equal(e.typ.art, 'schlaeger'); assert.equal(e.typ.fern, undefined); assert.ok(e.typ.ringNah < 3); assert.equal(typ.art, 'werfer', 'der Bauplan bleibt'); assert.equal(frei, 1);
+  assert.equal(S.endspurt(wirft), false, 'ein angesagter Wurf wird noch ausgeführt'); assert.equal(S.endspurt(anderer), false); assert.equal(S.endspurt(e), false);
+});

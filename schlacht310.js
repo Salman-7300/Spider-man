@@ -155,7 +155,27 @@
     S.nein = () => o.nein();
     /* Einmal je Spielstand: dass es das gibt */
     let tipp = 0; const sagAn = (dt) => { if (S.an || tipp < 0) return; if (o.stand().tipp || S.stufe() > 1) { tipp = -1; return; } if (!o.nein() && (tipp += dt) > 75) { tipp = -1; o.stand().tipp = 1; o.melde('Neu: Großkampf. Taste L oder im Pausenmenü'); } };
+    /* 3.13: Gegen Blitz und Bogen kam kaum ein Gegner zum Schlag, weil ihn jeder Treffer aus der Ferne neu
+       unterbrach (gemessen: SEHNE steckte 5 Punkte ein, SALTO 45). Jetzt wirft ihn so ein Treffer einmal aus dem
+       Tritt, danach kaempft er sich gut zwei Sekunden durch. Der Schaden zaehlt weiter voll, Wuerfe auch. */
+    const FERN = 3.3, DURCH = 2.3;
+    S.haeltStand = (e) => !!(S.an && e && e.durch313 > 0 && !e.boss && !e.nieder && !e.ein310);
+    function standhaft(dt) {
+      for (const e of S.an.leute) {
+        if (e.dead || e.boss || !e.pos) continue; const d = Math.hypot(e.pos.x - o.player.pos.x, e.pos.z - o.player.pos.z), jetzt = e.staggerT || 0;
+        if (e.durch313 > 0) { e.durch313 -= dt; if (d > FERN && !e.nieder && !e.ein310 && jetzt > .10) e.staggerT = .10; }
+        else if (d > FERN && jetzt > .15 && jetzt > (e.stand313 || 0) + .05) e.durch313 = DURCH + Math.min(.5, jetzt);
+        /* Der erste Treffer darf wirken, aber nicht ewig */ if (e.durch313 > DURCH && jetzt > .5 && d > FERN && !e.nieder) e.staggerT = .5;
+        e.stand313 = e.staggerT || 0;
+      }
+    }
+    S.standhaft = standhaft;
+    /* Endspurt: Sind nur noch wenige da und kommt niemand nach, laeuft kein Werfer mehr auf zwoelf Meter Abstand
+       von Deckung zu Deckung. Er steckt sein Zeug weg und kommt. Vorher zog sich das Kampfende so eine Minute hin. */
+    function endspurt(e) { if (!e.typ || e.typ.art !== 'werfer' || e.boss || e.attack || e.warnT > 0) return false; if (o.deckungWeg) o.deckungWeg(e); e.wurfGeplant = false; const t = Object.assign({}, e.typ, { art: 'schlaeger', ringNah: 2.8, tempo: Math.max(5.6, e.typ.tempo || 0), kombo: 2 }); delete t.fern; e.typ = t; e.rolle = null; e.endspurt313 = true; return true; }
+    S.endspurt = endspurt;
     S.takt = function (dt) {
+      if (S.an) standhaft(dt);
       sagAn(dt);
       if (S.bannerT > 0 && (S.bannerT -= dt) <= 0) karte.classList.remove('an');
       hordenTakt(dt); for (const e of G) if (e.dead && e.typ && e.typ.geist) { if (!e.weg310) { e.weg310 = true; o.dunst(e.pos); } e.deadT = Math.min(e.deadT, .5); }
@@ -169,7 +189,7 @@
       let feldZahl = 0; for (const e of A.leute) if (lebt(e)) feldZahl++; A.hoechst = Math.max(A.hoechst, feldZahl); const grenze = S.grenze(); if (A.reihe.length) { for (const Q of A.reihe) Q.warte -= dt; const i = A.reihe.findIndex((Q) => Q.warte <= 0); if (i >= 0 && feldZahl < grenze + 1) hinein(A.reihe.splice(i, 1)[0], A); }
       A.naechster -= dt; if (A.trupp < A.plan.length && !A.reihe.length) { const n = A.plan[A.trupp].wer.length; if (feldZahl + n <= grenze + 1 && (A.naechster <= 0 || feldZahl <= Math.max(4, grenze * .78))) naechsterTrupp(); }
       /* Wer den Faden verliert, kommt zurueck. Niemand laeuft aus dem Grosskampf davon. */
-      if ((A.uhr -= dt) <= 0) { A.uhr = .4; for (const e of A.leute) { if (!lebt(e) || e.ein310) continue; faden(e);
+      if ((A.uhr -= dt) <= 0) { A.uhr = .4; const letzte = feldZahl <= 3 && !A.reihe.length && A.trupp >= A.plan.length; for (const e of A.leute) { if (!lebt(e) || e.ein310) continue; faden(e); if (letzte) endspurt(e);
         const q = H(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (q > 42 && !o.imBild(e.pos.x, e.pos.z)) { const w = einfall('lauf', A); e.pos.set(w.x, o.boden(w.x, w.z, 2), w.z); } } }
       let ko = 0; for (const e of A.leute) if (!lebt(e)) ko++; if (ko > A.ko) { const n = ko - A.ko; A.ko = ko; A.serie.n += n; A.serie.t = 3.2; A.serie.best = Math.max(A.serie.best, A.serie.n); if (A.serie.n >= 5 && Math.floor(A.serie.n / 5) > Math.floor((A.serie.n - n) / 5)) o.serie(A.serie.n); }
       if (A.serie.t > 0 && (A.serie.t -= dt) <= 0) A.serie.n = 0; zeige();

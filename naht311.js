@@ -39,7 +39,7 @@
     };
     /* Wände enden ein Stück im Nachbarraum, sonst bliebe in der Innenecke ein Spalt. Zur Straße hin wird ganz aufgeschnitten. */
     const innen = (B) => { const v = { ...B.vol }; for (const d of ['x0', 'x1', 'z0', 'z1']) if (d !== B.seite) v[d] += d[1] === '0' ? .24 : -.24; return v; };
-    function schneide(Z, N, vorrang) {
+    function schneide(Z, N, vorrang, auchStuetzen) {
       const V = N.vol, W = innen(N);
       const l = lies(Z), neu = new Map(), weg = [], geaendert = new Set(), aus = (e) => { e.m.setMatrixAt(e.j, LEER); geaendert.add(e.m); };
       const ersetze = (e, teile) => {
@@ -48,7 +48,7 @@
         if (!teile.length) aus(e);
       };
       for (const e of l) {
-        const k = e.art = art(e), v = k === 'wand' ? W : V; if (k !== 'wand' && k !== 'platte') continue;
+        const k = e.art = art(e), v = k === 'wand' ? W : V; if (k !== 'wand' && k !== 'platte' && !(auchStuetzen && k === 'stuetze')) continue;
         if (ueber(e.b, v, 'x') <= .01 || ueber(e.b, v, 'z') <= .01 || ueber(e.b, v, 'y') <= .01) continue;
         /* Die oberste Decke eines niedrigeren Raums hängt sonst als Brett im höheren */
         if (k === 'platte' && vorrang && !(e.b.y1 > Z.vol.y1 - .15 && e.b.y1 < V.y1 - .5)) continue;
@@ -60,9 +60,11 @@
       const saetze = new Map(), fort = new Set(); for (const e of l) if (e.satz) { let q = saetze.get(e.satz); if (!q) saetze.set(e.satz, q = { n: 0, p: new T.Vector3(), y0: 1e9 }); q.n++; q.p.add(e.p); q.y0 = Math.min(q.y0, e.b.y0); }
       const boden = (y) => { let b = 0; for (const e of l) if (e.art === 'platte' && e.b.y1 <= y + .12 && e.b.y1 > b) b = e.b.y1; return b; }, haengt = (p, y0) => y0 > boden(y0) + .5 && weg.some((w) => abstand(p, w) < .4);
       for (const [nr, q] of saetze) { q.p.multiplyScalar(1 / q.n); if (!vorrang && drin(q.p, V, .05) || haengt(q.p, q.y0)) { fort.add(nr); S.zaehler.moebel++; } }
+      /* Zwei Löcher nebeneinander in derselben Wand: Bruchsteine hängen nicht in der Öffnung des anderen */
+      const LO = N.b && N.b.form, FT = LO && LO.t, offen = LO && N.seite === Z.seite ? (p) => p[FT] > N.b[FT + '0'] + .1 && p[FT] < N.b[FT + '1'] - .1 && p.y < N.b.y1 - .1 && ((p[FT] - LO.mitte) / (LO.w * .93)) ** 2 + ((p.y - LO.y) / (LO.h * .93)) ** 2 < .86 && Math.abs(p[N.seite[0]] - V[N.seite]) < .75 : () => false;
       for (const e of l) {
         if (e.satz) { if (fort.has(e.satz)) aus(e); continue; } if (e.art === 'wand' || e.art === 'platte' || e.art === 'stuetze') continue;
-        if (e.raum ? !vorrang && drin(e.p, V, .02) || haengt(e.p, e.b.y0) : e.p.y > .95 && drin(e.p, V, .12) && !(vorrang && e.s.y < .5 && e.gerade)) aus(e);
+        if (e.raum ? !vorrang && drin(e.p, V, .02) || haengt(e.p, e.b.y0) : e.p.y > .95 && drin(e.p, V, .12) && !(vorrang && e.s.y < .5 && e.gerade) || !e.raum && !e.gerade && e.p.y > .95 && offen(e.p)) aus(e);
       }
       if (fort.size) for (const q of Z.moebel || []) if (fort.has(q.userData.satz)) q.visible = false;
       for (const [m, teile] of neu) {
@@ -99,13 +101,22 @@
       A.gruppe.add(g); S.zaehler.pfeiler++;
     }
     /** Räume eines Hauses vereinigen. Darf beliebig oft laufen: Was schon offen ist, ändert sich nicht mehr. */
-    S.verbinde = function (raeume, mat, stahl) {
+    S.verbinde = function (raeume, mat, stahl, ohne) {
       let n = 0; const l = raeume.filter((z) => z && z.gruppe && z.vol).sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
       for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
         const A = l[i], B = l[j]; if (ueber(A.vol, B.vol, 'x') < .2 || ueber(A.vol, B.vol, 'z') < .2 || ueber(A.vol, B.vol, 'y') < .9) continue;
-        kanten(A, schneide(A, B, true), mat); kanten(B, schneide(B, A, false), mat); pfeiler(A, B, mat, stahl); innenecke(A, B); n++; S.zaehler.paare++;
+        kanten(A, schneide(A, B, true), mat); kanten(B, schneide(B, A, false), mat); if (!ohne || !ohne.has(A.seite + B.seite) && !ohne.has(B.seite + A.seite)) pfeiler(A, B, mat, stahl); innenecke(A, B); n++; S.zaehler.paare++;
       }
       return n;
+    };
+    /** Hausecke weggebrochen (3.13): Wände der Räume enden dort, der Eckpfeiler ist fort */
+    S.oeffne = function (Z, vol, mat, ecke) {
+      if (!Z || !Z.gruppe) return; for (const n of ['Eckpfeiler ' + ecke, 'Eckpfeiler ' + ecke.slice(2) + ecke.slice(0, 2)]) { const alt = Z.gruppe.getObjectByName(n); if (alt) Z.gruppe.remove(alt); }
+      if (ueber(Z.vol, vol, 'x') < .05 || ueber(Z.vol, vol, 'z') < .05 || ueber(Z.vol, vol, 'y') < .3) return; kanten(Z, schneide(Z, { vol, seite: '--' }, true, true), mat);
+    };
+    /** Alle Wände eines Raums, die in Kopfhöhe im Weg stehen, als Kisten: Was man sieht, hält auch auf (3.13) */
+    S.waende = function (Z) {
+      const r = []; if (!Z || !Z.gruppe) return r; for (const e of lies(Z)) { if (art(e) !== 'wand' || e.b.y0 > 1 || e.b.y1 < 1.5) continue; r.push({ ...e.b }); } return r;
     };
     return S;
   };

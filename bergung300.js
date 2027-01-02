@@ -46,6 +46,11 @@ function werkstatt(T,o){
      if(o.imAuto(c)||s.nachT>0&&s.trupp&&!s.trupp.erledigt)continue;
      s.warte=(s.warte||0)+dt;
      if(s.warte<3)continue;
+     /* Zuerst der richtige Abschleppwagen (einsatz313.js), ohne Halteplatz der einfache wie bisher */
+     if(!w.tow&&s.holt===undefined&&o.holen){
+       s.holt=o.holen(c,gut=>{s.holt=gut?'weg':null;if(gut){einsatz.delete(c);s.e.zustand='FERTIG';s.wracks=[];s.brand=0}})?'kommt':null;
+     }
+     if(s.holt)continue;
      if(!w.tow)w.tow=abschlepper(c);
      const a=w.tow,t=a.t+=dt;
      const weg=-1*Math.max(0,1-t/4)**2*19+Math.max(0,t-7)**2*1.35;

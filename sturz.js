@@ -30,6 +30,9 @@
       for (const n of NAMEN) if (!kn[n]) return null;
       wurzel.updateMatrixWorld(true);
       const S = { kn, wurzel, t: 0, ruhe: 0, still: false, p: [], v: [], alt: [], boden: new Float32Array(N), q0: {}, d0: {}, L: [], waende: null, wt: 0, hin: V(), blick: w.blick || 0 };
+      /* 3.13: Vorn ist da, wo der Koerper hinzeigt, auch wenn er gerade gekippt in der Luft haengt. Mit der
+         waagerechten Blickrichtung sperrten Knie und Ellenbogen dann falsch herum und schleuderten ihn weg. */
+      if (wurzel.getWorldQuaternion) { const g = V().set(0, 0, 1).applyQuaternion(wurzel.getWorldQuaternion(Q())); if (Math.abs(g.y) > .30 && Number.isFinite(g.x)) S.vornStart = g; }
       for (let i = 0; i < N; i++) { S.p.push(kn[NAMEN[i]].getWorldPosition(V())); S.v.push(V()); S.alt.push(V()); }
       /* der Kopfpunkt liegt am Schaedel, nicht am Halsansatz */
       const kopf = S.p[3]; a4.subVectors(kopf, S.p[2]); S.kopfLang = a4.length(); kopf.addScaledVector(a4.lengthSq() > 1e-6 ? a4.normalize() : a4.set(0, 1, 0), .11);

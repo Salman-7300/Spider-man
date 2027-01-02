@@ -758,7 +758,8 @@ function bauen(T, o) {
     }
     const start268=deco.length;
     if(h>60){const idx=strength.length;dot(x,h+o.slab+.28,z,1.33,true);
-      house.licht268=()=>{glow.attributes.power.setX(idx,0);glow.attributes.power.needsUpdate=true}}
+      house.licht268=()=>{glow.attributes.power.setX(idx,0);glow.attributes.power.needsUpdate=true};
+      house.lichtAn313=()=>{glow.attributes.power.setX(idx,strength[idx]);glow.attributes.power.needsUpdate=true}}
 
     const gold=hash(i,311)<.44, trim=gold?0xc39560:0x62798b;
     function bar(w,h,d,x,y,z,farbe){deco.push({x,y:y+o.slab,z,w,h,d,farbe});}
@@ -791,7 +792,7 @@ function bauen(T, o) {
     const w=Math.min(best.d*.8,8.75,(best.h-6)/1.52);
     face(best.x+nx*(best.w/2+.088),4.8+w*.75,best.z,nx,0,w,w*1.50,art[segment+3*side]);
   }
-  const laden312=LADEN?LADEN.baue(group):null;
+  const laden312=LADEN?LADEN.baue(group):null; if(LADEN&&typeof window!=="undefined")window.CITY_LADEN312.liste=LADEN.liste;
   const signs=new T.BufferGeometry();
   signs.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   signs.setAttribute('uv',new T.Float32BufferAttribute(uv,2)); signs.setIndex(ix);

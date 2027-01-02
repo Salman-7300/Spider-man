@@ -109,15 +109,17 @@ window.CITY_FINISHER = function (T, o) {
   /* ---- Allein vor der Kamera: der Ausbruch der Arme (Taste T) ----
      Erst kruemmt er sich, dann reisst es ihn auf: Brust hoch, Kopf in den
      Nacken, und die Arme aus dem Ruecken stemmen ihn vom Boden. */
-  const AUSBRUCH = { dauer: 1.55, H: [[0, {}], [.16, { h: [.02, 0, .70, .55, 0, 0], s: [.55, 0, 0], k: [.55, 0], hl: [.20, -.10, 1.12], hr: [.22, .10, 1.06], fl: [.14, .20, .1, 0], fr: [-.16, -.20, .11, .15] }], [.27, { h: [.05, .02, .66, .62, .10, .06], s: [.62, .15, 0] }], [.38, { h: [.04, -.02, .64, .66, -.10, -.06], s: [.68, -.15, 0], k: [.62, .2] }],
-      [.52, { o: [0, 0, .34], h: [.10, 0, 1.00, -.34, 0, 0], s: [-.72, 0, 0], k: [-1.0, 0], hl: [-.36, .66, 1.30], hr: [-.36, -.66, 1.30], fl: [-.10, .20, .16, .75], fr: [-.24, -.20, .20, .95] }, 'aus'], [.86, { o: [0, 0, .58], h: [.12, 0, 1.02, -.42, 0, 0], s: [-.80, 0, 0], k: [-1.05, 0], hl: [-.42, .70, 1.38], hr: [-.42, -.70, 1.38], fl: [-.14, .17, .20, .9], fr: [-.30, -.18, .26, 1.1] }], [1.02, { o: [0, 0, .55], s: [-.62, 0, 0], k: [-.7, 0] }],
-      [1.16, { o: [0, 0, 0], h: [0, 0, .54, .42, 0, 0], s: [.42, 0, 0], k: [-.5, 0], hl: [.40, .34, .52], hr: [.30, -.26, .14], fl: [.28, .28, .1, 0], fr: [-.34, -.28, .13, .5] }, 'in'], [1.32, {}], [1.55, { h: STAND.h, s: STAND.s, k: [0, 0], hl: STAND.hl, hr: STAND.hr, fl: STAND.fl, fr: STAND.fr }]],
-    kamera: [[0, .44, [2.5, 1.0, .75], [2.1, .8, .70], [0, 0, .95], [0, 0, .90], 44], [.44, 9, [2.5, 1.2, .60], [3.5, 1.9, .95], [0, 0, 1.45], [0, 0, 1.15], 54]] };
+  /* 3.13: Die Faeuste stehen neben der Brust statt ueber Kreuz vor dem Gesicht, und beim Aufbaeumen bleibt der
+     Kopf im Bild: Der Ruecken biegt sich, er klappt nicht mehr nach hinten weg. Laenger, damit man die Arme sieht. */
+  const AUSBRUCH = { dauer: 2.10, H: [[0, {}], [.18, { h: [.02, 0, .70, .46, 0, 0], s: [.44, 0, 0], k: [.45, 0], hl: [.30, .27, 1.02], hr: [.30, -.27, 1.02], fl: [.14, .22, .1, 0], fr: [-.16, -.22, .11, .15] }], [.32, { h: [.05, .02, .65, .54, .08, .05], s: [.52, .12, 0], hl: [.26, .31, .96], hr: [.26, -.31, .96] }], [.46, { h: [.04, -.02, .62, .58, -.08, -.05], s: [.58, -.12, 0], k: [.52, .15], hl: [.24, .33, .92], hr: [.24, -.33, .92] }],
+      [.62, { o: [0, 0, .30], h: [.08, 0, 1.00, -.16, 0, 0], s: [-.34, 0, 0], k: [-.42, 0], hl: [-.10, .72, 1.16], hr: [-.10, -.72, 1.16], fl: [-.06, .20, .14, .75], fr: [-.20, -.20, .18, .95] }, 'aus'], [1.02, { o: [0, 0, .62], h: [.10, 0, 1.03, -.20, 0, 0], s: [-.40, 0, 0], k: [-.36, 0], hl: [-.14, .80, 1.26], hr: [-.14, -.80, 1.26], fl: [-.08, .17, .20, .9], fr: [-.26, -.18, .26, 1.1] }], [1.44, { o: [0, 0, .58], h: [.08, 0, 1.02, -.12, 0, 0], s: [-.22, 0, 0], k: [-.10, 0], hl: [.02, .74, 1.12], hr: [.02, -.74, 1.12] }],
+      [1.62, { o: [0, 0, 0], h: [0, 0, .54, .42, 0, 0], s: [.42, 0, 0], k: [-.5, 0], hl: [.40, .42, .52], hr: [.28, -.34, .14], fl: [.28, .28, .1, 0], fr: [-.34, -.28, .13, .5] }, 'in'], [1.82, {}], [2.10, { h: STAND.h, s: STAND.s, k: [0, 0], hl: [.24, .26, 1.16], hr: [.20, -.26, 1.12], fl: STAND.fl, fr: STAND.fr }]],
+    kamera: [[0, .54, [2.6, 1.0, .85], [2.2, .8, .80], [0, 0, 1.0], [0, 0, .95], 44], [.54, 1.56, [2.9, .75, .95], [3.25, 1.05, 1.15], [0, 0, 1.60], [0, 0, 1.78], 54], [1.56, 9, [3.25, 1.05, 1.15], [3.5, 1.6, 1.0], [0, 0, 1.60], [0, 0, 1.05], 52]] };
   S.solo = function (tu, lande) {
     if (S.an || !p.onGround || p.state !== 'ground' || p.dead || p.attack || !o.held().marionette || o.held().procedural) return false; const y = p.facing, f = V(Math.sin(y), 0, Math.cos(y)), l = V(f.z, 0, -f.x), O = p.pos.clone();
-    const B = Object.assign({ treff: [[.40, 'ruf', { tu }], [1.15, 'ruf', { tu: lande }]] }, AUSBRUCH), mess = (r) => o.frei(O, V(O.x + l.x * 1.2 * r + f.x * 2.6, O.y, O.z + l.z * 1.2 * r + f.z * 2.6), .2, 1.5);
+    const B = Object.assign({ treff: [[.48, 'ruf', { tu }], [1.60, 'ruf', { tu: lande }]] }, AUSBRUCH), mess = (r) => o.frei(O, V(O.x + l.x * 1.2 * r + f.x * 2.6, O.y, O.z + l.z * 1.2 * r + f.z * 2.6), .2, 1.5);
     S.an = { art: 'ausbruch', solo: true, e: null, o: O, f, l, y, s: 1, B, X: {}, H: fuelle(B.H, STAND), t: 0, vor: 1, vorZeit: .1, von: O.clone(), vonY: y, g: 1, seite: mess(1) >= mess(-1) ? 1 : -1, ko: true, i: 0, getroffen: new Set() };
-    p.attack = null; p.vel.set(0, 0, 0); p.iFrames = 1.6; p.brems = null; p.ein = null; return true;
+    p.attack = null; p.vel.set(0, 0, 0); p.iFrames = 2.15; p.brems = null; p.ein = null; return true;
   };
 
   /* ---- Passt der Platz? ---- */

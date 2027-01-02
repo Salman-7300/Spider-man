@@ -35,14 +35,29 @@ function schneide(T,m,b,innen=false){
  if(!g.boundingBox)g.computeBoundingBox();
  const nah=new T.Box3(min,max).applyMatrix4(inv);
  if(!g.boundingBox.intersectsBox(nah))return false;
+ // Fast alle Dreiecke liegen weit weg vom Schnitt. Sie scheiden vorab an der lokalen Kiste
+ // aus, ohne Vektoren und Matrizen. Der genaue Test unten bleibt unverändert.
+ const A=nah.expandByScalar(.002).min,B=nah.max;
+ const roh=!P.isInterleavedBufferAttribute&&!P.normalized&&P.itemSize===3?P.array:null;
+ const fern=(i,k,l,o,a,b)=>{const p=roh[i*3+o],q=roh[k*3+o],r=roh[l*3+o];return p<a&&q<a&&r<a||p>b&&q>b&&r>b};
+ const weit=(i,k,l)=>fern(i,k,l,0,A.x,B.x)||fern(i,k,l,2,A.z,B.z)||fern(i,k,l,1,A.y,B.y);
+ const alle=g.groups.length?g.groups:[{start:0,count:idx?.length??P.count,materialIndex:0}];
+ /* Liegt gar kein Dreieck in der Nähe, wird nichts gesammelt und nichts kopiert (große Kacheln, viele Schnitte) */
+ if(roh){
+  let da=false;
+  for(const gr of alle){for(let j=gr.start,e=gr.start+gr.count;j<e;j+=3)if(!(idx?weit(idx[j],idx[j+1],idx[j+2]):weit(j,j+1,j+2))){da=true;break}if(da)break}
+  if(!da)return false;
+ }
  // Originalindizes bleiben für alle vollständig intakten Dreiecke erhalten.
- const neu=[],zusatz=[],gruppen=[],v=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
+ let neu=new Uint32Array(alle.reduce((n,gr)=>n+gr.count,0)+1024),n=0;
+ const drei=(a,b,c)=>{if(n+3>neu.length){const x=new Uint32Array(neu.length*2);x.set(neu);neu=x}neu[n++]=a;neu[n++]=b;neu[n++]=c};
+ const zusatz=[],gruppen=[],v=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
  let anders=false;
  const emit=(poly)=>{
   if(poly.length<3)return;
   const start=P.count+zusatz.length;
   zusatz.push(...poly);
-  for(let i=2;i<poly.length;i++)neu.push(start,start+i-1,start+i);
+  for(let i=2;i<poly.length;i++)drei(start,start+i-1,start+i);
  };
  // Additional oblique clipping planes in facade coordinates. Keep UV interpolation.
  const ebenen=Array.from({length:6},(_,k)=>{
@@ -58,22 +73,17 @@ function schneide(T,m,b,innen=false){
    }
  }
  const lerp=(a,c,u)=>a.map((n,i)=>n+(c[i]-n)*u);
- // Fast alle Dreiecke liegen weit weg vom Schnitt. Sie scheiden vorab an der lokalen Kiste
- // aus, ohne Vektoren und Matrizen. Der genaue Test unten bleibt unverändert.
- const A=nah.expandByScalar(.002).min,B=nah.max;
- const roh=!P.isInterleavedBufferAttribute&&!P.normalized&&P.itemSize===3?P.array:null;
- const fern=(i,k,l,o,a,b)=>{const p=roh[i*3+o],q=roh[k*3+o],r=roh[l*3+o];return p<a&&q<a&&r<a||p>b&&q>b&&r>b};
- for(const gr of g.groups.length?g.groups:[{start:0,count:idx?.length??P.count,materialIndex:0}]){
-  const start=neu.length;
+ for(const gr of alle){
+  const start=n;
   for(let j=gr.start;j<gr.start+gr.count;j+=3){
    const ia=idx?idx[j]:j,ib=idx?idx[j+1]:j+1,ic=idx?idx[j+2]:j+2;
-   if(roh&&(fern(ia,ib,ic,0,A.x,B.x)||fern(ia,ib,ic,2,A.z,B.z)||fern(ia,ib,ic,1,A.y,B.y))){if(!innen)neu.push(ia,ib,ic);continue}
+   if(roh&&weit(ia,ib,ic)){if(!innen)drei(ia,ib,ic);continue}
    v[0].fromBufferAttribute(P,ia).applyMatrix4(m.matrixWorld);
    v[1].fromBufferAttribute(P,ib).applyMatrix4(m.matrixWorld);
    v[2].fromBufferAttribute(P,ic).applyMatrix4(m.matrixWorld);
    let frei=false;
    for(const a of axes)if(Math.max(v[0][a],v[1][a],v[2][a])<=b[a+'0']||Math.min(v[0][a],v[1][a],v[2][a])>=b[a+'1']){frei=true;break}
-   if(frei){if(!innen)neu.push(ia,ib,ic);continue}
+   if(frei){if(!innen)drei(ia,ib,ic);continue}
    anders=true;
    // Weltposition und baryzentrische Gewichte auch für Texturen und Farben.
    let poly=v.map((q,i)=>[q.x,q.y,q.z,ia,ib,ic,+(i===0),+(i===1),+(i===2)]);
@@ -90,27 +100,38 @@ function schneide(T,m,b,innen=false){
    }
    if(innen)emit(poly);
   }
-  if(g.groups.length)gruppen.push({start,count:neu.length-start,materialIndex:gr.materialIndex});
+  if(g.groups.length)gruppen.push({start,count:n-start,materialIndex:gr.materialIndex});
  }
  if(!anders)return false;
- const h=new T.BufferGeometry(),ids=[],map=new Int32Array(P.count+zusatz.length);
+ const h=new T.BufferGeometry(),liste=new Uint32Array(Math.min(n,P.count+zusatz.length)),map=new Int32Array(P.count+zusatz.length);
  // Kacheln teilen oft große Attribute. Nur die benutzten Punkte übernehmen.
- for(let j=0;j<neu.length;j++){
-  const id=neu[j];if(!map[id])map[id]=ids.push(id);
+ let menge=0;
+ for(let j=0;j<n;j++){
+  const id=neu[j];if(!map[id]){liste[menge++]=id;map[id]=menge}
   neu[j]=map[id]-1;
  }
+ const ids=liste.subarray(0,menge);
  for(const [name,A] of Object.entries(attr)){
   const s=A.itemSize,src=A.array,buf=new src.constructor(ids.length*s);
   const weite=A.isInterleavedBufferAttribute?A.data.stride:s,ab=A.isInterleavedBufferAttribute?A.offset:0;
   let o=0;
-  for(const id of ids){
-   if(id<P.count){for(let j=0,q=id*weite+ab;j<s;j++)buf[o++]=src[q++];continue}
+  for(let e=0;e<menge;e++){
+   const id=ids[e];
+   if(id<P.count){
+    /* Zusammenhängende Punkte am Stück kopieren */
+    if(weite===s){let f=e;while(f+1<menge&&ids[f+1]===ids[f]+1&&ids[f+1]<P.count)f++;if(f-e>15){buf.set(src.subarray(id*s,(id+f-e+1)*s),o);o+=(f-e+1)*s;e=f;continue}}
+    for(let j=0,q=id*weite+ab;j<s;j++)buf[o++]=src[q++];continue;
+   }
    const w=zusatz[id-P.count],x=w[3]*weite+ab,y=w[4]*weite+ab,z=w[5]*weite+ab;
    for(let j=0;j<s;j++)buf[o++]=src[x+j]*w[6]+src[y+j]*w[7]+src[z+j]*w[8];
   }
   h.setAttribute(name,new T.BufferAttribute(buf,s,A.normalized));
  }
- h.setIndex(neu);h.groups=gruppen;h.computeBoundingSphere();h.userData.schnitt=true;
+ h.setIndex(new T.BufferAttribute(menge>65535?neu.slice(0,n):new Uint16Array(neu.subarray(0,n)),1));h.groups=gruppen;
+ /* Beim Wegschneiden wird nichts größer: Hüllen eines schon einmal geschnittenen Netzes gelten weiter */
+ if(!innen&&g.userData.schnitt&&g.boundingSphere){h.boundingSphere=g.boundingSphere.clone();h.boundingBox=g.boundingBox.clone()}else h.computeBoundingSphere();
+ h.userData.schnitt=true;
+ if(!innen)schneide.merke?.(m,g,b);
  m.geometry=h;if(!innen&&g.userData.schnitt)g.dispose();return true;
 }
 function stadt(T,o){
@@ -120,10 +141,170 @@ function stadt(T,o){
  const kasten=new T.BoxGeometry(),innen=new T.MeshStandardMaterial({color:0x504943,roughness:.96});
  const stahl=new T.MeshStandardMaterial({color:0x49382f,metalness:.6,roughness:.56});
  const schluessel='city_swing_bauschaeden_v1',NAHT=N311?.(T,{teile,kasten,stein,get raum(){return matRaum},spar:()=>o.spar?.()});
+ /* Echte Läden hinter den Schaufenstern (laden313.js) */
+ const offenTeile=new Map();
+ /* Wiederaufbau (bauhof313.js): Zu jedem Netz merken, wie es heil aussah und welches Haus welchen Schnitt hineingemacht hat.
+    Viele Netze gehören mehreren Häusern. Beim Reparieren wird das heile Netz genommen und nur neu geschnitten, was noch kaputt ist. */
+ let arbeit=-1;const heil=new Map();
+ schneide.merke=(m,g,b)=>{
+   if(arbeit<0)return;let e=heil.get(m);
+   if(!e){const u=m.userData;heil.set(m,e={g,voll:u.voll,marken:u.marken,L:u.L,l:[]})}
+   e.l.push({i:arbeit,b:{...b,form:b.form&&{...b.form}}});
+ };
+ const fuer=(i,f)=>{const vor=arbeit;arbeit=i;try{return f()}finally{arbeit=vor}};
+ const schnitt=(i,m,b)=>fuer(i,()=>schneide(T,m,b));
+ const details=(i,b)=>fuer(i,()=>o.details(b));
+ const LAD=o.laden313?.(T,{haeuser:o.haeuser,szene:trupp,schneide:(m,b)=>schneide(T,m,b),moebelStoff:f=>moebelStoff(f),zerstoert:i=>liste.get(i)?.stufe===5,
+   scheibeWeg:(b,L)=>fuer(L.i,()=>o.laeden313?.(b)),
+   raumFrei:(b,L)=>{const h=o.haeuser[L.i];for(const m of haut(h,L.i))if(schnitt(L.i,m,b))o.frei(m);details(L.i,b)},
+   begehbar:(L,boxen)=>begehbar(L.i,boxen),bruch:(L,alt)=>ladenBruch(L,null,1,alt),
+   hallenkasten:(L,r)=>o.haeuser[L.i].koll.boden.teile.push({...r,offen:[true,true,true,true],fass:[false,false,false,false],laden313:true}),
+   koerper:L=>{const c=o.haeuser[L.i].koll;if(liste.get(L.i)?.stufe!==5)for(const k of L.koerper)o.add({...k,bau:c,bruch224:true})}})||null;
+ /** Schneidet Kästen aus der Kollision eines Hauses, ohne dass es dafür eine Bruchstelle braucht */
+ function begehbar(i,boxen){
+   const c=o.haeuser[i].koll;if(liste.get(i)?.stufe===5)return;
+   /* Häuser auf Säulen und mit Arkaden prüfen unten eigene Quader */
+   if(c.boden){
+     c.boden.heil313=c.boden.heil313||c.boden.teile.slice();
+     for(const b of boxen)c.boden.teile=c.boden.teile.flatMap(p=>{const {h:y1,...w}=p,r=teile({...w,y1},b);return r.length===1&&r[0].x0===p.x0&&r[0].x1===p.x1&&r[0].z0===p.z0&&r[0].z1===p.z1&&r[0].y0===p.y0&&r[0].y1===p.h?[p]:r.map(({y1,...q})=>({...q,h:y1,offen:[true,true,true,true],fass:[false,false,false,false]}))});
+     o.sicht(c);return;
+   }
+   const alt=offenTeile.get(i)||liste.get(i)?.teile||[c];
+   for(const q of alt)o.entferne(q);
+   let reste=alt.map(q=>({x0:q.x0,x1:q.x1,z0:q.z0,z1:q.z1,y0:q.y0??-1,y1:q.h}));for(const b of boxen)reste=reste.flatMap(r=>teile(r,b));
+   const neu=reste.map(({y1,...p})=>({...p,h:y1,bau:c,bruch224:true}));for(const q of neu)o.add(q);
+   offenTeile.set(i,neu);for(const z of zonen(i))z.teile=neu;o.sicht(c);
+ }
+ /* Bruch in einer Ladenfront unter einem Haus auf Säulen: Front, Schild und Steine, das Haus selbst bleibt heil */
+ function ladenBruch(L,q,k,alt){
+   const e=LAD.bruch(L,q,k,alt);if(!e)return null;
+   const {a,t,n}=L,{b,l,u,stufe}=e,h=o.haeuser[L.i],S=stoffe(h),bo=h.koll.boden,y1=b.y1,F=b.form;details(L.i,b);
+   if(!L.halle)for(const m of haut(h,L.i))if(schnitt(L.i,m,{...b,y1:Math.min(y1,bo.yDecke-.06)}))o.frei(m);
+   if(L.schutt)trupp.remove(L.schutt);
+   const g=L.schutt=new T.Group();g.name='Ladenbruch';trupp.add(g);const je=new Map();
+   const stueck=(geo,f,y,d,sx,sy,sz,mat,rot)=>{_o.position.set(0,y,0);_o.position[t]=f;_o.position[a]=L.rand+n*d;_o.scale.set(a==='x'?sz:sx,sy,a==='x'?sx:sz);_o.rotation.set(...rot);_o.updateMatrix();const key=geo.uuid+mat.uuid;if(!je.has(key))je.set(key,{geo,mat,m:[]});je.get(key).m.push(_o.matrix.clone())};
+   const N=22+stufe*4;
+   L.holz=L.holz||o.laden313Farben?.(L.q.laden)?.map(c=>new T.MeshStandardMaterial({color:c,roughness:.7}))||[S.beton,S.innen];
+   for(let j=0;j<N;j++){
+     const phi=-.29+(Math.PI+.58)*j/(N-1),dx=Math.cos(phi)*F.w,dy=Math.sin(phi)*F.h;let w=Math.min((u-l)*.5/Math.max(.001,Math.abs(dx)),dy>0?(y1-F.y)/dy:(F.y-.15)/-dy);
+     for(let i=0;i<11;i++){const c=Math.cos(phi-(i*Math.PI*2/11+.17));if(c>0)w=Math.min(w,(.88+.09*Math.sin(i*39+F.mitte))/c)}
+     const r=(.08+.10*Math.abs(Math.sin(j*13)))*Math.sqrt(stufe),f=F.mitte+dx*w,y=F.y+dy*w,roll=Math.sin(j*5.1)*1.3;
+     /* Die Front ist aus Holz und Blech: gesplitterte Bretter statt Mauersteine. Ueber dem Schild ist nichts mehr, woran sie haengen koennten. */
+     if(y<L.y+L.m.H-.12)stueck(kasten,f,y,-.03,.07+r*.5,.22+r*1.5,.045,j%3?L.holz[0]:L.holz[1],a==='x'?[roll,0,0]:[0,0,roll]);
+     const v=r*1.25;stueck(stein,l+(u-l)*(j*.618%1),.26+.06*Math.sin(j),.35+Math.sin(j*6.7)*.95,v,v*.62,v,j%3?S.beton:L.holz[0],[j,j*.7,j*.13]);
+   }
+   for(const {geo,mat,m} of je.values()){const x=new T.InstancedMesh(geo,mat,m.length);m.forEach((M,j)=>x.setMatrixAt(j,M));x.receiveShadow=true;x.frustumCulled=false;g.add(x)}
+   if(alt)return e;
+   const ort=V(0,1.4,0);ort[a]=L.rand;ort[t]=(l+u)/2;
+   for(let j=0;j<16;j++){const p=ort.clone();p[t]=l+(u-l)*(j+.5)/16;p.y=L.y+.5+2*((j*.37)%1);splitter(p,a,n,j%2?glas:S.beton,.08+.08*Math.abs(Math.sin(j)),j)}
+   o.staub268?.(ort,stufe);o.klirr?.(ort);o.alarm(ort);o.bruch313?.(L.i);speichern();return {...e,ort,laden:L};
+ }
+ /* Alle Stellen mit einzelnen Möbeln: Räume hinter Brüchen und offene Läden */
+ const moebelOrte=()=>[...[...liste.values()].flatMap(z=>zonen(z.i)),...(LAD?LAD.offen.values():[])];
  /* Alle offenen Räume eines Hauses zu einem vereinigen (naht311.js) */
  function verbinde(i){
    if(!NAHT)return;const h=o.haeuser[i];if(!h)return;const S=stoffe(h);
-   NAHT.verbinde([...zonen(i).filter(z=>z.stufe<5&&z.vol),...[...flecken.values()].filter(f=>f.i===i&&f.raum311).map(f=>f.raum311)],S.beton,S.stahl);
+   const E=[...ecken313.values()].filter(e=>e.i===i),R=[...zonen(i).filter(z=>z.stufe<5&&z.vol),...[...flecken.values()].filter(f=>f.i===i&&f.raum311).map(f=>f.raum311)];
+   NAHT.verbinde(R,S.beton,S.stahl,E.length?new Set(E.map(e=>e.sx+e.sz)):null);
+   for(const e of E)for(const Z of R)NAHT.oeffne(Z,e.vol,S.beton,e.sx+e.sz);
+   zimmerwaende(i,R);
+ }
+ /* Zimmerwände halten auf. Bis 3.12 waren sie nur gemalt: Man lief in den Ruinen durch Wände. */
+ const waende313=new Map();
+ function zimmerwaende(i,raeume){
+   for(const k of waende313.get(i)||[])o.entferne(k);const c=o.haeuser[i].koll,rest=offenTeile.get(i)||liste.get(i)?.teile||[c],l=[];
+   const drin=(x,z)=>rest.some(k=>!k.innen313&&x>k.x0-.02&&x<k.x1+.02&&z>k.z0-.02&&z<k.z1+.02&&(k.y0??-1)<1&&k.h>1.5);
+   for(const Z of raeume)for(const w of NAHT.waende(Z)){
+     const t=w.x1-w.x0>w.z1-w.z0?'x':'z',a=t==='x'?'z':'x',m=(w[a+'0']+w[a+'1'])/2;if(w[t+'1']-w[t+'0']<.45)continue;
+     /* Steht sie schon im festen Rest des Hauses, braucht sie keine eigene Kiste */
+     const p=f=>t==='x'?[w.x0+(w.x1-w.x0)*f,m]:[m,w.z0+(w.z1-w.z0)*f];if([.08,.5,.92].every(f=>drin(...p(f))))continue;
+     const k={...w,y0:w.y0<.6?-1:w.y0,h:w.y1};delete k.y1;k[a+'0']=m-.13;k[a+'1']=m+.13;
+     const da=l.find(q=>q.t313===t&&Math.abs((q[a+'0']+q[a+'1'])/2-m)<.3&&q[t+'0']<k[t+'1']+.1&&q[t+'1']>k[t+'0']-.1);
+     if(da){da[t+'0']=Math.min(da[t+'0'],k[t+'0']);da[t+'1']=Math.max(da[t+'1'],k[t+'1']);da.h=Math.max(da.h,k.h);continue}
+     l.push({...k,t313:t,bau:c,bruch224:true,innen313:true,keinKlettern:true});
+   }
+   for(const k of l)o.add(k);waende313.set(i,l);
+ }
+ /* ---------- Hausecken 3.13 ----------
+    Bis 3.12 endete jedes Loch kurz vor der Ecke, und der Eckpfeiler blieb immer stehen. Jetzt bricht er,
+    wenn beide Seiten daneben offen sind oder wenn man die Ecke selbst oft genug trifft. */
+ const ecken313=new Map(),ecktreffer=new Map();
+ const eckName=(i,sx,sz)=>i+sx+sz;
+ /* Abstand des nächsten offenen Lochs dieser Seite zur Ecke, und wie hoch es ist */
+ function nebenEcke(i,seite,t,ende){
+   const c=o.haeuser[i].koll;let best=null;
+   for(const z of zonen(i)){if(z.seite!==seite||z.stufe<2||z.stufe>4)continue;const d=ende==='0'?z.b[t+'0']-c[t+'0']:c[t+'1']-z.b[t+'1'],rest=z.lager[ende==='0'?0:3];if(!best||d<best.d)best={z,d,rest,hoch:z.b.y1}}
+   return best;
+ }
+ function eckBruch(i,sx,sz,alt){
+   const key=eckName(i,sx,sz);if(ecken313.has(key)||liste.get(i)?.stufe===5)return null;
+   const h=o.haeuser[i],c=h.koll;if(c.boden)return null;
+   /* Steht dort Wand an Wand ein Nachbar, gibt es keine freie Ecke */
+   const ax=c[sx]+(sx==='x1'?.5:-.5),az=c[sz]+(sz==='z1'?.5:-.5);if(o.haeuser.some(b=>b!==h&&b.koll&&(ax>b.koll.x0&&ax<b.koll.x1&&c[sz]>b.koll.z0-.3&&c[sz]<b.koll.z1+.3||az>b.koll.z0&&az<b.koll.z1&&c[sx]>b.koll.x0-.3&&c[sx]<b.koll.x1+.3)))return null;
+   const S=stoffe(h),nx=sx==='x1'?1:-1,nz=sz==='z1'?1:-1,X=c[sx],Z=c[sz];
+   const A=nebenEcke(i,sx,'z',sz[1]),B=nebenEcke(i,sz,'x',sx[1]);
+   const hoch=alt?.hoch||Math.min(c.h-1.2,Math.max(3.4,Math.min(7.2,Math.min(A?.hoch??4.6,B?.hoch??4.6)*.72)));
+   /* So weit reicht der Bruch an jeder Wand: bis ins nächste Loch hinein, sonst gut einen Meter */
+   const wz=Math.max(1.25,Math.min(2.7,(A?A.d:0)+.55)),wx=Math.max(1.25,Math.min(2.7,(B?B.d:0)+.55));
+   const kasten_=(fx,fz,y0,y1)=>({x0:nx>0?X-wx*fx:X-2.4,x1:nx>0?X+2.4:X+wx*fx,z0:nz>0?Z-wz*fz:Z-2.4,z1:nz>0?Z+2.4:Z+wz*fz,y0,y1});
+   const zk=j=>{const v=Math.sin(i*12.7+j*7.3+(nx>0?3:0)+(nz>0?5:0))*.5+.5;return v};
+   const lagen=[[1,1,-1.1,hoch*.46],[.84+.1*zk(1),.80+.12*zk(2),hoch*.46,hoch*.72],[.52+.14*zk(3),.55+.12*zk(4),hoch*.72,hoch*.90],[.26+.1*zk(5),.24+.1*zk(6),hoch*.90,hoch]].map(l=>kasten_(...l));
+   const netze=haut(h,i);for(const b of lagen){for(const m of netze)if(schnitt(i,m,b))o.frei(m);details(i,b);o.schnitt39?.(h,b)}
+   begehbar(i,lagen.map(b=>({...b})));
+   const g=new T.Group();g.name='Eckbruch';trupp.add(g);const je=new Map();
+   const stueck=(geo,x,y,z,sx_,sy,sz_,mat,rot)=>{_o.position.set(x,y,z);_o.scale.set(sx_,sy,sz_);_o.rotation.set(...rot);_o.updateMatrix();const k=geo.uuid+mat.uuid;if(!je.has(k))je.set(k,{geo,mat,m:[]});je.get(k).m.push(_o.matrix.clone())};
+   const spar=o.spar(),dicht=spar?.62:.36;
+   /* Wo das Nachbarloch in dieser Höhe schon bis hierher reicht, ist keine Wand mehr, an der Steine hängen könnten */
+   const frei=(N,t,rand,y)=>{if(!N)return 99;const F=N.z.b.form,d=(y-F.y)/F.h;if(Math.abs(d)>=1||y>N.z.b.y1)return 99;const w=Math.min((N.z.b[t+'1']-N.z.b[t+'0'])/2,F.w*.92*Math.sqrt(1-d*d));return Math.abs(rand-F.mitte)-w};
+   const wandZ=(y,w)=>frei(A,'z',Z,y)>w+.12,wandX=(y,w)=>frei(B,'x',X,y)>w+.12;
+   /* Bruchkanten: an beiden Wänden die Treppe hinauf, unter der Decke der Lage waagerecht */
+   lagen.forEach((b,j)=>{const ix=nx>0?b.x0:b.x1,iz=nz>0?b.z0:b.z1,y0=Math.max(.12,b.y0),N=lagen[j+1],jx=N?(nx>0?N.x0:N.x1):X,jz=N?(nz>0?N.z0:N.z1):Z;
+     for(let y=y0,k=j*31;y<b.y1;y+=dicht,k++){const r=.15+.17*zk(k);if(wandX(y,Math.abs(X-ix)))stueck(stein,ix+nx*.05*Math.sin(k),y,Z-nz*(.10+.14*zk(k+9)),r*1.15,r*.85,r,k%3?S.beton:S.innen,[k,k*.7,k*.3]);if(wandZ(y,Math.abs(Z-iz)))stueck(stein,X-nx*(.10+.14*zk(k+4)),y+.12,iz+nz*.05*Math.cos(k),r,r*.8,r*1.2,k%4?S.beton:S.innen,[k*.4,k,k*.2])}
+     for(let f=0,k=j*17+60;f<1;f+=dicht/Math.max(.4,Math.abs(jx-ix)),k++){const r=.14+.15*zk(k);if(wandX(b.y1+.2,Math.abs(X-ix-(jx-ix)*f)))stueck(stein,ix+(jx-ix)*f,b.y1+.02,Z-nz*.16,r,r*.7,r,S.beton,[k,k*.3,k])}
+     for(let f=0,k=j*19+90;f<1;f+=dicht/Math.max(.4,Math.abs(jz-iz)),k++){const r=.14+.15*zk(k);if(wandZ(b.y1+.2,Math.abs(Z-iz-(jz-iz)*f)))stueck(stein,X-nx*.16,b.y1+.02,iz+(jz-iz)*f,r,r*.7,r,S.beton,[k,k*.3,k])}});
+   /* Der abgerissene Pfeiler: Bewehrung hängt von oben, am Boden liegen seine Brocken */
+   const ex=X-nx*.34,ez=Z-nz*.34;stueck(kasten,ex,hoch+.28,ez,.52,.62,.52,S.beton,[.08,.3,.06]);
+   for(const [u,v] of [[-1,-1],[1,-1],[-1,1],[1,1]]){const k=u+v*2+9;stueck(kasten,ex+u*.19,hoch-.42,ez+v*.19,.036,1.3+.5*zk(k),.036,S.stahl,[.25*Math.sin(k*3),0,.25*Math.cos(k*5)]);stueck(kasten,ex+u*.17,.42,ez+v*.17,.036,.8+.4*zk(k+3),.036,S.stahl,[.5*Math.sin(k*2),0,.5*Math.cos(k)])}
+   for(let j=0;j<(spar?12:26);j++){const w=j*2.4,d=.3+2.3*Math.sqrt((j+.5)/26),r=.14+.34*zk(j+200)*(1.3-d/3);stueck(stein,ex+Math.cos(w)*d+nx*.5,.10+r*.38,ez+Math.sin(w)*d+nz*.5,r*1.2,r*.75,r,j%4?S.beton:S.innen,[j,j*.7,j*.13])}
+   for(let j=0;j<3;j++)stueck(kasten,ex+nx*(.5+j*.45),.30+.1*j,ez+nz*(1.0-j*.55),.5,.46,.9+.3*j,S.beton,[.35*Math.sin(j+1),j*1.3,.3*Math.cos(j*2)]);
+   for(const {geo,mat,m} of je.values()){const x=new T.InstancedMesh(geo,mat,m.length);m.forEach((M,j)=>x.setMatrixAt(j,M));x.receiveShadow=true;x.castShadow=!spar&&geo===stein;x.matrixAutoUpdate=false;x.computeBoundingSphere?.();x.frustumCulled=false;g.add(x)}
+   const e={i,sx,sz,hoch,gruppe:g,zeit:alt?.zeit||Date.now(),vol:{x0:Math.min(X-nx*wx,X+nx*1),x1:Math.max(X-nx*wx,X+nx*1),z0:Math.min(Z-nz*wz,Z+nz*1),z1:Math.max(Z-nz*wz,Z+nz*1),y0:-.2,y1:hoch*.9}};
+   ecken313.set(key,e);verbinde(i);
+   if(!alt){const p=V(X,1.6,Z);for(let j=0;j<12;j++)splitter(V(X-nx*.2,.6+hoch*.8*zk(j+70),Z-nz*.2),j%2?'x':'z',j%2?nx:nz,S.beton,.12+.1*zk(j+80),j);o.staub268?.(p,3);o.klang39?.('bruch',1.1,p);o.platte35?.(V(X+nx*1.3,.4,Z+nz*1.3));o.alarm(p);speichern()}
+   return e;
+ }
+ /* Nach jedem Treffer: Ist neben einer Ecke schon alles offen? */
+ function eckenPruefen(i,q,k){
+   const c=o.haeuser[i].koll;if(c.boden||liste.get(i)?.stufe===5)return;
+   for(const sx of ['x0','x1'])for(const sz of ['z0','z1']){
+     const key=eckName(i,sx,sz);if(ecken313.has(key))continue;const d=Math.hypot(q.x-c[sx],q.z-c[sz]);if(d<2.1)ecktreffer.set(key,(ecktreffer.get(key)||0)+k);
+     const A=nebenEcke(i,sx,'z',sz[1]),B=nebenEcke(i,sz,'x',sx[1]),e=ecktreffer.get(key)||0,offen=z=>z&&z.d<1.9&&z.z.stufe>=3&&z.rest<.35;
+     if(offen(A)&&offen(B)||e>=4&&(A||B)||e>=3&&(offen(A)||offen(B)))eckBruch(i,sx,sz);
+   }
+ }
+ /* ---------- Standfestigkeit 3.13 ----------
+    Bis 3.12 stürzte ein Haus nur ein, wenn man immer wieder dieselbe Stelle traf. Wer es rundum aufriss, konnte es
+    nicht umlegen. Jetzt zählt, wie viel vom Umfang noch trägt und ob der Rest einseitig steht.
+    anteil 1 = heil, 0 = nichts trägt mehr. schub zeigt zur Seite, auf der nichts mehr steht. */
+ const kannFallen=h=>!h.basis268&&(!h.aufstockung||h.aufsatz268)&&h.h>=8&&h.h<=100&&h.d<=28&&h.w<=28&&!h.koll?.boden;
+ function standfest(i){
+   const h=o.haeuser[i],c=h.koll,Z=zonen(i);if(Z[0]?.stufe===5)return {anteil:0,exz:0,schub:{x:0,z:0}};
+   let ganz=0,traegt=0,mx=0,mz=0;const dazu=(x,z,g,w)=>{ganz+=g;traegt+=g*w;mx+=(x-h.x)*g*w;mz+=(z-h.z)*g*w};
+   const wert=(s,t,p)=>{let w=1;for(const z of Z){if(z.seite!==s||p<z.b[t+'0']||p>z.b[t+'1'])continue;const k=Math.max(0,Math.min(3,Math.round((p-z.mid)/1.6+1.5)));w=Math.min(w,[1,.85,.62,.34,.06][z.stufe]*.6+.4*z.lager[k]*[1,.9,.7,.5,.2][z.stufe])}return w};
+   for(const s of ['x0','x1','z0','z1']){const a=s[0],t=a==='x'?'z':'x',L=c[t+'1']-c[t+'0'],n=Math.max(4,Math.round(L/.6));for(let j=0;j<n;j++){const p=c[t+'0']+L*(j+.5)/n,w=wert(s,t,p);a==='x'?dazu(c[s],p,L/n,w):dazu(p,c[s],L/n,w)}}
+   for(const sx of ['x0','x1'])for(const sz of ['z0','z1'])dazu(c[sx],c[sz],1.7,ecken313.has(eckName(i,sx,sz))?0:1);
+   /* Große Löcher weiter oben schwächen das Haus ebenfalls */
+   let oben=0;for(const f of flecken.values())if(f.i===i&&f.gross)oben+=Math.PI*Math.min(f.gross,4.3)**2;
+   const anteil=Math.max(0,traegt/ganz-.8*oben/((h.w+h.d)*2*h.h)),sx=traegt?-mx/traegt/(h.w/2):0,sz=traegt?-mz/traegt/(h.d/2):0;
+   return {anteil,exz:Math.hypot(sx,sz),schub:{x:sx,z:sz}};
+ }
+ const faellt=(h,s)=>s.anteil<(h.h>28?.47:.42)||s.exz>.52&&s.anteil<.72;
+ /* Häuser, die gleich nachgeben: kurze Warnung, dann Einsturz */
+ const wanken=[];
+ function wankt(i,sekundaer){
+   const h=o.haeuser[i];if(!kannFallen(h)||wanken.some(w=>w.i===i)||vorbereitung.some(v=>v.i===i)||liste.get(i)?.stufe===5)return;const s=standfest(i);
+   if(!faellt(h,s)){if(s.anteil<.66)o.warnung313?.(h,s,false);return}
+   wanken.push({i,h,s,t:.85+Math.min(.8,h.h/70),sekundaer,knirsch:0});o.warnung313?.(h,s,true);
  }
  /* Bruchkanten und Schutt in den Farben des Hauses, je Bauart ein Materialsatz */
  const baustoffe=new Map();
@@ -161,10 +342,10 @@ function stadt(T,o){
  const moebelFarben=new Map();
  function moebelStoff(f){const k=f&0xe0e0c0;if(!moebelFarben.has(k))moebelFarben.set(k,new T.MeshStandardMaterial({color:f,roughness:.9}));return moebelFarben.get(k)}
  /* Räume eines Bruchs, Geschoss für Geschoss. ort(x,y,d) liefert die Weltstelle, tausch heißt: Breite liegt auf z. */
- function raeume39(h,i,{ort,tausch,mitte,breit,tiefe,y0,y1,satz0=0,a='x',wild=0,boeden}){
+ function raeume39(h,i,{ort,tausch,mitte,breit,tiefe,y0,y1,satz0=0,a='x',wild=0,boeden,ab=-1}){
    const l=[],B=boeden||STANDARD39;
    for(let etage=0;etage<B.length-1&&B[etage]<y1-1.1;etage++){
-     if(B[etage+1]<=y0+.02)continue;
+     if(B[etage+1]<=y0+.02||B[etage]<ab)continue;
      const Y=B[etage],H=Math.max(2.5,Math.min(4.4,B[etage+1]-Y-(etage?.23:.35))),felder=breit>6.2?2:1,W=breit/felder;
      for(let feld=0;feld<felder;feld++){
        const cx=mitte+(feld-(felder-1)/2)*W,art=B39.raumArt(h,i,etage,feld),saetze=new Map(),unten=Y+(etage?.10:.22);
@@ -249,16 +430,16 @@ function stadt(T,o){
    if(v.gruppe)trupp.remove(v.gruppe);
    const gruppe=v.gruppe=new T.Group();trupp.add(gruppe);gruppe.name='Betonbruch';
    const breite=v.x1-v.x0,tiefe=v.z1-v.z0;
-   const schnitt={x0:v.x0-.04,x1:v.x1+.04,z0:v.z0-.04,z1:v.z1+.04,y0:.37,y1:v.h-.07};
+   const kerbe={x0:v.x0-.04,x1:v.x1+.04,z0:v.z0-.04,z1:v.z1+.04,y0:.37,y1:v.h-.07};
    if(stufe===2){
      const a=Math.abs(q.x-v.x)>Math.abs(q.z-v.z)?'x':'z';
-     schnitt[a+(q[a]>=v[a]?'0':'1')]=v[a];schnitt.y0=y-.37;schnitt.y1=y+.36;
+     kerbe[a+(q[a]>=v[a]?'0':'1')]=v[a];kerbe.y0=y-.37;kerbe.y1=y+.36;
    }
    if(stufe>=2){
-     for(const m of haut(h,i))if(schneide(T,m,schnitt))o.frei(m);
+     for(const m of haut(h,i))if(fuer(i,()=>schneide(T,m,kerbe)))o.frei(m);
      o.sicht(c);
    }
-   if(stufe===3)b.teile=b.teile.filter(t=>t.komp!==v.id);
+   if(stufe===3){b.heil313=b.heil313||b.teile.slice();b.teile=b.teile.filter(t=>t.komp!==v.id)}
    for(let j=0;j<(stufe===3?10:5);j++){
      const a=j*2.4,r=stufe===3?.17+j*.067:.42*Math.min(breite,tiefe);
      const m=new T.Mesh(stein,beton);
@@ -280,7 +461,7 @@ function stadt(T,o){
      const r=last.richtung,a=Math.abs(r.x)>Math.abs(r.z)?'x':'z';
      return treffer(ort,1,null,sekundaer,{h,seite:a+(r[a]>0?'1':'0'),richtung:r});
    }
-   if(!alt)speichern();
+   if(!alt){o.bruch313?.(i);speichern()}
    return v;
  }
  const suche=(q,grenze=2.8)=>{
@@ -375,6 +556,15 @@ function stadt(T,o){
    for(let y=-2;y<=2;y++)for(let x=-3;x<=3;x++){const p=F(q[t]+x/3*b,q.y+y/2*hh);if(p)l.push((h.koll[s]-p.point[a])*n)}
    l.sort((x,y)=>x-y);return l.length?Math.max(0,Math.min(1.4,l[Math.floor((l.length-1)*.92)])):0;
  }
+ /** Wie weit liegt jede der vier Fassaden hinter der Hauskiste? Einmal je Haus gemessen, solange noch alles steht.
+     Manche Häuser haben Erker und Lisenen, ihre Wand liegt dort über einen Meter tiefer. Bis 3.12 nahm ein Loch an der
+     Nachbarseite diese Wand mit weg und stellte seine eigene Zimmerwand vor das Haus. */
+ const tiefen313=new Map();
+ function tiefen(h,i){
+   if(tiefen313.has(i))return tiefen313.get(i);const c=h.koll,r={x0:0,x1:0,z0:0,z1:0};
+   if(typeof document!=='undefined'&&o.modell(h))for(const s in r){const a=s[0],t=a==='x'?'z':'x',q=V(0,6,0);q[a]=c[s];q[t]=(c[t+'0']+c[t+'1'])/2;r[s]=rueck39(h,i,s,q,(c[t+'1']-c[t+'0'])*.36,4.6)}
+   tiefen313.set(i,r);return r;
+ }
  /** Wo liegen die Geschossböden dieses Hauses? Aus den echten Fensterreihen, damit kein Boden mitten durch ein Fenster läuft. */
  const boeden39=new Map();
  function geschosse39(h,i,s,q){
@@ -396,8 +586,10 @@ function stadt(T,o){
  /** Alle Scheiben im Umkreis, die nächsten zuerst. */
  function scheiben39(h,s,q,r,n){
    const i=o.haeuser.indexOf(h),a=s[0],t=a==='x'?'z':'x',c=h.koll,F=fassade39(h,i,s,q,r+.5),l=[];
+   for(const e of LAD?LAD.felder(i,s):[]){e.q=V(0,(e.y0+e.y1)/2,0);e.q[a]=c[s];e.q[t]=(e.t0+e.t1)/2;e.weg=Math.hypot(e.q[t]-q[t],e.q.y-q.y);if(e.weg<r)l.push(e)}
+   const laeden=LAD?LAD.zu(i).filter(L=>L.seite===s):[];
    for(let y=Math.max(.8,q.y-r);y<Math.min(c.h-.4,q.y+r)&&l.length<n*4;y+=.7)for(let x=Math.max(c[t+'0']+.3,q[t]-r);x<Math.min(c[t+'1']-.3,q[t]+r);x+=.55){
-     if(l.some(e=>x>e.t0-.05&&x<e.t1+.05&&y>e.y0-.05&&y<e.y1+.05)||(x-q[t])**2+(y-q.y)**2>r*r)continue;
+     if(l.some(e=>x>e.t0-.05&&x<e.t1+.05&&y>e.y0-.05&&y<e.y1+.05)||laeden.some(L=>x>L.l-.3&&x<L.u+.3&&y<L.y+L.m.H)||(x-q[t])**2+(y-q.y)**2>r*r)continue;
      if([...flecken.values()].some(f=>f.h===h&&f.s===s&&(f.scheibe&&f.stufe?x>f.scheibe.t0&&x<f.scheibe.t1&&y>f.scheibe.y0&&y<f.scheibe.y1:f.gross&&Math.hypot(x-f.q[t],y-f.q.y)<f.gross)))continue;
      const e=scheibe39(F,t,a,x,y);if(e){e.q=V(0,(e.y0+e.y1)/2,0);e.q[a]=c[s];e.q[t]=(e.t0+e.t1)/2;e.weg=Math.hypot(e.q[t]-q[t],e.q.y-q.y);l.push(e)}
    }
@@ -427,9 +619,11 @@ function stadt(T,o){
    f.raum311=null;const group=f.grund=new T.Group();trupp.add(group);group.name='Schnitt · '+f.stoff;
    const S=stoffe(f.h),a=f.s[0],n=f.s[1]==='1'?1:-1,t=a==='x'?'z':'x',rand=f.h.koll[f.s]-n*(f.rueck||0);
    if(gl||f.gross){
-     const breit=Math.min((f.h.koll[t+'1']-f.h.koll[t+'0'])-.8,Math.max(2.5,r*2+1.1)),mitte=Math.max(f.h.koll[t+'0']+breit/2+.35,Math.min(f.h.koll[t+'1']-breit/2-.35,f.q[t])),tiefe=Math.min(f.gross?4.2:2.3,(a==='x'?f.h.w:f.h.d)-1);
+     const breit=Math.min((f.h.koll[t+'1']-f.h.koll[t+'0'])-.8,Math.max(2.5,r*2+1.1)),mitte=Math.max(f.h.koll[t+'0']+breit/2+.35,Math.min(f.h.koll[t+'1']-breit/2-.35,f.q[t])),platz=LAD&&f.q.y-r<3.3?LAD.nebenan(f.i,f.s,mitte-breit/2,mitte+breit/2)[0]:null;let tiefe=Math.min(f.gross?4.2:2.3,(a==='x'?f.h.w:f.h.d)-1);
+     /* Liegt gleich dahinter ein Laden, geht der Blick in den Laden */
+     const inLaden=platz&&platz.luecke<1.5;if(inLaden){const w={[t+'0']:f.q[t]-r,[t+'1']:f.q[t]+r,y0:f.q.y-r*1.2,y1:f.q.y+r*1.2};LAD.seite(platz.L,f.s,w,1)}else if(platz)tiefe=Math.min(tiefe,platz.luecke-.1);
      const ort=(x,y,d)=>a==='x'?V(rand+n*(d-.16),y,x):V(x,y,rand+n*(d-.16)),m=[];
-     const L311=raeume39(f.h,f.i,{ort,tausch:a==='x',mitte,breit,tiefe,y0:f.q.y-r*1.15,y1:Math.min(f.h.koll.h-.4,f.q.y+r*1.15)+1,a,wild:f.gross?.45:.12,boeden:f.boeden});
+     const L311=raeume39(f.h,f.i,{ort,tausch:a==='x',mitte,breit,tiefe,y0:f.q.y-r*1.15,y1:Math.min(f.h.koll.h-.4,f.q.y+r*1.15)+1,a,wild:f.gross?.45:.12,boeden:f.boeden,ab:inLaden?3:-1});
      einrichten(group,L311,[],m,a);
      if(L311.length){const v={[t+'0']:mitte-breit/2,[t+'1']:mitte+breit/2,[a+'0']:Math.min(rand,rand-n*(tiefe+.16)),[a+'1']:Math.max(rand,rand-n*(tiefe+.16)),y0:Infinity,y1:-Infinity};for(const k of L311)if(!k.q){v.y0=Math.min(v.y0,k.p.y-k.s.y/2);v.y1=Math.max(v.y1,k.p.y+k.s.y/2)}f.raum311={gruppe:group,vol:v,seite:f.s,key:'~'+f.s+mitte.toFixed(2)+'/'+f.q.y.toFixed(2),moebel:m}}
      if(f.gross){
@@ -454,7 +648,7 @@ function stadt(T,o){
    for(const [mat,ls] of listen){const batch=new T.InstancedMesh(kasten,mat,ls.length);ls.forEach((v,i)=>batch.setMatrixAt(i,v));batch.frustumCulled=false;group.add(batch)}
  }
  function moebelStrahl(von,nach,bis,test){
-   for(const z of liste.values())for(const w of zonen(z.i)){
+   for(const w of moebelOrte()){
      if(!w.moebel?.length||w.ort.distanceToSquared(von)>14400)continue;
      for(const m of w.moebel)if(m.visible)bis=Math.min(bis,test(von,nach,m.userData.kasten35,0));
    }
@@ -462,7 +656,7 @@ function stadt(T,o){
  }
  let zahl39=0;
  function inventar(q,strahl){
-   for(const z of liste.values())for(const w of zonen(z.i)){
+   for(const w of moebelOrte()){
      if(!w.moebel?.length||w.ort.distanceToSquared(q)>500)continue;
      let item,dist=strahl ? .09 : 1.55;
      for(const m of w.moebel){
@@ -481,12 +675,25 @@ function stadt(T,o){
  function strahl(q,energie=1,zeit=0,gross=0,nurGlas=false){
    if(!Number.isFinite(q.x+q.y+q.z+energie)||energie<=0||q.y<.2)return;
    if(!zeit&&!gross&&!nurGlas&&inventar(q,true))return;
-   const ziel=suche(q,.78);
+   let ziel=suche(q,.78);
+   /* Die Front eines Ladens unter einem Haus auf Säulen steht frei, die Haussuche kennt dort nur die Säulen */
+   if(LAD&&q.y<4.5&&(!ziel||ziel.v))for(const h of o.haeuser){if(!h.koll?.boden||Math.abs(q.x-h.x)>h.w/2+1||Math.abs(q.z-h.z)>h.d/2+1)continue;const L=LAD.front(o.haeuser.indexOf(h),q,.78);if(L){ziel={h,seite:L.seite};break}}
    if(ziel?.v)return zeit||gross?null:saeule(ziel.h,naechste(ziel.h,q,.13),q,energie*.34);
    if(!ziel)return;
    const {h,seite:s}=ziel,c=h.koll,i=o.haeuser.indexOf(h);
-   if(c.boden&&q.y<c.boden.yDecke+1.5||q.y>c.h||liste.get(i)?.stufe===5)return;
+   if(c.boden&&q.y<c.boden.yDecke+1.5&&!LAD?.trifft(i,s,q)||q.y>c.h||liste.get(i)?.stufe===5)return;
+   if(c.boden&&gross&&LAD?.trifft(i,s,q))return zeit?null:ladenBruch(LAD.trifft(i,s,q).L,q,gross>2?2:1);
    const a=s[0],t=a==='x'?'z':'x',n=s[1]==='1'?1:-1;
+   const sf=LAD?.trifft(i,s,q);
+   if(sf&&!(c.boden&&gross)){
+     if(gross)return zeit?null:treffer(q,gross>2?2:1);
+     if(zeit||!sf.k||!sf.heil)return null;
+     const L=sf.L;L.energie=L.energie||{};if((L.energie[sf.k]=(L.energie[sf.k]||0)+energie)<1)return null;
+     if(!LAD.scheibe(L,sf.k))return null;
+     const pos=q.clone();pos[a]=c[s]+n*.05;const z=L.zacken[sf.k]=zacken({pos},sf,a,t,n);L.gruppe.add(z);
+     for(let j=0;j<16;j++){const p=pos.clone();p[t]=sf.t0+(sf.t1-sf.t0)*((j*.618)%1);p.y=sf.y0+(sf.y1-sf.y0)*((j*.37+.2)%1);splitter(p,a,n,glas,.06+.10*Math.abs(Math.sin(j)),j)}
+     o.staub268?.(pos,0);o.klirr?.(pos);o.bruch313?.(i);speichern();return {laden:L,q:pos,stufe:3};
+   }
    let f;
    for(const z of flecken.values())if(z.h===h&&z.s===s&&z.q.distanceToSquared(q)<Math.max(.55,(z.gross||0)**2*.8,gross**2*.6)){f=z;break}
    if(!f){
@@ -514,9 +721,9 @@ function stadt(T,o){
      f.q[t]=Math.max(c[t+'0']+r+.35,Math.min(c[t+'1']-r-.35,f.q[t]));f.q.y=Math.max(Math.min(f.q.y,c.h-r*.7),r*1.15+.25);f.stufe=0;
      const b={y0:Math.max(.2,f.q.y-r*1.16),y1:Math.min(c.h+1.5,f.q.y+r*1.16)};b[t+'0']=f.q[t]-r;b[t+'1']=f.q[t]+r;b[s]=c[s]+n*2.2;b[a+(n>0?'0':'1')]=c[s]-n*Math.min(3.2,c[a+'1']-c[a+'0']-1);b.form={t,mitte:f.q[t],y:f.q.y,w:r,h:r*1.16};
      const rueck=rueck39(h,i,s,f.q,r+.6,r+.6);b[a+(n>0?'0':'1')]-=n*rueck;
-     let da=0;for(const m of haut(h,i))if(schneide(T,m,b)){o.frei(m);da++}o.details(b);o.sicht(c);trupp.remove(f.rand);if(f.risse){trupp.remove(f.risse);f.risse.geometry.dispose();f.risse=null}
+     let da=0;for(const m of haut(h,i))if(schnitt(i,m,b)){o.frei(m);da++}details(i,b);o.sicht(c);trupp.remove(f.rand);if(f.risse){trupp.remove(f.risse);f.risse.geometry.dispose();f.risse=null}
      for(const [key,z] of flecken)if(z!==f&&z.h===h&&z.s===s&&Math.hypot(z.q.y-f.q.y,z.q[t]-f.q[t])<r*1.1){for(const m of [z.rand,z.risse,z.grund])if(m)trupp.remove(m);flecken.delete(key)}
-     o.schnitt39?.(h,b);f.rueck=rueck;raum(f,r,false);f.ort=f.q.clone();f.ort[a]=c[s];f.zeit=zeit||Date.now();if(!zeit)speichern();return f;
+     o.schnitt39?.(h,b);f.rueck=rueck;raum(f,r,false);f.ort=f.q.clone();f.ort[a]=c[s];f.zeit=zeit||Date.now();if(!zeit){wankt(i,false);o.bruch313?.(i);speichern()}return f;
    }
    if(f.gross)return f;
    f.energie+=energie;
@@ -531,8 +738,8 @@ function stadt(T,o){
    /* Eine Fensterscheibe springt als Ganzes heraus, der Rahmen bleibt */
    const sch=gl&&f.scheibe;if(sch){f.stufe=3;delete b.form;b[t+'0']=sch.t0;b[t+'1']=sch.t1;b.y0=sch.y0;b.y1=sch.y1;f.q[t]=(sch.t0+sch.t1)/2;f.q.y=(sch.y0+sch.y1)/2}
    if(gl)f.rueck=Math.max(0,(c[s]-f.pos[a])*n+.05);
-   for(const m of haut(h,i))if(schneide(T,m,b))o.frei(m);
-   o.details(b);o.sicht(c);o.schnitt39?.(h,b);
+   for(const m of haut(h,i))if(schnitt(i,m,b))o.frei(m);
+   details(i,b);o.sicht(c);o.schnitt39?.(h,b);
    trupp.remove(f.rand);
    if(f.risse){trupp.remove(f.risse);f.risse.geometry.dispose()}
    const linien=[];
@@ -549,7 +756,7 @@ function stadt(T,o){
    trupp.add(f.risse);
    raum(f,sch?Math.max(sch.t1-sch.t0-.6,sch.y1-sch.y0-.3)/2:r,gl);
    if(zeit)return f;
-   f.zeit=Date.now();speichern();
+   f.zeit=Date.now();o.bruch313?.(i);speichern();
    for(let j=0;j<(gl?15:7);j++)splitter(f.pos,a,n,gl?glas:f.stoff==='ziegel'?ziegel:beton,.055+.09*Math.abs(Math.sin(j)),j);
    o.staub268?.(f.pos,0);if(gl&&level===1)o.klirr?.(f.pos);
    return f;
@@ -587,6 +794,7 @@ function stadt(T,o){
  function treffer(q,k=1,alt=null,sekundaer=false,fallziel=null,nachbar=null,fertig39=null){
   if(!Number.isFinite(q.x+q.y+q.z+k)||q.y<-.1)return null;
   if(!alt&&!fallziel&&!sekundaer&&k>0)inventar(q,false);
+  if(LAD&&!alt&&!fallziel&&!nachbar&&k>0&&q.y<5)for(const h of o.haeuser){if(!h.koll?.boden||Math.abs(q.x-h.x)>h.w/2+1.6||Math.abs(q.z-h.z)>h.d/2+1.6)continue;const i=o.haeuser.indexOf(h),L=LAD.front(i,q,1.5);if(L&&liste.get(i)?.stufe!==5)return ladenBruch(L,q,k)}
   const ziel=nachbar?{h:o.haeuser[nachbar.i],seite:nachbar.seite,v:naechste(o.haeuser[nachbar.i],q,2.8)}:fallziel|| (alt?{h:o.haeuser[alt.i],seite:alt.seite}:suche(q));
   if(ziel?.v)return saeule(ziel.h,ziel.v,q,k,null,sekundaer);
   if(!fallziel&&ziel?.h?.koll?.boden&&alt?.stufe!==5)return null;
@@ -595,9 +803,10 @@ function stadt(T,o){
   const alle=zonen(i),quer=seite[0]==='x'?'z':'x',{beton,innen,putz,stahl}=stoffe(h);
   if(alle[0]?.stufe===5)return alle[0];
   if(!fertig39&&vorbereitung.some(v=>v.i===i))return alle[0]||null;
-  const zuvor=alle.find(v=>v.seite===seite&&Math.abs(q[quer]-v.mid)<Math.max(3,Math.min(4.5,(v.b[quer+'1']-v.b[quer+'0'])/2+.5)));
-  if(!zuvor&&alle.length>=5)return null;
-  if(!zuvor&&liste.size>=32&&!fallziel)return null;
+  if(!alt&&!fallziel&&wanken.some(w=>w.i===i))return alle[0]||null;
+  let zuvor=alle.find(v=>v.seite===seite&&Math.abs(q[quer]-v.mid)<Math.max(3,Math.min(4.5,(v.b[quer+'1']-v.b[quer+'0'])/2+.5)));
+  if(!zuvor&&!alt&&alle.length>=8){const n=alle.filter(v=>v.seite===seite).sort((v,w)=>Math.abs(v.mid-q[quer])-Math.abs(w.mid-q[quer]))[0];if(!n)return null;zuvor=n}
+  if(!zuvor&&liste.size>=32&&!fallziel&&!liste.has(i)&&!o.platz313?.(h,q))return null;
   // Vier Auflager. Ein mittiger Treffer verteilt sich auf beide Innenstützen.
   const achse=(zuvor?.seite||seite)[0]==='x'?'z':'x';
   const offset=q[achse]-(zuvor?.mid??q[achse]);
@@ -636,19 +845,29 @@ function stadt(T,o){
   if(turm&&zuvor?.stufe===4){zuvor.kern=kern;zuvor.neigung=neigung}
   const ganz=!!zuvor&&zuvor.stufe===4&&((turm&&kern<=0)||(h.h<=28&&h.h>10&&h.w<=22&&h.d<=22))&&last<.31;
   const stufe=fallziel?5:alt?alt.stufe:ganz?5:zuvor?.stufe===3 && last<1.6 && k>0 && h.h>10 ? 4 : Math.min(3,(zuvor?.stufe||0)+k);
-  if(zuvor?.stufe>=stufe){zuvor.lager=lager;zuvor.druck=druck;zuvor.rest=rest;zuvor.zeit279=Date.now();if(!alt)speichern();return zuvor;}
+  if(zuvor?.stufe>=stufe){zuvor.lager=lager;zuvor.druck=druck;zuvor.rest=rest;zuvor.zeit279=Date.now();if(!alt){eckenPruefen(i,q,k);wankt(i,sekundaer);o.bruch313?.(i);speichern()}return zuvor;}
   const s=zuvor?.seite||seite,a=s[0],t=a==='x'?'z':'x',n=s[1]==='1'?1:-1;
   const c=h.koll,rand=c[s],r=Math.min([0,1.55,2.38,3.15,4.35,5][stufe],(c[t+'1']-c[t+'0'])/2-.55);
-  const mid=zuvor?.mid??Math.max(c[t+'0']+r+.35,Math.min(c[t+'1']-r-.35,q[t]));
-  const l=Math.max(c[t+'0']+.18,mid-r),u=Math.min(c[t+'1']-.18,mid+r);
-  const tiefe=Math.min([0,1.6,3.2,5.6,7.2,9][stufe],c[a+'1']-c[a+'0']-.5);
+  let mid=zuvor?.mid??Math.max(c[t+'0']+r+.35,Math.min(c[t+'1']-r-.35,q[t]));
+  /* Liegt hier ein Laden, bleibt der Bruch in seiner Front: Dahinter ist ein echter Raum mit eigenen Wänden */
+  const la=stufe<5&&LAD?LAD.an(i,s,mid-r*.6,mid+r*.6):null;
+  if(la&&!zuvor){const R=Math.min(r,(la.u-la.l)/2+.1);mid=Math.max(la.l-.1+R,Math.min(la.u+.1-R,mid))}
+  const eck=stufe<5?tiefen(h,i):{x0:0,x1:0,z0:0,z1:0};
+  const l=Math.max(c[t+'0']+Math.max(.18,eck[t+'0']+.14),mid-r,la?la.l-.1:-1e9),u=Math.min(c[t+'1']-Math.max(.18,eck[t+'1']+.14),mid+r,la?la.u+.1:1e9);
+  /* Nahe der Hausecke ist das Loch nicht mehr um mid herum: l und u enden an der Ecke. Räume und Decken gehören in die Mitte des Lochs,
+     sonst stehen ihre Wände draußen vor der Fassade (bis 3.12: bunte Wände ohne Kollision). */
+  const mitte=(l+u)/2;
+  const tiefe=Math.min([0,1.6,3.2,5.6,7.2,9][stufe],c[a+'1']-c[a+'0']-.5-eck[a+(n>0?'0':'1')]);
   const b={y0:-1.1,y1:[0,3.35,4.55,6.65,Math.min(16.2,c.h-.7),c.h+1][stufe]};
   b[t+'0']=l;b[t+'1']=u;b[s]=rand+2.6*n;b[a+(n>0?'0':'1')]=rand-tiefe*n;
   if(stufe===5)Object.assign(b,{x0:c.x0-.15,x1:c.x1+.15,z0:c.z0-.15,z1:c.z1+.15,y1:c.h+7});
   if(stufe<5)b.form={t,mitte:(l+u)/2,y:b.y1*.29,w:(u-l)*.55,h:b.y1*.83};
   const spaeter39=stufe===5&&!alt&&!fertig39&&!!o.verteilt39;
+  /* 3.13: Raeume und Bruchkanten bleiben stehen, solange das Haus nur bebt. Vorher verschwanden sie eine Sekunde
+     vor dem Staub, und man sah quer durch das Haus hindurch. */
+  const bleibt313=[],abbau313=(m,weg)=>{if(!m)return;if(fertig39&&!alt){/* ein Stueck nach innen: der Turm neigt sich schon beim Beben, sonst stiesse eine Zimmerwand durch die Fassade */const e=.94;m.scale.x*=e;m.scale.z*=e;m.position.x=h.x+(m.position.x-h.x)*e;m.position.z=h.z+(m.position.z-h.z)*e;bleibt313.push([m,weg])}else{trupp.remove(m);weg?.(m)}};
   if(!spaeter39)for(const [key,f] of flecken)if(f.h===h&&(stufe===5||(f.s===s&&f.q.y<b.y1&&f.q[t]>l&&f.q[t]<u))){
-    trupp.remove(f.rand);if(f.risse){trupp.remove(f.risse);f.risse.geometry.dispose()}if(f.grund){trupp.remove(f.grund);f.grund.traverse(m=>m.dispose?.())}flecken.delete(key);
+    abbau313(f.rand);abbau313(f.risse,m=>m.geometry.dispose());abbau313(f.grund,g=>g.traverse(m=>m.dispose?.()));flecken.delete(key);
   }
   const obj=o.modell(h);
   const meshe=[];
@@ -704,7 +923,11 @@ function stadt(T,o){
   const boeden=zuvor?zuvor.boeden:alle.find(z=>z.boeden)?.boeden||(stufe<5?geschosse39(h,i,s,q):null);
   const rueck=zuvor?.rueck??(stufe<5?rueck39(h,i,s,Object.assign(V(0,b.y1*.45,0),{[t]:(l+u)/2,[a]:rand}),(u-l)/2,b.y1*.42):0);
   let anzahl=0;
-  for(const m of meshe)if(schneide(T,m,b)){o.frei(m);anzahl++}
+  const neben=stufe<5&&LAD&&!la?LAD.nebenan(i,s,l,u).filter(e=>e.luecke<tiefe-.2):[];
+  if(la){LAD.loch(la,b,stufe);anzahl++}
+  for(const e of neben)LAD.seite(e.L,s,b,stufe);
+  if(stufe===5){LAD?.schliessen(i);for(const k of waende313.get(i)||[])o.entferne(k);waende313.delete(i);for(const [key,e] of ecken313)if(e.i===i){abbau313(e.gruppe);ecken313.delete(key)}}
+  for(const m of meshe)if(schnitt(i,m,b)){o.frei(m);anzahl++}
   if(obj&&stufe===5)for(const m of meshe){
     o.frei(m);
     m.visible=false;
@@ -726,9 +949,14 @@ function stadt(T,o){
   if(stufe===5){
     for(const v of tragwerk(h)||[])if(v.gruppe)trupp.remove(v.gruppe);
     o.abbau257?.(h);h.licht268?.()}
-  o.details(b);
+  details(i,b);
+  /* Schild, Markise und Front der Läden ragen weiter vor als die Hauswand, sonst bleiben sie vor den Trümmern stehen */
+  if(stufe===5)for(const L of LAD?LAD.zu(i):[]){
+    const f={[L.t+'0']:L.l-.3,[L.t+'1']:L.u+.3,y0:-1,y1:L.y+L.m.H+1.2},v=L.rand-L.n*.1,d=L.rand+L.n*1.6;
+    f[L.a+'0']=Math.min(v,d);f[L.a+'1']=Math.max(v,d);details(i,f);
+  }
   const original={x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:-1,y1:c.h};
-  const teileAlt=alle[0]?.teile||[c];
+  const teileAlt=offenTeile.get(i)||alle[0]?.teile||[c];
   for(const teil of teileAlt)o.entferne(teil);
   // Stair-step collision approximates the damaged curved boundary.
   let reste=stufe===5?[original]:teileAlt.map(c=>({x0:c.x0,x1:c.x1,z0:c.z0,z1:c.z1,y0:c.y0??-1,y1:c.h}));
@@ -742,9 +970,10 @@ function stadt(T,o){
   }else reste=teile(original,b);
   const neu=reste.map(({y1,...p})=>({...p,h:y1,bau:c,bruch224:true}));
   for(const teil of neu)o.add(teil);
+  if(stufe===5)offenTeile.delete(i);else offenTeile.set(i,neu);
   o.sicht(c);
   const vorigeGruppe=zuvor?.gruppe;
-  for(const zuvor of (stufe===5?alle:alle.filter(z=>z.gruppe===vorigeGruppe))){const idx=stuerze.findIndex(f=>f.gruppe===zuvor.gruppe);if(idx>=0)stuerze.splice(idx,1)[0].phys?.ende();trupp.remove(zuvor.gruppe);for(const m of zuvor.gruppe.children)m.dispose?.()}
+  for(const zuvor of (stufe===5?alle:alle.filter(z=>z.gruppe===vorigeGruppe))){const idx=stuerze.findIndex(f=>f.gruppe===zuvor.gruppe);if(idx>=0)stuerze.splice(idx,1)[0].phys?.ende();abbau313(zuvor.gruppe,g=>{for(const m of g.children)m.dispose?.()})}
   const moebel=[],defekt=Array.isArray(alt?.defekt)?alt.defekt:zuvor?.defekt||[];
   const gruppe=new T.Group();trupp.add(gruppe);
   const punkt=(f,y,d)=>a==='x'?V(rand+n*d,y,f):V(f,y,rand+n*d);
@@ -752,19 +981,34 @@ function stadt(T,o){
    const m=new T.Mesh(kasten,mat);m.position.copy(punkt(f,y,d));m.scale.set(a==='x'?tief:breit,hoch,a==='x'?breit:tief);
    m.receiveShadow=true;gruppe.add(m);return m;
   };
+  const unten=la||neben.length?(la||neben[0].L).vol.y1+.06:0,voll=b.y1-unten>.6;
   if(stufe!==5){
   /* Rahmen beginnt erst hinter der zurückliegenden Fassade, sonst steht er als Kasten davor */
   const rt=Math.max(.5,tiefe-rueck-.12),rm=-tiefe+rt/2;
-  block((l+u)/2,b.y1+.05,rm,u-l,.12,rt,innen);
-  block((l+u)/2,b.y1/2,-tiefe-.03,u-l,b.y1,.09,innen);
+  /* Über einem Laden beginnt der eigene Raum erst in der nächsten Etage */
+  const hoch=b.y1-unten;
+  if(voll){block((l+u)/2,b.y1+.05,rm,u-l,.12,rt,innen);
+  block((l+u)/2,unten+hoch/2,-tiefe-.03,u-l,hoch,.09,innen)}
   for(const k of [-1,1]){
    const f=k<0?l:u;
    /* An der Hausecke steht diese Wand gleich hinter der Nachbarseite. Deren Scheiben sitzen seit 3.12 tiefer (15 cm), die Wand bleibt dahinter. */
    const wandF=k<0?Math.max(f-.04,c[t+'0']+.27):Math.min(f+.04,c[t+'1']-.27);
-   block(wandF,b.y1/2,rm,.12,b.y1,rt,innen);
+   if(voll)block(wandF,unten+hoch/2,rm,.12,hoch,rt,innen);
    for(let j=0;j<5;j++)block(f-k*.12,.7+j*(b.y1-.9)/5,-.22-rueck,.55,.036,.034,stahl).rotation[a]=k*(j-2)*.14;
   }
-  block((l+u)/2,.23,rm,u-l,.05,rt,beton);
+  if(!unten)block((l+u)/2,.23,rm,u-l,.05,rt,beton);
+  /* Neben dem Laden: der Streifen bis zu seiner Wand, daneben ein gewöhnlicher Raum */
+  if(neben.length){
+   const felder=neben.map(e=>({l:e.l,u:e.u,tiefe:Math.max(.05,e.luecke-.02)}));let frei=l;
+   for(const e of [...neben].sort((x,y)=>x.l-y.l)){if(e.l-frei>.3)felder.push({l:frei,u:e.l,tiefe,wand:true});frei=Math.max(frei,e.u)}
+   if(u-frei>.3)felder.push({l:frei,u,tiefe,wand:true});
+   for(const f of felder){
+    const m=(f.l+f.u)/2,w=f.u-f.l,d=-f.tiefe/2;block(m,.23,d,w,.05,f.tiefe,beton);block(m,unten-.03,d,w,.08,f.tiefe,innen);
+    for(const k of [f.l,f.u])if(Math.abs(k-l)<.02||Math.abs(k-u)<.02)block(Math.max(c[t+'0']+.27,Math.min(c[t+'1']-.27,k)),unten/2,d,.12,unten,f.tiefe,innen);
+    if(f.wand)block(m,unten/2,-f.tiefe-.03,w,unten,.09,innen);
+    if(w>1.7&&f.tiefe>1.7)einrichten(gruppe,raeume39(h,i,{ort:(x,y,d)=>punkt(x,y,d-.10),tausch:a==='x',mitte:m,breit:w-.2,tiefe:f.tiefe-.2,y0:0,y1:2.4,a,satz0:5000+Math.round(f.l*10)%900*1000,wild:.3,boeden}),defekt,moebel,a);
+   }
+  }
   for(let j=0;j<10+stufe*4;j++){
    const m=new T.Mesh(stein,beton),v=.10+.19*Math.abs(Math.sin(j*3.79));
    m.position.copy(punkt(j%2?l+v:u-v,.24+v*.48,(j%5)*.34-.63+stufe*.08));
@@ -792,7 +1036,7 @@ function stadt(T,o){
     const r=(.1+.15*Math.abs(Math.sin(j*13)))*Math.sqrt(stufe);
     if(j%2===0){
       const [f2,y2]=contour(phi+(Math.PI+.58)*2/41);
-      const beam=block((f+f2)*.5,(y+y2)*.5,-.4,Math.hypot(f-f2,y-y2)+.18,r*.98,.85,j%6?innen:beton);
+      const beam=block((f+f2)*.5,(y+y2)*.5,la?-.16:-.4,Math.hypot(f-f2,y-y2)+.18,r*.98,la?.36:.85,j%6?innen:beton);
       beam.rotation[a]=Math.atan2(y2-y,f2-f)*(a==='x'?-1:1);
     }
     rubble(f,y,-.11,r,j,j%3?beton:innen);
@@ -800,14 +1044,14 @@ function stadt(T,o){
     rubble(l+(u-l)*(j*.618%1),.29+.12*Math.sin(j),.24+Math.sin(j*6.7)*1.17,r*1.41,j,beton);
   }
   /* Räume nach Nutzung des Hauses, Geschoss für Geschoss */
-  block(mid,b.y1/2,-tiefe-.02,u-l,b.y1,.1,putz);
-  einrichten(gruppe,raeume39(h,i,{ort:(x,y,d)=>punkt(x,y,d-.10-rueck),tausch:a==='x',mitte:mid,breit:u-l-.22,tiefe:Math.max(1.3,tiefe-.12-rueck),y0:0,y1:b.y1,a,wild:stufe>=3?.42:stufe===2?.22:.08,boeden}),defekt,moebel,a);
+  if(voll)block((l+u)/2,unten+hoch/2,-tiefe-.02,u-l,hoch,.1,putz);
+  if(voll)einrichten(gruppe,raeume39(h,i,{ort:(x,y,d)=>punkt(x,y,d-.10-rueck),tausch:a==='x',mitte,breit:u-l-.22,tiefe:Math.max(1.3,tiefe-.12-rueck),y0:0,y1:b.y1,a,wild:stufe>=3?.42:stufe===2?.22:.08,boeden,ab:unten?unten-.35:-1}),defekt,moebel,a);
   for(const [j39,Y] of (boeden||STANDARD39).entries()){
-    if(!j39||Y>=b.y1-1.6)continue;
+    if(!j39||Y>=b.y1-1.6||Y<unten-.2)continue;
     const dir=j39%2?1:-1,span=u-l;
     /* abgebrochene Decke: Kante, herabhängendes Stück, Bewehrung */
-    block(mid,Y-.04,-tiefe*.70,span,.24,tiefe*.58,beton);
-    block(mid+dir*span*.24,Y-.24,-tiefe*.26,span*.43,.21,tiefe*.24,beton).rotation[a]=dir*.28;
+    block(mitte,Y-.04,-tiefe*.70,span,.24,tiefe*.58,beton);
+    block(mitte+dir*span*.24,Y-.24,-tiefe*.26,span*.43,.21,tiefe*.24,beton).rotation[a]=dir*.28;
     for(let j=0;j<5;j++)block(l+span*(j+.5)/5,Y-.06,-tiefe*.36,.04,.04,tiefe*.18,stahl).rotation[a]=Math.sin(j*5)*.3;
   }
   if(!alt)for(let j=0;j<8;j++)splitter(punkt(l+(u-l)*(j+.5)/8,b.y1*.62,.18),a,n,glas,.12,j);
@@ -826,7 +1070,10 @@ function stadt(T,o){
     else sturz39=B39.sturz(T,etagen,optik);
     gruppe.add(sturz39.gruppe);
     for(const k of sturz39.kisten){const teil={...k,bau:c,bruch224:true};o.add(teil);neu.push(teil)}
-    if(!alt){stuerze.push({fall:z=>sturz39.fall(z),t:0,ende:sturz39.ende,phys:null,gruppe});sturz39.fall(0);o.einsturz?.(punkt(mid,1.2,1.6),turm,h,true,richtung)}
+    const mit313=z=>{ sturz39.fall(z);if(!bleibt313.length)return;const A=sturz39.ablauf,los=z-A.vor;
+      if(los>.16||z>=sturz39.ende)for(const [m,weg] of bleibt313.splice(0)){trupp.remove(m);weg?.(m)}
+      else if(los>0)for(const [m] of bleibt313)m.position.y=(m.userData.y313??=m.position.y)-A.weg(z); };
+    if(!alt){stuerze.push({fall:mit313,t:0,ende:sturz39.ende,phys:null,gruppe});sturz39.fall(0);o.einsturz?.(punkt(mid,1.2,1.6),turm,h,true,richtung)}
   }
   if(stufe===3){
    // Die beiden restlichen Stützen tragen die Decken über der Öffnung.
@@ -836,7 +1083,7 @@ function stadt(T,o){
    // Offene Etagen und abgestürzte Geschossplatten. Die Mitte bleibt begehbar.
    for(const y of (boeden||STANDARD39).slice(1)){
     if(y>=b.y1-.4)break;
-    block(mid,y,-tiefe+.57,u-l,.28,1.14,beton);
+    block(mitte,y,-tiefe+.57,u-l,.28,1.14,beton);
     for(const f of [l+.26,u-.26])block(f,y,-tiefe*.56,.33,.23,tiefe*.82,stahl);
    }
    for(const f of [l+.62,u-.62]){
@@ -862,14 +1109,14 @@ function stadt(T,o){
     for(let j=0;j<menge;j++){
      if(phys){
       const body=phys.teile[j].body,pos=body.translation(),r=body.rotation();
-      tmp.position.copy(punkt(mid+pos.x*(a==='x'?-n:n),pos.y,pos.z));
+      tmp.position.copy(punkt(mitte+pos.x*(a==='x'?-n:n),pos.y,pos.z));
       tmp.quaternion.copy(basis).multiply(rot.set(r.x,r.y,r.z,r.w));
       tmp.scale.set((u-l)*.41,.29,1.82);
       tmp.updateMatrix();batch.setMatrixAt(j,tmp.matrix);continue;
      }
      const y0=4.5+(b.y1-5)*(j%6)/5,seit=j%2?1:-1;
      const t0=Math.max(0,zeit-.055*(j%6)),u0=Math.min(1,10*t0*t0/y0);
-     const f=mid+seit*((u-l)*.5-.67)*(.22+.78*u0);
+     const f=mitte+seit*((u-l)*.5-.67)*(.22+.78*u0);
      tmp.position.copy(punkt(f,y0*(1-u0)+.38+.10*(j%5),-.7-(j%4)*.52+u0*.33));
      tmp.scale.set(a==='x'?1.34:1.75,.28+.06*(j%3),a==='x'?1.75:1.34);
      tmp.rotation.set(.44*Math.cos(j)*u0,j*.06*u0,.63*Math.sin(j+1)*u0);
@@ -895,7 +1142,7 @@ function stadt(T,o){
     for(let j=0;j<4;j++)block(mid,1.8+j*2,.72,u-l+.36,.12,.92,beton);
   }
   const stand={rueck,boeden,moebel,defekt,richtung,zeit279:alt?.zeit279??Date.now(),druck,rest,kern,neigung,lager,i,seite:s,stufe,mid,teile:neu,gruppe,b,anzahl,ort:punkt((l+u)/2,1.45,0),
-   key:s+mid.toFixed(2),vol:stufe<5?{y0:0,y1:b.y1,[t+'0']:l,[t+'1']:u,[a+'0']:Math.min(rand,rand-tiefe*n),[a+'1']:Math.max(rand,rand-tiefe*n)}:null};
+   key:s+mid.toFixed(2),vol:stufe<5&&voll?{y0:unten?unten-.1:0,y1:b.y1,[t+'0']:l,[t+'1']:u,[a+'0']:Math.min(rand,rand-tiefe*n),[a+'1']:Math.max(rand,rand-tiefe*n)}:null};
   const neuZonen=stufe===5?[stand]:[...alle.filter(x=>x!==zuvor),stand].sort((a,b)=>b.stufe-a.stufe);
   for(const z of neuZonen)z.teile=neu;
   liste.set(i,neuZonen[0]);weitere.set(i,neuZonen.slice(1));
@@ -910,40 +1157,89 @@ function stadt(T,o){
     flugteile.push({m,v,r,t:0});
    }
    o.alarm(stand.ort);
+   if(stufe<5){eckenPruefen(i,q,k);wankt(i,sekundaer)}
+   o.bruch313?.(i);
    speichern();
   }
   return stand;
+ }
+ /* ---------- Wiederaufbau 3.13 ----------
+    Was an einem Haus kaputt ist: 0 nichts, 1 nur Scheiben und Kratzer, 2 Löcher, 3 eingestürzt. */
+ const ALT313=1200000;
+ function brueche(i){
+   const h=o.haeuser[i],Z=zonen(i),r={art:0,hoch:0,seiten:{},zeit:0};const seite=(s,t0,t1,y)=>{const q=r.seiten[s]||(r.seiten[s]={t0:1e9,t1:-1e9,y:0});q.t0=Math.min(q.t0,t0);q.t1=Math.max(q.t1,t1);q.y=Math.max(q.y,y);r.hoch=Math.max(r.hoch,y)};
+   for(const z of Z){r.zeit=Math.max(r.zeit,z.zeit279||0);if(z.stufe===5){r.art=3;r.hoch=h.h;continue}r.art=Math.max(r.art,2);const t=z.seite[0]==='x'?'z':'x';seite(z.seite,z.b[t+'0'],z.b[t+'1'],z.b.y1)}
+   for(const e of ecken313.values())if(e.i===i){r.art=Math.max(r.art,2);const c=h.koll;for(const [s,t,w] of [[e.sx,'z',e.sz],[e.sz,'x',e.sx]])seite(s,w[1]==='0'?c[t+'0']:c[t+'1']-3,w[1]==='0'?c[t+'0']+3:c[t+'1'],e.hoch)}
+   for(const f of flecken.values()){if(f.i!==i||!f.gross&&!f.stufe)continue;r.zeit=Math.max(r.zeit,f.zeit||0);if(!f.gross){r.art=Math.max(r.art,1);continue}r.art=Math.max(r.art,2);const t=f.s[0]==='x'?'z':'x';seite(f.s,f.q[t]-f.gross,f.q[t]+f.gross,f.q.y+f.gross*1.2)}
+   for(const v of hallen.get(h)||[])if(v.stufe){r.zeit=Math.max(r.zeit,v.zeit||0);r.art=Math.max(r.art,v.stufe>1?2:1);if(v.stufe>1)for(const s of ['x0','x1','z0','z1']){const a=s[0];if(Math.abs(v[a]-h.koll[s])<2.5)seite(s,h.koll[(a==='x'?'z':'x')+'0'],h.koll[(a==='x'?'z':'x')+'1'],h.koll.boden.yDecke+.5)}}
+   for(const L of LAD?LAD.offen.values():[])if(L.i===i){r.zeit=Math.max(r.zeit,L.zeit||0);r.art=Math.max(r.art,L.bruch?2:1);if(L.bruch)seite(L.seite,L.l,L.u,L.y+L.m.H+.3)}
+   return r;
+ }
+ /* Setzt ein Haus in den heilen Zustand zurück. schritte: statt alles in einem Bild zu tun, liefert es eine Liste von Arbeiten. */
+ function heile(i,schritte){
+   const h=o.haeuser[i],c=h?.koll;if(!c||vorbereitung.some(v=>v.i===i)||wanken.some(w=>w.i===i)||stuerze.some(s=>zonen(i).some(z=>z.gruppe===s.gruppe)))return false;
+   const arbeiten=[],Z=zonen(i),fiel=Z[0]?.stufe===5;
+   const fort=g=>{if(!g)return;trupp.remove(g);g.traverse?.(m=>{if(m.isInstancedMesh)m.dispose?.();else if(m.geometry&&m.geometry!==kasten&&m.geometry!==stein&&m.geometry!==ring)m.geometry.dispose()})};
+   for(const z of Z)fort(z.gruppe);
+   for(const [key,f] of flecken)if(f.i===i){for(const m of [f.rand,f.risse,f.grund])fort(m);flecken.delete(key)}
+   for(const [key,e] of ecken313)if(e.i===i){fort(e.gruppe);ecken313.delete(key)}
+   for(const key of [...ecktreffer.keys()])if(/^(\d+)x/.exec(key)?.[1]===String(i))ecktreffer.delete(key);
+   for(let j=folgen.length-1;j>=0;j--)if(folgen[j].b===h)folgen.splice(j,1);
+   for(const v of hallen.get(h)||[]){if(v.gruppe){fort(v.gruppe);v.gruppe=null}v.energie=0;v.stufe=undefined}
+   for(const L of LAD?LAD.zu(i):[])if(L.schutt){fort(L.schutt);L.schutt=null}
+   LAD?.heile?.(i);
+   if(c.boden?.heil313){c.boden.teile=c.boden.heil313;c.boden.heil313=null}
+   o.bruchRaus313?.(c);o.rein313?.(c);
+   liste.delete(i);weitere.delete(i);offenTeile.delete(i);waende313.delete(i);
+   for(const [m,e] of heil){
+     if(!e.l.some(q=>q.i===i))continue;
+     arbeiten.push(()=>{
+       e.l=e.l.filter(q=>q.i!==i);const u=m.userData,war=m.geometry;
+       m.geometry=e.g;if(war!==e.g&&war.userData.schnitt)war.dispose();
+       if(u.voll!==undefined||e.voll!==undefined){u.voll=e.voll;u.marken=e.marken;u.L=e.L;if(!e.marken)e.g.drawRange.count=Infinity;u.bruch224=false}
+       const rest=e.l;e.l=[];heil.delete(m);
+       /* Was an Nachbarhäusern noch offen ist, kommt wieder hinein */
+       if(rest.length){if(u.voll)m.geometry=u.voll;for(const q of rest)schnitt(q.i,m,q.b);if(u.voll!==undefined||e.voll!==undefined){u.marken=null;u.voll=u.L=null;u.bruch224=true}const n=heil.get(m);if(n){n.voll=e.voll;n.marken=e.marken;n.L=e.L}}
+     });
+   }
+   arbeiten.push(()=>{
+     const obj=o.modell(h);if(fiel&&obj)obj.traverse(m=>{if(m.isMesh)m.visible=true});
+     if(fiel){o.aufbau313?.(h);h.lichtAn313?.()}
+     o.schnitt39?.(h,null);o.sicht(c);o.schatten313?.();speichern();
+   });
+   if(schritte)return arbeiten;for(const f of arbeiten)f();return true;
  }
  function speichern(){
    try{localStorage.setItem(schluessel,JSON.stringify({seed:o.seed,saeulen:[...hallen].flatMap(([h,vs])=>{
      const i=o.haeuser.indexOf(h);
      return liste.get(i)?.stufe===5?[]:vs.filter(v=>v.energie).map(v=>[i,v.id,v.y,v.energie,v.zeit])
-   }),loecher:[...flecken.values()].filter(f=>f.gross).map(f=>[f.q.x,f.q.y,f.q.z,f.gross,f.zeit]),laser:[...flecken.values()].filter(f=>f.stufe).map(f=>[f.q.x,f.q.y,f.q.z,f.energie,f.zeit]),stellen:[...liste.keys()].flatMap(zonen).map(({i,seite,stufe,mid,lager,kern,neigung,zeit279,richtung,defekt})=>({i,seite,stufe,mid,lager,kern,neigung,zeit279,richtung,defekt}))}))}catch{}
+   }),loecher:[...flecken.values()].filter(f=>f.gross).map(f=>[f.q.x,f.q.y,f.q.z,f.gross,f.zeit]),laser:[...flecken.values()].filter(f=>f.stufe).map(f=>[f.q.x,f.q.y,f.q.z,f.energie,f.zeit]),stellen:[...liste.keys()].flatMap(zonen).map(({i,seite,stufe,mid,lager,kern,neigung,zeit279,richtung,defekt})=>({i,seite,stufe,mid,lager,kern,neigung,zeit279,richtung,defekt})),ecken:[...ecken313.values()].map(e=>[e.i,e.sx,e.sz,+e.hoch.toFixed(2),e.zeit]),laeden:LAD?LAD.sichern():[]}))}catch{}
  }
  function laden(){
   let data;try{data=JSON.parse(localStorage.getItem(schluessel))}catch{return}
   if(data?.seed!==o.seed||!Array.isArray(data.stellen))return;
   for(const a of data.stellen.slice(0,160)){
    const h=o.haeuser[a?.i];if(!h||!Number.isInteger(a.i)||!['x0','x1','z0','z1'].includes(a.seite)||![1,2,3,4,5].includes(a.stufe)||!Number.isFinite(a.mid))continue;
-   // Nur beim Laden umbauen, damit keine Figur in neuer Geometrie steckt.
-   if(Number.isFinite(a.zeit279)){
-     const tage=(Date.now()-a.zeit279)/86400000;
-     if(tage>=2)continue;
-     if(tage>=1){a.stufe=Math.min(2,a.stufe);a.aufbau=true;a.lager=[.8,.7,.7,.8];delete a.kern;a.neigung=0}
-   }
+   /* Während der Pause hat die Stadt weitergebaut: Was älter ist, steht wieder (bauhof313.js) */
+   if(Number.isFinite(a.zeit279)&&Date.now()-a.zeit279>ALT313)continue;
    const q=V(h.x,2,h.z);q[a.seite[0]==='x'?'z':'x']=a.mid;treffer(q,0,a);
   }
+  if(Array.isArray(data.ecken))for(const e of data.ecken.slice(0,64)){
+    if(!Array.isArray(e)||!Number.isInteger(e[0])||!o.haeuser[e[0]]?.koll||!/^x[01]$/.test(e[1])||!/^z[01]$/.test(e[2])||!(e[3]>2&&e[3]<9)||!Number.isFinite(e[4])||Date.now()-e[4]>ALT313)continue;
+    eckBruch(e[0],e[1],e[2],{hoch:e[3],zeit:e[4]});
+  }
+  LAD?.laden(data.laeden);
   if(Array.isArray(data.saeulen))for(const hit of data.saeulen.slice(0,480)){
     if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite))continue;
-    const [i,id,y,e,zeit]=hit,h=o.haeuser[i];if(!h?.koll||Date.now()-zeit>86400000)continue;
+    const [i,id,y,e,zeit]=hit,h=o.haeuser[i];if(!h?.koll||Date.now()-zeit>ALT313)continue;
     const v=tragwerk(h)?.find(p=>p.id===id);if(v)saeule(h,v,V(v.x,y,v.z),e,{zeit});
   }
   if(Array.isArray(data.laser))for(const hit of data.laser.slice(0,72)){
-    if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite)||Date.now()-hit[4]>86400000)continue;
+    if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite)||Date.now()-hit[4]>ALT313)continue;
     strahl(V(...hit.slice(0,3)),hit[3],hit[4]);
   }
   if(Array.isArray(data.loecher))for(const hit of data.loecher.slice(0,40)){
-    if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite)||!(hit[3]>0&&hit[3]<5)||Date.now()-hit[4]>86400000)continue;
+    if(!Array.isArray(hit)||hit.length!==5||!hit.every(Number.isFinite)||!(hit[3]>0&&hit[3]<5)||Date.now()-hit[4]>ALT313)continue;
     strahl(V(...hit.slice(0,3)),1,hit[4],hit[3]);
   }
  }
@@ -954,6 +1250,13 @@ function stadt(T,o){
     v.etagen.push(v.geschoss(v.etagen.length));
     if(v.t<=0){v.t=.07;const R=o.rauch39?.(),w=v.etagen.length*2.4,B=B39.bauart(v.h);R?.rieseln({x:v.h.x+Math.cos(w)*v.h.w*.52,y:v.h.h*(.2+.6*Math.abs(Math.sin(w))),z:v.h.z+Math.sin(w)*v.h.d*.52},3,{ziegel:B.ziegel});o.klang39?.('knirsch',.6,V(v.h.x,2,v.h.z))}
    }else{vorbereitung.shift();v.fertig(v.etagen)}
+  }
+  for(let j=wanken.length-1;j>=0;j--){
+    const w=wanken[j],B=B39.bauart(w.h);w.t-=dt;
+    if((w.knirsch-=dt)<=0){w.knirsch=.16;const v=Math.random()*6.283;o.rauch39?.()?.rieseln({x:w.h.x+Math.cos(v)*w.h.w*.52,y:2+Math.random()*w.h.h*.6,z:w.h.z+Math.sin(v)*w.h.d*.52},3,{ziegel:B.ziegel});if(Math.random()<.5)o.klang39?.('knirsch',.7,V(w.h.x,2,w.h.z))}
+    if(w.t>0)continue;wanken.splice(j,1);if(liste.get(w.i)?.stufe===5)continue;
+    const S=w.s,l=Math.hypot(S.schub.x,S.schub.z),a=Math.abs(S.schub.x)>Math.abs(S.schub.z)?'x':'z',r=l>.22?V(S.schub.x/l,0,S.schub.z/l):undefined;
+    treffer(V(w.h.x+(r?r.x*w.h.w/2:0),1.5,w.h.z+(r?r.z*w.h.d/2:0)),1,null,w.sekundaer,{h:w.h,seite:a+(S.schub[a]>0?'1':'0'),richtung:r});
   }
   for(let j=folgen.length-1;j>=0;j--){
     const f=folgen[j];if((f.zeit-=dt)>0)continue;
@@ -986,11 +1289,11 @@ function stadt(T,o){
    const g=new T.Group(),F=new T.Color(1,1,1),inst=(geo,m,farbe)=>{const q=new T.InstancedMesh(geo,m,1);if(farbe)q.setColorAt(0,F);g.add(q)};g.visible=false;g.name='Vorrat Zerstörung';
    inst(kasten,matRaum,true);inst(kasten,matHell,true);g.add(new T.Mesh(scherbe,glasZacken));
    const v=scherbe.clone();v.setAttribute('color',new T.BufferAttribute(new Float32Array(v.attributes.position.count*3).fill(1),3));g.add(new T.Mesh(v,new T.MeshStandardMaterial({vertexColors:true,roughness:1})));inst(stein,new T.MeshStandardMaterial({roughness:.97}),true);
-   trupp.add(g);const da=new Set();let n=0;
+   trupp.add(g);LAD?.bereit();const da=new Set();let n=0;
    for(const h of o.haeuser){const m=o.modell(h);if(!m||da.has(h.modell))continue;da.add(h.modell);m.traverse(q=>{if(q.isMesh&&!q.geometry.attributes.aIrMass)for(const x of [].concat(q.material))if(x?.map&&!bilder39.has(x.map)){bild39(x.map);n++}})}
    return n;
  }
- return {bereit39,vorbereitung,moebelStrahl,tragwerk,bilanz,liste,zonen,folgen,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken,haut,scheiben39,glasDreieck};
+ return {bereit39,standfest,kannFallen,wanken,ecken313,eckBruch,heile,brueche,laeden:LAD,begehbar,vorbereitung,moebelStrahl,tragwerk,bilanz,liste,zonen,folgen,treffer,takt,suche,laden,stuerze,flugteile,strahl,flecken,haut,scheiben39,glasDreieck};
 }
 root.CITY_DYNAMIK={teile,flug,schneide,stadt};
 })(typeof window==='undefined'?module.exports:window);

@@ -1737,7 +1737,7 @@ const REGIE = typeof window !== 'undefined' && window.CITY_REGIE && !window.__WE
 let MANOEVER = null;
 /* Abschluesse mit Greifen (finisher.js) */
 let FINISHER = null, FILM = null;       // Filmszenen im Bosskampf (film.js)
-let SCHLACHT310 = null, ENTFESSELT310 = null, BOSSARENA310 = null, bremse310 = 1, bildZeit310 = .016; let HELDEN = null, WECHSEL = null, FOTO = null, REFLEX = null, NACHRICHT = null, FUNK = null, RENNEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
+let symSpaeter313 = false; let SCHLACHT310 = null, ENTFESSELT310 = null, BOSSARENA310 = null, bremse310 = 1, bildZeit310 = .016; let HELDEN = null, WECHSEL = null, FOTO = null, REFLEX = null, NACHRICHT = null, FUNK = null, RENNEN = null, BASE = null, HELFER = null, GEWISSEN = null, LEUTE = null, KOENNEN = null, DROHNE = null, LAGER = null, BOSS = null, TRICK = null; const KRAFT = {};                    // Heldenwechsel (helden.js) und die Base auf dem Glasturm (base.js)
 let UEBUNG = null;                                // Trainingsplatz, siehe uebung.js
 let MUND = null;                                  // Lippen und Kopf beim Sprechen (mund.js)
 const KLAR = typeof window !== 'undefined' && window.CITY_KLAR || null;   // Zeichen, freie Sicht auf den Helden, Anzeigegroesse, siehe klar.js
@@ -19883,7 +19883,7 @@ const helpBox = document.getElementById('help');
    noch die alte Datei aus dem Zwischenspeicher steckte - und dann war
    nicht zu unterscheiden, ob etwas nicht gefixt oder nur nicht geladen
    war. Die Hilfe zeigt deshalb, welcher Stand gerade laeuft. */
-const BAU_STAND = '3.12 · Neuer Glanz';
+const BAU_STAND = '3.13 · Wiederaufbau';
 const BEZIRK190 = (typeof window!=='undefined' && window.CITY_VIERTEL190) ? window.CITY_VIERTEL190() : null;
 let FEST190 = null;
 if (helpBox) {
@@ -24476,6 +24476,7 @@ function updateNetzPunkt(dt) {
   const darf = !heldKraft() && !(FILM && FILM.an) && !player.dead && !player.zip && !player.platform && !player.kabine && !player.zug && !player.attack &&
     player.state !== 'climb' && !(typeof FAHREN !== 'undefined' && FAHREN.auto) && !gegnerBedraengt(player.pos);
   if (!darf) _punktZiel = null;
+  else if (FINISHER && FINISHER.an || ENTFESSELT310 && ENTFESSELT310.an || BOSSARENA310 && BOSSARENA310.probe) _punktZiel = null;      // in den grossen Momenten kein Zielzeichen im Bild
   else if (_punktCd <= 0) { _punktCd = 0.13; _punktZiel = netzPunkt(); }
   NETZ.marke(_punktZiel, dt, camera, elapsed);
   if (player.punktT > 0) player.punktT -= dt;
@@ -27595,11 +27596,11 @@ function updatePlayer(dt) {
   if (player.netzChance && ((player.netzChance.rest -= dt) <= 0 ||
       player.dead || !player.onGround || player.haeltGegner)) player.netzChance=null;
   if (!heroVisual) return;
-  if (FILM && FILM.an && FILM.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); FILM.poseHeld(heroVisual); return; }
-  if (GANGKAMPF && GANGKAMPF.fest && GANGKAMPF.festSchritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); GANGKAMPF.poseHeld(heroVisual); return; }
-  if (FINISHER && FINISHER.an && FINISHER.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); FINISHER.poseHeld(heroVisual); return; }
-  if (BOSSARENA310 && BOSSARENA310.probe && BOSSARENA310.heldSchritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); BOSSARENA310.pose(heroVisual); return; }
-  if (ENTFESSELT310 && ENTFESSELT310.an && ENTFESSELT310.schritt(dt)) { player.anim = 'idle'; updateHeroVisual(dt); ENTFESSELT310.pose(heroVisual); return; }
+  if (FILM && FILM.an && FILM.schritt(dt)) { player.anim = 'idle'; symSpaeter313 = true; updateHeroVisual(dt); symSpaeter313 = false; FILM.poseHeld(heroVisual); symBild(); return; }
+  if (GANGKAMPF && GANGKAMPF.fest && GANGKAMPF.festSchritt(dt)) { player.anim = 'idle'; symSpaeter313 = true; updateHeroVisual(dt); symSpaeter313 = false; GANGKAMPF.poseHeld(heroVisual); symBild(); return; }
+  if (FINISHER && FINISHER.an && FINISHER.schritt(dt)) { player.anim = 'idle'; symSpaeter313 = true; updateHeroVisual(dt); symSpaeter313 = false; FINISHER.poseHeld(heroVisual); symBild(); return; }
+  if (BOSSARENA310 && BOSSARENA310.probe && BOSSARENA310.heldSchritt(dt)) { player.anim = 'idle'; symSpaeter313 = true; updateHeroVisual(dt); symSpaeter313 = false; BOSSARENA310.pose(heroVisual); symBild(); return; }
+  if (ENTFESSELT310 && ENTFESSELT310.an && ENTFESSELT310.schritt(dt)) { player.anim = 'idle'; symSpaeter313 = true; updateHeroVisual(dt); symSpaeter313 = false; ENTFESSELT310.pose(heroVisual); symBild(); return; }
   // Zip, Klettern und Kante haben eigene Pfade mit früher Rückkehr.
   // Auch dort darf die abgebrochene Drehung später nicht wieder starten.
   if (player.luftDreh && (player.state!=='air' || player.attack || player.gleiten || player.dead)) {
@@ -31475,7 +31476,7 @@ function updateHeroVisual(dt) {
     player.fadenZiel = null;
   } else zweitStrand.visible = false;
 
-  symBild();
+  if (!symSpaeter313) symBild();      // setzt gleich noch jemand eine Haltung, kommen die Arme danach
   wandAbdruck();
   /* Wo liegt die sichtbare Figur? Fuer das Kletter-Overlay der
      Leuchttafeln im naechsten Schritt (neonUeberlagern). */
@@ -37759,6 +37760,7 @@ function fahrenAnlegen() {
       return spuren.length?spuren.reduce((a,b)=>Math.abs(a-x)<Math.abs(b-x)?a:b)-x:0;
     },
     rufen:e=>RESP.liste.filter(a=>a.art==='feuer').length<2?respStarte(e,'feuer',[]):null,
+    holen:(c,fertig)=>EINSATZ313?EINSATZ313.holen(c,{fertig}):null,
     abholen:c=>{
       if(c.ausPark)c.ausPark.belegt=false;
       FIGUREN?.autoVergiss?.(c.mesh);scene.remove(c.mesh);
@@ -42946,6 +42948,7 @@ function updateCivilians(dtBild) {
        Die Geisel laeuft weiter, damit sie nicht mitten in ihrer Animation
        einfriert. */
     if (MISSION_INTERIOR.active && !c.geisel) continue;
+    if (c.trage313) { if (c.kreuz) c.kreuz.visible = false; continue; }      // liegt auf der Trage oder faehrt im Rettungswagen mit, siehe einsatz313.js
     if (typeof figurSpar !== 'undefined' && figurSpar && ziviPause(c, ci, dtBild)) continue;
     if (LEUTE && c.ausser) { LEUTE.fuehrt(c, dtBild); if (c.ausser) c.visual.root.visible = false; continue; }      // gerade in einem Laden, Taxi oder Bus
     /* Sitzt im Wagen des Helden (Auftrag Zeugin). */
@@ -45374,7 +45377,7 @@ function damageEnemy(e, dmg, kind, nahkampf = null) {
    Der Anzugwechsel selbst ist nur ein Austausch der Eckpunktfarben, das
    76-MB-Modell aus animation-1 waere fuer den Browser viel zu gross. Seine
    Bewegungen stecken dagegen im Spiel. */
-const SYM_DAUER = 22, SYM_AUF = .8;
+const SYM_DAUER = 22, SYM_AUF = 1.0;
 
 /* Die Arme und alles, was beim Treffen spritzt und sticht, stehen in
    symbiont.js. Hier wird nur gesagt, wo die Figur ist und was sie tut. */
@@ -45484,7 +45487,9 @@ function symBild() {
   const a=p.symAn ? symAngriff(p.attack) : null;
   let nah=false;
   if(p.symAn)for(const e of enemies)if(!e.dead && !e.anWand && e.pos.distanceToSquared(p.pos)<64){nah=true;break;}
-  SYMB.takt(dt,{darf,pos:p.pos,facing:heroVisual.root.rotation.y,knochen:heroVisual.knochen,angriff:p.symGriff ? null : a,
+  /* Beim Aufbaeumen schwebt er: die Arme steigen mit, statt auf Bodenhoehe zu bleiben */
+  let symOrt=p.pos; const hue=FINISHER && FINISHER.an && heroVisual.knochen && heroVisual.knochen.hips; if(hue){ hue.getWorldPosition(_symOrt); const y=_symOrt.y-.93; _symOrt.copy(p.pos); if(y>p.pos.y)_symOrt.y=y; symOrt=_symOrt; }
+  SYMB.takt(dt,{darf,pos:symOrt,facing:heroVisual.root.rotation.y,knochen:heroVisual.knochen,angriff:p.symGriff ? null : a,
     wand:symWand(), tritt:symTritt, griff:symGriffBild(),
     kampf:p.symAn && (nah || p.comboTimer>1.2),
     auf:p.symAn && p.symBlitz>0 ? 1-p.symBlitz/SYM_AUF : -1, zu:p.symAn ? 0 : p.symBlitz/.4});
@@ -45492,6 +45497,7 @@ function symBild() {
 /* ---- Klettern auf sechs Armen ----
    Die Punkte an der Wand kommen aus derselben Tiefenkarte, auf der auch
    die Haende klettern: die Spitzen sitzen auf der sichtbaren Fassade. */
+const _symOrt=new THREE.Vector3();
 const _symWand={n:new THREE.Vector3(),v:new THREE.Vector3(),punkt:null}, _symAlt=new THREE.Vector3();
 let symTrittCd=0;
 function symWand() {
@@ -48962,10 +48968,10 @@ function fluchtTempo(car, ziel, dt) {
   return Math.min(ziel, schwer || q.schub || car.stossCd > elapsed ? z : Math.max(z, 6));
 }
 /* Kehrtwende auf die Gegenspur, wenn dort gerade niemand ist. */
-function fluchtWende(car) {
+function fluchtWende(car, leise) {
   if (car.plan && (car.plan.sA - car.s) * car.dir < 9 || abstandZurKreuzung(car) < 9 || car.axis === 'x' && autoAufBruecke(car)) return false; const kl = rasterLinieNah(car.lane, querAchse(car.axis)), lane = 2 * kl - car.lane;
   for (const q of cars) if (q !== car && !q.aus && q.axis === car.axis && Math.abs(q.lane - kl) < Math.abs(car.lane - kl) + 1.4 && (q.lane - kl) * (car.lane - kl) < 0 && Math.abs(q.s - car.s) < 10) return false;
-  const alteLane = car.lane, alteDir = car.dir; car.dir = -car.dir; car.lane = lane; car.kreuzung = null; car.kurve = 0; car.quer = 0; car.um = null; VERKEHR.wenden(car, alteLane, alteDir); if (SFX.ton) { const l = klangLage(car.mesh.position.x, car.mesh.position.z, 90); if (l.v > .02) SFX.ton('quietsch', { v: .5 * l.v, pan: l.pan, aussen: true }); } return true;
+  const alteLane = car.lane, alteDir = car.dir; car.dir = -car.dir; car.lane = lane; car.kreuzung = null; car.kurve = 0; car.quer = 0; car.um = null; VERKEHR.wenden(car, alteLane, alteDir); if (SFX.ton && !leise) { const l = klangLage(car.mesh.position.x, car.mesh.position.z, 90); if (l.v > .02) SFX.ton('quietsch', { v: .5 * l.v, pan: l.pan, aussen: true }); } return true;
 }
 function fluchtStoss(f, q) {
   if (q.schub || q.wrack || q.held || q.notfallEinsatz || q.manoever && q.manoever.art !== 'wartet') return; const neu = q !== f.stiess; f.stiess = q;
@@ -50893,6 +50899,7 @@ function megaAufraeumen(e) {
    der Hand tut: Person sichern, Tuer aufreissen, Beute abgeben - und
    erst wenn nichts davon in Reichweite ist, erste Hilfe wie bisher. */
 function megaInteraktionKandidat() {
+  if (BOSSARENA310 && BOSSARENA310.probe || ENTFESSELT310 && ENTFESSELT310.an) return null;      // im Kraeftemessen stoert kein anderer Hinweis
   if(aufRad())return LEUTE.rad.miete();
   if (player.dead) return null;
   if (typeof UEBUNG !== 'undefined' && UEBUNG) { const k = UEBUNG.kandidat(); if (k) return k; }
@@ -52002,11 +52009,12 @@ const MEGA_ORT_DBG = {
    koennen deshalb gar nicht durch Haeuser, Wasser oder ueber den Gehweg
    fahren - nicht weil es verboten waere, sondern weil sie dieselben
    Schienen benutzen. */
+let EINSATZ313 = null;      // Feuerwehr, Rettung und Abschleppdienst bei der Arbeit (einsatz313.js)
 const RESP = {
   liste: [],
   naechsteId: 1,
   tickCd: 0,
-  statistik: { angefordert: 0, polizei: 0, ems: 0, feuer: 0, ausgerueckt: 0,
+  statistik: { angefordert: 0, polizei: 0, ems: 0, feuer: 0, abschlepp: 0, ausgerueckt: 0,
                angekommen: 0, erledigt: 0, abgebrochen: 0,
                gesichert: 0, versorgt: 0, ohneHaltepunkt: 0,
                fernAbschluss: 0, aufraeumFehler: 0,
@@ -52033,7 +52041,7 @@ const RESP_NAH = 150, RESP_FERN_AUS = 260;
    beliebig viele Streifenwagen. */
 const RESP_MAX = 2;
 /* Der Loeschzug zaehlt extra: er faehrt nur zu brennenden Wagen, und neben ihm braucht es Rettungswagen und Streife. */
-function respVoll() { let n = 0; for (const q of RESP.liste) if (q.art !== 'feuer') n++; return n >= RESP_MAX; }
+function respVoll() { let n = 0; for (const q of RESP.liste) if (q.art !== 'feuer' && q.art !== 'abschlepp') n++; return n >= RESP_MAX; }
 /* Suchbereich fuer den Halteplatz: so weit vom Ereignis entfernt. */
 /* Halteplatz: nah genug, um dazuzugehoeren, weit genug, um nicht im
    Geschehen zu stehen. Der Rettungswagen stellt sich etwas enger. */
@@ -52096,9 +52104,10 @@ const RESP_FARBEN = {
   polizei: { Topmat: 0x26386b, Bottommat: 0x1c2543, Shoesmat: 0x17171d, Innenmat: 0xa9bcd8 },
   ems:     { Topmat: 0xf4f4f8, Bottommat: 0xc22a28, Shoesmat: 0x17171d, Innenmat: 0xf4f4f8 },
   feuer:   { Topmat: 0x1f2632, Bottommat: 0x1c222c, Shoesmat: 0x101216, Innenmat: 0x2a313d },
+  abschlepp: { Topmat: 0xe06a1c, Bottommat: 0x2a3440, Shoesmat: 0x17171d, Innenmat: 0xd8d2c4 },
 };
 /* Nicht jeder Koerper passt zur Uniform: Streife im Kleid oder Karohemd gibt es nicht. */
-const RESP_KOERPER = { polizei: ['civilian7', 'civilian12'], ems: ['civilian10', 'civilian'], feuer: ['civilian7', 'civilian12'] };
+const RESP_KOERPER = { polizei: ['civilian7', 'civilian12'], ems: ['civilian10', 'civilian'], feuer: ['civilian7', 'civilian12'], abschlepp: ['civilian12', 'civilian7'] };
 
 /* ---- Uniform statt Zufallskleidung ----
    faerbeKleidung() wuerfelt fuer Passanten. Hier stehen die Farben fest,
@@ -52324,19 +52333,19 @@ function respStartAufSpur(halt, spur, zLinie) {
 
 /* ---- Das Einsatzfahrzeug ---- */
 function respBaueWagen(ein, start) {
-  const typ = ein.art === 'feuer' ? { art: 'feuerwehr', laenge: 8.4, breite: 2.3, hoehe: 2.0 } : ein.art === 'ems'
+  const typ = ein.art === 'feuer' ? { art: 'feuerwehr', laenge: 8.4, breite: 2.3, hoehe: 2.0 } : ein.art === 'abschlepp' ? { art: 'abschlepper', laenge: 8.4, breite: 2.3, hoehe: 1.6 } : ein.art === 'ems'
     ? { art: 'rtw', laenge: 5.4, breite: 2.1, hoehe: 1.9 }
     : FAHRZEUGE.find((f) => f.art === 'polizei');
-  const mesh = ein.art === 'feuer' ? UNFALL.wagenBauen() : ein.art === 'ems' ? respBaueRtwMesh() : makeFahrzeugMesh(typ, 0xf0f0f2);
+  const mesh = ein.art === 'feuer' ? UNFALL.wagenBauen() : ein.art === 'abschlepp' ? stadtOptik(() => EINSATZ313.wagenBauen()) : ein.art === 'ems' ? respBaueRtwMesh() : makeFahrzeugMesh(typ, 0xf0f0f2);
   const car = {
     axis: start.achse, lane: start.lane, s: start.s, dir: start.dir,
     sMin: rasterO(start.achse) - 3, sMax: rasterE(start.achse) + 3,
-    speed: ein.art === 'ems' ? 13 : 15,
+    speed: ein.art === 'ems' ? 13 : ein.art === 'abschlepp' ? 11 : 15,
     tempoJetzt: 0, hupCd: 0, typ, mesh,
     vx: 0, vz: 0, hitCd: 0, kurve: 0, kreuzung: null,
     /* Daran erkennt updateCars den Einsatzwagen: er faehrt immer (nicht
        nach Tageszeit), er lenkt gezielt und er hat Vorrang-Verhalten. */
-    notfall: ein.art, notfallEinsatz: ein, sirene: true, blaulichtAn: true,
+    notfall: ein.art, notfallEinsatz: ein, sirene: ein.art !== 'abschlepp', blaulichtAn: true,
   };
   setzeAutoGrenzen(car);
   /* Sofort an die richtige Stelle setzen. updateCars laeuft VOR
@@ -52362,6 +52371,7 @@ function respBaueRtwMesh() {
       new THREE.MeshLambertMaterial({ vertexColors: true }));
     crew.name = 'DistantAmbulanceDriver'; crew.visible = false;  // siehe INSASSEN-REGEL
     vehicle.add(crew); vehicle.userData.insassen = crew;
+    if (EINSATZ313) stadtOptik(() => EINSATZ313.rtw(vehicle));      // Hecktueren zum Oeffnen, Patientenraum
     return vehicle;
   }
   const g = new THREE.Group();
@@ -52745,9 +52755,9 @@ function respIstGesichert(g) {
   return g.webStufe >= 3;
 }
 
-function respStarte(e, art, ziele) {
+function respStarte(e, art, ziele, platz) {
   const nah300=art==='feuer'&&String(e.id).startsWith('motor300-');
-  const halt = (nah300 && respHaltepunktStufe(e.ort,null,15,6,9.5)) || respHaltepunkt(e.ort, null, art);
+  const halt = platz || (nah300 && respHaltepunktStufe(e.ort,null,15,6,9.5)) || respHaltepunkt(e.ort, null, art);
   if(halt&&nah300){halt.motor300=true;halt.stufe??=0}
   if (!halt) { RESP.statistik.ohneHaltepunkt++; return null; }
   if (halt.stufe > 0) RESP.statistik.weiterHalt++;
@@ -52756,7 +52766,7 @@ function respStarte(e, art, ziele) {
     evId: e.id, art,
     ort: { x: e.ort.x, z: e.ort.z },
     zustand: 'ANGEFORDERT',
-    t: 0, wartet: rand(RESP_RUF_ZEIT[0], RESP_RUF_ZEIT[1]) + (art === 'feuer' ? 8 : 0),      // der Held ist zuerst da
+    t: 0, wartet: art === 'abschlepp' ? 1.5 : rand(RESP_RUF_ZEIT[0], RESP_RUF_ZEIT[1]) + (art === 'feuer' ? 8 : 0),      // der Held ist zuerst da
     halt, wagen: null, leute: [],
     ziele: ziele.slice(0, 3),
     schwere: e.schwere,
@@ -52764,13 +52774,13 @@ function respStarte(e, art, ziele) {
   };
   RESP.liste.push(ein);
   RESP.statistik.angefordert++;
-  RESP.statistik[art === 'ems' || art === 'feuer' ? art : 'polizei']++;
-  vorfallMerke(e.ort.x, e.ort.z, e.schwere || 1);
+  RESP.statistik[art === 'ems' || art === 'feuer' || art === 'abschlepp' ? art : 'polizei']++;
+  if (art !== 'abschlepp') vorfallMerke(e.ort.x, e.ort.z, e.schwere || 1);
   /* Kurze Rueckmeldung, aber nur wenn der Spieler ueberhaupt in der
      Naehe ist und tatsaechlich jemand ausrueckt. Kein Marker, keine
      Leiste - die Einsatzkraefte bleiben Weltsimulation. */
   if (Math.hypot(e.ort.x - player.pos.x, e.ort.z - player.pos.z) < 90) {
-    popupScreen(art === 'feuer' ? '🚒 Feuerwehr alarmiert' : art === 'ems' ? '🚑 Rettungsdienst alarmiert'
+    popupScreen(art === 'feuer' ? '🚒 Feuerwehr alarmiert' : art === 'abschlepp' ? '🚛 Abschleppdienst unterwegs' : art === 'ems' ? '🚑 Rettungsdienst alarmiert'
                               : '🚓 Polizei unterwegs');
   }
   return ein;
@@ -52923,6 +52933,7 @@ function updateResponders(dt) {
   if (RESP.tickCd <= 0) { RESP.tickCd = 1.0; respLeckPruefung(); }
   respPruefeVerletzte(dt);
   respPruefeFlucht(dt);
+  if (EINSATZ313) { EINSATZ313.takt(dt, cars); stauLoesen313(dt); }
   for (const c of cars) if (c.notfallWeg) c.notfallWeg += dt;
   for (let i = RESP.liste.length - 1; i >= 0; i--) {
     const ein = RESP.liste[i];
@@ -52951,7 +52962,10 @@ function updateResponders(dt) {
     switch (ein.zustand) {
       case 'ANGEFORDERT': respAnfahrt(ein); break;
       case 'UNTERWEGS':   respUnterwegs(ein, dt); break;
-      case 'ANKUNFT':     respAnkunft(ein, dt); break;
+      case 'ANKUNFT':
+        /* Der Abschlepper arbeitet vom Rangieren bis zur Abfahrt nach eigenem Plan (einsatz313.js) */
+        if (ein.art === 'abschlepp') { const w = EINSATZ313 ? EINSATZ313.vorOrt(ein, dt) : false; if (w !== true) { ein.erledigt = true; ein.zustand = 'ABFAHRT'; ein.t = 0; if (w === false) { if (ein.wagen) ein.wagen.wrack = null; for (const p of ein.leute) p.zustand = 'ZURUECK'; } } break; }
+        respAnkunft(ein, dt); break;
       case 'VOR_ORT':     respVorOrt(ein, dt); break;
       case 'ARBEIT':      respArbeit(ein, dt); break;
       case 'ABFAHRT':     respAbfahrt(ein, dt); break;
@@ -53052,6 +53066,7 @@ function respAnfahrt(ein) {
 function respUnterwegs(ein, dt) {
   const car = ein.wagen;
   if (!car) { ein.zustand = 'FERTIG'; return; }
+  if (ein.art === 'abschlepp' && abschleppDa313(ein, car, dt)) return;
   /* Regelmaessige Probe, nicht nur an Kreuzungen: ein Wagen, der gar
      nicht faehrt, erreicht auch keine Kreuzung und stuende sonst als
      leerer Fahrtenschreiber da. */
@@ -53108,7 +53123,7 @@ function respAnkunft(ein, dt) {
      Nach der vorhandenen Schwere des Ereignisses, nicht nach der Zahl
      der Gegner: ein einzelner Taeter bei einer schweren Lage bindet
      trotzdem mehr Leute als bei einem kleinen Ueberfall. */
-  const anzahl = ein.art === 'ems' || ein.art === 'feuer' ? 2
+  const anzahl = ein.art === 'feuer' ? (EINSATZ313 && !String(ein.evId).startsWith('motor300-') ? 4 : 2) : ein.art === 'ems' ? 2
                : RESP_BESATZUNG[clamp(Math.round(ein.schwere), 1, 4) - 1];
   for (let i = 0; i < anzahl; i++) {
     /* Nicht alle auf denselben Punkt: abwechselnd links und rechts,
@@ -53146,10 +53161,11 @@ function respArbeit(ein, dt) {
           if(!c.markiert279){c.markiert279=true;popupWorld('Bergung · Hilfe benötigt',c.pos,'#ffb456')}
         }
       }
-      if(ein.t<(ein.gross269?23:12))return;
+      if(EINSATZ313?!EINSATZ313.hausFertig(ein,ein.gross269?23:12):ein.t<(ein.gross269?23:12))return;
     }else if (ein.t < 60 && (ein.t < 3 || UNFALL && (UNFALL.brennend(ein.evId) || UNFALL.nachloeschen(ein.evId)))) return;
     respErledige(ein); ein.zustand = 'ABFAHRT'; ein.t = 0; for (const p of ein.leute) { p.zustand = 'ZURUECK'; p.route = null; } return;
   }
+  if (ein.art === 'ems' && EINSATZ313) { const w = EINSATZ313.ems(ein, dt); if (w === 'fort') { ein.zustand = 'ABFAHRT'; ein.t = 0; return; } if (w) return; }
   /* War der Spieler schneller, bleibt nur eine kurze Nachkontrolle. */
   const nurKontrolle = ein.art === 'ems' &&
     !ein.ziele.some((c) => c && c.hilfeBar);
@@ -53259,6 +53275,8 @@ function respAbfahrt(ein, dt) {
 function respPerson(ein, p, dt) {
   const v = p.visual;
   if (!v) return;
+  if (EINSATZ313 && EINSATZ313.person(ein, p, dt)) return;
+  if (v.gelegt && LEUTE) LEUTE.nimmZurueck(v);
   let ziel = null;
   if (p.zustand === 'HIN') {
     ziel = respPersonZiel(ein, p);
@@ -53383,6 +53401,7 @@ function respGehe(p, ziel, dt) {
    Jeder Verweis muss weg: Figuren, Fahrzeug, Lichter, Sirene, der
    reservierte Halteplatz. Sonst waechst die Welt mit jedem Einsatz. */
 function respAufraeumen(ein) {
+  if (EINSATZ313) { EINSATZ313.emsEnde(ein, false); ein.weg313 = true; }
   for (const p of ein.leute) {
     if (p.visual && p.visual.root) scene.remove(p.visual.root);
     p.visual = null;
@@ -53990,6 +54009,28 @@ function wagenZiel(weit, min) {
   return best ? { c: best, ort: new THREE.Vector3(best.mesh.position.x, best.mesh.position.y + .85, best.mesh.position.z) } : null;
 }
 let DYNAMIK224=null;const DYNAMIK_ANBAU=[];
+/* Die gebauten Ladenfronten liegen in Kacheln von 100 m. Nach einem Schnitt hat das neue Netz noch keine Kiste, sie wird hier nachgeholt (sonst blieb der zweite Laden einer Kachel heil stehen). */
+let LADENNETZ313=null,AVENUEN313=null;
+function ladenSchnitt313(b){
+  /* Einmal gesucht und gemerkt: Die Suche geht sonst bei jedem Schnitt durch die ganze Szene */
+  const g=LADENNETZ313?.parent?LADENNETZ313:LADENNETZ313=scene.getObjectByName('Laeden312');if(!g)return;
+  for(const m of g.children){
+    if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();const k=m.geometry.boundingBox;
+    if(k.min.x<b.x1&&k.max.x>b.x0&&k.min.z<b.z1&&k.max.z>b.z0&&window.CITY_DYNAMIK.schneide(THREE,m,b))STAPEL?.entnehme224?.(m);
+  }
+}
+/* Echte Läden hinter aufgebrochenen Fronten (laden313.js): Bilder, Glas und Formen aus dem Spiel */
+function ladenRaeume313(T,e){
+  const L=window.CITY_LADEN312;if(!window.CITY_LADEN313||!L?.liste||!CITY_LOOK?.ladenraumPatch)return null;
+  let glas=null;const farbe=new T.Color();
+  return window.CITY_LADEN313(T,{...e,fronten:L.liste,masse:L.masse,
+    raumStoff:(m,art,seed)=>CITY_LOOK.ladenraumPatch(m,art,seed),
+    rahmen:art=>{farbe.setHex(L.ART[art].f);return [farbe.r*.9+.02,farbe.g*.9+.02,farbe.b*.9+.02]},
+    glas:()=>{if(!glas){glas=CITY_LOOK.innenraumPatch(new T.MeshPhongMaterial({color:0xffffff,transparent:true,depthWrite:false,shininess:60}),'ladenglas313');glas.name='Ladenglas'}return glas},
+    entpacker:()=>window.MeshoptDecoder,
+    datei:()=>fetch('assets/raeume313.bin?v=31300').then(r=>{if(!r.ok)throw new Error('raeume313 '+r.status);return r.arrayBuffer()}),
+    leer:()=>{new T.TextureLoader().load('assets/laeden313-leer.webp?v=31300',t=>{t.generateMipmaps=false;t.minFilter=t.magFilter=T.LinearFilter;CITY_LOOK.LADEN_LEER.value=t})}});
+}
 function dynamikStart224(){
   if(!window.CITY_DYNAMIK||DYNAMIK224)return;
   DYNAMIK224=window.CITY_DYNAMIK.stadt(THREE,{
@@ -53997,13 +54038,31 @@ function dynamikStart224(){
     modell:h=>HAUS_MODELLE.find(m=>m.userData.hausKiste===h),
     frei:m=>STAPEL?.entnehme224?.(m),
     add:addCollider,entferne:kollRaus,boden:groundY,trifft:weltTreffer,
+    laden313:ladenRaeume313,laeden313:ladenSchnitt313,laden313Farben:art=>{const A=window.CITY_LADEN312?.ART?.[art];return A?[A.f,A.s]:null},
     sicht:c=>{VERDECKT?.oeffne224?.(c);renderer.shadowMap.needsUpdate=true},
+    /* Wiederaufbau (bauhof313.js): Bruchstücke aus der Kollision, das ganze Haus wieder hinein */
+    bruchRaus313:c=>{for(const k of colliders.slice())if(k!==c&&k.bau===c&&k.bruch224)kollRaus(k)},
+    rein313:c=>{if(!colliders.includes(c)){addCollider(c);gitterZahl.clear()}},
+    bruch313:i=>BAUHOF313?.bruch(i),platz313:(h,q)=>!!BAUHOF313?.platz(h,q),
+    schatten313:()=>{renderer.shadowMap.needsUpdate=true},
+    warnung313:(h,s,faellt)=>{
+      if(elapsed<(h.warnung313||0))return;h.warnung313=elapsed+(faellt?20:9);const d=Math.hypot(player.pos.x-h.x,player.pos.z-h.z);if(d>90)return;
+      popupWorld(faellt?'EINSTURZ! WEG HIER!':'Das Haus wankt …',new THREE.Vector3(h.x+Math.sign(player.pos.x-h.x)*h.w*.5,Math.min(h.h*.5,7),h.z+Math.sign(player.pos.z-h.z)*h.d*.5),faellt?'#ff6a4d':'#ffc861');
+      trummKlang39('knirsch',faellt?1.5:.9,new THREE.Vector3(h.x,2,h.z));camShake=Math.max(camShake,(faellt?.34:.12)*Math.max(0,1-d/90));
+    },
+    aufbau313:h=>{
+      const a=h.abbau313;if(!a)return;h.abbau313=null;
+      for(const k of a.koll)if(!colliders.includes(k))addCollider(k);gitterZahl.clear();
+      for(const [m,i,M] of a.inst){m.setMatrixAt(i,M);m.instanceMatrix.needsUpdate=true}
+      for(const [p,o,f] of a.ecken){p.array.set(f,o*3);p.needsUpdate=true}
+    },
     abbau257:h=>{
-      const c=h.koll;
+      const c=h.koll,merk=h.abbau313={koll:[],inst:[],ecken:[]};
       for(const obj of colliders.slice()){
         const x=(obj.x0+obj.x1)/2,z=(obj.z0+obj.z1)/2;
         if(obj!==c&&(obj.bau===c||obj.dachProp&&obj.y0>=c.h-.2&&x>=c.x0&&x<=c.x1&&z>=c.z0&&z<=c.z1)){
           if(obj.sicht?.instanz)kamFadeSetze(obj,0);
+          if(!obj.bruch224)merk.koll.push(obj);
           kollRaus(obj);
         }
       }
@@ -54011,6 +54070,7 @@ function dynamikStart224(){
       const weg=new THREE.Matrix4().makeScale(0,0,0).setPosition(h.x,-50,h.z);
       function entferneInstanz(m,i){
         if(!m)return;
+        const alt=new THREE.Matrix4();m.getMatrixAt(i,alt);merk.inst.push([m,i,alt]);
         m.setMatrixAt(i,weg);
         m.instanceMatrix.needsUpdate=true;
       }
@@ -54022,14 +54082,14 @@ function dynamikStart224(){
       for(const t of h.dach257||[]){
         const a=t.geom?.attributes.position;
         if(!a||!t.vn)continue;
+        if(a.array.length===a.count*3)merk.ecken.push([a,t.vo,a.array.slice(t.vo*3,(t.vo+t.vn)*3)]);
         for(let i=0;i<t.vn;i++)a.setXYZ(t.vo+i,h.x,0,h.z);
         a.needsUpdate=true;
       }
     },
     details:b0=>{
-      const laeden=scene.getObjectByName('Laeden312');
-      if(laeden)for(const m of laeden.children)if(m.geometry.boundingBox&&m.geometry.boundingBox.min.x<b0.x1&&m.geometry.boundingBox.max.x>b0.x0&&m.geometry.boundingBox.min.z<b0.z1&&m.geometry.boundingBox.max.z>b0.z0&&window.CITY_DYNAMIK.schneide(THREE,m,b0))STAPEL?.entnehme224?.(m);
-      const schild=scene.getObjectByName('Avenues');
+      ladenSchnitt313(b0);
+      const schild=AVENUEN313?.parent?AVENUEN313:AVENUEN313=scene.getObjectByName('Avenues');
       if(schild)for(const m of schild.layers.mask===0?schild.children:[schild]){
         if(m.isMesh&&window.CITY_DYNAMIK.schneide(THREE,m,b0))STAPEL?.entnehme224?.(m);
       }
@@ -54093,7 +54153,7 @@ function dynamikStart224(){
   });
   if(window.CITY_GEWALT39&&window.CITY_BRUCH39)GEWALT39=window.CITY_GEWALT39(THREE,{szene:scene,stadt:DYNAMIK224,haeuser:()=>HAUS_KISTEN,bauart:window.CITY_BRUCH39.bauart,nutzung:window.CITY_BRUCH39.nutzung,
     rauch:()=>RAUCH39,spar:()=>EINST.grafik==='niedrig'||istTouch,strom:stromWeg39,brand:(q,k)=>brandLegen39(q,k,34),klang:trummKlang39});
-  DYNAMIK224.laden();
+  DYNAMIK224.laden();bauhofStart313();
   /* Alles einmal vorbereiten, solange der Ladebildschirm steht */
   rauchStart39();stadtOptik(()=>{
     const r=RAUCH39?.bereit(),m=GEWALT39?.bereit(),s=FAHREN?.schrott39?.bereit();if(s)scene.add(s);DYNAMIK224.bereit39?.();
@@ -54102,6 +54162,23 @@ function dynamikStart224(){
 }
 /* ---- Zerstörung 3.9: Staub und Rauch, Wirkung je Kraft, Brände, Stromausfall ----
    rauch39.js zeichnet, gewalt39.js entscheidet, bruch39.js baut Räume und Einstürze. */
+/* ---- Wiederaufbau 3.13 (bauhof313.js) ---- */
+let BAUHOF313=null;const _bhF=new THREE.Frustum(),_bhM=new THREE.Matrix4(),_bhB=new THREE.Box3();
+function bauhofStart313(){
+  if(!window.CITY_BAUHOF313||BAUHOF313)return;
+  BAUHOF313=window.CITY_BAUHOF313(THREE,{szene:scene,stadt:DYNAMIK224,haeuser:()=>HAUS_KISTEN,spieler:()=>player.pos,add:k=>{addCollider(k);gitterZahl.clear()},raus:kollRaus,
+    spar:()=>EINST.grafik==='niedrig'||istTouch,hoehe:h=>Math.max(h.h,h.aufstockung||0)+.6,
+    sichtbar:h=>{_bhF.setFromProjectionMatrix(_bhM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));_bhB.min.set(h.x-h.w/2-1,0,h.z-h.d/2-1);_bhB.max.set(h.x+h.w/2+1,h.h+2,h.z+h.d/2+1);return _bhF.intersectsBox(_bhB)},
+    kampf:h=>enemies.some(e=>!e.dead&&Math.abs(e.pos.x-h.x)<h.w/2+22&&Math.abs(e.pos.z-h.z)<h.d/2+22),
+    besetzt:h=>RESP.liste.some(e=>e.zustand!=='ABFAHRT'&&Math.hypot(e.ort.x-h.x,e.ort.z-h.z)<Math.max(h.w,h.d)/2+16),
+    schuttFrei:c=>{for(const k of colliders.slice())if(k!==c&&k.bau===c&&k.bruch224)kollRaus(k)},
+    staub:(q,n)=>{RAUCH39?RAUCH39.staub(q,{n:3+n,groesse:1.1,dauer:2.2,dichte:.38,hoch:.7}):staubWolke(q,2.4,.4)},
+    truemmer:(q,v)=>{RAUCH39?.brocken(q,{x:v.x,y:2,z:v.z},{n:10,groesse:.34,farben:[0x9aa2a8,0xb58a55,0x2f7f67],platten:.6,dauer:14});trummKlang39('bruch',.6,q)},
+    klang:q=>{const l=klangLage(q.x,q.z,46);if(l.v<.03)return;const p={aussen:true,pan:l.pan};if(Math.random()<.55){for(let j=0;j<3;j++){SFX.tone(1150+Math.random()*420,.05,'triangle',.05*l.v,.8,{...p,bei:j*.19});SFX.noise(.03,.05*l.v,2600,{...p,bei:j*.19})}}else SFX.noise(.42,.05*l.v,1900,p)},
+    melde:(h,art)=>{if(Math.hypot(player.pos.x-h.x,player.pos.z-h.z)<75)popupWorld(art===3?'Der Wiederaufbau beginnt':'Der Bautrupp ist da',new THREE.Vector3(h.x,5,h.z),'#9fe0c0')},
+    fertig:h=>{if(Math.hypot(player.pos.x-h.x,player.pos.z-h.z)<75)popupWorld('Wieder aufgebaut',new THREE.Vector3(h.x,6,h.z),'#9fe0c0')}});
+  BAUHOF313.einlesen();
+}
 let RAUCH39=null,GEWALT39=null;
 const BRAENDE39=[],STROM39=[];
 function rauchStart39(){
@@ -59669,7 +59746,7 @@ function kraefteEinrichten() {
     wucht: (e,x,z,k,h)=>!!(WUCHT310&&WUCHT310.stoss(e,x,z,k,h)), schlag310: WUCHT310,
     boden: groundY, koerper: collideBody, trifft: (von,nach)=>{const t=weltTreffer(von,nach);return DYNAMIK224?.moebelStrahl?.(von,nach,t,kameraKastenTreffer)??t}, frei: freieSicht, wagenZiel, wagenTreffer, materialTreffer:(q,k)=>{if(FILM?.an)return;const f=DYNAMIK224?.strahl(q,k);if(GEWALT39&&elapsed>=(HAUS_TAKT39.laser||0)){HAUS_TAKT39.laser=elapsed+.07;GEWALT39.schlag(q,'laser',k>1?1.6:1)}return f},hausSchlag:(q,art,k)=>!FILM?.an&&hausSchlag39(q,2,k,art), innen: () => unterTage() || MISSION_INTERIOR.active, traegt: () => !!(AUFTRAG && MISSION.art === 'auftrag' && MISSION.daten && MISSION.daten.phase === 'flug'), hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), heilen: () => { player.hp = Math.min(CFG.playerHP, player.hp + 40); popupWorld('+40', player.pos, '#86ffb0'); if (SFX.perfekt) SFX.perfekt(); }, voll: () => player.hp >= CFG.playerHP - .5 ? 'Volle Gesundheit' : null,
     /* SCHATTEN taucht aus dem Rauch auf: was beim Haupthelden das Netz tut, tut hier jede Kraft. */
-    schaden: (e, d, a) => { if (e.schatten && e.schatten.fenster > 0) schattenNetz(e); damageEnemy(e, d, a); }, brichAb: brichAngriffAb, funken: treffEffekt, hand: heroHandPos,
+    schaden: (e, d, a) => { if (e.schatten && e.schatten.fenster > 0) schattenNetz(e); damageEnemy(e, d, a); }, brichAb: (e) => { if (SCHLACHT310 && SCHLACHT310.haeltStand(e) && Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) > 3.3) return; brichAngriffAb(e); }, funken: treffEffekt, hand: heroHandPos,
     staub: (p, g) => staubWolke(p, g, p.y), bruch: bruchStart, popup: popupScreen, halt: hitstop, ruck: (s) => { camShake = Math.max(camShake, s); },
     grenzen() {
       player.pos.x = clamp(player.pos.x, WESTUFER ? WESTUFER.minX : SPIEL_X0, SHORE_X1 - 5);
@@ -59680,7 +59757,7 @@ function kraefteEinrichten() {
     landeBild: () => { player.landT = .3; heldBewegung('land', .55); }, schlagBild: () => heldBewegung('stampfen', .6) });
   KRAFT.kobalt = stadtOptik(() => window.CITY_KOBALT(THREE, mit('kobalt')));
   if (window.CITY_ORKAN) KRAFT.orkan = stadtOptik(() => window.CITY_ORKAN(THREE, mit('orkan')));
-  if (window.CITY_SEHNE) KRAFT.sehne = stadtOptik(() => window.CITY_SEHNE(THREE, mit('sehne')));
+  if (window.CITY_SEHNE) KRAFT.sehne = stadtOptik(() => window.CITY_SEHNE(THREE, Object.assign(mit('sehne'), { ringt: () => !!(BOSSARENA310 && BOSSARENA310.probe) })));
   if (window.CITY_BASALT) KRAFT.basalt = stadtOptik(() => window.CITY_BASALT(THREE, Object.assign(mit('basalt'), { heber: wagenHeber(), visual: () => heroVisual, film: () => FILM, linse: () => (REGIE ? REGIE.bild.film : null), wackeln: () => camShake, fertig: () => { heldKnoepfe(); updateHUD(); },
     bergHaut: () => Promise.all([HELDEN.naehe('basaltberg', 'assets/held-basaltberg.glb'), HELDEN.naehe('basalt', HELDEN.held('basalt').datei)]).then((h) => ({ berg: h[0], anzug: h[1] })), gefahr: () => !!bossAktiv || enemies.some((e) => !e.dead && (e.state === 'chase' || e.state === 'attack') && e.pos.distanceTo(player.pos) < 24),
     bergNein: () => player.dead || !FILM || FILM.an || HELDEN.laedt || FINISHER && FINISHER.an || WECHSEL && (WECHSEL.D || WECHSEL.E) || HELFER && HELFER.beschaeftigt() || LEUTE && LEUTE.szene || player.haeltGegner || KRAFT.basalt.traegt || KRAFT.basalt.griff ? 'Gerade nicht' : typeof imAuto === 'function' && imAuto() || metroBesetzt() || player.kabine ? 'Erst aussteigen' : MISSION_INTERIOR.active || MISSION_INTERIOR.phase || BASE && (BASE.beschaeftigt() || BASE.innen) ? 'Hier drin ist zu wenig Platz' : KRAFT.basalt.flug || !player.onGround || player.state !== 'ground' || inWater(player.pos.x, player.pos.z) ? 'Dafür braucht er festen Boden' : null,
@@ -59728,7 +59805,7 @@ function unfallEinrichten() {
     ort: () => player.pos, held: () => HELDEN ? HELDEN.jetzt : 'haupt', hand: (out) => heroHandPos(out, 'R'), popup: popupScreen, hell: () => 1 - .68 * clamp(window.__nachtMass || 0, 0, 1), sichtbar: (x, z) => Math.hypot(x - player.pos.x, z - player.pos.z) < 26 || (STROM ? STROM.sichtbar(x, z, 160) : evImBlick(x, z)),
     lebt: (e) => EV.liste.includes(e), lkw: () => { const t = FAHRZEUGE.find((f) => f.art === 'lkw'); return stadtOptik(() => makeFahrzeugMesh(t, 0xb3161b)); }, lege: (v, Q, ort, blick, g) => LEUTE.lege(v, Q, ort, blick, g),
     gut: (p) => { lerne(120, 'Feuer gelöscht!', p); setzeRuf(2); }, geste: (p, wer) => { if (STIMMEN) STIMMEN.sag('feuer'); player.facing = Math.atan2(p.x - player.pos.x, p.z - player.pos.z); player.vel.set(0, 0, 0); if (wer === 'haupt' && heroVisual.attackOneShot) heroVisual.attackOneShot(0, 'wurf', .9); },
-    erneuern: wagenErneuern39,
+    erneuern: wagenErneuern39, mehr: () => EINSATZ313 ? EINSATZ313.hindernisse() : [], holen: wracksHolen313,
     netz: (z) => { const h = heroHandPos(V3(0, 0, 0), Math.random() < .5 ? 'R' : 'L'); flashWebShot(h, z, 'R', false); netzKlatscher(z); SFX.web(); },
     pfeil: (ziel, fn) => { const K = KRAFT.sehne; if (!K || !K.schuetze || !K.schuetze.schuss || K.schuetze.auftrag) { fn(); return; } K.zielE = null; K.zielOrt = ziel.clone(); K.schuetze.schuss({ d: .10, eile: 2.0, halt: .30, fn: (ort) => { const h = ort && ort.clone ? ort.clone() : heroHandPos(V3(0, 0, 0), 'L'); if (SFX.ton) SFX.ton('wusch', { v: .5 }); flugPfeil(h, ziel, fn); } }); },
     puff: (p) => { treffEffekt(p, 1.6, 0xf6f4ea); laut(p, 60, (v, pan) => SFX.noise(.4, .16 * v, 0, { tp: 1400, aussen: true, pan })); },
@@ -59736,6 +59813,77 @@ function unfallEinrichten() {
     wumm: (p) => laut(p, 120, (v, pan) => { SFX.noise(.5, .30 * v, 0, { tp: 520, aussen: true, pan }); SFX.tone(62, .5, 'sine', .28 * v, .5, { aussen: true, pan }); }),
     zisch: (p) => laut(p, 60, (v, pan) => { SFX.noise(.62, .085 * v, 2400, { aussen: true, pan }); SFX.noise(.62, .05 * v, 0, { tp: 900, aussen: true, pan }); }) });
   if (window.__WEBHERO_TEST__) window.__UNFALL = UNFALL;
+  einsatzEinrichten313();
+}
+/* ---- Feuerwehr, Rettung und Abschleppdienst bei der Arbeit (einsatz313.js) ---- */
+function einsatzEinrichten313() {
+  if (EINSATZ313 || !window.CITY_EINSATZ313 || !UNFALL || !LEUTE) return;
+  const laut = (p, w, fn) => { const l = klangLage(p.x, p.z, w); if (l.v > .02) fn(l.v, l.pan); };
+  EINSATZ313 = window.CITY_EINSATZ313(THREE, { szene: scene, optik: stadtOptik, boden: groundY, zeit: () => elapsed, unfall: () => UNFALL, schneide: window.CITY_DYNAMIK && window.CITY_DYNAMIK.schneide ? (m, b, innen) => window.CITY_DYNAMIK.schneide(THREE, m, b, innen) : null,
+    lkw: () => { const t = FAHRZEUGE.find((f) => f.art === 'lkw'); return makeFahrzeugMesh(t, 0xd9691a); }, lege: (v, Q, ort, blick, g) => LEUTE.lege(v, Q, ort, blick, g), zurueck: (v) => LEUTE.nimmZurueck(v), funken: (p) => treffEffekt(p, .5, 0xffd08a),
+    umweg: (ein, p, ziel) => { const q = { pos: p.pos, einsatz: ein }; return respUmDenWagen(q, ziel); }, person: (ein, x, z, r) => respBauePerson(ein, x, z, r), loesen: (c) => VERKEHR.loesen(c), raeder: (m, v, dt) => { if (CITY_LOOK) CITY_LOOK.updateCar(m, v, dt); },
+    mitte: (c) => { const p = c.mesh.position; return c.axis === 'x' ? V3(p.x, 0, rasterLinieNah(p.z, querAchse('x'))) : V3(rasterLinieNah(p.x, querAchse('z')), 0, p.z); },
+    frei: (p, weit, ich, wrack, eng) => !cars.some((c) => { if (c === ich || c === wrack || c.aus || c.wrack || c.park300 || c.parkt || !c.mesh) return false; const q = c.mesh.position, x = ich.axis === 'x'; return Math.abs((x ? q.x : q.z) - (x ? p.x : p.z)) < weit && Math.abs((x ? q.z : q.x) - (x ? p.z : p.x)) < (eng ? 1.8 : 5.2); }),
+    verkehr: (ich, wrack) => cars.filter((c) => c !== ich && c !== wrack && !c.aus && !c.wrack && !c.park300 && !c.parkt && c.mesh).map((c) => ({ ort: c.mesh.position, tempo: c.tempoJetzt, halb: (c.typ ? c.typ.laenge : 4.4) / 2 })),
+    autoBei: (p, r) => cars.some((c) => { if (c.aus || !c.mesh) return false; const b = carAABB(c); return p.x > b.x0 - r && p.x < b.x1 + r && p.z > b.z0 - r && p.z < b.z1 + r; }),
+    schlange: (ich, wrack) => cars.filter((c) => c !== ich && c !== wrack && !c.aus && c.mesh && !c.park300 && !c.parkt).map((c) => { const d = laengsZu313(ich, c.mesh.position); return Math.abs(d.q) < 1.7 && d.s > 1 ? d.s - (c.typ ? c.typ.laenge : 4.4) / 2 : null; }).filter((s) => s !== null),
+    starte: (c) => { if (RESP.liste.filter((q) => q.art === 'abschlepp').length || Math.hypot(c.mesh.position.x - player.pos.x, c.mesh.position.z - player.pos.z) > 190) return null; const h = abschleppHalt313(c); return h ? respStarte({ id: 'abschlepp-' + RESP.naechsteId, ort: c.mesh.position.clone(), schwere: 1, gegner: [], zivilisten: [] }, 'abschlepp', [], h) : null; },
+    verladen: (c, J) => { for (const S of UNFALL.liste) S.wracks = S.wracks.filter((q) => q !== c); c.wrack = null; wagenZurueck313(c); }, einfaedeln: (c, m) => { const X = c.axis === 'x'; c.s = X ? m.position.x : m.position.z; c.kurve = 3; c.sanft = 3; c.fed = null; c.quer = 0; c.um = null; c.tempoJetzt = 0; },
+    griff: (c) => { if (FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(c.mesh); c.mesh.visible = true; }, erledige: respErledige, sag: (t, p) => popupWorld(t, p, '#9fe8b0'),
+    zivilFrei: ziviFrei313, eingeklemmt: (e) => civilians.some((c) => c.eventRolle === 'eingeklemmt' && c.eventId === e.id && c.hilfeBar), braende: () => BRAENDE39.map((B) => B.F), stelleOffen: (id) => UNFALL.liste.some((S) => S.e.id === id),
+    imBild: (p) => evImBlick(p.x, p.z), sirene: (p, f) => laut(p, 170, (v, pan) => { if (SFX.sirene) SFX.sirene(f, .055 * v * v, pan); }),
+    freiPlatz: (p, von) => { const d = V3(von.x - p.x, 0, von.z - p.z), l = d.length() || 1; for (let i = 0; i < 14 && i * .7 < l; i++) { const x = p.x + d.x / l * i * .7, z = p.z + d.z / l * i * .7; if (!collidersNear(x, z).some((c) => c.h > .45 && (c.y0 || 0) < 1.6 && x > c.x0 - .4 && x < c.x1 + .4 && z > c.z0 - .4 && z < c.z1 + .4)) return V3(x, 0, z); } return p; },
+    ton: (art, p) => laut(p, 70, (v, pan) => { const a = { aussen: true, pan }; if (art === 'piep') SFX.tone(1180, .30, 'square', .030 * v, 1, a); else if (art === 'hydraulik') { SFX.noise(.5, .05 * v, 0, { tp: 620, ...a }); SFX.tone(92, .5, 'sawtooth', .030 * v, 1.04, a); } else if (art === 'winde') { SFX.tone(168, .32, 'sawtooth', .026 * v, 1.0, a); SFX.noise(.30, .03 * v, 900, a); } else if (art === 'tuer') { SFX.noise(.09, .10 * v, 0, { tp: 700, ...a }); SFX.tone(120, .1, 'sine', .10 * v, .6, a); } else if (art === 'spreizer') { SFX.noise(.45, .06 * v, 1500, a); SFX.tone(74, .45, 'sawtooth', .05 * v, 1.1, a); } else if (art === 'zisch') { SFX.noise(.62, .085 * v, 2400, a); SFX.noise(.62, .05 * v, 0, { tp: 900, ...a }); } }) });
+  if (window.__WEBHERO_TEST__) window.__EINSATZ = EINSATZ313;
+}
+/* Steht der Abschlepper schon direkt hinter dem Wrack, arbeitet er von dort. Liegt etwas dazwischen, wartet er. */
+function laengsZu313(car, p) { const X = car.axis === 'x'; return { s: ((X ? p.x : p.z) - car.s) * car.dir, q: (X ? p.z : p.x) - car.lane }; }
+function abschleppDa313(ein, car, dt) {
+  const J = ein.abschlepp; if (!J || !J.c.mesh || car.bogen) return false; const w = laengsZu313(car, J.c.mesh.position); if (!(w.s > 4 && w.s < 24) || Math.abs(w.q) > 5 || car.tempoJetzt > .35) { ein.fest313 = 0; return false; }
+  for (const c of cars) { if (c === car || c === J.c || c.aus || !c.mesh || c.wrack && !(c.notfall)) continue; const d = laengsZu313(car, c.mesh.position); if (d.s > 1 && d.s < w.s && Math.abs(d.q) < 1.6) { ein.fest313 = 0; return false; } }
+  if ((ein.fest313 = (ein.fest313 || 0) + dt) < 2.5) return false;
+  Object.assign(ein.halt, { s: car.s, x: car.mesh.position.x, z: car.mesh.position.z, lane: car.lane, achse: car.axis }); car.notfallHalt = car.s; ein.zustand = 'ANKUNFT'; ein.t = 0; RESP.statistik.angekommen++; return true;
+}
+/* Wer lange hinter einem Wrack steht und nicht vorbeikommt, dreht um. Sonst kommt auch der Abschlepper nicht durch. */
+let stau313 = 0;
+function stauLoesen313(dt) {
+  if ((stau313 -= dt) > 0) return; stau313 = 1; const l = cars.filter((c) => (c.wrack || c.kaputt) && !c.notfall && !c.aus && c.mesh); if (!l.length) return;
+  for (const c of cars) {
+    if (c.aus || c.wrack || c.kaputt || c.notfall || c.notfallWeg || c.held || c.flucht || c.parkt || c.park300 || c.manoever || c.taxiHalt || c.bogen || c.um || c.schub || c.eventId || !(c.tempoJetzt < .25) || !c.mesh || c.typ && /bus|lkw/.test(c.typ.art)) { if (c.stau313) c.stau313 = 0; continue; }
+    const vor = l.some((w) => { const d = laengsZu313(c, w.mesh.position); return d.s > 2.5 && d.s < 34 && Math.abs(d.q) < 2.6; }); if (!vor) { c.stau313 = 0; continue; }
+    if ((c.stau313 = (c.stau313 || 0) + 1) > 7 && Math.abs(c.quer || 0) < .4 && fluchtWende(c, true)) c.stau313 = 0;
+  }
+}
+/* Halteplatz fuer den Abschlepper: dieselbe Strassenseite wie das Wrack, ein Stueck dahinter, sonst davor */
+function abschleppHalt313(c) {
+  const p = c.mesh.position, L = (c.typ ? c.typ.laenge : 4.4) / 2;
+  for (const achse of [c.axis || 'x', c.axis === 'x' ? 'z' : 'x']) {
+    const qa = querAchse(achse), quer = achse === 'x' ? p.z : p.x, laengs = achse === 'x' ? p.x : p.z, linie = rasterLinieNah(quer, qa); if (Math.abs(linie - quer) > 10) continue;
+    for (const seite of quer >= linie ? [1, -1] : [-1, 1]) {
+      const mitten = spurMitten(qa, linie, seite); if (!mitten.length) continue; const lane = mitten.reduce((a, b) => Math.abs(a - quer) < Math.abs(b - quer) ? a : b); if (Math.abs(lane - quer) > 4.4) continue; const fahrt = spurSeite(qa, lane > linie ? 1 : -1);
+      const geht = (s) => { const k = Math.round((s - rasterO(achse)) / PITCH); if (Math.abs(s - (rasterO(achse) + k * PITCH)) < 4.5 || s < rasterO(achse) - 1 || s > rasterE(achse) + 1) return false; const x = achse === 'x' ? s : lane, z = achse === 'x' ? lane : s; return !(x < RAND_X0 || x > RAND_X1 || z < PROM_Z0 || z > PROM_Z1 || x > AUTO_X_MAX || inWater(x, z) || onBridge(x, z) || inGebaeude(x, z)); };
+      for (const ab of [-(L + 13.6), -(L + 15.5), L + 11.5, L + 14]) { const s = laengs + fahrt * ab; if (!geht(s)) continue; return { achse, lane, s, x: achse === 'x' ? s : lane, z: achse === 'x' ? lane : s, dir: fahrt, d: Math.abs(ab), stufe: 0 }; }
+    }
+  }
+  return null;
+}
+/* Alle Wracks einer Unfallstelle nacheinander holen, das vorderste zuerst */
+function wracksHolen313(S) {
+  if (!EINSATZ313) return false; const l = S.wracks.slice(), A = l[0]; if (!A) return false; const X = A.axis === 'x'; l.sort((a, b) => ((X ? b.mesh.position.x - a.mesh.position.x : b.mesh.position.z - a.mesh.position.z)) * A.dir);
+  const naechster = () => { const c = l.shift(); if (!c) { S.schlepp = false; return; } EINSATZ313.holen(c, { fertig: (gut) => { if (gut) naechster(); else S.schlepp = false; } }); }; naechster(); return true;
+}
+/* Das Wrack ist verladen. Der Wagen selbst bekommt ein neues Blech und faehrt anderswo weiter. */
+function wagenZurueck313(c) {
+  if (c.park300 || c.ausPark || c.wegwerf) { if (c.ausPark) c.ausPark.belegt = false; if (FIGUREN && FIGUREN.autoVergiss) FIGUREN.autoVergiss(c.mesh); scene.remove(c.mesh); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); return; }
+  c.schaden300 = null; c.aufgeladen300 = false; c.eventId = null; c.unfall = false; c.held = null; c.leer = false; c.schub = null; wagenErneuern39(c); setzeAutoGrenzen(c);
+  for (let i = 0; i < 24; i++) { const s = c.sMin + 12 + Math.random() * Math.max(1, c.sMax - c.sMin - 24), x = c.axis === 'x' ? s : c.lane, z = c.axis === 'x' ? c.lane : s; if (Math.hypot(x - player.pos.x, z - player.pos.z) < 110 && i < 20) continue; c.s = s; c.mesh.position.set(x, 0, z); c.mesh.rotation.set(0, c.axis === 'x' ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), 0); c.tempoJetzt = 0; c.kreuzung = null; break; }
+}
+/* Patient wieder frei: entlassen in einer anderen Strasse, oder er steht hier auf */
+function ziviFrei313(c, weit) {
+  const r = c.visual && c.visual.root; c.sturz = null; c.auf = null; c.hilfeBar = false; c.hp = 20; if (r) { r.visible = true; r.rotation.order = 'XYZ'; r.rotation.set(0, c.facing || 0, 0); }
+  if (!weit) { c.pos.y = groundY(c.pos.x, c.pos.z, 2); c.state = 'hurt'; c.hurtT = 1.2; return; }
+  baueGehnetz(); let ort = null; for (let i = 0; i < 60; i++) { const k = GEH.knoten[Math.floor(Math.random() * GEH.knoten.length)]; if (!k) continue; const d = Math.hypot(k.x - player.pos.x, k.z - player.pos.z); if (d > 75 && d < 240 && !evImBlick(k.x, k.z)) { ort = k; break; } }
+  c.eventId = null; c.eventRolle = null; if (ort) ziviVersetzen(c, ort.x, ort.z); else { c.pos.y = groundY(c.pos.x, c.pos.z, 2); c.state = 'walk'; }
 }
 function rettungEinrichten() {
   if (RETTUNG || typeof window === 'undefined' || !window.CITY_RETTUNG || !HELDEN || !LEUTE) return;
@@ -59821,6 +59969,7 @@ function arenaEinrichten310() {
     wand: (q, k) => { if (GEWALT39) GEWALT39.schlag(q, 'wucht', clamp(k, .3, 1.4)); }, knall(q, klein) { RAUCH39?.staub(q, { n: 9, groesse: 1.5, tempo: 4, dauer: 2.4, dichte: .7, hoch: 2.4, russ: .75, feuer: klein ? .4 : 1.6 }); camShake = Math.max(camShake, .4 * laut(q, 50)); TON.krach(laut(q, 70)); staubWolke(q, 2.2, q.y - .5); if (!klein) wagenTreffer(q, 2.6, .8, 'spreng', true); if (!klein) RAUCH39?.saeule({ x: q.x, y: q.y, z: q.z }, { breit: .7, kraft: .6, russ: .9, feuer: .4, dauer: 9 }); },
     druck: (q, w, v, h, d, ohne) => WUCHT310.druck(q, w, v, h, d, ohne ? { ohne: new Set([ohne]) } : undefined), stoss: (q, r) => { MANOEVER?.ring?.(q, r, 0xffd9a0); staubWolke(q, 2.6, q.y); bruchStart(q, 1.3); }, geschafft: () => { popupScreen('Ausgewichen!'); lerne(40, '', player.pos); if (MANOEVER) MANOEVER.gib(.35); }, lohn: () => { lerne(150, '', player.pos); if (MANOEVER) MANOEVER.gib(1); if (RADIO) RADIO.sieg?.(); },
     trifftHeld(n, von, stoss, w) { if (player.iFrames > 0 && !BOSSARENA310.immer) return; player.iFrames = 0; damagePlayer(n, von); if (player.dead || !stoss) return; const dx = player.pos.x - von.x, dz = player.pos.z - von.z, a = w === undefined ? Math.atan2(dx, dz) : w; player.attack = null; player.vel.set(Math.sin(a) * stoss, 5.5, Math.cos(a) * stoss); player.onGround = false; player.state = 'air'; player.iFrames = Math.max(player.iFrames, .6); camShake = Math.max(camShake, .4); },
+    heldBild: () => { const h = HELDEN.held(HELDEN.jetzt); return { name: h.name, farbe: h.farbe }; }, schlagTaste: () => touchAktiv ? 'SCHLAG' : padAktiv ? 'X' : 'KLICK',
     bereit: () => player.state === 'ground' && !player.dead && !player.haeltGegner && !player.haeltObjekt && !player.duell && !player.platform && !player.symAn && !(FINISHER && FINISHER.an) && !ENTFESSELT310.an && !(GANGKAMPF && GANGKAMPF.fest) && !(RUESTUNG && RUESTUNG.an()) && !(typeof imAuto === 'function' && imAuto()) && !MISSION_INTERIOR.active && !(WECHSEL && (WECHSEL.D || WECHSEL.E)) && !(HELFER && HELFER.beschaeftigt()) && !(UEBUNG && UEBUNG.an) }));
   if (window.__WEBHERO_TEST__) window.__BOSSARENA310 = BOSSARENA310;
 }
@@ -59838,6 +59987,7 @@ function entfesseltEinrichten310() {
     wand: (q) => { DYNAMIK224?.strahl?.(q, 2); if (GEWALT39 && elapsed >= (HAUS_TAKT39.laser || 0)) { HAUS_TAKT39.laser = elapsed + .07; GEWALT39.schlag(q, 'laser', 1.6); } }, wandHieb: (q, k) => { if (GEWALT39) GEWALT39.schlag(q, 'fels', k); },
     fenster(p, weit) { if (!GEWALT39) return; let n = 0; const da = new Set(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of collidersNear(p.x + i * weit * .8, p.z + j * weit * .8)) { if (c.klein || c.parkAuto || c.h < 8 || (c.y0 || 0) > 2 || da.has(c) || n > 7) continue; da.add(c); const x = clamp(p.x, c.x0, c.x1), z = clamp(p.z, c.z0, c.z1), d = Math.hypot(p.x - x, p.z - z); if (d > weit || d < 1) continue; n++; for (const h of [2.2, 5.6]) megaSpaeter.push({ t: .04 + n * .07 + h * .02, f: () => GEWALT39.schlag(V3(x, h, z), 'sturm', .8) }); } },
     wandBei: (x, y, z, r) => wandBei310(x, y, z, r),
+    bogen: (C) => { if (KRAFT.sehne) KRAFT.sehne.fremd = C; }, bogenOrt: (z) => { const S = KRAFT.sehne && KRAFT.sehne.schuetze; return S && S.bogen.visible ? z.copy(S.griff) : heroHandPos(z, 'L'); },
     faden() { const m = makeWebStrand(); m.visible = false; return { lege(a, b, hang, an) { m.visible = an > .02; if (m.visible) { placeStrand(m, a, b, hang, 1.15); m.material.opacity = 1; } }, weg() { m.visible = false; } }; },
     grenzen() { player.pos.x = clamp(player.pos.x, WESTUFER ? WESTUFER.minX : SPIEL_X0, SHORE_X1 - 5); player.pos.z = clamp(player.pos.z, NY && player.pos.x < NY.ost ? NY.norden : SPIEL_Z0, SPIEL_Z1); if (inWater(player.pos.x, player.pos.z)) haltenImGebiet(player.pos); },
     himmel(k, s) { if (typeof document === 'undefined') return; if (!dunkel) { dunkel = document.createElement('div'); dunkel.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;background:radial-gradient(ellipse at 50% 55%,rgba(20,18,46,.18) 0%,rgba(8,8,26,.72) 85%)'; hud.insertBefore(dunkel, hud.firstChild); } dunkel.style.opacity = k; megaSpaeter.push({ t: s, f: () => { dunkel.style.opacity = 0; } }); },
@@ -59851,7 +60001,7 @@ function schlachtEinrichten310() {
   if (!window.CITY_SCHLACHT310 || SCHLACHT310 || /[?&]schlacht=aus/.test(window.location ? window.location.search : '')) return;
   const frei = (x, z, r) => { if (!imGebiet(x, z) || inWater(x, z)) return false; for (const c of collidersNear(x, z)) { if (c.y0 > 2.2) continue; if (x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r && c.h > .5) return false; } return true; };
   const laut = (p, w) => clamp(1 - Math.hypot(p.x - player.pos.x, p.z - player.pos.z) / w, 0, 1), schluss = () => { MISSION.art = null; MISSION.daten = null; setzeBeacon(null); hideObjective(); };
-  SCHLACHT310 = window.CITY_SCHLACHT310(THREE, { player, enemies, szene: scene, optik: stadtOptik, hud: () => hud, linien: rasterLinien, boden: groundY, platz: frei, grafik: () => EINST.grafik, melde: popupScreen,
+  SCHLACHT310 = window.CITY_SCHLACHT310(THREE, { deckungWeg: (e) => { if (e.deckung) deckungLoesen(e); }, player, enemies, szene: scene, optik: stadtOptik, hud: () => hud, linien: rasterLinien, boden: groundY, platz: frei, grafik: () => EINST.grafik, melde: popupScreen,
     stand: () => (PROG.schlacht && typeof PROG.schlacht === 'object' ? PROG.schlacht : PROG.schlacht = {}), imBild: (x, z) => evImBlick(x, z), brichAb: brichAngriffAb, warnfarbe: (e) => { const q = e.warn && e.warn.children[0]; if (q && q.material) q.material.color.setHex(0xff912e); },
     name: (x, z) => { const av = Math.round((175 - x) / PITCH) + 1, st = 42 - Math.round((z - 25) / PITCH); return av + '. Avenue, Ecke ' + st + '. Straße'; },
     haeuser: (x, z, r) => { const l = new Set(); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of collidersNear(x + i * r, z + j * r)) if (!c.klein && !c.parkAuto) l.add(c); return l; },
@@ -60946,7 +61096,8 @@ function simuliere(dt) {
   if (KRAFT.sehne) KRAFT.sehne.vorher();       // Bogenhaltung vom letzten Bild zuruecknehmen
   heldFlussVor();
   if (FAHREN && welt) FAHREN.schritt(dt);
-  if(welt && (DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length||DYNAMIK224?.folgen.length||DYNAMIK224?.vorbereitung.length))DYNAMIK224.takt(dt);
+  if(welt && (DYNAMIK224?.flugteile.length||DYNAMIK224?.stuerze.length||DYNAMIK224?.folgen.length||DYNAMIK224?.vorbereitung.length||DYNAMIK224?.wanken.length))DYNAMIK224.takt(dt);
+  if(welt&&BAUHOF313&&!FILM?.an)BAUHOF313.takt(dt);
   if(welt)zerstoerungTakt39(dt);
   updatePlayer(dt);
   if(welt){metroGrenzen(dt);metroBedienung(dt);}

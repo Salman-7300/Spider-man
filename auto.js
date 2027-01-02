@@ -480,6 +480,11 @@
       for(const [c,w] of verkehr224){
         if(c.held){uebernehmen224(c);continue}
         if(!c.mesh||c.aus||!o.cars.includes(c)){loescheMotor(w);verkehr224.delete(c);continue}
+        /* Liegengeblieben: Nach einer Weile kommt der Abschlepper (einsatz313.js) */
+        if(c.kaputt&&!w.brand300&&!w.holt&&!c.aufgeladen300&&!c.schub&&o.holen&&c.mesh.position.distanceToSquared(P.pos)<130*130){
+          w.holT=(w.holT||0)+dt;const auf=V(0,1,0).applyQuaternion(c.mesh.quaternion).y;
+          if(w.holT>16&&auf>.8)w.holt=o.holen(c,gut=>{if(gut)verkehr224.delete(c);else w.holt='nein'})||'nein';
+        }
         if(w.schaden>=28&&w.heiss<24)motor(c,w,dt);
       }
       F.rausCd = Math.max(0, F.rausCd - dt); if (WG) { WG.takt(T, dt); if (beulen.length) blechTakt(); else if (S39) S39.takt(dt); if (S39 && beulen.length && S39.rollt.length) S39.takt(dt, true); } if (o.kippen && (F.wagen.length || o.kippen().liste.length)) o.kippen().takt(dt);

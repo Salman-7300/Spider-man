@@ -70,7 +70,10 @@
     S.einzeln = function (wurzel, ausser) {
       if (!S.geht) return;
       wurzel.traverse((m) => {
-        if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || dabei.has(m) || m.userData.immer || m.userData.sicht || m.userData.figurFern || ausser && ausser(m)) return; const g = m.geometry, p = g && g.attributes && g.attributes.position; if (!p) return;
+        if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || dabei.has(m) || m.userData.immer || m.userData.sicht || m.userData.figurFern || ausser && ausser(m)) return; /* 3.13: Manche Netze bekommen ihre Form erst im Shader (die Rueckenarme): ihre Ecken sind keine Orte, sondern
+           Formwerte rund um den Stadtnullpunkt. Vereinfacht blieb davon nichts uebrig - die Arme waren unsichtbar. */
+        if (m.material && m.material.isShaderMaterial && !m.frustumCulled) return;
+        const g = m.geometry, p = g && g.attributes && g.attributes.position; if (!p) return;
         const n = (g.index ? g.index.count : p.count) / 3; if (n < 260 || g.groups.length || g.morphAttributes.position || g.drawRange.count !== Infinity || (p.isInterleavedBufferAttribute ? p.data.usage : p.usage) !== T.StaticDrawUsage || !S.taugt(m)) return; dabei.add(m);
         let e = vonGeo.get(g); if (!e) { vonGeo.set(g, e = { L: null }); S.bitte({ g, mat: m.material, fertig: (s) => { e.L = S.netzeVon(g, s); } }); } if (!g.boundingSphere) g.computeBoundingSphere();
         einzel.push({ m, g, e, h: null });

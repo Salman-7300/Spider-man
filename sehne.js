@@ -283,8 +283,10 @@
     let gefahrT = 0; const C1 = {};
     function bogenTakt(dt, v) {
       if (K.bogenT > 0) K.bogenT -= dt; if (K.zielE) { if (A.lebt(K.zielE)) (K.zielOrt || (K.zielOrt = V())).copy(A.mitte(K.zielE)); else K.zielE = null; }
-      if ((gefahrT -= dt) <= 0) { gefahrT = .3; K.gefahr = G.some((e) => A.lebt(e) && (e.state === 'chase' || e.target === 'player') && e.pos.distanceTo(p.pos) < 17); } if (K.gefahr && K.bogenT < 1.2) K.bogenT = 1.2;
+      if ((gefahrT -= dt) <= 0) { gefahrT = .3; K.gefahr = G.some((e) => A.lebt(e) && (e.state === 'chase' || e.target === 'player') && e.pos.distanceTo(p.pos) < 17); } if (K.gefahr && K.bogenT < 1.2) K.bogenT = 1.2; /* Im Kraeftemessen mit einem Boss braucht sie beide Haende: der Bogen bleibt auf dem Ruecken */ if (o.ringt && o.ringt()) { K.bogenT = 0; K.zieht = false; }
       const film = o.film && o.film(); if (film && film.an) { const C = film.bogen && film.bogen('held', dt, v); if (C) S1.bild(dt * (film.an.tempo || 1), v, C); else S1.aus(); return; }
+      /* Hundert Pfeile (entfesselt310.js) fuehrt den Bogen selbst */
+      if (K.fremd && v && v.knochen && v.root.visible) { const C = K.fremd, alt = S1.eile; S1.eile = C.schnell ? 6.5 : 1; if (C.los) S1.los(); S1.bild(C.dt, v, C); S1.eile = alt; K.bogenT = Math.max(K.bogenT, .6); return; }
       if (!v || !v.knochen || !v.root || !v.root.visible || o.zu()) { S1.aus(); return; } const nah = nahBild(dt, v); o.flussNach?.(v, dt); const schwebt = K.flug && !S1.auftrag && S1.halt <= .05, kletter = p.state === 'climb' || !!p.wandlauf, zielt = K.zieht || !!K.meister;
       for (const k in C1) delete C1[k]; Object.assign(C1, { yaw: p.facing, pos: p.pos, boden: p.onGround && !K.flug, bodenY: (x, z, y) => o.boden(x, z, y + .5), tempo: Math.hypot(p.vel.x, p.vel.z), ziel: K.zielOrt, zielt, spann: K.meister ? 1 : K.spann, kampf: K.bogenT > 0 && !kletter && !K.flug, inHand: K.bogenT > 0 && !kletter || K.flug, frei: schwebt, quer: !!K.rutsch, kant: K.meister ? .10 : undefined }); if (K.dachHalt > 0) { K.dachHalt -= dt; Object.assign(C1, { inHand: true, kampf: false, frei: true }); } if (nah) Object.assign(C1, nah, { inHand: true, kampf: false });
       if (K.flug && !schwebt) { C1.beine = false; }

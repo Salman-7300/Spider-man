@@ -200,7 +200,15 @@
     /* ================= Ein Bild ================= */
     W.abbauen = function () { for (const c of [...F.wagen, ...W.unfall]) if (c.k36) { const k = c.k36; ab(c); if (c.held) { c.mesh.position.y = o.groundY(c.mesh.position.x, c.mesh.position.z, c.mesh.position.y + .5); c.mesh.rotation.set(0, c.held.gier, 0); c.held.nick = c.held.roll = 0; for (const r of k.raeder) if (r.q) r.q.steer.position.y = r.q.y36; } else c.schub = { x: 0, z: 0, d: 0, t: .1 }; } W.unfall.length = 0; };
     /* E: Eingabe des Helden (oder null). Liefert true, wenn gerechnet wurde. */
+    /* 3.13: Bricht die Physikbibliothek mitten im Schritt ab, bleibt ihr Raum gesperrt. Dann werden alle Wagen
+       geloest und im naechsten Bild in einem neuen Raum wieder aufgesetzt, statt dass jedes Bild abbricht. */
     W.takt = function (dt, E) {
+      try { return taktRoh(dt, E); } catch (e) {
+        W.zahl.abbrueche = (W.zahl.abbrueche || 0) + 1; if (W.zahl.abbrueche < 4) console.warn('Fahrphysik neu aufgesetzt', String(e && e.message || e).slice(0, 160)); else if (W.zahl.abbrueche > 12) W.modell = 'alt';
+        for (const c of [...F.wagen, ...W.unfall, ...o.cars]) if (c && c.k36) c.k36 = null; W.S = null; return true;
+      }
+    };
+    function taktRoh(dt, E) {
       if (!W.an()) { if (W.S && W.S.alle.size) W.abbauen(); return false; }
       const t0 = performance.now(), S = W.S; S.hilfe = W.hilfe; aufraeumen(dt); verblassen();
       for (const c of F.wagen) {
@@ -229,7 +237,7 @@
         if (k.fertig || ruht(c, k, dt)) { if (c.held) { ab(c); c.vx = c.vz = c.held.v = c.held.dGier = 0; c.tempoJetzt = 0; } else { const i = W.unfall.indexOf(c); if (i >= 0) W.unfall.splice(i, 1); ablegen(c, k); } }
       }
       W.zahl.ms += (performance.now() - t0 - W.zahl.ms) * .05; return true;
-    };
+    }
 
     /* Der Held sitzt fest im Wagen: erst wie bisher in den aufrechten Wagen
        setzen (Haende, Fuesse, Sitz), dann Wagen und Figur gemeinsam neigen. */

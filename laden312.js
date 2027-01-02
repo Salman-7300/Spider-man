@@ -5,7 +5,7 @@
    Schildleuchten, ein Leuchtschild im Fenster. Hinter dem Glas liegt der
    passende Raum (raeume1.ktx2, siehe innenraumPatch in city-visuals.js):
    Pizzeria, Plattenladen, Werkstatt ...
-   window.CITY_LADEN312(THREE, { look, still }) -> { setze(o), baue(gruppe) }
+   window.CITY_LADEN312(THREE, { look, still }) -> { setze(o), baue(gruppe), liste }, .masse(o), .liste (alle Fronten)
    o: { x, y, z, nx, nz, ww, hh, laden }   Mitte der Front am Gehweg */
 (function () {
   'use strict';
@@ -24,14 +24,27 @@
     { f: 0x23272a, s: 0xcfc7b6, m: null, n: 7, t: 0, ton: 0xfff0e0 },
     { f: 0x16222a, s: 0x49b6cc, m: null, n: 1, t: 1, ton: 0x9fe8ff },
   ];
+  /* Masse einer Front, auch fuer den echten Laden dahinter (laden313.js). Laengen von der Mitte aus, Hoehen ueber dem Gehweg.
+     felder: Schaufenster zwischen den Sprossen, tuer: die Scheibe der Tuer, ober: Oberlichter */
+  function masse(q) {
+    const W = q.ww, H = q.hh, A = ART[q.laden], a = -W / 2, b = W / 2, P = .24, ys = .46, schild = Math.min(.66, H * .19), yG = H - schild - .10, g0 = a + P, g1 = b - P;
+    const tb = 1.02, tm = A.t === 0 ? 0 : A.t * ((g1 - g0) / 2 - tb / 2 - .10) + (g0 + g1) / 2, t0 = tm - tb / 2, t1 = tm + tb / 2, th = Math.min(2.32, yG - .28), k = th + .02, felder = [], ober = [];
+    for (const [l0, l1] of [[g0, t0 - .05], [t1 + .05, g1]]) {
+      const w = l1 - l0; if (w < .12) continue; const n = Math.max(1, Math.round(w / 1.65));
+      for (let i = 0; i < n; i++) { const c0 = l0 + i * w / n, c1 = l0 + (i + 1) * w / n; felder.push([c0, c1, ys + .045, k]); ober.push([c0, c1, k + .055, yG]); }
+    }
+    ober.push([t0, t1, k + .07, yG]);
+    return { W, H, a, b, P, ys, schild, yG, g0, g1, t0, t1, th, k, felder, tuer: [t0 + .09, t1 - .09, .40, th - .10], ober, seed: (Math.abs(Math.round(q.x * 7 + q.z * 13)) + q.laden * 31) % 997 };
+  }
   window.CITY_LADEN312 = function (T, o) {
     const felder = new Map(); let zahl = 0;
     const weiss = [1040 / 2048, 1 - 960 / 1024];
     /* Ein Stapel je Hundert-Meter-Feld: was nicht im Bild ist, kostet nichts */
     const stapel = (x, z) => { const k = Math.floor(x / 100) + ',' + Math.floor(z / 100); if (!felder.has(k)) felder.set(k, { p: [], n: [], c: [], u: [], lo: [], ma: [], ra: [], li: [] }); return felder.get(k); };
     const fa = new T.Color();
+    const liste = [];
     function setze(q) {
-      const S = stapel(q.x, q.z), A = ART[q.laden], W = q.ww, H = q.hh, rx = q.nz, rz = -q.nx; zahl++;
+      liste.push(q); const S = stapel(q.x, q.z), A = ART[q.laden], W = q.ww, H = q.hh, rx = q.nz, rz = -q.nx; zahl++;
       /* l nach rechts (von aussen gesehen), y ueber dem Gehweg, d vor der Wand */
       const ort = (l, y, d) => [q.x + rx * l + q.nx * d, q.y + y, q.z + rz * l + q.nz * d];
       function viereck(E, n, farbe, uv, glut, raum) {
@@ -50,15 +63,13 @@
         if (seiten.includes('u')) viereck([[l0, y0, d0], [l1, y0, d0], [l1, y0, d1], [l0, y0, d1]], [0, -1, 0], farbe);
       }
       const heller = (h, k) => { fa.setHex(h); fa.r = Math.min(1, fa.r * k + .012); fa.g = Math.min(1, fa.g * k + .012); fa.b = Math.min(1, fa.b * k + .012); return fa.getHex(); };
-      const a = -W / 2, b = W / 2, P = .24, ys = .46, schild = Math.min(.66, H * .19), yG = H - schild - .10, f = A.f, f2 = heller(f, 1.35), f0 = heller(f, .62);
+      const { a, b, P, ys, schild, yG, g0, g1, seed, t0, t1, th, k } = masse(q), f = A.f, f2 = heller(f, 1.35), f0 = heller(f, .62);
       /* Glas mit Raum: eine Flaeche ueber die ganze Breite */
-      const g0 = a + P, g1 = b - P, seed = (Math.abs(Math.round(q.x * 7 + q.z * 13)) + q.laden * 31) % 997;
       viereck([[g0, .10, .035], [g1, .10, .035], [g1, yG, .035], [g0, yG, .035]], [0, 0, 1], 0xffffff, null, null, { l0: g0, y0: .10, ma: [g1 - g0, yG - .10, 6, seed], ra: [-.10, 3.1, 10 + q.laden, 1] });
       /* Schwelle, Pfeiler mit Kassette, Kaempfer */
       kasten(a, b, 0, .12, .0, .13, 0x4a4844, 'vlro');
       for (const [l0, l1] of [[a, g0], [g1, b]]) { kasten(l0, l1, .12, H - .08, .0, .15, f, 'vlr'); kasten(l0 + .045, l1 - .045, .62, yG - .22, .15, .162, f2, 'vlrou'); kasten(l0 - .015, l1 + .015, .12, .34, .0, .175, f0, 'vlro'); kasten(l0 - .02, l1 + .02, yG - .12, yG - .03, .0, .185, A.s, 'vlrou'); }
       /* Tuer */
-      const tb = 1.02, tm = A.t === 0 ? 0 : A.t * ((g1 - g0) / 2 - tb / 2 - .10) + (g0 + g1) / 2, t0 = tm - tb / 2, t1 = tm + tb / 2, th = Math.min(2.32, yG - .28), k = th + .02;
       /* Schaufenster: Sockel, Sprossen, Oberlicht */
       for (const [l0, l1] of [[g0, t0 - .05], [t1 + .05, g1]]) {
         const w = l1 - l0; if (w < .12) continue; const n = Math.max(1, Math.round(w / 1.65));
@@ -104,6 +115,7 @@
       }
       gruppe.add(wurzel); return { wurzel, zahl };
     }
-    return { setze, baue, ART };
+    return { setze, baue, ART, liste };
   };
+  window.CITY_LADEN312.masse = masse; window.CITY_LADEN312.ART = ART;
 })();

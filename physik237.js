@@ -1,8 +1,11 @@
 // Rapier 3D 0.17.3 (Dimforge, Apache 2.0). Lokale Simulation nur bei Bedarf.
 (function(root){
   function simulation(R){
-    const welt=new R.World({x:0,y:-19,z:0}), active=new Map();
-    const stats={schritte:0,splitter:0,kontakte:0};
+    let welt=new R.World({x:0,y:-19,z:0}); const active=new Map();
+    const stats={schritte:0,splitter:0,kontakte:0,abbrueche:0,grund:''};
+    /* 3.13: Bricht die Bibliothek mitten in einem Schritt ab, bleibt ihr Raum gesperrt und jeder weitere Aufruf
+       wirft. Dann wird der Raum verworfen (nicht freigegeben, auch das wuerfe) und beim naechsten Mal neu angelegt. */
+    function abbruch(wo,err){ stats.abbrueche++; stats.grund=wo+': '+String(err&&err.message||err).slice(0,160); if(stats.abbrueche<4)console.warn('Physik neu aufgesetzt',stats.grund); }
     let rest=0;
     welt.timestep=1/90;
     function entfernen(f){
@@ -13,6 +16,10 @@
       active.delete(f);
     }
     function takt(dt,teile,o,gegner){
+      try{ taktRoh(dt,teile,o,gegner); }
+      catch(err){ abbruch('Splitter',err); for(const f of active.keys())f.ruht=true; active.clear(); rest=0; welt=new R.World({x:0,y:-19,z:0}); welt.timestep=1/90; }
+    }
+    function taktRoh(dt,teile,o,gegner){
       for(const f of teile){
         if(f.ruht||active.has(f)||f.t>0)continue;
         const p=f.m.position,r=f.r;
@@ -65,6 +72,11 @@
     let wurfraum=null,kapsel=null;
     stats.wuerfe=0;
     function wurf(e,dt,alle){
+      if(!Number.isFinite(e.pos.x+e.pos.y+e.pos.z+e.vel.x+e.vel.y+e.vel.z))return;
+      try{ wurfRoh(e,dt,alle); }
+      catch(err){ abbruch('Wurf',err); wurfraum=null; kapsel=null; e.pos.x+=e.vel.x*dt; e.pos.y+=e.vel.y*dt; e.pos.z+=e.vel.z*dt; }
+    }
+    function wurfRoh(e,dt,alle){
       if(!wurfraum){
         wurfraum=new R.World({x:0,y:0,z:0});
         kapsel=wurfraum.createRigidBody(R.RigidBodyDesc.dynamic().lockRotations().setCcdEnabled(true));
@@ -75,7 +87,7 @@
       kapsel.setTranslation({x:p.x,y:p.y+.87,z:p.z},true);kapsel.setLinvel(e.vel,true);
       const nah=[];
       for(const q of alle){
-        if(!q||q===e||q.dead||q.gehalten||q.anWand||!q.vel||q.pos.distanceToSquared(p)>bereich*bereich)continue;
+        if(!q||q===e||q.dead||q.gehalten||q.anWand||!q.vel||!(q.pos.distanceToSquared(p)<=bereich*bereich)||!Number.isFinite(q.vel.x+q.vel.y+q.vel.z))continue;
         const b=wurfraum.createRigidBody(R.RigidBodyDesc.dynamic().lockRotations().setTranslation(q.pos.x,q.pos.y+.87,q.pos.z).setLinvel(q.vel.x,q.vel.y,q.vel.z));
         wurfraum.createCollider(R.ColliderDesc.capsule(.54,.31).setMass(q.boss?340:85),b);
         nah.push([b,q]);if(nah.length>=4)break;
@@ -99,6 +111,8 @@
       for(const slot of [...slots244])if(frame-slot.seen>120)slot.ende();
     }
     function sturz244(T,S,o){
+      for(const q of S.p)if(!Number.isFinite(q.x+q.y+q.z))throw new Error('Ort ohne Zahl');
+      for(const q of S.v)if(!Number.isFinite(q.x+q.y+q.z))q.set(0,0,0);
       if(slots244.length===2)slots244[0].ende();
       const world=raum ||= new R.World({x:0,y:-17.5,z:0});
       let live=true;
@@ -106,11 +120,16 @@
       const ende=()=>{
         if(!live)return;
         live=false;
-        slots244.splice(slots244.indexOf(slot),1);
-        for(const c of wall.values())world.removeCollider(c,false);
-        for(const body of bodies)world.removeRigidBody(body);
-        if(!slots244.length){world.free();raum=null;last=-1}
+        const nr=slots244.indexOf(slot); if(nr>=0)slots244.splice(nr,1);
+        if(world.tot313)return;
+        try{
+          for(const c of wall.values())world.removeCollider(c,false);
+          for(const body of bodies)world.removeRigidBody(body);
+          if(!slots244.length){world.free();raum=null;last=-1}
+        }catch(err){ verwerfen(err); }
       };
+      /* Der gemeinsame Raum ist hin: alle Koerper darin fallen mit der einfachen Rechnung weiter */
+      const verwerfen=(err)=>{ if(world.tot313)return; world.tot313=true; abbruch('Sturz',err); if(raum===world){raum=null;last=-1;} for(const x of [...slots244])x.ende(); };
       const slot={ende,bit,seen:frame};
       slots244.push(slot);
       const umgebung=((bit<<2)<<16)|bit;
@@ -218,7 +237,10 @@
         }
         const temp=V();
         function step(dt){
-          if(!live)return false;
+          if(!live||world.tot313)return false;
+          try{ return stepRoh(dt); }catch(err){ verwerfen(err); return false; }
+        }
+        function stepRoh(dt){
           if(!(dt>0))return true;
           scene();
           const n=Math.max(1,Math.ceil(dt*90));
@@ -279,7 +301,7 @@
           return true;
         }
         return {step,ende,rot,links,motoren:motoren.length};
-      }catch(err){ende();throw err}
+      }catch(err){verwerfen(err);ende();throw err}
     }
     // Short lived island per damaged bay. Coordinates relative to the facade.
     function platten257(anzahl,breite,hoehe){

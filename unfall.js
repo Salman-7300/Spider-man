@@ -138,6 +138,8 @@
       if (S.brand <= 0 && !S.aus) { S.aus = true; S.held = 0; U.zaehler.geloescht++; o.gut(S.kern); }
     }
 
+    /* Fuer andere Trupps (einsatz313.js): Strahl, Schlauch */
+    U.spritze = (i, a, b, bogen, r0, r1, dt) => { if (!feuer) feuerBauen(); strahlLegen(strahl(i), a, b, bogen, r0, r1); if (strahlMat) strahlMat.uniforms.z.value += dt || 0; }; U.spritzeAus = (i) => { if (strahlen[i]) strahlen[i].visible = false; }; U.schlauch = schlauchLegen; U.schlauchAus = () => { if (schlauch) schlauch.visible = false; }; U.stellen = stellen;
     /* ================= Je Bild ================= */
     U.takt = function (dt) {
       if (U.cd > 0) U.cd -= dt; if (!U.liste.length && !stellen.length && !wolken.some((w) => w.t > 0)) { if (feuer && (feuer.count || rauch.count)) { feuerBild([], dt); wolkenBild(dt); } return; } if (!feuer) feuerBauen(); if (strahlMat) strahlMat.uniforms.z.value += dt; const P = o.ort(); stellenTakt(dt);
@@ -145,16 +147,21 @@
         const S = U.liste[i], e = S.e; S.t += dt; const d = Math.hypot(P.x - S.kern.x, P.z - S.kern.z); if (S.lodert && !S.aus && !(S.strahlT > 0) && !(S.held > 0)) { S.brennT = (S.brennT || 0) + dt; S.brand = S.brennT > 110 ? S.brand - dt / 14 : Math.min(1, S.brand + dt / 14); if (S.brand <= 0) { S.brand = 0; S.aus = true; } } if (S.held > 0) heldLoescht(S, dt);
         if (d < 170) { const st = S.aus ? .35 : S.brand > .05 ? 1 : .55; if (zf() < dt * (5 + 14 * S.brand) * st) { const h = S.brand > .05 ? .13 + .11 * zf() : S.aus ? .62 : .42; wolke(V(S.kern.x + zw(-.4, .4), 1.1 + 1.0 * S.brand, S.kern.z + zw(-.4, .4)), V(zw(-.15, .55), zw(1.2, 2.0) + 1.1 * S.brand, zw(-.15, .55)), zw(2.4, 3.8), zw(.7, 1.1) * (1 + .7 * S.brand), [h, h, h * 1.04], S.brand > .05 ? .80 : .46); } if (S.brand > .1 && o.knistern && (S.knT = (S.knT || 0) - dt) <= 0) { S.knT = .16 + zf() * .3; o.knistern(S.kern, S.brand); } }
         S.russig = Math.max(S.russig || 0, S.brand * .8); if (S.russ) S.russ.material.opacity = S.russig; if (S.nass) S.nass.material.opacity = S.wasser * .55;
-        if (S.strahlT > 0) S.strahlT -= dt; else if (S.strahlT !== undefined) { for (const q of strahlen) if (q) q.visible = false; S.strahlT = undefined; } if (S.schlauchT > 0) { S.schlauchT -= dt; if (S.schlauchT <= 0 && schlauch) schlauch.visible = false; }
+        if (S.strahlT > 0) S.strahlT -= dt; else if (S.strahlT !== undefined) { strahlen.forEach((q, i) => { if (q && i < 4) q.visible = false; }); S.strahlT = undefined; } if (S.schlauchT > 0) { S.schlauchT -= dt; if (S.schlauchT <= 0 && schlauch) schlauch.visible = false; }
         /* Vorbei: die Wracks verschwinden erst, wenn niemand hinsieht */
-        const zu = e.zustand === 'FERTIG' || (!S.motor300 && !o.lebt(e)); if (zu) S.zuT = (S.zuT || 0) + dt; if (zu && (S.zuT > 8 && S.wracks.every((c) => !o.sichtbar(c.mesh.position.x, c.mesh.position.z)) || d > 240 && S.zuT > 2)) { for (const c of S.wracks) { c.wrack = null; o.erneuern(c); } if (S.teile) { o.szene.remove(S.teile); S.teile.traverse((q) => { if (q.geometry) q.geometry.dispose(); if (q.material) q.material.dispose(); }); } for (const q of strahlen) if (q) q.visible = false; if (schlauch) schlauch.visible = false; U.liste.splice(i, 1); }
+        const zu = e.zustand === 'FERTIG' || (!S.motor300 && !o.lebt(e)); if (zu) S.zuT = (S.zuT || 0) + dt;
+        /* Seit 3.13 holt der Abschlepper die Wracks, wenn jemand in der Naehe ist. Kommt er nicht durch, bleibt es beim Verschwinden ausser Sicht. */
+        if (zu && !S.motor300 && !S.geholt && S.zuT > 3 && d < 170 && !(S.brand > .05) && o.holen) { S.geholt = true; S.schlepp = o.holen(S); }
+        if (S.schlepp) { S.zuT = Math.min(S.zuT, 7); if (!S.wracks.length) S.schlepp = false; }
+        if (zu && !S.schlepp && !S.wracks.length && S.teile && o.sichtbar(S.mitte.x, S.mitte.z)) { S.leerT = (S.leerT || 0) + dt; const k = Math.max(0, 1 - S.leerT / 12); S.teile.traverse((q) => { const m = q.material; if (!m) return; if (m.o313 === undefined) { m.o313 = m.opacity; m.transparent = true; } m.opacity = m.o313 * k; }); if (k > 0) continue; }
+        if (zu && !S.schlepp && (S.zuT > 8 && S.wracks.every((c) => !o.sichtbar(c.mesh.position.x, c.mesh.position.z)) || d > 240 && S.zuT > 2)) { for (const c of S.wracks) { c.wrack = null; o.erneuern(c); } if (S.teile) { o.szene.remove(S.teile); S.teile.traverse((q) => { if (q.geometry) q.geometry.dispose(); if (q.material) q.material.dispose(); }); } strahlen.forEach((q, j) => { if (q && j < 4) q.visible = false; }); if (schlauch) schlauch.visible = false; U.liste.splice(i, 1); }
       }
       feuerBild(U.liste.concat(stellen).filter((S) => S.brand > .02).sort((a, b) => Math.hypot(a.kern.x - P.x, a.kern.z - P.z) - Math.hypot(b.kern.x - P.x, b.kern.z - P.z)).slice(0, FE), dt); wolkenBild(dt);
     };
     /* Nach der Pose des Helden: der Arm zeigt aufs Feuer (ORKAN ruft den Regen mit erhobener Hand). */
     U.nach = (hv, dt) => { const S = U.liste.find((q) => q.held > 0 && q.wer !== 'sehne'); U.armT = klemm((U.armT || 0) + (S ? 5 : -5) * dt, 0, 1); if (S) U.armS = S; if (U.armT < .02 || !U.armS || !hv || !hv.greif || !hv.knochen) return; const w = U.armS.wer, K = hv.knochen, sch = K.rightarm ? K.rightarm.getWorldPosition(V()) : V(), k = U.armS.kern, d = V(k.x - sch.x, k.y + .2 - sch.y, k.z - sch.z).normalize(), u = gl(0, 1, U.armT); if (w === 'orkan') hv.greif('left', V(sch.x + d.x * .22, sch.y + .62, sch.z + d.z * .22), u); else { hv.greif('right', sch.clone().addScaledVector(d, .60), u); if (w === 'haupt' && K.leftarm) { const l = K.leftarm.getWorldPosition(V()); hv.greif('left', l.addScaledVector(d, .52), u * .9); } } };
     /* Steht der Wagen im Weg eines anderen? Fuer das Ausweichen im Verkehr */
-    U.wracks = () => { const l = []; for (const S of U.liste) for (const c of S.wracks) if (c.wrack) l.push(c); return l; };
+    U.wracks = () => { const l = []; for (const S of U.liste) for (const c of S.wracks) if (c.wrack) l.push(c); if (o.mehr) l.push(...o.mehr()); return l; };
     return U;
   };
 })();

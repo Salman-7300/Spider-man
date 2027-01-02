@@ -233,6 +233,28 @@ vec3 irSpiegel( vec3 rn ) {
   vec3 unten = mix( haeuser, strasse, smoothstep( 0.0, 0.35, -y ) );
   return y > 0.0 ? oben : unten;
 }
+/* Licht im Raum: bei Tag das eigene Licht gegen die helle Strasse, nachts je Raum ein anderes. c ist die Farbe aus dem Bild. */
+vec3 irLeuchte( vec3 c, float stil, float s, float tief, vec3 licht, out float an, out float schalter, out float tag, out vec3 ton ) {
+  float quote = stil < 0.5 ? 0.64 : ( stil < 1.5 ? 1.0 : ( stil < 2.5 ? 0.96 : ( stil < 3.5 ? 0.6 : 0.94 ) ) );
+  /* Negatives Licht heisst: In diesem Haus ist der Strom weg. */
+  float ohneStrom = step( licht.r, -0.001 ); licht = abs( licht );
+  an = step( irH( s * 3.7 + 1.3 ), quote ) * ( 1.0 - ohneStrom );
+  // Läden zuerst, dann Büros und Wohnungen. Die Zeit hängt am Raum und
+  // bleibt beim Drehen der Kamera gleich.
+  float start = stil > 1.5 && stil < 2.5 ? 0.02 : ( stil < 1.5 ? 0.11 : 0.23 ); start += irH( s * 2.71 + 6.73 ) * 0.39;
+  schalter = smoothstep( start, start + 0.21, uIrNacht ); tag = 1.0 - uIrNacht; float warm = irH( s * 1.39 + 0.23 );
+  float hell = max( c.r, max( c.g, c.b ) ), lampe = smoothstep( 0.86, 1.0, hell );
+  /* Tags: eigenes Licht gegen die helle Strasse, vorn faellt Tageslicht herein */
+  float innenTag = stil > 1.5 && stil < 2.5 ? 0.92 : ( stil > 0.5 && stil < 1.5 ? 0.86 : ( stil > 3.5 ? 0.90 : ( stil < 0.5 ? 0.74 : 0.66 ) ) );
+  vec3 tagC = c * mix( vec3( 1.0 ), vec3( 0.93, 0.99, 1.07 ), 1.0 - an ) * ( innenTag * ( 0.45 + 0.55 * an ) ) * ( 1.06 - 0.16 * tief );
+  tagC += c * vec3( 0.80, 0.92, 1.05 ) * 0.34 * exp( -tief * 3.2 );
+  /* Nachts: nicht jedes Fenster gleich hell, sonst saehe ein Hochhaus aus wie ein Schachbrett */
+  float daemmig = stil > 0.5 && stil < 2.5 || stil > 3.5 ? 1.0 : 0.50 + 0.62 * irH( s * 7.71 + 1.3 );
+  ton = mix( vec3( 1.06, 0.99, 0.90 ), vec3( 1.10, 0.93, 0.74 ), warm ); if ( stil < 0.5 ) ton = mix( vec3( 0.98, 1.0, 1.03 ), ton, step( 0.45, warm ) );
+  vec3 nachtC = c * ton * mix( vec3( 1.0 ), licht, 0.25 ) * ( an * schalter * daemmig * 0.96 + 0.075 );
+  nachtC += c * lampe * an * schalter * daemmig * 1.3;
+  return mix( nachtC, tagC, tag );
+}
 /* Ein Raum (3.12). 32 Zimmer, Bueros und Laeden sind in Blender gebaut
    und gerechnet (assets/raeume1/2.ktx2, je 1024 x 512) - von einem Punkt genau
    vor der Scheibe. Der Blickstrahl wird im Kasten verfolgt und der Treffer
@@ -245,7 +267,8 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   float W = m.x, B = m.x, FH = m.y, s = floor( m.w + 0.5 ), yB = q.x, RH = max( q.y - q.x, 1.2 ), stil = floor( q.z + 0.5 );
   float zelle, WN, DN, K;
   float h1 = irH( s * 1.91 + 7.0 );
-  if ( stil > 9.5 ) { zelle = stil - 10.0; stil = zelle > 11.5 || zelle == 4.0 || zelle == 5.0 ? 4.0 : 2.0; WN = 8.0; DN = 6.0; K = 1.0; }
+  /* Ein gebauter Laden spannt sich immer ueber seine ganze Front, so wie der echte Raum dahinter (laden313.js) */
+  if ( stil > 9.5 ) { zelle = stil - 10.0; stil = zelle > 11.5 || zelle == 4.0 || zelle == 5.0 ? 4.0 : 2.0; WN = W; DN = 6.0; K = 1.0; }
   else if ( stil < 0.5 ) { zelle = 16.0 + floor( h1 * 7.99 ); WN = 7.5; DN = 7.0; K = 0.857; }
   else if ( stil < 1.5 ) { zelle = 13.0 + floor( h1 * 2.99 ); WN = 7.5; DN = 6.0; K = 1.0; }
   else if ( stil < 2.5 ) { zelle = floor( h1 * 11.99 ); WN = 8.0; DN = 6.0; K = 1.0; }
@@ -280,25 +303,7 @@ vec3 irRaum( vec3 r, vec2 p, vec4 m, vec4 q, vec3 licht, float w ) {
   uv = ( vec2( mod( zelle, 4.0 ), 3.0 - mod( floor( zelle * 0.25 ), 4.0 ) ) + uv ) * 0.25;
   vec3 c = zelle < 15.5 ? texture2DLodEXT( uIrAtlas, uv, stufe ).rgb : texture2DLodEXT( uIrAtlas2, uv, stufe ).rgb;
 
-  float quote = stil < 0.5 ? 0.64 : ( stil < 1.5 ? 1.0 : ( stil < 2.5 ? 0.96 : ( stil < 3.5 ? 0.6 : 0.94 ) ) );
-  /* Negatives Licht heisst: In diesem Haus ist der Strom weg. */
-  float ohneStrom = step( licht.r, -0.001 ); licht = abs( licht );
-  float an = step( irH( s * 3.7 + 1.3 ), quote ) * ( 1.0 - ohneStrom );
-  // Läden zuerst, dann Büros und Wohnungen. Die Zeit hängt am Raum und
-  // bleibt beim Drehen der Kamera gleich.
-  float start = stil > 1.5 && stil < 2.5 ? 0.02 : ( stil < 1.5 ? 0.11 : 0.23 ); start += irH( s * 2.71 + 6.73 ) * 0.39;
-  float schalter = smoothstep( start, start + 0.21, uIrNacht ), tag = 1.0 - uIrNacht, warm = irH( s * 1.39 + 0.23 );
-  float hell = max( c.r, max( c.g, c.b ) ), lampe = smoothstep( 0.86, 1.0, hell );
-  /* Tags: eigenes Licht gegen die helle Strasse, vorn faellt Tageslicht herein */
-  float innenTag = stil > 1.5 && stil < 2.5 ? 0.92 : ( stil > 0.5 && stil < 1.5 ? 0.86 : ( stil > 3.5 ? 0.90 : ( stil < 0.5 ? 0.74 : 0.66 ) ) );
-  vec3 tagC = c * mix( vec3( 1.0 ), vec3( 0.93, 0.99, 1.07 ), 1.0 - an ) * ( innenTag * ( 0.45 + 0.55 * an ) ) * ( 1.06 - 0.16 * tief );
-  tagC += c * vec3( 0.80, 0.92, 1.05 ) * 0.34 * exp( -tief * 3.2 );
-  /* Nachts: nicht jedes Fenster gleich hell, sonst saehe ein Hochhaus aus wie ein Schachbrett */
-  float daemmig = stil > 0.5 && stil < 2.5 || stil > 3.5 ? 1.0 : 0.50 + 0.62 * irH( s * 7.71 + 1.3 );
-  vec3 ton = mix( vec3( 1.06, 0.99, 0.90 ), vec3( 1.10, 0.93, 0.74 ), warm ); if ( stil < 0.5 ) ton = mix( vec3( 0.98, 1.0, 1.03 ), ton, step( 0.45, warm ) );
-  vec3 nachtC = c * ton * mix( vec3( 1.0 ), licht, 0.25 ) * ( an * schalter * daemmig * 0.96 + 0.075 );
-  nachtC += c * lampe * an * schalter * daemmig * 1.3;
-  vec3 farbe = mix( nachtC, tagC, tag );
+  float an, schalter, tag; vec3 ton; vec3 farbe = irLeuchte( c, stil, s, tief, licht, an, schalter, tag, ton );
   /* Sichtschutz an der Scheibe: Jalousie (Buero) oder Vorhang (Wohnung) */
   float yWin = p.y + r.y * 0.05 / max( r.z, 1e-4 ), xWin = p.x + r.x * 0.05 / max( r.z, 1e-4 );
   if ( stil < 0.5 ) {
@@ -434,6 +439,41 @@ vec3 irScheibe( inout float alpha ) {
     material.customProgramCacheKey = () => 'innenraum-' + key + (IR_PATCH.einfach ? '-einfach' : '');
     material.userData.innenraum = true;
     return material;
+  }
+  /* Der echte Laden hinter einer aufgebrochenen Front (3.13, laden313.js). Das Netz traegt nur die Form. Seine Farbe kommt aus demselben
+     Bild wie vorher die Scheibe: Jeder Punkt wird dorthin zurueckprojiziert, und wo die Tiefe des Bildes passt, war er schon zu sehen.
+     Was das Bild nicht kennt (Rueckseiten, unter dem Tisch), bekommt die Ersatzfarbe der Ecke. Waende und Boden nehmen das Bild des leeren Ladens.
+     aOrt: Ort im Raum (8 x 3,2 x 6 m) vor dem Umfallen. aFarbe.w: 1 Huelle, 0 Moebel, 0,25 Buendel, -0,25 Schrift, -1 nur Farbe. */
+  const LADEN_LEER = { value: irPunkt(128, 128, 128) };
+  const irHash = IR_FRAG_KOPF.match(/float irH\([^\n]+/)[0], irLicht = IR_FRAG_KOPF.slice(IR_FRAG_KOPF.indexOf('vec3 irLeuchte('), IR_FRAG_KOPF.indexOf('/* Ein Raum (3.12)'));
+  function ladenraumPatch(material, zelle, seed) {
+    const stil = zelle > 11.5 || zelle === 4 || zelle === 5 ? 4 : 2, eigen = { uLaden: { value: new THREE.Vector3(zelle, seed, stil) } };
+    material.extensions = { derivatives: true };
+    material.onBeforeCompile = (sh) => {
+      for (const k of ['uIrNacht', 'uIrAtlas', 'uIrTiefe']) sh.uniforms[k] = IR_UNIFORMS[k];
+      sh.uniforms.uLaden = eigen.uLaden; sh.uniforms.uLeer = LADEN_LEER;
+      sh.vertexShader = 'attribute vec3 aOrt;\nattribute vec4 aFarbe;\nvarying vec3 vOrt;\nvarying vec4 vFarbe;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOrt = aOrt; vFarbe = aFarbe;');
+      sh.fragmentShader = 'uniform float uIrNacht;\nuniform sampler2D uIrAtlas, uIrTiefe, uLeer;\nuniform vec3 uLaden;\nvarying vec3 vOrt;\nvarying vec4 vFarbe;\n' + irHash + '\n' + irLicht + sh.fragmentShader
+        .replace('#include <color_fragment>', `
+  vec3 ldP = vec3( vOrt.x / 8.0, vOrt.y / 3.2, -vOrt.z / 6.0 ), ldN = normalize( cross( dFdx( vOrt ), dFdy( vOrt ) ) ), ldK = normalize( vec3( 4.0, 1.6, 6.0 ) - vOrt );
+  float ldT = clamp( ldP.z, 0.0, 1.0 ), ldS = abs( dot( ldN, ldK ) ), ldZ = floor( uLaden.x + 0.5 );
+  vec2 ldU = clamp( 0.5 + ( ldP.xy - 0.5 ) / ( 1.0 + ldT ), 0.002, 0.998 );
+  vec3 ldC = vFarbe.rgb;
+  if ( vFarbe.w > 0.5 ) ldC = texture2D( uLeer, ( vec2( mod( ldZ, 4.0 ), 2.0 - floor( ldZ * 0.25 ) ) + clamp( ldU, 0.004, 0.996 ) ) * vec2( 0.25, 1.0 / 3.0 ) ).rgb;
+  
+  if ( vFarbe.w > -0.5 ) {
+    float ldD = texture2D( uIrTiefe, ( vec2( mod( ldZ, 4.0 ), 7.0 - floor( ldZ * 0.25 ) ) + clamp( ldU, 0.004, 0.996 ) ) * vec2( 0.25, 0.125 ) ).r;
+    /* Buendel (Buecher, Blueten, Obst) huellen viele kleine Dinge ein, ihre Flaeche liegt ein Stueck davor. Schrift besteht nur aus dem, was das Bild zeigt. */
+    float ldA = ldD - ldT, ldB = step( 0.1, vFarbe.w ) * step( vFarbe.w, 0.5 );
+    float ldM = smoothstep( -0.022, -0.010, ldA ) * smoothstep( mix( 0.022, 0.085, ldB ), mix( 0.010, 0.055, ldB ), ldA ) * smoothstep( 0.03, 0.14, ldS );
+    if ( vFarbe.w < -0.1 && ldM < 0.5 ) discard;
+    ldC = mix( ldC, texture2D( uIrAtlas, ( vec2( mod( ldZ, 4.0 ), 3.0 - floor( ldZ * 0.25 ) ) + ldU ) * 0.25 ).rgb, ldM );
+  }
+  float ldAn, ldSch, ldTag; vec3 ldTon; vec3 ldE = irLeuchte( ldC, uLaden.z, uLaden.y, ldT, vec3( 1.0, 0.95, 0.88 ), ldAn, ldSch, ldTag, ldTon );
+  diffuseColor.rgb = ldC * 0.14;`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += ldE;');
+    };
+    material.customProgramCacheKey = () => 'ladenraum313'; return material;
   }
   /* Bilder der Raeume: gepackt fuer die Grafikkarte, sonst halb so gross als WebP */
   function ladeRaeume(renderer, klein) {
@@ -1880,7 +1920,7 @@ vec3 irScheibe( inout float alpha ) {
     return true;
   }
 
-  return { enabled, werkstatt, setzeFassadenTextur, createTower, createAufsatz, innenraumPatch, ladeRaeume, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTruck, createTree, createPark, createHelicopterShell,
+  return { enabled, werkstatt, setzeFassadenTextur, createTower, createAufsatz, innenraumPatch, ladenraumPatch, LADEN_LEER, ladeRaeume, setzeInnenraumLicht, setzeInnenraumDetail, fensterStapel, fensterInStapel, fensterGeometrie, createCar, updateCar, parkKarosserie, finishUtilityVehicle, createAmbulance, createBus, createTruck, createTree, createPark, createHelicopterShell,
     trainDetails, updateTrain, zubehoer, dressCivilian, dressEnemy,
     towerStyles: TOWERS.map(t => t.name), carStyles: ['Fastback', 'Crossover', 'Sportkombi'],
     civilianStyles: OUTFITS.map(o => o.name), enemyStyles: Object.keys(ENEMIES) };

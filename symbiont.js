@@ -78,7 +78,7 @@
     mesh.customDepthMaterial = new T.ShaderMaterial({ uniforms: uArm, side: T.DoubleSide,
       vertexShader: FORM + 'void main(){ vec3 p, n; form(p, n); vN = n; vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
       fragmentShader: '#include <packing>\nvoid main(){ gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }' });
-    mesh.name = 'Symbiont · Ausbruch'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false; o.szene.add(mesh);
+    mesh.name = 'Symbiont · Ausbruch'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false; mesh.userData.immer = true; o.szene.add(mesh);      // nie durch eine Fernfassung ersetzen (stufen.js)
 
     const arm = []; for (let i = 0; i < N; i++) arm.push({ s: i % 2 ? 1 : -1, r: (i >> 1) - 1, n: [V(), V(), V(), V(), V()], g: [V(), V(), V(), V(), V()],
       vor: V(), lang: 0, dick: 1, klinge: 0, kraft: 0, spur: [], alt: V(),
